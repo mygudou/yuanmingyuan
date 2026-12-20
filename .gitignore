@@ -1,0 +1,17 @@
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+.env*
+!.env.example
+# 应用存的用户文件（上传、导出），不进版本库
+/data/
+
+/public/game.html
+/public/game.html.tmp
+/dist/
+.DS_Store
+__pycache__/
+*.pyc
+/pace/profile-*/
+/pace/*.partial.json

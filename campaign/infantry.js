@@ -1,0 +1,340 @@
+// Optimise the existing British Tripo mesh once. Both LODs share
+// position/skin attributes, and each soldier keeps his own expression uniforms.
+function prepareRedcoatFace(T,art,mesh,index,keep) {
+ const {min,max,sin,abs}=Math
+ const s=u=>(u=max(0,min(1,u)),u*u*(3-2*u))
+ if(!art.hasChinCorrection){
+   const detail=art.g
+   const {position:P,skinIndex:SI,skinWeight:SW}=detail.attributes
+   for(let j=0;j<P.count;j++){
+    let x=Math.abs(P.getX(j)),y=P.getY(j),z=P.getZ(j)
+    if(y<1.492||y>1.562||x>.106||z<.031)continue
+    const r=s((z-.033)/.054)*s((y-1.493)/.014)*s((.105-x)/.025)
+    if(r<=0)continue
+    let weights=[0,1,2,3].map(k=>[SI.array[j*4+k],SW.array[j*4+k]*(1-r)])
+    if(weights.some(w=>w[0]===4))weights.find(w=>w[0]===4)[1]+=255*r;
+    else weights.push([4,255*r])
+    weights.sort((a,b)=>b[1]-a[1])
+    let sum=0
+    for(let k=3;k>=0;k--){
+     let off=4*j+k;SI.array[off]=weights[k][0];SW.array[off]=k?Math.round(weights[k][1]):255-sum;sum+=SW.array[off]
+    }
+   }
+
+   SI.needsUpdate=SW.needsUpdate=true
+   art.hasChinCorrection=true
+ }
+ const flesh=mesh.material=keep(mesh.material.clone())
+ flesh.normalScale.set(.88,.88)
+ const pulse={value:new T.Vector4(0,0,0,0)}
+ flesh.customProgramCacheKey=()=> 'redcoat+expression6'
+ flesh.onBeforeCompile=shader=>{
+  shader.uniforms.pulse=pulse
+  shader.vertexShader='uniform vec4 pulse;varying vec3 surface;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+  #include <begin_vertex>
+  surface=position;
+  if(position.y>1.494 && position.z>.039){
+    float front=smoothstep(.041,.099,position.z);
+    float x=position.x+.0034,dy=position.y-1.6277;
+    float eyeX=(abs(x)-.034);
+    float orb=exp(-eyeX*eyeX/.000445)*front;
+    float eyelid=exp(-dy*dy/.000084)*orb;
+    transformed.y-=pulse.x*.885*dy*eyelid;
+    float brow=orb*exp(-pow(abs((dy-.013)/.008),2.));
+    transformed.y+=pulse.y*brow*(.305*eyeX-.0017);
+    transformed.z+=brow*pulse.y*.0019;
+    float jaw=front*smoothstep(1.495,1.51,position.y)*(1.-smoothstep(1.539,1.558,position.y));
+    transformed.y-=pulse.z*.0084*jaw;
+    transformed.z-=pulse.z*.0034*jaw;
+  }
+  `)
+  shader.fragmentShader='uniform vec4 pulse;varying vec3 surface;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+  #include <map_fragment>
+  vec3 key=floor(surface*vec3(810.,1427.,941.));
+  float grit=fract(53.2632*fract(dot(key,vec3(.065721,.005829,.12743))))-.5;
+  float cloth=.5+.5*sin((surface.x+surface.y*.824+surface.z*.074)*882.);
+  diffuseColor.rgb*=.988+.142*grit+.027*cloth;
+  if(surface.y>1.49 && surface.z>.038){
+    vec2 f=vec2(abs(surface.x+.0034)-.034,surface.y-1.6277);
+    float face=smoothstep(.04,.108,surface.z);
+    float brow=face*exp(-f.y*f.y/.000341);
+    float shade=smoothstep(.0,.018,f.y);
+    diffuseColor.rgb*=1.-shade*brow*.29;
+    f.y-=f.x*.044;
+    float lid=face*(1.-smoothstep(.41,1.,length(f/vec2(.021,.0075))));
+    vec3 closed=vec3(.246,.113,.075)*(1.+grit*.205)*(1.-exp(-f.y*f.y/.0000021)*.71);
+    diffuseColor.rgb=mix(diffuseColor.rgb,closed,pulse.x*lid);
+    float glint=exp(-dot(f-vec2(.0013,.0013),f-vec2(.0013,.0013))/.0000014);
+    diffuseColor.rgb+=vec3(.31,.306,.27)*glint*face*(1.-pulse.x);
+    vec2 m=vec2(surface.x+.0034,surface.y-1.5515);
+    float mouth=exp(-pow(abs(m.x/.024),4.)-pow(abs(m.y/(.0018+.002*pulse.z)),2.));
+    diffuseColor.rgb*=1.-pulse.z*.95*mouth*face;
+  }
+  `)
+ }
+
+ // Phase is advanced by the campaign. The cadence varies between soldiers.
+ // The face responds to the same flinch and fall envelope as the limbs.
+ return function face(phase,run,kick,fall,draw,thrust,stun,reaction) {
+  const sec=phase/9.15, gap=2.68+.84*(.5+.5*sin(index*4.391))
+  const q=(sec+.82+index*.77)%gap, f=reaction?.flinch||0
+  const blink=s(q/.062)*(1-s((q-.073)/.091))
+  const lid=s((fall-.065)/.58), alert=min(1,.5*run+.44*draw+.84*thrust)
+  const wince=min(1,max(f,kick*.84,stun*.65))
+  const jaw=.068+.101*(.5+.5*sin(4.8*sec+index*1.618))+.12*run+.31*draw+.73*thrust+.56*wince
+  pulse.value.set(min(1,.067+.933*max(blink,lid,wince)),(.23+.59*alert+.17*wince)*(1-lid),min(1,jaw)*(1-.75*lid),0)
+ }
+}
+
+// 英法两军独立的美术资源。共享高低模、纹理和材质，每一名士兵单独解算关节。
+// 约定 +Z 向前，+Y 向上。武器与双臂分别运动，枪口火光从实际枪管末端发出。
+function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
+  const U=new DataView(buffer),jsonSize=U.getUint32(12,true),base=jsonSize+28;
+  if(U.getUint32(0,true)!==0x46546c67||U.getUint32(4,true)!==2)throw Error('infantry.glb');
+  const glb=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,20,jsonSize)));
+  const {sin,cos,sqrt,min,max,abs}=Math,vector=(...p)=>new T.Vector3(...p),loader=new T.TextureLoader();
+  const urls=new Set(),release=url=>{urls.delete(url);URL.revokeObjectURL(url)};
+  let pending=0,failed=false;
+  dismantle.push(()=>{for(const url of urls)release(url)});
+  function attribute(i){
+    const a=glb.accessors[i],v=glb.bufferViews[a.bufferView];
+    const A={5120:Int8Array,5121:Uint8Array,5122:Int16Array,5123:Uint16Array,5125:Uint32Array,5126:Float32Array}[a.componentType];
+    const k={SCALAR:1,VEC2:2,VEC3:3,VEC4:4}[a.type];
+    return new T.BufferAttribute(new A(buffer,base+(v.byteOffset||0)+(a.byteOffset||0),a.count*k),k,!!a.normalized);
+  }
+  function texture(info,srgb=false){
+    if(!info)return null;
+    const img=glb.images[glb.textures[info.index].source],v=glb.bufferViews[img.bufferView];
+    const blob=new Blob([new Uint8Array(buffer,base+(v.byteOffset||0),v.byteLength)],{type:img.mimeType});
+    const url=URL.createObjectURL(blob);urls.add(url);pending++;
+    const tex=keep(loader.load(url,()=>{
+      release(url);if(!--pending&&!failed)onReady();
+    },undefined,()=>{release(url);failed=true;console.warn('步兵材质载入失败',img.name)}));
+    tex.flipY=false;tex.anisotropy=srgb?8:4;if(srgb)tex.colorSpace=T.SRGBColorSpace;
+    return tex;
+  }
+  function prepare(src){
+    const p=src.primitives[0],a=p.attributes;
+    const mat=glb.materials[p.material],pbr=mat.pbrMetallicRoughness,orm=texture(pbr.metallicRoughnessTexture);
+    const material=keep(new T.MeshStandardMaterial({
+      map:texture(pbr.baseColorTexture,true),normalMap:texture(mat.normalTexture),roughnessMap:orm,metalnessMap:orm,
+      roughness:orm?.91:.78,metalness:orm?.53:.035
+    }));
+    material.normalScale.set(.77,.77);
+    const g=keep(new T.BufferGeometry());
+    for(const [name,srcKey] of [['position','POSITION'],['normal','NORMAL'],['uv','TEXCOORD_0'],['skinIndex','JOINTS_0'],['skinWeight','WEIGHTS_0']]){
+      g.setAttribute(name,attribute(a[srcKey]));
+    }
+    g.setIndex(attribute(p.indices));g.boundingSphere=new T.Sphere(vector(0,.86,0),1.68);
+    const lite=keep(new T.BufferGeometry());
+    for(const [key,value] of Object.entries(g.attributes))lite.setAttribute(key,value);
+    lite.setIndex(attribute(src.extras.lite));lite.boundingSphere=g.boundingSphere;
+    const joints=glb.skins[src.extras.skin].joints.map(j=>glb.nodes[j]);
+    const rest=joints.map(j=>vector(...j.translation));
+    if(rest.length!==17)throw Error('步兵骨架版本不符');
+    return {g,lite,material,joints,rest,name:src.name,palm:src.extras.palm};
+  }
+  // Separate the dark walnut, sling, burnished metal and brass on the shared gun
+  // mesh. A small grain/bump atlas costs one draw call for all parts of a rifle.
+  let gunFinish;
+  function longGun(parent){
+    const gun=rifle(parent,false);
+    if(!gunFinish){
+      const geo=keep(gun.geometry.clone()),count=geo.attributes.position.count;
+      const {position:p,color:c}=geo.attributes;
+      const uv=new Float32Array(count*2),tmp=new T.Color();
+      for(let j=0;j<count;j++){
+        const x=p.getX(j),y=p.getY(j),z=p.getZ(j);
+        tmp.setRGB(c.getX(j),c.getY(j),c.getZ(j));
+        const color=tmp.getHex();
+        const wood=color===0x733e26,leather=color===0x673e25,bronze=color===0xae7742||color===0xe4b456;
+        const strip=wood?0:leather?1:bronze?3:2;
+        uv[j*2]=.014+z*.706;
+        uv[j*2+1]=(strip+.51+Math.max(-.477,Math.min(.477,(y+.032)*2.27+x*2.13)))/4;
+        if(wood)tmp.setHex(0x86472c);
+        else if(leather)tmp.setHex(0x4f2d1c);
+        else if(bronze)tmp.setHex(0xc9a16a);
+        else if(color===0x4d5355)tmp.setHex(0x676d70);
+        c.setXYZ(j,tmp.r,tmp.g,tmp.b);
+      }
+      geo.setAttribute('uv',new T.BufferAttribute(uv,2));
+      const w=512,h=256,albedo=new Uint8Array(w*h*4),orm=new Uint8Array(w*h*4);
+      let seed=1860;
+      const rnd=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
+      for(let i=0;i<w*h;i++){
+        const x=i%w,y=(i/w)|0,strip=y>>6,grain=sin(y*2.18+1.33*sin(.052*x+.188*y)+2.08*sin(x*.027-.065*y));
+        const mark=sin(y*.46+.82*sin(.036*x-.12*y)+1.56*sin(.025*x+.13*y));
+        const noise=rnd(),wear=rnd()>.984?42:0;
+        const k=strip===0?201+grain*18+mark*29+noise*9:strip===1?204+40*noise:191+noise*28+grain*13+6*mark+wear;
+        albedo.set([k,k,k,255],i*4);
+        orm.set([255,strip===0?132+noise*20:strip===1?177+noise*46:92+noise*29+mark*9+wear,strip<2?4:strip===2?143:177,255],i*4);
+      }
+      const map=a=>{
+        const tex=keep(new T.DataTexture(a,w,h,T.RGBAFormat));tex.needsUpdate=true;
+        tex.generateMipmaps=true;tex.minFilter=T.LinearMipmapLinearFilter;tex.magFilter=T.LinearFilter;
+        return tex;
+      };
+      const grain=map(albedo),metal=map(orm);
+      const mat=keep(new T.MeshStandardMaterial({map:grain,vertexColors:true,roughnessMap:metal,metalnessMap:metal,
+        roughness:1,metalness:1,bumpMap:grain,bumpScale:.00034}));
+      gunFinish={geo,mat};
+    }
+    gun.geometry=gunFinish.geo;gun.material=gunFinish.mat;
+    return gun;
+  }
+  const library={};for(const m of glb.meshes)library[m.extras.code]=prepare(m);
+  if(!library.fr||!library.uk)throw Error('步兵模型未同时加载');
+  return function soldier(parent,french,index){
+    const art=library[french?'fr':'uk'],{g,lite,material,joints,rest:R}=art;
+    const mesh=new T.SkinnedMesh(g,material);
+    const face=french?null:prepareRedcoatFace(T,art,mesh,index,keep);
+    mesh.castShadow=mesh.receiveShadow=true;mesh.name=art.name;mesh.boundingSphere=g.boundingSphere.clone();
+    const B=joints.map((j,i)=>{const b=new T.Bone();b.name=j.name;b.position.copy(R[i]);mesh.add(b);return b});
+    mesh.bind(keep(new T.Skeleton(B)));parent.add(mesh);
+    const barrel=longGun(parent),muzzle=muzzleOf(barrel);
+    // The scarce close-up detail is concentrated on the face, collar, fingers and cuffs.
+    // Choose LOD from the last visible camera, independently for each soldier.
+    const cameraPosition=vector(),center=vector();
+    mesh.onBeforeRender=(renderer,scene,cam)=>{
+      cameraPosition.setFromMatrixPosition(cam.matrixWorld);center.setFromMatrixPosition(mesh.matrixWorld);
+      const range=cam.isPerspectiveCamera?max(13,min(52,17*cam.projectionMatrix.elements[5])):24;
+      mesh.geometry=center.distanceToSquared(cameraPosition)>range*range?lite:g;
+    };
+    const handDirs=[5,8].map((id,i)=>art.palm[i]?vector(...art.palm[i]).sub(R[id+2]).normalize():
+                                    vector(i?-.29:.29,-.94,.13).normalize());
+    const basis=new T.Matrix4(),sAxis=vector(),normal=vector();
+    // Build an orthonormal frame from the long axis of a limb and its palm direction.
+    function orient(q,axis,face){
+      sAxis.crossVectors(face,axis).normalize();
+      normal.crossVectors(axis,sAxis).normalize();
+      q.setFromRotationMatrix(basis.makeBasis(sAxis,normal,axis));
+      return q;
+    }
+    const thumb=vector(0,0,1);
+    const origHand=handDirs.map(d=>orient(new T.Quaternion(),d,thumb).invert());
+    const limb={};
+    for(const n of [5,8,11,14]){
+      const upper=R[n+1].clone().sub(R[n]),lower=R[n+2].clone().sub(R[n+1]);
+      limb[n]={a:upper.length(),b:lower.length(),u:upper.normalize(),v:lower.normalize()};
+    }
+    const axis=vector(),pole=vector(),aim=vector();
+    function solve(n,target,bend){
+      const h=B[n],k=B[n+1],tip=B[n+2],m=limb[n];
+      axis.subVectors(target,h.position);
+      if(n>=11){
+        // A rear step can slide forward at the end of a lunge. Keep the boot
+        // touching the floor, without stretching either thigh or the shin.
+        const reach=(m.a+m.b)*.998,range=sqrt(max(0,reach*reach-axis.x*axis.x-axis.y*axis.y));
+        if(abs(axis.z)>range){axis.z=(axis.z<0?-1:1)*range;target.z=h.position.z+axis.z}
+      }else{
+        const distance=axis.length(),excess=max(0,distance-.997*(m.a+m.b));
+        if(excess>0){h.position.addScaledVector(axis,min(.051,excess)/distance);axis.subVectors(target,h.position)}
+      }
+      const raw=axis.length(),d=max(abs(m.a-m.b)+.001,min(raw,(m.a+m.b)*.9997));
+      axis.normalize();pole.copy(bend).addScaledVector(axis,-bend.dot(axis)).normalize();
+      const span=(d*d+m.a*m.a-m.b*m.b)/(2*d);
+      // The wrist stays fixed to the stock even at maximum reach.
+      k.position.copy(h.position).addScaledVector(axis,span+.5*(raw-d)).addScaledVector(pole,sqrt(max(0,m.a*m.a-span*span)));
+      tip.position.copy(target);
+      h.quaternion.setFromUnitVectors(m.u,aim.subVectors(k.position,h.position).normalize());
+      k.quaternion.setFromUnitVectors(m.v,aim.subVectors(tip.position,k.position).normalize());
+    }
+    const rel=R.map((v,k)=>v.clone().sub(R[k===5||k===8||k===3?2:k===4?3:0]));
+    function branch(i,k){B[i].position.copy(rel[i]).applyQuaternion(B[k].quaternion).add(B[k].position)}
+    const pelvis=B[0],waist=B[1],chest=B[2],neck=B[3],head=B[4];
+    const palm=vector(),wrist=vector(),dir=vector(),hint=vector(),bend=vector(),ankle=vector();
+    const loose=vector(),roll=new T.Quaternion(),dropEuler=new T.Euler();
+    const old=vector(),inverse=new T.Quaternion(),side=(index%2?1:-1);
+    function pose(phase,run,kick,fall,pitch,kneel,cover,step,load,draw,thrust,stun,reaction){
+      face?.(phase,run,kick,fall,draw,thrust,stun,reaction);
+      const flinch=reaction?.flinch||0,twist=reaction?.twist||0,buckle=reaction?.buckle||0,land=reaction?.land||0;
+      const hitSide=reaction?.side||side,breath=.0036*sin(phase*.23+.51*index);
+      const stride=sin(phase),cycle=cos(phase),covering=.107*kneel+.113*cover,pace=run+abs(step)*.48;
+      const relax=min(1,max(0,(fall-.082)*1.14)),free=relax*relax*(3-2*relax);
+      const hipDrop=-.028-.028*pace-.021*cover-.035*buckle;
+      const footLift=step*step*(.011*cos(2*phase)-.007);
+      // Replace the old baked stance's bounce by the contact rhythm of this rig.
+      const offset=(.025+.025*cos(phase*2)-.011*sin(phase*2)-.04*stride-.004*cycle-.008*sin(phase*3))*run;
+      const bob=.016*pace*cos(2*phase)-offset-footLift;
+      const lean=.076+.105*pace+.162*cover+.121*kneel+.077*thrust+.25*buckle-.11*flinch-.12*stun-.053*kick;
+      const wind=-.385+.132*run-.107*step-.31*draw+.259*thrust-.17*load+hitSide*.29*twist+.158*fall+.077*stride*run;
+      pelvis.position.copy(R[0]);pelvis.position.y+=hipDrop+bob+.062*fall;
+      pelvis.position.z+=-.084*kneel-.054*cover-.047*flinch-.066*free;
+      pelvis.rotation.set(.032+.091*kneel,-.18+.124*run*stride-.074*step,.014*pace*stride,'YXZ');
+      branch(1,0);branch(2,0);
+      waist.rotation.set(lean*.51,wind*.45,-.026*stride*pace+.09*hitSide*twist,'YXZ');
+      waist.position.z+=lean*.039;
+      chest.rotation.set(lean,wind,hitSide*.15*twist+.124*load-.054*stride*pace+.04*step+.087*draw,'YXZ');
+      chest.position.y+=breath-.005*run-.67*covering-.016*flinch;
+      chest.position.z+=lean*.22-.037*kick+.051*thrust-.044*draw;
+      branch(3,2);branch(5,2);branch(8,2);
+      neck.rotation.set(.114+.045*run-.62*pitch+.114*load-.13*flinch,wind*.34,.146-.11*run,'YXZ');
+      const sight=(1-run)*(1-kneel)*(1-draw)*(1-thrust)*(1-stun)*(1-fall);
+      neck.position.x-=.027*(1-run)-.022*load+.011*sight;
+      neck.position.y-=.016*sight;
+      neck.position.z+=.016*sight;
+      neck.position.z+=.028;
+      branch(4,3);
+      head.position.x-=.009*(1-run);
+      head.rotation.set(.079+.052*run-.86*pitch+.39*load+.117*cover+.046*kick-.19*flinch+.21*buckle-.225*stun+.26*fall-.129*land,
+        .025*sin(phase*.23)-.05*draw-.17*load+hitSide*(.24*twist+.14*fall),
+        .178-.134*run-.105*kneel+hitSide*(.22*flinch+.18*fall),'YXZ');
+      // Butt seated at the right collarbone, gun clear of face and belt during reload.
+      const gunY=chest.position.y+.079+.043*sight-.18*run-.105*cover-.113*kneel-.039*load-.023*buckle-.125*fall;
+      const gunZ=chest.position.z+.025-.046*kick+.093*run+.015*sight+.025*cover+.035*load+.113*thrust-.015*draw+.065*fall;
+      barrel.position.set(chest.position.x-.102+.027*run+.054*load+.033*draw-.165*side*fall,gunY,gunZ);
+      const muzzlePitch=-pitch-.111*kick+.325*run-.25*kneel-.36*load+.096*cover+.31*draw-.146*thrust-.258*stun+breath+.065*pace*cycle;
+      barrel.rotation.set(muzzlePitch-.32*flinch+.46*buckle+.43*fall,
+        .018+.43*run-.126*draw+.42*kneel-.136*thrust+side*.79*fall+hitSide*.24*twist,
+        -.046-.25*run-.56*load-.23*draw+.13*stun+hitSide*(.31*flinch-.53*fall),'YXZ');
+      // IK contacts: front hand cradles the fore-end; trigger hand works the lock.
+      for(let i=0;i<2;i++){
+        const n=i?8:5;
+        if(i){
+          palm.set(-.047-.038*load,-.058+.091*load,.278+.074*load);
+          dir.set(.061,-.34+.31*load,1).normalize();hint.set(-.03,1,-.13);
+          bend.set(-.92,-.79-.23*run,-.36);
+        }else{
+          palm.set(french?-.012:.003,-.067,.506-.11*run-.075*load-.085*thrust);
+          dir.set(-.91,.01,.34).normalize();hint.set(.34,.13,1);
+          bend.set(.13,-1,.16);
+        }
+        dir.applyQuaternion(barrel.quaternion);hint.applyQuaternion(barrel.quaternion);
+        const h=B[n+2];
+        orient(h.quaternion,dir,hint).multiply(origHand[i]);
+        wrist.copy(palm).applyQuaternion(barrel.quaternion).add(barrel.position).addScaledVector(dir,-.078);
+        if(free>0){
+          const flank=i?-1:1;
+          wrist.lerp(loose.set(flank*(.34+.065*flank*hitSide),.978+.072*flank*hitSide,-.142),free);
+          roll.setFromEuler(dropEuler.set(.07,-flank*.27,flank*.63));
+          h.quaternion.slerp(roll,free);
+          bend.lerp(loose.set(flank*.57,.07,-.74),free);
+        }
+        solve(n,wrist,bend);
+      }
+      if(free>0){
+        barrel.position.lerp(loose.set(hitSide*.363,.963,-.189),free);
+        roll.setFromEuler(dropEuler.set(-.297,hitSide*1.566,hitSide*1.35,'YXZ'));
+        barrel.quaternion.slerp(roll,free);
+      }
+      inverse.copy(parent.quaternion).invert();
+      for(let i=0;i<2;i++){
+        const n=i?14:11,s=i?-1:1,lift=max(0,s*cycle);
+        branch(n,0);
+        const raised=lift*(.138*run+.092*abs(step));
+        const z=.154*s*(1-run)+.292*run*stride*s+.022*step-.069*(1-s)*kneel+.11*thrust*s+.051*draw*s;
+        const x=s*(.151+cover*.028+step*.14*stride-.049*run);
+        const tipDown=.26*raised+.196*lift*run+.53*kneel*i;
+        ankle.set(x,R[n+2].y+.002+raised+.162*sin(tipDown),z);
+        if(i)ankle.z-=.27*kneel;
+        old.copy(ankle);old.y+=.059*fall;old.z-=.12*fall;
+        ankle.sub(parent.position).applyQuaternion(inverse).lerp(old,fall);
+        bend.set(s*.12+.092*step,-.07,1);
+        solve(n,ankle,bend);
+        B[n+2].rotation.set(tipDown+.225*fall,.12*s-.078,.061*step+.215*s*fall,'YXZ');
+        B[n+2].quaternion.premultiply(inverse);
+      }
+    }
+    return {pose,muzzle};
+  };
+}

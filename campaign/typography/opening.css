@@ -1,0 +1,21 @@
+/* Local subsets from the same OFL sources as the bundled garden typefaces.
+   The text fonts also cover the campaign characters missing from the garden. */
+@font-face{font-family:YuanMark;src:url(YuanMark.woff2) format("woff2");font-display:block}
+@font-face{font-family:YuanText;src:url(YuanText.woff2) format("woff2");font-display:block}
+@font-face{font-family:YuanInscription;src:url(YuanInscription.woff2) format("woff2");font-display:block}
+#boot{
+ --f:"YuanText","YuanSong","Songti SC","STSong","SimSun","Noto Serif CJK SC",serif;
+ --kai:"YuanInscription","YuanKai","Kaiti SC","STKaiti","KaiTi",var(--f);
+ --title:"YuanMark",var(--kai);
+}
+#boot::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,#03161440,transparent 65%),linear-gradient(0deg,#02110f4d,transparent 50%)}
+#boot h2{font-size:clamp(56px,6.2vw,104px);margin:.12em 0 .16em -.04em;line-height:1.14;letter-spacing:.065em;color:#ffedc3;text-shadow:0 3px 6px #120e0bb0}
+#boot .arrival>p:first-of-type{letter-spacing:.15em;line-height:1.65}
+#boot .arrival small{letter-spacing:.14em}
+#boot .controls{grid-template-columns:repeat(3,max-content);column-gap:1.45em}
+#boot .controls span{white-space:nowrap}
+@media(max-height:510px){#boot h2{font-size:clamp(36px,14vh,58px)}}
+@media(max-width:500px){
+ #boot::before{background:linear-gradient(0deg,#01151180,#04181366 62%,transparent)}
+ #boot .controls{column-gap:1em}
+}

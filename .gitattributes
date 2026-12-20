@@ -1,0 +1,12 @@
+* text=auto eol=lf
+*.bin binary
+*.woff2 binary
+*.zlib binary
+*.png binary
+*.jpg binary
+*.webp binary
+*.glb binary
+garden/assets/* binary
+garden/garden.html.in linguist-generated=true
+campaign/textures.js linguist-generated=true
+pace/*.json linguist-generated=true

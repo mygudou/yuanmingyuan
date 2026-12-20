@@ -1,0 +1,4 @@
+Face geometry in facialRig.js adapts the topology and depth of canonical_face_model.obj from Google MediaPipe.
+Source https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/modules/face_geometry/data/canonical_face_model.obj
+Copyright Google LLC and the MediaPipe Authors. Distributed under the Apache License 2.0, reproduced in LICENSE-mediapipe.txt.
+Changes for this game include trimming polygons, adjusting depth and fitting new actor-specific geometry, UVs, eyes, mouths and expressions.

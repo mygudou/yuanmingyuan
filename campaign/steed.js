@@ -1,0 +1,299 @@
+// 枣红只有一个实体。人下马后马沿脚印跟来，不依附于当前任务或摄像机。
+function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
+ const {hypot,atan2,cos,sin,PI,abs,min,max,exp}=Math;
+ const mix=(a,b,k)=>a+(b-a)*k,turn=(a,b,k)=>a+atan2(sin(b-a),cos(b-a))*k;
+ const ease=(t,a,b)=>{const f=min(1,max(0,(t-a)/(b-a)));return f*f*(3-2*f)};
+ const dist=(a,b)=>hypot(a.x-b.x,a.z-b.z);
+ const bearing=(a,b)=>atan2(b.x-a.x,a.z-b.z);
+ const home={x:0,y:0,z:0,dir:0};
+ const route=[[0,0],[0,0]],guide=makeGardenGuide(nav,streets,route);
+ const trail=[];
+ let phase='absent',tie=null,travel=null,speed=0,hoof=0,still=0,wait=0,stuck=0,calm=0;
+ const free=(x,z,y)=>nav.clear(x,z,y,.4)&&streets.free(x,z,.38);
+ function line(a,b){
+   const d=dist(a,b);
+   if(d>22||abs(a.y-b.y)>d*.86+.42)return false;
+   const n=max(1,Math.ceil(d/.19));let y=a.y;
+   for(let i=1;i<=n;i++){
+     const x=mix(a.x,b.x,i/n),z=mix(a.z,b.z,i/n);
+     if(!free(x,z,y))return false;
+     y=nav.floor(x,z,y)
+   }
+   return abs(y-b.y)<.38
+ }
+ function local(o,x,z){
+   const X=o.x-cos(o.dir)*x+sin(o.dir)*z,Z=o.z-sin(o.dir)*x-cos(o.dir)*z;
+   return {x:X,y:nav.floor(X,Z,o.y),z:Z,dir:o.dir}
+ }
+ function clear(){
+   if(travel)rider.g.userData.pillion=null;
+   guide.reset();trail.length=0;travel=null;speed=still=wait=stuck=calm=hoof=0;
+ }
+ function set(q,state){
+   clear();Object.assign(home,{x:q.x,y:q.y,z:q.z,dir:q.dir});phase=state
+ }
+ function park(p,distances,state,sides=[1.45,-1.45,.94,-.94,0]){
+   for(const d of distances)for(const x of sides){
+     const a=local(p,x,d);
+     if(dist(p,a)>1.14&&line(p,a)){set(a,state);return}
+   }
+   // Narrow gate. Test the adjacent ground instead of placing it across a wall.
+   for(let i=0;i<12;i++){
+     const a=local(p,1.28*sin(i*PI/6),1.28*cos(i*PI/6));
+     if(line(p,a)){set(a,state);return}
+   }
+   set(p,state)
+ }
+ function restore(p,state){
+   clear();phase=state;if(tie)tie.root.visible=false;
+   if(state==='follow')park(p,[1.75,-1.8,-2.8],state);
+   else set(p,state)
+ }
+ function tether(task){
+   if(phase==='tethered')return;
+   const post={x:task.x,y:nav.floor(task.x,task.z),z:task.z,dir:-PI/2};
+   // North of the hitch: the approach from the south shows the whole horse.
+   park(post,[.34,-.4,1.5,-1.5],'tethered',[-1.45,1.45,-.94,.94]);
+   if(!tie)tie=makeBridgeTie(T,horse);
+   tie.root.visible=true
+ }
+ function onShore(p,path,i){
+   const dest=path[i+1],a={...p,dir:atan2(dest[0]-p.x,p.z-dest[1])};
+   park(a,[8,6,4,2],'coming');
+   home.dir=bearing(home,p);
+   wait=.46
+ }
+ function own(){phase='follow';wait=1.8}
+ function call(){
+   if(phase!=='coming')sound.play('whistle');
+   phase='coming';wait=0;calm=0
+ }
+ function release(p,path,i){
+   // Follow the actual bank until the player boards. The crossing is the
+   // only point where the independently travelling horse changes shores.
+   clear();phase='leaving';
+   for(const [x,z] of path.slice(i,i+5))trail.push({x,z,y:nav.floor(x,z)});
+ }
+ function near(p){return !travel&&(phase==='follow'||phase==='coming')&&dist(home,p)<=2.86&&line(home,p)}
+ function status(p){
+   return {phase,visible:horse.g.visible&&horse.g.parent.visible,owned:!['absent','tethered'].includes(phase),
+     x:home.x,y:home.y,z:home.z,distance:dist(home,p),canMount:near(p)}
+ }
+ const hitch=()=>phase==='leaving'||phase==='away';
+ function sideSpot(p,mount){
+   const side=(p.x-home.x)*cos(home.dir)+(p.z-home.z)*sin(home.dir)>0?-1:1;
+   for(const h of [side,-side])for(const z of [-.14,.26,-.58]){
+     const edge=local(home,h*.77,z),end=local(home,h*1.28,z);
+     if(!line(home,edge)||mount&&!line(p,edge))continue;
+     return {side:h,edge,end:mount?{...p}:line(edge,end)?end:edge}
+   }
+   return null
+ }
+ function start(p,mount,done){
+   if(travel||mount&&!near(p))return false;
+   if(!mount)set(p,'mounted');
+   const approach=sideSpot(p,mount);
+   if(!approach)return false;
+   const walk=dist(approach.end,approach.edge);
+   clear();phase=mount?'mounting':'dismounting';
+   travel={...approach,elapsed:0,walk:walk/3.65,span:1.22+walk/3.65,mount,done,dir:p.dir,step:0};
+   p.speed=0;sound.play('ready');
+   animate(0,p);return true
+ }
+ function animate(dt,p){
+   const a=travel;
+   a.elapsed+=dt;
+   const t=a.mount?a.elapsed-a.walk:1.22-a.elapsed;
+   const walk=a.walk?ease(t,-a.walk,0):1,rise=ease(t,.18,.75),swing=ease(t,.42,.99);
+   const lift=sin(PI*ease(t,.18,1.05)),weight=ease(t,.08,.81);
+   a.rise=rise;a.swing=swing;a.t=t;a.lift=lift;
+   const x=mix(a.end.x,a.edge.x,walk),z=mix(a.end.z,a.edge.z,walk);
+   p.x=mix(x,home.x,swing);p.z=mix(z,home.z,swing);
+   p.y=nav.floor(p.x,p.z,home.y);
+   const heading=a.walk>.025?bearing(a.end,a.edge):a.dir;
+   const pivot=turn(heading,home.dir+a.side*.56,ease(t,-min(.21,a.walk),.08));
+   p.dir=turn(pivot,home.dir,ease(t,.07,.74));p.speed=0;
+   a.shift=(horse.saddleY-.98+home.y-p.y)*rise+.155*lift-.069*sin(PI*ease(t,.04,.34));
+   a.hold=ease(t,-.12,.18)*(1-ease(t,.86,1.18));
+   a.walkSpeed=t<0?min(3.1,abs(walk-a.step)*a.walk*3.65/max(dt,.01)):0;a.step=walk;
+   if(!a.stirrup&&(a.mount?t>.21:t<.86)){a.stirrup=true;sound.play('step')}
+   if(!a.land&&(a.mount?t>.91:t<.18)){a.land=true;sound.hoof(.68)}
+   rider.g.userData.pillion={lean:.38*a.hold,bank:-a.side*.249*lift,twist:-a.side*.25*a.hold,fold:weight};
+   if(a.elapsed+1e-6<a.span)return;
+   const q=a.mount?home:a.end;
+   Object.assign(p,{x:q.x,y:q.y,z:q.z,dir:home.dir,speed:0});
+   clear();phase=a.mount?'mounted':'follow';wait=.7;
+   a.done(a.mount)
+ }
+ // The near foot loads the stirrup before the outside boot sweeps over the
+ // cantle. Use the existing two-bone IK solvers on the rider's own skeleton.
+ const data=rider.g.userData,foot=data.storyFoot,grip=data.storyHold;
+ const vec=new T.Vector3();
+ // Targets are fixed in saddle space, then transformed to the moving
+ // skeleton. Otherwise wrists climb into the air with the rider's chest.
+ function contact(x,y,z){
+   const seat=local(home,x,z),root=rider.g.position;
+   const dx=seat.x-root.x,dz=seat.z-root.z,r=rider.g.rotation.y;
+   return vec.set(cos(r)*dx-sin(r)*dz,home.y+y-root.y,sin(r)*dx+cos(r)*dz)
+ }
+ data.storyFoot=(s,leg,pole)=>{
+   if(!travel)return foot?.(s,leg,pole);
+   const a=travel,near=s===a.side,t=a.t;
+   const weight=ease(t,near?-.05:.17,near?.28:.53);
+   // The boot on the inside stays in the iron. The opposite leg swings
+   // behind the saddle before both heels come down to the same height.
+   const cross=ease(t,.39,.99),arc=sin(PI*cross);
+   const x=near?s*.369:a.side*mix(.67,-.369,cross);
+   const y=horse.saddleY-.645-(near?.15*(1-a.rise):.41*(1-a.rise))+(near?0:.917*arc);
+   const toe=contact(x,y,near?-.025:-.025-(1-cross)*.145-arc*.50);
+   leg.foot.lerp(toe.sub(leg.hip).clampLength(.16,.828).add(leg.hip),weight);
+   leg.roll=-.073*weight;leg.yaw=s*.21*weight;
+   pole.x+=s*.25*weight
+ };
+ data.storyHold=(s,arm,pole)=>{
+   if(!travel)return grip?.(s,arm,pole);
+   const a=travel,side=a.side,front=s!==side;
+   const w=ease(a.t,-.32,.075),finish=ease(a.t,.64,1.09);
+   const anchorX=mix(side*(front?.16:.26),.13*s,finish);
+   const anchorZ=mix(front?.285:-.21,.415,finish);
+   const palm=contact(anchorX,horse.saddleY+(front?.092:.021)+finish*.118,anchorZ);
+   palm.sub(arm.shoulder).clampLength(.13,.558).add(arm.shoulder);
+   arm.wrist.set(.226*s,.86,.096*sin(a.elapsed*12)*s).lerp(palm,w);
+   pole.x+=s*.21*w
+ };
+ const hand=data.storyGrip;
+ data.storyGrip=(s,obj,support,i)=>{
+   if(!travel)return hand?.(s,obj,support,i);
+   const fingers=support.tools[i]?.mesh?.morphTargetInfluences;
+   if(fingers){fingers.fill(0);fingers[4]=.24+.62*ease(travel.t,-.15,.08)}
+ };
+ function view(){
+   const a=travel,sign=a.side;
+   const centre=local(home,sign*.38,.03),y=home.y+1.27+.18*a.rise;
+   const target=new T.Vector3(centre.x,y,centre.z);
+   // Keep one selected side of the horse for the whole shot.
+   if(!a.angle){
+     let score=-1;
+     for(const [x,z] of [[4.25,2.36],[4.66,-1.64],[3.32,3.54],[2.52,-4.3],[-4.3,2.3]]){
+       const q=local(home,x*sign,z),room=nav.cameraReach(target,new T.Vector3(q.x,y+.74,q.z)),v=min(4.65,room)-(x<0?1.3:0);
+       if(v>score){score=v;a.angle=[x,z]}
+       if(score>4.53)break
+     }
+   }
+   const [x,z]=a.angle,q=local(home,x*sign,z-.43*a.swing);
+   const eye=new T.Vector3(q.x,home.y+2.03-.28*a.lift,q.z);
+   const len=eye.distanceTo(target),r=max(.36,min(len,nav.cameraReach(target,eye)-.075));
+   const lens=min(87,(cam.aspect<1?59:43)+max(0,4.4-r)*11);
+   cam.position.copy(target).lerp(eye,r/len);cam.lookAt(target);
+   cam.userData.lens=cam.fov=lens;cam.updateProjectionMatrix();cam.updateMatrixWorld(true)
+ }
+ function follow(dt,p,leaping,quiet){
+   if(tie?.root.visible&&phase!=='tethered'&&dist(tie.root.position,p)>52)tie.root.visible=false;
+   if(phase==='mounted'){Object.assign(home,{x:p.x,y:p.y,z:p.z,dir:p.dir});return}
+   const called=phase==='coming',leaving=phase==='leaving';
+   if(!leaving&&!called&&phase!=='follow')return;
+   wait=max(0,wait-dt);still-=dt;
+   const gap=dist(home,p);
+   if(!leaving&&!leaping&&(!trail.length||dist(p,trail.at(-1))>.53)){
+     trail.push({x:p.x,y:p.y,z:p.z});if(trail.length>120)trail.shift()
+   }
+   if(wait>0||leaping&&!trail.length)return;
+   if(!leaving&&still<=0){
+     still=.21;calm=!leaping&&gap<12&&line(home,p)?1:0;
+     if(calm){trail.length=0;trail.push({x:p.x,y:p.y,z:p.z});guide.reset()}
+     else for(let i=min(14,trail.length-1);i>0;i--)if(line(home,trail[i])){trail.splice(0,i);break}
+   }
+   while(trail.length&&dist(home,trail[0])<.16)trail.shift();
+   if(!trail.length){speed=0;return}
+   const dest=trail[0];
+   if(called&&calm&&gap<2.25){phase='follow';speed=0;wait=.45;return}
+   const stop=leaving||trail.length>1&&!calm?0:called?1.95:quiet?5.2:3.22;
+   const d=dist(home,dest);
+   if(d<stop+.08){speed=0;return}
+   // Normally the horse can use the footsteps directly. Pathfind only at
+   // jumped obstacles, temporary barricades or an actual lost trail.
+   let x=dest.x,z=dest.z;
+   if(stuck>.16||!calm&&route[1][0]===x&&route[1][1]===z){
+     if(route[1][0]!==x||route[1][1]!==z){
+       guide.reset();route[0]=[home.x,home.z];route[1]=[x,z]
+     }
+     guide.update(home,1,1,dt,stuck>.5?.2:0,false);
+     if(guide.waiting)return;
+     [x,z]=guide.target(1)
+   }
+   const want=atan2(x-home.x,home.z-z),l=hypot(x-home.x,z-home.z);
+   home.dir=turn(home.dir,want,1-exp(-dt*8));
+   const goal=min(leaving?8.9:called?8.4:7.1,(d-stop)*2.86+.26);
+   speed=mix(speed,goal,1-exp(-dt*6.4));
+   const step=min(l,max(0,d-stop),speed*dt)*(abs(sin((want-home.dir)*.5))>.63?.18:1);
+   const next={x:home.x+step*sin(want),z:home.z-step*cos(want)};
+   next.y=nav.floor(next.x,next.z,home.y);
+   if(!line(home,next)){
+     stuck+=dt;
+     // Preserve the free component of a diagonal step at a corner, also
+     // when the frame interval is too short to clear it in one stride.
+     for(const [x,z] of [[home.x,next.z],[next.x,home.z]]){
+       if(hypot(x-home.x,z-home.z)<.015*step)continue;
+       const slide={x,z,y:nav.floor(x,z,home.y)};
+       if(line(home,slide)){Object.assign(home,slide);return}
+     }
+     speed=0;return
+   }
+   Object.assign(home,next);stuck=0;
+   if((hoof+=step)>.98){hoof%=.98;if(gap<14)sound.hoof(min(.66,2.4/max(1,gap)))}
+ }
+ function draw(dt,time){
+   if(phase==='absent'||phase==='away')return;
+   const q=home;
+   horse.g.visible=true;horse.g.position.set(q.x,q.y,q.z);horse.g.rotation.set(0,PI-q.dir,0,'YXZ');
+   horse.pose(dt,speed,time,{ride:false,rest:phase==='follow'&&!wait&&speed<.1&&!(tie?.root.visible&&dist(q,tie.root.position)<3),floor:(x,z)=>max(-.14,min(.16,local(q,x,z).y-q.y))});
+   if(tie?.root.visible)tie.pose(dt,phase==='tethered')
+ }
+ return {restore,tether,own,call,release,onShore,status,near,start,animate,follow,draw,view,
+   get phase(){return phase},get motion(){return travel},get horse(){return home},get away(){return hitch()}};
+}
+
+// The west finial of the actual East Stone Bridge. A short lead clips onto
+// the bit. When unhooked it drops down the post instead of following the horse.
+function makeBridgeTie(T,horse){
+ const root=new T.Group();root.name='东石桥 · 拴马绳';
+ root.position.set(716.254,1.259,1154.8);horse.g.parent.add(root);
+ const cord=new T.MeshStandardMaterial({color:0xa43c20,roughness:.83});
+ const metal=new T.MeshStandardMaterial({color:0xd59b51,metalness:.57,roughness:.35});
+ function mesh(g,m){
+   const a=new T.Mesh(g,m);root.add(a);return a
+ }
+ for(const y of [-.039,-.007,.025]){
+   const coil=mesh(new T.TorusGeometry(.143,.016,7,36),cord);
+   coil.rotation.x=Math.PI/2;coil.position.y=y
+ }
+ const knot=mesh(new T.TorusGeometry(.029,.014,7,14),cord);
+ knot.position.set(.151,.007,.021);knot.rotation.y=1.23;
+ const bit=mesh(new T.TorusGeometry(.029,.009,7,14),metal);
+ const line=new T.CylinderGeometry(.013,.013,1,8),pieces=Array.from({length:12},()=>mesh(line,cord));
+ const a=new T.Vector3(),b=new T.Vector3(),d=new T.Vector3(),up=new T.Vector3(0,1,0);
+ const end=new T.Vector3(),hook=new T.Vector3(.153,.016,.015);
+ let release=0;
+ function pose(dt,tied){
+   if(!tied&&release>=1)return;
+   if(tied){
+     release=0;
+     end.set(.096,-.432,.4);horse.head.localToWorld(end);end.sub(root.position)
+   }else release=Math.min(1,release+dt/.64);
+   const w=release*release*(3-2*release),s=Math.sin(Math.PI*release);
+   bit.position.copy(end).lerp(b.set(.18,-.605,.063),w);
+   bit.position.x+=.565*s;bit.position.z+=.163*s;
+   bit.rotation.set(.17,-.51+w,.26+s);
+   a.copy(hook);
+   for(let i=0;i<pieces.length;i++){
+     const t=(i+1)/pieces.length,f=Math.sin(Math.PI*t);
+     b.copy(hook).lerp(bit.position,t);
+     b.x+=f*(.139*(1-w)+.04*s);b.y-=f*(.051*(1-w)+.097*s);
+     b.z+=f*(.033+.08*s);
+     const p=pieces[i];p.position.copy(a).lerp(b,.5);
+     d.subVectors(b,a);p.scale.y=d.length()+.004;p.quaternion.setFromUnitVectors(up,d.normalize());
+     a.copy(b)
+   }
+ }
+ return {root,pose}
+}

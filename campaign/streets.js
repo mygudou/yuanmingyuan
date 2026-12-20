@@ -1,0 +1,397 @@
+// 清末巷战。局部 +Z 朝向来路，X 轴沿掩体。正面矮箱可作依托，另一边是高木障。
+// 伏兵的站姿射击点始终保留原战役验证过的站位，只有收身和装填时横移。
+function makeStreets(T,layer,nav,path){
+  const {abs,min,max,hypot,sin,cos,atan2}=Math;
+  const unit=t=>max(0,min(t,1)),smooth=t=>(t=unit(t),t*t*(3-2*t));
+  const root=new T.Group(),obstacles=[],frames=[];
+  root.name='墙下 · 巷战';layer.add(root);
+  let designs,previous=null;
+  // A single rectangular prism test is used for the player's muzzle, incoming
+  // fire, AI perception and the two legs of the player's aiming ray.
+  function intersect(a,b,o,len){
+    const dx=a.x-o.x,dz=a.z-o.z,X=b.x-a.x,Z=b.z-a.z;
+    let u=0,v=1;
+    function slab(p,d,h){
+      if(abs(d)<1e-8)return abs(p)<=h;
+      const t=(-h-p)/d,s=(h-p)/d;
+      u=max(u,min(t,s));v=min(v,max(t,s));return u<=v;
+    }
+    if(!slab(dx*o.c-dz*o.s,X*o.c-Z*o.s,o.w))return len;
+    if(!slab(dx*o.s+dz*o.c,X*o.s+Z*o.c,o.d))return len;
+    if(!slab(a.y-o.y,b.y-a.y,o.h))return len;
+    return len*u;
+  }
+  function reach(a,b,len=a.distanceTo(b)){
+    let distance=len;
+    for(const o of obstacles)distance=min(distance,intersect(a,b,o,len));
+    return distance;
+  }
+  function inside(x,z,r,o){
+    const i=x-o.x,j=z-o.z;
+    if(abs(i)>1.5+r||abs(j)>1.5+r)return false;
+    const dx=max(0,abs(i*o.c-j*o.s)-o.w),dz=max(0,abs(i*o.s+j*o.c)-o.d);
+    return dx*dx+dz*dz<r*r;
+  }
+  function free(x,z,r=.34){
+    for(const o of obstacles)if(inside(x,z,r,o))return false;
+    return true;
+  }
+  function clear(){
+    root.visible=false;root.clear();obstacles.length=frames.length=0;
+  }
+  function activate(frame){
+    const {x,y,z,s,c,side,kind,parts}=frame;
+    if(!designs)designs=streetModels(T);
+    const mesh=designs[kind].clone();
+    mesh.position.set(x,y,z);mesh.scale.x=side;mesh.rotation.y=atan2(s,c);
+    root.add(mesh);obstacles.push(...parts);frames.push(frame);
+    root.visible=true;
+  }
+  const at=(o,u,v)=>({x:o.x+u*o.c+v*o.s,z:o.z-u*o.s+v*o.c});
+  // Keep normal route segments, 6 m turn shortcuts and junctions clear. A
+  // dropped checkpoint or a lateral player offset must not spawn a box on them.
+  function clearRoad(o,task){
+    const safe=(x,z,X,Z)=>{
+      const i=X-x,j=Z-z,k=unit(((o.x-x)*i+(o.z-z)*j)/max(.0001,i*i+j*j));
+      return hypot(o.x-x-i*k,o.z-z-j*k)>hypot(o.w,o.d)+.88;
+    };
+    const last=min(path.length-1,task.i+2),start=max(0,task.i-80);
+    for(let i=start+1;i<=last;i++){
+      const [x,z]=path[i-1],[X,Z]=path[i];
+      if(!safe(x,z,X,Z))return false;
+      if(i<last){
+        const scale=min(1,6/max(.01,hypot(x-X,z-Z)));
+        if(!safe(X+(x-X)*scale,Z+(z-Z)*scale,...path[i+1]))return false;
+      }
+    }
+    return true;
+  }
+  function makeFrame(e,task,p,foes,s,c,side,kind,probes){
+    const [px,pz]=e.home,py=nav.floor(px,pz);
+    const q={x:px+s*.98+c*side*.98,z:pz+c*.98-s*side*.98,s,c,side,kind};
+    const y=nav.floor(q.x,q.z,py);
+    if(!Number.isFinite(y)||abs(y-py)>.12||hypot(q.x-task.x,q.z-task.z)<2.55)return;
+    const hide={x:px+c*side*.91,z:pz-s*side*.91};
+    if(!nav.line(px,pz,hide.x,hide.z,.34,py)||!free(hide.x,hide.z,.43))return;
+    const parts=[];
+    for(const [u,v,w,d,height] of [[0,0,.58,.41,kind===1?1.62:1.59],[-.93,0,.34,.38,.73]]){
+      const o={...at(q,u*side,v),s,c,y:y+height*.5-.015,w,d,h:height*.5+.015};
+      if(!clearRoad(o,task)||inside(p.x,p.z,1.28,o))return;
+      for(const other of foes){
+        if(inside(other.home[0],other.home[1],.45,o)||inside(other.x,other.z,.45,o))return;
+        if(other!==e&&hypot(hide.x-other.home[0],hide.z-other.home[1])<1.15)return;
+      }
+      for(const b of obstacles)if(hypot(o.x-b.x,o.z-b.z)<hypot(w,d)+hypot(b.w,b.d)+.51)return;
+      // Centre, corners and edge midpoints reject steep masonry, stairs, water and walls.
+      for(let a of [-w,0,w])for(let b of [-d,0,d]){
+        const l=at(o,a,b);
+        if(!nav.clear(l.x,l.z,y,.19)||abs(nav.floor(l.x,l.z,y)-y)>.093)return;
+      }
+      parts.push(o);
+    }
+    // Reject any arrangement that screens the verified firing position, or
+    // an adjacent defender, from the whole approach. Check the lowered muzzle
+    // too. Blind geometry would otherwise cause the assist to re-lock forever.
+    let hidden=false;
+    for(const other of foes){
+      const [x,z]=other.home,open={x,z,y:nav.floor(x,z)+1.15};
+      let clear=0;
+      for(const a of probes){
+        if(!parts.some(o=>intersect(a,open,o,1)<.999))clear++;
+        if(e===other&&intersect(a,{x:hide.x,z:hide.z,y:py+1.15},parts[0],1)<.999)hidden=true;
+      }
+      if(clear<(other===e?probes.length:1))return;
+    }
+    if(!hidden)return;
+    return {...q,y,parts,hide,px,pz,py,idx:e.idx};
+  }
+  // Use the direction of the final 11 m, not the player's instantaneous heading.
+  // A corner can finish in a very short segment and should still face the lane.
+  function approach(task,d=11){
+    let x=task.x,z=task.z;
+    for(let i=task.i-1;i>=0&&d>0;i--){
+      const [X,Z]=path[i],step=hypot(X-x,Z-z),k=min(1,d/max(.001,step));
+      x+=(X-x)*k;z+=(Z-z)*k;d-=step;
+    }
+    const n=hypot(x-task.x,z-task.z)||1;
+    return {x,z,s:(x-task.x)/n,c:(z-task.z)/n};
+  }
+  function set(task,foes,wave,p){
+    if(!foes.length||task.kind==='sneak'||task.obj==='royal'||task.id===111)return;
+    if(!/[廊门殿角院夹巷壁房宫阁阶庭堂墙斋寺轩]/.test(task.name))return;
+    if(wave&&previous?.id===task.id){
+      for(const f of previous.frames){
+        if(f.parts.every(o=>!inside(p.x,p.z,.62,o)&&!foes.some(e=>inside(e.x,e.z,.38,o))))activate(f);
+      }
+      return;
+    }
+    // Approach cover belongs to the player. Its silhouette and collision
+    // use the same wooden screens and chests as the opposing line.
+    if(!task.id)for(const side of [-1,1]){
+      const x=669+side*3.3,z=side>0?1197:1202,y=nav.floor(x,z);
+      const parts=[[0,.58,.41,1.59],[-.93,.34,.38,.73]].map(([u,w,d,h])=>({x:x+u*side,y:y+h*.5-.015,z,s:0,c:1,w,d,h:h*.5+.015}));
+      if(parts.every(o=>!inside(p.x,p.z,.6,o)))activate({x,y,z,parts,kind:side>0?0:2,side,s:0,c:1,player:true})
+    }
+    const approachDir=approach(task),{s,c}=approachDir;
+    const probes=[5.3,8.1,10.9,13.7].map(d=>{
+      const {x,z}=approach(task,d);
+      return {x,z,y:nav.floor(x,z)+1.32};
+    });
+    const choices=foes.filter(e=>!e.forward).map(e=>{
+      const dx=e.home[0]-task.x,dz=e.home[1]-task.z;
+      return {e,lateral:dx*c-dz*s};
+    });
+    choices.sort((a,b)=>abs(b.lateral)-abs(a.lateral));
+    for(const side of [1,-1]){
+      if(frames.length>=(task.id===0?4:2))break;
+      for(const {e,lateral} of choices){
+        if(lateral*side<1.12)continue;
+        let q;
+        for(const skew of [0,-.27,.27,-.55,.55]){
+          const angle=atan2(s,c)+skew*side;
+          q=makeFrame(e,task,p,foes,sin(angle),cos(angle),side,(task.id+frames.length)%3,probes);
+          if(q)break;
+        }
+        if(!q)continue;
+        activate(q);
+        if(!wave){
+          // A high barrier masks the waiting rifleman. He must step into the
+          // aperture in full view before he can fire through the normal AI.
+          const order=frames.filter(f=>!f.player).length-1;
+          e.street={q,wait:.08+order*.37,opened:false,open:0,range:16.8-order*2+(task.id%3),shots:0,hidden:0};
+          e.x=q.hide.x;e.z=q.hide.z;e.y=nav.floor(e.x,e.z,q.py);
+          e.cover=1;e.dir=atan2(s,c);e.trigger=1.18+.34*order;
+        }
+        break;
+      }
+    }
+    previous={id:task.id,frames:frames.slice()};
+  }
+  function update(e,dt,p,foes){
+    const f=e.street;
+    if(!f)return false;
+    const {q}=f,dist=hypot(p.x-e.x,p.z-e.z);
+    const release=()=>{e.street=null;e.check=0;e.move=e.strafe=0;return false};
+    if(e.flank>0||e.bash||e.stun||dist<4.5||dist>64&&f.opened)return release();
+    if(f.opened&&hypot(e.x-q.px,e.z-q.pz)>.075)return release();
+    if(f.opened&&!e.clear&&(f.hidden+=dt)>.36)return release();
+    if(e.clear)f.hidden=0;
+    if(f.opened&&e.reload>0&&e.fire<.51){
+      if(f.shots++||dist<6.8)return release();
+      f.opened=false;f.wait=0;
+    }
+    if(f.opened)return false;
+    e.dist=dist;e.alarm=e.clear=false;e.check=0;
+    e.dir=atan2(p.x-e.x,p.z-e.z);
+    e.strafe=e.move=0;
+    // A flank approach bypasses the barricade. Do not suppress a clear
+    // close-range shot or let a defender wait forever after the player passes.
+    const toward=(p.x-e.x)*q.s+(p.z-e.z)*q.c;
+    if(toward<0&&dist<18)return release();
+    if(dist>f.range&&!f.open&&!f.shots)return true;
+    if((f.wait-=dt)>0)return true;
+    const reload=e.reload>0;
+    if(reload)e.reload=max(0,e.reload-dt);
+    const duck=reload&&e.reload>.63,prev=f.open;
+    f.open=unit(prev+dt*(duck?-1.98:1.75));
+    const k=smooth(f.open),x=q.hide.x+(q.px-q.hide.x)*k,z=q.hide.z+(q.pz-q.hide.z)*k;
+    if(!nav.clear(x,z,e.y,.29)||!free(x,z,.3)||foes.some(o=>o!==e&&o.hp>0&&hypot(x-o.x,z-o.z)<.62))return release();
+    e.x=x;e.z=z;e.y=nav.floor(x,z,e.y);
+    e.cover=1-k;e.move=min(1,abs(prev-f.open)*.53/dt);
+    e.strafe=-q.side*Math.sign(f.open-prev)*e.move;
+    if(f.open<1)return true;
+    e.move=e.strafe=0;f.opened=true;
+    return false;
+  }
+  return {set,clear,free,reach,update,root,get frames(){return frames}};
+}
+
+// 程序生成、离线可用的三套掩体。使用同一材质与图集，每处只提交一次绘制。
+function streetModels(T){
+  const {sin,cos,PI,abs,pow}=Math,turn=2*PI;
+  let seed=18235;
+  const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  const page=document.createElement('canvas');page.width=page.height=1024;
+  const ctx=page.getContext('2d');
+  const line=(x,y,X,Y)=>{ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(X,Y);ctx.stroke()};
+  // 木纤维沿长边铺开。结疤周围纤维绕行，旧漆被细划痕磨掉。
+  for(let tile=0;tile<4;tile++){
+    ctx.save();ctx.translate(tile%2*512,(tile>>1)*512);ctx.beginPath();ctx.rect(0,0,512,512);ctx.clip();
+    ctx.fillStyle=['#c8a784','#b98967','#c5bba5','#d1c8b0'][tile];ctx.fillRect(0,0,512,512);
+    if(tile<2){
+      const knots=Array.from({length:4},()=>[70+rnd()*366,36+rnd()*440,6+rnd()*13]);
+      for(let n=0;n<2450;n++){
+        const y=rnd()*525-8,x=rnd()*693-224,w=16+400*rnd()**2;
+        ctx.lineWidth=.43+rnd()*2.11;
+        ctx.strokeStyle=rnd()<.35?'rgba(255,240,210,.21)':'rgba(44,21,12,.17)';
+        ctx.beginPath();
+        for(let i=x;i<x+w;i+=7){
+          let z=y+sin(.009*i+.11*y)*2.8+sin(.043*i+y*.067)*.91+rnd();
+          for(const [a,b,k] of knots){
+            const v=(y-b)/k;
+            z+=Math.sign(v)*k*.83*Math.exp(-v*v*.67-((i-a)/(k*2.56))**2);
+          }
+          ctx.lineTo(i,z);
+        }
+        ctx.stroke();
+      }
+      for(const [x,y,k] of knots)for(let n=0;n<10;n++){
+        ctx.strokeStyle=n%3?'rgba(62,26,12,.46)':'rgba(212,171,130,.63)';
+        ctx.lineWidth=1.4;ctx.beginPath();
+        ctx.ellipse(x+n*.58,y+.35*sin(n),k*2.1*(n+1)*.1,k*.77*(n+1)*.1,.025,0,turn);ctx.stroke();
+      }
+    }else if(tile===2){
+      for(let k=0;k<31000;k++){
+        const v=rnd()*.31+.07;
+        ctx.fillStyle=rnd()>.5?'rgba(43,38,36,'+v+')':'rgba(255,252,223,'+v+')';
+        ctx.fillRect(rnd()*512,rnd()*512,rnd()*4,rnd()*4);
+      }
+    }else{
+      for(let i=0;i<512;i+=4){
+        ctx.strokeStyle='rgba(40,33,23,.45)';ctx.lineWidth=1.22;line(0,i,512,i);line(i,0,i,512);
+        ctx.strokeStyle='rgba(255,253,223,.55)';line(0,i+1,512,i+1);line(i+1,0,i+1,512);
+      }
+    }
+    for(let i=0;i<2400;i++){
+      const x=512*rnd(),y=512*rnd();
+      ctx.strokeStyle=i%7?'rgba(35,23,16,.18)':'rgba(255,236,193,.36)';
+      ctx.lineWidth=.4+rnd()*1.7;line(x,y,x+22*rnd()**3,y+rnd()*2.1);
+    }
+    ctx.restore();
+  }
+  const map=new T.CanvasTexture(page);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+  const finish=new T.MeshStandardMaterial({map,vertexColors:true,roughness:.76,metalness:.085});
+  const V=(...v)=>new T.Vector3(...v),Y=V(0,1,0);
+  const brass=0xf6be61,iron=0x4e4441,tar=0x46322a,oak=0xbb8457,crimson=0xbe4833;
+  function build(kind){
+    const p=[],n=[],color=[],uv=[];
+    function put(g,t,tile,x=0,y=0,z=0,roll=0,pitch=0,yaw=0){
+      if(roll)g.rotateZ(roll);if(pitch)g.rotateX(pitch);if(yaw)g.rotateY(yaw);
+      g.translate(x,y,z);
+      const a=g.attributes.position,b=g.attributes.normal,c=g.attributes.uv;
+      const col=new T.Color(t),scale=.68+rnd()*.29,u=.02+rnd()*(.97-scale),v=.02+rnd()*(.97-scale);
+      for(let k=0;k<(g.index?.count??a.count);k++){
+        const i=g.index?g.index.array[k]:k,h=a.getY(i),tint=.65+.35*Math.min(1,Math.max(0,h*4));
+        p.push(a.getX(i),h,a.getZ(i));n.push(b.getX(i),b.getY(i),b.getZ(i));
+        uv.push((tile%2+u+scale*c.getX(i))*.5,(1-(tile>>1)+v+scale*c.getY(i))*.5);
+        color.push(col.r*tint,col.g*tint,col.b*tint);
+      }
+      g.dispose();
+    }
+    const timber=(x,y,z,w,h,d,t=oak,r=0,k=0)=>put(new T.BoxGeometry(w,h,d),t,k,x,y,z,r);
+    const band=(x,y,z,w,h,d,t=iron,r=0)=>timber(x,y,z,w,h,d,t,r,2);
+    const pin=(x,y,z,r=.013,t=iron)=>put(new T.SphereGeometry(r,7,4).scale(1,1,.57),t,2,x,y,z);
+    const rod=(a,b,r,t=iron,tile=2,N=9)=>{
+      const p=V(...a),q=V(...b),g=new T.CylinderGeometry(r,r,p.distanceTo(q),N);
+      g.applyQuaternion(new T.Quaternion().setFromUnitVectors(Y,q.clone().sub(p).normalize()));
+      put(g,t,tile,...p.lerp(q,.5).toArray());
+    };
+    function box(x,y,z,w,h,d,k){
+      const face=z+d*.5,rows=Math.ceil(h/.17),pitch=h/rows;
+      timber(x,y+h*.5,z,w-.02,h-.01,d-.022,tar);
+      for(let j=0;j<rows;j++){
+        timber(x,y+(j+.5)*pitch,z,w,pitch-.004,d,k?0xeeb582:0xd0a379,rnd()*.003-.0015,j%2);
+      }
+      for(const sign of [-1,1]){
+        timber(x,y+(h-.073)*(.5+.5*sign)+.037,z,w+.012,.071,d+.051,k?0x997148:oak);
+        const X=x+sign*(w*.5-.081);
+        band(X,y+h*.5,z,.049,h+.012,d+.07,iron);
+        for(const Y of [y+.033,y+h*.37,y+h-.033])pin(X,Y,face+.037,.011,0x948675);
+      }
+      if(w>.8){
+        timber(x,y+h*.5,face+.015,Math.hypot(w-.217,h-.193),.083,.029,0xcd9964,(k?-1:1)*Math.atan2(h-.193,w-.217));
+        for(let i=0;i<3;i++)rod([x-.032+i*.015,y,face+.042],[x-.032+i*.015,y+h,face+.042],.007,0xdcb781,3,6);
+        band(x,y+h*.56,face+.028,.112,.081,.032);
+        pin(x,y+h*.56,face+.049,.019,brass);
+      }
+    }
+    function sack(x,y,z,w,h,d,t,roll=0){
+      const geo=new T.SphereGeometry(1,26,14);
+      const a=geo.attributes.position,bend=(u)=>Math.sign(u)*pow(abs(u),.54);
+      for(let i=0;i<a.count;i++){
+        const X=bend(a.getX(i)),Y=bend(a.getY(i)),Z=bend(a.getZ(i));
+        const fold=.032*sin(19*X+2*Z+2*Y)+.039*sin(17*Z+Y*6)*X*X;
+        a.setXYZ(i,X*w,Y*h*(1+fold)+.015*sin(X*4.63),Z*d*(1-.27*X*X+fold));
+      }
+      geo.computeVertexNormals();put(geo,t,3,x,y,z,roll);
+      const edge=Array.from({length:13},(_,j)=>{
+        const X=j/6-1;
+        return V(x+X*w*.934,y+.014*sin(4*X)+roll*X*w,z+d*(1-.27*X*X-.12*X**8));
+      });
+      put(new T.TubeGeometry(new T.CatmullRomCurve3(edge),14,.007,5,false),0x907051,3);
+    }
+    if(kind===0){
+      box(0,0,0,1.074,.759,.688,0);
+      box(.008,.769,.021,1.04,.779,.648,1);
+      rod([-.47,.776,.387],[.45,.776,.387],.015,0xdeb990,3);
+      for(const side of [-1,1]){
+        band(side*.448,1.536,.018,.184,.041,.74);
+        band(side*.523,1.434,.018,.036,.17,.74);
+      }
+    }else if(kind===1){
+      // A torn-off, lacquered gate leaf, held upright by loose timbers.
+      for(let i=0;i<7;i++){
+        const X=(i-3)*.144,H=1.57+rnd()*.07;
+        timber(X,H/2,.062,H,.139,.173,i%2?0xc54332:0xdf4a31,PI*.5);
+      }
+      for(const sign of [-1,1]){
+        timber(sign*.502,.787,-.013,1.603,.106,.415,0xb03226,PI*.5);
+        timber(0,.81+sign*.713,.18,1.02,.128,.082,0x902820);
+        timber(sign*.408,.563,-.238,1.197,.132,.128,0x99765a,PI*.5);
+        for(let i=0;i<6;i++)pin(sign*.494,.159+i*.253,.193,.026,brass);
+      }
+      for(let i=0;i<5;i++)for(let j=0;j<5;j++)pin((i-2)*.165,.284+j*.251,.15,.028,brass);
+      for(const [y,a] of [[.302,-.11],[1.317,.151]]){
+        timber(0,y,.263,1.08,.123,.08,0xbe9564,a,1);
+        for(const s of [-1,1])pin(s*.42,y+s*.42*a,.308,.017);
+      }
+      put(new T.CylinderGeometry(.093,.093,.027,18),brass,2,-.22,.92,.193,0,PI/2);
+      pin(-.22,.92,.235,.045,brass);
+      put(new T.TorusGeometry(.075,.011,7,24),brass,2,-.22,.851,.247,0,-.145);
+      box(.012,.013,-.119,.812,.47,.461,0);
+    }else{
+      // Cart on its side. Offset the wheel, tyre and spokes from the slatted body.
+      for(let i=0;i<10;i++){
+        const top=i===9?.12:0;
+        timber(0,i*.154+.068,.025,1.07-top,.148,.473,0xb8895b,rnd()*.021-.01,1);
+      }
+      for(let s of [-1,1]){
+        timber(.448*s,.774,.06,1.596,.095,.461,0x963f34,PI*.5);
+        for(let y of [.171,.402,1.19,1.447])pin(.441*s,y,.291,.022);
+      }
+      const x=.014,y=.682,z=.338;
+      put(new T.TorusGeometry(.452,.045,7,38),oak,0,x,y,z);
+      put(new T.TorusGeometry(.49,.013,7,44),iron,2,x,y,z);
+      for(let j=0;j<14;j++){
+        const a=j*turn/14;
+        rod([x,y,z],[x+.45*sin(a),y+.45*cos(a),z],.017,0xc69158,0,7);
+      }
+      rod([x,y,.265],[x,y,.407],.084,tar,0,17);
+      pin(x,y,.415,.048,brass);
+      for(const [h,t] of [[1.262,tar],[1.302,0xe0b67b],[1.333,0xc19053]])rod([-.535,h,.305],[.535,h-.055,.305],.013,t,3);
+    }
+    if(kind!==1){
+      box(-.931,.001,.004,.625,.459,.603,kind===0);
+      sack(-.913,.579,.017,.346,.124,.31,0xba976a,.034);
+    }else{
+      for(let j=0;j<3;j++)sack(-.93,.114+.231*j,.018,.348,.13,.321,j===0?0x957144:0xae987a,.04*sin(4*j));
+    }
+    // Scuffed iron strips, small fragments and a few impact scars.
+    for(let i=0;i<18;i++){
+      const x=rnd()*1.78-1.25;
+      timber(x,.017+rnd()*.014,.41+rnd()*.083,.039+rnd()*.144,.021,.027,i%3?0xa37952:0x5a4133,.2*rnd()-.1);
+    }
+    if(kind===0||kind===1)for(let i=0;i<8;i++){
+      const x=rnd()*.745-.375,y=.302+rnd()*1.079,z=kind===0?(y<.75?.347:.348):.15;
+      pin(x,y,z,.017,0x361708);
+    }
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(p,3));
+    g.setAttribute('normal',new T.Float32BufferAttribute(n,3));
+    g.setAttribute('color',new T.Float32BufferAttribute(color,3));
+    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    const mesh=new T.Mesh(g,finish);mesh.name=['绑扎运箱','朱漆门扇','倾覆木车'][kind];
+    mesh.castShadow=mesh.receiveShadow=true;return mesh;
+  }
+  return [0,1,2].map(build);
+}
