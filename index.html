@@ -8,7 +8,7 @@
   <meta name="description" content="1860 年，英法联军已入园。你是御马厩的小太监顺子。穿过宫门，骑马、渡海、寻驾。六卷二十四章的浏览器第一人称战役。">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="web/entry.css">
-  <script defer src="web/play.js"></script>
+  <script defer src="web/play.js?v=2"></script>
 </head>
 <body>
   <main>
@@ -20,6 +20,7 @@
       <button id="start" type="button">进入圆明园 <span aria-hidden="true">→</span></button>
       <div id="meter" hidden><progress value="0" max="100"></progress></div>
       <p id="message" role="status">首次加载约 100 MB　·　推荐电脑键鼠</p>
+      <a id="fallback" hidden href="docs/PLAY.md">载入太慢？下载离线版（92 MB）</a>
       <noscript>请启用 JavaScript，或下载离线版。</noscript>
     </section>
     <footer><span>六卷　／　二十四章</span><nav><a id="get" href="docs/PLAY.md">操作指南</a><a id="repo" href="README.md">GitHub ↗</a></nav></footer>

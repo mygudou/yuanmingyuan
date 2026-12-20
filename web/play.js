@@ -1,5 +1,5 @@
 // GitHub Pages serves the same sources as the Python build. Only download
-// the full game when requested. No external CDN, server or visitor account.
+// the full game when requested. No visitor account or API token is needed.
 (() => {
   'use strict';
   const el = id => document.getElementById(id);
@@ -7,6 +7,12 @@
   const tell = msg => { el('message').textContent = msg; };
   const host = location.hostname.match(/^([a-z0-9-]+)\.github\.io$/i);
   const name = location.pathname.split('/')[1];
+  // Use the immutable release snapshot only for this exact game. A fork or
+  // a new build loads its own tree. Never accept a mismatched assembled game.
+  const snapshot = 'ff72dedbf11bca5dce4d2f97626d04c1ad1c3001';
+  const version = 'a9b07962e6a8d029b22fac7df291229080b7261d0d2f3d68af40b128b4f127ad';
+  const published = host?.[1] === 'mygudou' && name === 'yuanmingyuan';
+  const mirror = 'https://raw.githubusercontent.com/mygudou/yuanmingyuan/' + snapshot + '/';
   if (host && /^[\w.-]+$/.test(name)) {
     const repo = 'https://github.com/' + host[1] + '/' + name;
     el('repo').href = repo;
@@ -32,29 +38,61 @@
     const files = new Map();
     const queue = Object.keys(plan.sizes).sort((a, b) => plan.sizes[b] - plan.sizes[a]);
     const total = Object.values(plan.sizes).reduce((x, y) => x + y, 0);
-    let loaded = 0;
+    const base = published && plan.sha256 === version ? mirror : '';
+    const counts = new Map();
+    let lastPaint = 0;
+    function progress(path, size) {
+      counts.set(path, size);
+      if (performance.now() - lastPaint < 100) return;
+      lastPaint = performance.now();
+      const read = [...counts.values()].reduce((a, b) => a + b, 0);
+      meter.value = Math.min(100, read / total * 100);
+      tell('载入三园　' + (read / 1e6).toFixed(1) + ' / ' + Math.ceil(total / 1e6) + ' MB');
+    }
     async function read(path, retry = false) {
-      const url = path + '?v=' + plan.sha256.slice(0, 12);
+      const url = base && !retry ? base + path : path + '?v=' + plan.sha256.slice(0, 12);
+      // Retry a stalled transfer from the Pages copy, keeping completed files.
+      const current = new AbortController();
+      const abort = () => current.abort();
+      signal.addEventListener('abort', abort, { once: true });
+      let timer;
+      function watch() {
+        clearTimeout(timer);
+        timer = setTimeout(abort, retry ? 45000 : 20000);
+      }
       try {
-        const r = await fetch(url, { cache: retry ? 'reload' : 'default', signal });
+        watch();
+        const r = await fetch(url, { cache: retry ? 'reload' : 'default', signal: current.signal });
         if (!r.ok) throw Error(path + ' ' + r.status);
-        const data = await r.arrayBuffer();
-        if (data.byteLength !== plan.sizes[path]) throw Error(path + ' length mismatch');
+        const data = new Uint8Array(plan.sizes[path]);
+        const reader = r.body.getReader();
+        let size = 0;
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          watch();
+          data.set(value, size);
+          size += value.byteLength;
+          progress(path, size);
+        }
+        if (size !== data.length) throw Error(path + ' length mismatch');
         const text = path === plan.template || path.endsWith('.js');
-        files.set(path, text ? new TextDecoder().decode(data) : await encode(data));
-        loaded += data.byteLength;
-        meter.value = loaded / total * 100;
-        tell('载入三园　' + Math.floor(meter.value) + '%');
+        files.set(path, text ? new TextDecoder().decode(data) : await encode(data.buffer));
+        return;
       } catch (e) {
         if (retry || signal.aborted) throw e;
-        await new Promise(resolve => setTimeout(resolve, 500));
-        return read(path, true);
+        progress(path, 0);
+      } finally {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', abort);
       }
+      return read(path, true);
     }
     async function worker() {
       while (queue.length && !signal.aborted) await read(queue.shift());
     }
     await Promise.all(Array.from({ length: 6 }, worker));
+    meter.value = 100;
     tell('展开舆图，正在核对游戏文件…');
     const expand = str => str.replace(/@@FILE:([\w./-]+)@@/g, (_, path) => files.get(path));
     const script = plan.sources.map(path => files.get(path)).join('\n');
@@ -80,17 +118,23 @@
     el('meter').hidden = false;
     meter.value = 0;
     tell('正在载入三园…');
+    const offline = el('fallback');
+    offline.href = el('get').href;
+    const slow = host ? setTimeout(() => { offline.hidden = false; }, 9000) : null;
     let html;
     try {
       html = await load(controller.signal);
     } catch (err) {
       controller.abort();
+      if (host) offline.hidden = false;
       console.error(err);
       el('start').textContent = '重新载入';
       el('start').hidden = false;
       el('meter').hidden = true;
       tell('载入中断，请重试。也可以下载离线版，解压后打开 game.html。');
       return;
+    } finally {
+      clearTimeout(slow);
     }
     document.open();
     document.write(html);
