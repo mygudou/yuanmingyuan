@@ -1,5 +1,7 @@
 <div align="center">
-  <a href="https://mygudou.github.io/yuanmingyuan/"><img src="docs/images/cover.jpg" width="100%" alt="圆明三园 · 最后一骑。都说皇上去了热河。可他的马，怎么还拴在桥头？"></a>
+
+https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
+
 </div>
 
 <h1 align="center">圆明三园 · 最后一骑</h1>
@@ -52,6 +54,10 @@
 | 唤马或上下马、切换视角 | <kbd>X</kbd>　<kbd>V</kbd> |
 
 每个阶段结束会自动存档。网页版与离线版的进度分开保存。换设备或版本前，先到舆图的「设置」里导出存档，之后可以再读入。
+
+<div align="center">
+  <a href="https://mygudou.github.io/yuanmingyuan/"><img src="docs/images/cover.jpg" width="100%" alt="圆明三园 · 最后一骑。都说皇上去了热河。可他的马，怎么还拴在桥头？"></a>
+</div>
 
 ## 从源码开始
 
