@@ -13,7 +13,7 @@ module.exports=function courtyard({story,inputDevice,cam}){
    for(let i=0;i<seconds/dt-1e-6&&!until();i++)story.advance(dt)
  }
  const stay=seconds=>run(seconds,()=>!play());
- function approach(close){
+ function approach(close,waitAtGate=0){
    inputDevice.release();story.actions.quit();
    story.actions.start();story.actions.next();
    run(20,play);
@@ -21,7 +21,7 @@ module.exports=function courtyard({story,inputDevice,cam}){
    assert.equal(state().index,0);
    assert.equal(state().ammo,1);
    assert(!state().kit.improved);
-   press('KeyW',true);stay(1.7);tap('KeyC');
+   stay(waitAtGate);press('KeyW',true);stay(1.7);tap('KeyC');
    run(6,()=>state().dist<42);tap('KeyC');
    run(10,()=>state().dist<close);press('KeyW',false);
    assert(play()&&state().dist<close,'Did not reach courtyard')
@@ -84,5 +84,14 @@ module.exports=function courtyard({story,inputDevice,cam}){
  assert.equal(data.length,42);
  assert(sum('gun')>=32&&sum('gun',slow)>=11,'too few chances to take a rifle');
  assert(sum('low',slow)<=6&&sum('down')<=4,'new player under excessive fire');
- assert(data.some(r=>r.hp<=36),'no return fire')
+ assert(data.some(r=>r.hp<=36),'no return fire');
+ // An unhurried player used to arrive with only the retreating friendly
+ // visible, both sentries covered and the scout behind another screen.
+ const arrivals=[0,1,2,3,3.5,4,5,6,7,8,9,10,12,14,20,32];
+ for(const delay of arrivals){
+   approach(28,delay);
+   assert(field().soldiers.some(e=>e.hp&&e.visible&&e.seen&&!e.leaving),'blind gate after '+delay+'s');
+   assert.equal(state().p.hp,100,'shot before reaching the first cover')
+ }
+ console.log('前院',arrivals.length,'种进门时机均能看见放哨者，抵达时未受伤')
 };

@@ -998,6 +998,10 @@ function createCampaign(T,engine,modelBytes,map){
    e.issue=clock;e.direction=0;e.scan=0;e.headed=0;e.hesitate=0;e.patrol=[];
    e.sweep=sin(task.id*1.7+e.pattern)*.67;
    const d=e.order==='scout'?5.9:e.order==='flank'?4.4:e.order==='support'?3.5:2.15;
+   // With both files behind the luggage the centre sentry has to
+   // keep the mouth of the gate in view, even at the end of his round.
+   // This is a fixed landmark, never a look-up of the player's position.
+   const mouth=!task.id&&!wave&&!e.street?pt(669,nav.floor(669,1216)+1.4,1216):null;
    // Each man gets a trip out and back. Keep the known firing point in
    // the loop, for bridges, alleys and narrow gates with only one exit.
    for(const j of [0,1]){
@@ -1005,6 +1009,7 @@ function createCampaign(T,engine,modelBytes,map){
        const dir=theta+side*(j?-1.56:e.order==='scout'?.29:1.07)+k+e.sweep;
        const r=d*(j?.79:1)*(abs(k)>1.4?.60:1);
        const X=x+sin(dir)*r,Z=z+cos(dir)*r;
+       if(mouth&&!clearShot(pt(X,nav.floor(X,Z,H)+1.24,Z),mouth))continue;
        if(nav.line(x,z,X,Z,.35,H)&&streets.free(X,Z,.33)&&!foes.some(o=>o!==e&&dist({x:X,z:Z},...o.home)<1)){
          e.patrol.push([X,Z],e.home);break
        }
