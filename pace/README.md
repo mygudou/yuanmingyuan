@@ -2,6 +2,19 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 门班还在
+
+```sh
+node pace/offline.cjs answercheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs answercheck
+WATCH=1 node pace/offline.cjs answercheck
+MOUNTED=1 BOTH=1 node pace/offline.cjs answercheck
+REVEAL=1 node pace/offline.cjs answercheck
+STANDOFF=1 node pace/offline.cjs answercheck
+```
+
+从宫门缴械和东石桥解缰走到西配房，核对同一人、举手、中途松开、暂停、转身守路与存档。读回桥头后走到御桥，一人留守、一人查探，慢行不掉血。另测两地都有回音、举枪会暴露、放下枪以后中弹不会再掉一支枪。装填检查另有六种屏幕比例、双手布头共 84 个接触点。旧档经菜单读回，门班记录损坏、早于相逢或没有缴械记录时保留原件。
+
 ## 不落镫
 
 ```sh
