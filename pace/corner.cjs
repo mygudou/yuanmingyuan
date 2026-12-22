@@ -26,6 +26,8 @@ module.exports=function corner(engine,api){
    assert(at.x>=672.26&&at.x<672.91&&at.z<1199);
    let lead=null,old=null,trace,steps=0,cover=0,seen,fire,aim,heard,caption=false;
    let report=false,fog=false,thrown=false,probe,returned,looked,closing;
+   const draw=kind==='lure'||kind==='cover',noticed=new Map(),warned=new Map(),reports=[];
+   let shielded=false;
    for(let j=0;j*dt<12.75;j++){
       const t=j*dt,s=state();
       if(t>.84&&!fog&&(kind==='fog'||kind==='move')){
@@ -34,11 +36,17 @@ module.exports=function corner(engine,api){
       if(kind==='move'&&t>1.59){
         drive(t<5.8&&s.p.x>665.83?-1:0,t<5.4&&s.p.z<1203.63?1:0)
       }
-      if(kind==='lure'&&t>.86&&!thrown){
+      if(draw&&t>.86&&!thrown){
         if(s.yaw>-.99)look(-Math.min(134,(1.04+s.yaw)/.00255),0);
         else{tap('KeyJ');thrown=true}
       }
+      if(kind==='cover'&&thrown&&t>1.38){
+        if(!shielded){tap('KeyC');shielded=true}
+        if(s.yaw<-.04)look(Math.min(134,-s.yaw/.00255),0);
+        else drive(s.p.x<672.82?1:0,0)
+      }
       const v=step(),all=team();
+      if(draw&&t<4)assert.equal(v.p.hp,100,'查响声时不得开火');
       const q=all.filter(a=>a.hunt&&a.hunt.stage!=='guard');
       assert(q.length<=1,'全部擅离岗位');
       const active=q[0];
@@ -75,6 +83,17 @@ module.exports=function corner(engine,api){
           cover++
         }
         if(a.inquiry?.role==='probe')probe=a.id;
+        if(draw){
+          if(a.seen){if(!noticed.has(a.id))noticed.set(a.id,t)}
+          else{noticed.delete(a.id);warned.delete(a.id)}
+          if(a.aiming>0&&!warned.has(a.id))warned.set(a.id,t);
+          if(a.shot===1){
+            const read=noticed.get(a.id),aim=warned.get(a.id);
+            assert(a.seen&&!a.inquiry&&!a.hunt,'守兵看见目标并退出搜寻才允许开火');
+            assert(t-read>1.85&&t-aim>1.2,JSON.stringify({t,aim,read,id:a.id}));
+            reports.push([a.id,t,read,aim])
+          }
+        }
         if(a.id!==lead)continue;
         if(a.seen)seen??=t;
         if(a.aiming>0){assert(a.seen);aim??=t}
@@ -98,8 +117,17 @@ module.exports=function corner(engine,api){
      assert.equal(fire,undefined);assert(looked!=null&&returned!=null);
      if(kind==='move')assert(end.p.x<668&&end.p.z>1202)
    }
-   if(kind==='lure'){assert(thrown&&probe!=null&&fire==null);assert.equal(end.p.hp,100)}
+   if(draw){
+     // A probing soldier can round the other end of the plank. If the
+     // player stays upright on the very edge, he may get a new sightline.
+     // Every shot must follow a fresh visual contact and a full warning.
+     assert(thrown&&probe!=null&&fire==null);
+     console.log('瓷片',kind,'查探',probe,'绕行',lead,'新发现后开火',reports.length);
+     assert(reports.length<=1&&reports.every(([id])=>id!==lead));
+     assert(end.p.hp>=100-32*reports.length,'每次失血都必须有其他人实际开过枪');
+     if(kind==='cover')assert(end.crouch&&end.p.hp===100&&reports.length===0)
+   }
    if(pad)assert(!reset().missing)
  }
- for(const kind of ['stay','fog','move','lure'])run(kind)
+ for(const kind of ['stay','fog','move','lure','cover'])run(kind)
 }
