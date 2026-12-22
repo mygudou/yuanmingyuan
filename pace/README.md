@@ -83,6 +83,15 @@ node pace/offline.cjs saddlecheck
 TOUCH=1 PORTRAIT=1 node pace/offline.cjs saddlecheck
 ```
 
+## 御河西桥
+
+从开场捡枪出发，走到两岸或停在桥心。核对双方捎话、敲片、打响、半途改主意、师徒会面与接表，检查另起和续档不会把当前弹药、伤势写回路标。键鼠组另用同一段过桥动作、地形和铜片架，检查骑马与步行占位、三档帧长共 7,434 组，单独统计能否绕行与过桥用时。
+
+```sh
+node pace/offline.cjs westcheck
+TOUCH=1 PORTRAIT=1 WEST_CASES=0word,1shot,1hand,0shot,0bridge node pace/offline.cjs westcheck
+```
+
 ## 复核本次记录
 
 只查已存结果，可以运行第一行。要从头玩完所有测试，运行第二行。两者都先核对离线游戏与源码，再做台本、存档、引路、绕行、唤马和越障检查。
