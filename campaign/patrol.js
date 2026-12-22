@@ -1,0 +1,99 @@
+// Foot drill for the patrols. Angles here follow the soldiers' local +Z.
+// Each order has a destination in the courtyard, never a velocity tied to
+// the player's camera. Lift a musket only after planting both feet.
+const GardenPatrol=(()=>{
+ const {abs,atan2,sin,cos,min,max,hypot,exp,PI}=Math;
+ const angle=a=>atan2(sin(a),cos(a));
+ function face(e,toward,dt,rate=5.6){
+    const d=angle(toward-e.dir);
+    e.dir+=max(-rate*dt,min(rate*dt,d*(1-exp(-dt*15))));
+    return abs(angle(toward-e.dir))
+ }
+ function stop(e){
+    e.move=e.strafe=e.pace=0
+ }
+ function walk(e,x,z,speed,dt,nav,streets,others,p){
+    const d=hypot(x-e.x,z-e.z);
+    if(d<.13){stop(e);return true}
+    const desired=atan2(x-e.x,z-e.z);
+    // Try an angled step only if the unobstructed line really is closed.
+    // Remember the side around a post instead of flipping on every tick.
+    const side=e.detour||e.side;
+    const stride=dt*min(speed,(e.pace||0)+dt*8.4,.65+3.7*d);
+    const length=min(stride,d);
+    const towardPlayer=hypot(p.x-e.x,p.z-e.z);
+    for(const shift of [0,.53*side,-.53*side,1.08*side,-1.08*side]){
+       const heading=desired+shift,X=e.x+sin(heading)*length,Z=e.z+cos(heading)*length;
+       if(!nav.clear(X,Z,e.y,.31)||!streets.free(X,Z,.305))continue;
+       if(towardPlayer<1.12&&hypot(p.x-X,p.z-Z)<towardPlayer)continue;
+       if(others.some(o=>o!==e&&o.hp&&o.approach!=='waiting'&&
+         hypot(o.x-X,o.z-Z)<.85&&hypot(o.x-X,o.z-Z)<hypot(o.x-e.x,o.z-e.z)))continue;
+       if(shift)e.detour=Math.sign(shift);
+       const gap=face(e,heading,dt,speed>2?7:5.6);
+       if(gap>.51){stop(e);e.turnTime=(e.turnTime||0)+dt;if(e.turnTime>.78)e.blocked+=dt;return false}
+       e.turnTime=0;e.stride=heading;e.x=X;e.z=Z;e.y=nav.floor(X,Z,e.y);
+       e.pace=length/dt;e.move=min(1,e.pace/2.43);e.strafe=0;e.blocked=0;
+       return hypot(X-x,Z-z)<.13
+    }
+    face(e,desired,dt);e.blocked+=dt;stop(e);return false
+ }
+ // Only one man crosses into a different firing lane. A wingman can close
+ // in on a reload, or unblock a shot, without the whole file orbiting.
+ function position(e,p,others,nav,streets,clear,kind){
+    const d=hypot(p.x-e.x,p.z-e.z),dx=(p.x-e.x)/d,dz=(p.z-e.z)/d;
+    const push=kind==='rush',short=kind==='reform';
+    const forward=push?min(d-1.55,7.5):short?.4:min(4.5,d-5);
+    if(forward<.35)return null;
+    const lateral=push?.35:short?1.65:3.3;
+    for(const side of [e.side,-e.side])for(const fraction of [1,.68]){
+       const a=forward*fraction,b=lateral*side*fraction;
+       const x=e.x+dx*a+dz*b,z=e.z+dz*a-dx*b;
+       if(hypot(x-e.home[0],z-e.home[1])>(push?17:10))continue;
+       if(others.some(o=>o!==e&&o.hp&&hypot(o.x-x,o.z-z)<2.3))continue;
+       if(!nav.line(e.x,e.z,x,z,.34,e.y))continue;
+       const y=nav.floor(x,z,e.y);
+       if(abs(y-e.y)>1.05)continue;
+       let room=true;
+       const n=Math.ceil(hypot(a,b)/.32);
+       for(let i=1;i<=n&&room;i++)room=streets.free(e.x+(x-e.x)*i/n,e.z+(z-e.z)*i/n,.33);
+       if(room&&clear(x,y,z))return {x,z,kind,speed:push?3.12:short?1.94:2.68}
+    }
+    return null
+ }
+ function order(e,others,now,reloading){
+    if(e.warning||e.bash||e.reload||e.stun||e.street||e.dist<2.35)return '';
+    if(e.reform>now)return 'reform';
+    if(e.nextOrder>now||e.covering||e.dist>32||others.some(o=>o!==e&&o.hp&&o.bound))return '';
+    const covered=others.some(o=>o!==e&&o.hp&&o.clear&&o.alarm&&(o.warning>0||o.fire>.35));
+    if(e.stalker&&e.dist<13&&(reloading||covered||e.dist<6.5))return 'rush';
+    if(e.order!=='flank'&&e.order!=='scout')return '';
+    if(!e.movedUp&&e.dist>9&&(covered||reloading&&e.dist<20))return 'flank';
+    return ''
+ }
+ // Low posture buys time, rather than erasing a plainly moving silhouette.
+ // Waiting out of sight, water, a feint or a noise diversion all interrupt
+ // recognition. The post's own negotiation takes precedence.
+ function notice(e,dt,{visible,frontal,moving,difficulty,lit,known,gate}){
+    const distance=(known?23:gate?19:8.8)*(.68+.44*lit)*(difficulty===2?1.2:1);
+    const sees=visible&&frontal&&e.dist<distance&&difficulty>0;
+    const duration=(known?.64:gate?2.3:2.05)*(difficulty===2?.74:1);
+    const delta=sees?(moving||known?1:e.dist<4?.66:-.25)/duration:-1.45;
+    e.notice=max(0,min(1,(e.notice||0)+dt*delta));
+    return e.notice>=1
+ }
+ function activity(e,time){
+    if(e.departure!=null)return '撤走';
+    if(e.stun||e.pinUntil>time)return '躲避';
+    if(e.bash)return '扑来';
+    if(e.bound)return e.bound.kind==='rush'?'逼近':'换位';
+    if(e.reload)return '装填';
+    if(e.warning>0)return '瞄准';
+    if(e.alarm&&e.clear)return '举枪';
+    if(e.notice>.1)return '起疑';
+    if(e.search&&e.searchTime>time)return '搜寻';
+    if(e.atLoot||e.role==='looting')return '搜掠';
+    if(e.street||!e.move)return '警戒';
+    return '巡逻'
+ }
+ return {walk,face,stop,position,order,notice,activity}
+})();

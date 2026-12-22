@@ -158,7 +158,7 @@ function makeStreets(T,layer,nav,path){
           // A high barrier masks the waiting rifleman. He must step into the
           // aperture in full view before he can fire through the normal AI.
           const order=frames.filter(f=>!f.player).length-1;
-          e.street={q,wait:.08+order*.37,opened:false,open:0,range:16.8-order*2+(task.id%3),shots:0,hidden:0};
+          e.street={q,wait:.08+order*.37,opened:false,range:task.id===0?22.5-order*4.5:16.8-order*2+(task.id%3),shots:0,hidden:0};
           e.x=q.hide.x;e.z=q.hide.z;e.y=nav.floor(e.x,e.z,q.py);
           e.cover=1;e.dir=atan2(s,c);e.trigger=1.18+.34*order;
         }
@@ -167,41 +167,51 @@ function makeStreets(T,layer,nav,path){
     }
     previous={id:task.id,frames:frames.slice()};
   }
-  function update(e,dt,p,foes){
+  // A post consists of a firing step and a sheltered step. Walk between
+  // them on the ground and turn back to the lane before raising the gun.
+  function update(e,dt,p,foes,clock,walk){
     const f=e.street;
     if(!f)return false;
     const {q}=f,dist=hypot(p.x-e.x,p.z-e.z);
-    const release=()=>{e.street=null;e.check=0;e.move=e.strafe=0;return false};
+    const release=()=>{e.street=null;e.check=e.blocked=0;GardenPatrol.stop(e);return false};
     if(e.flank>0||e.bash||e.stun||dist<4.5||dist>64&&f.opened)return release();
-    if(f.opened&&hypot(e.x-q.px,e.z-q.pz)>.075)return release();
-    if(f.opened&&!e.clear&&(f.hidden+=dt)>.36)return release();
+    if(f.opened&&!e.clear&&!e.reload&&(f.hidden+=dt)>.72)return release();
     if(e.clear)f.hidden=0;
     if(f.opened&&e.reload>0&&e.fire<.51){
-      if(f.shots++||dist<6.8)return release();
-      f.opened=false;f.wait=0;
+      if(dist<6.8)return release();
+      f.shots++;f.opened=false;f.wait=0;f.returning=true
     }
     if(f.opened)return false;
-    e.dist=dist;e.alarm=e.clear=false;e.check=0;
-    e.dir=atan2(p.x-e.x,p.z-e.z);
-    e.strafe=e.move=0;
-    // A flank approach bypasses the barricade. Do not suppress a clear
-    // close-range shot or let a defender wait forever after the player passes.
+    e.dist=dist;e.clear=false;e.check=0;
     const toward=(p.x-e.x)*q.s+(p.z-e.z)*q.c;
     if(toward<0&&dist<18)return release();
-    if(dist>f.range&&!f.open&&!f.shots)return true;
-    if((f.wait-=dt)>0)return true;
-    const reload=e.reload>0;
-    if(reload)e.reload=max(0,e.reload-dt);
-    const duck=reload&&e.reload>.63,prev=f.open;
-    f.open=unit(prev+dt*(duck?-1.98:1.75));
-    const k=smooth(f.open),x=q.hide.x+(q.px-q.hide.x)*k,z=q.hide.z+(q.pz-q.hide.z)*k;
-    if(!nav.clear(x,z,e.y,.29)||!free(x,z,.3)||foes.some(o=>o!==e&&o.hp>0&&hypot(x-o.x,z-o.z)<.62))return release();
-    e.x=x;e.z=z;e.y=nav.floor(x,z,e.y);
-    e.cover=1-k;e.move=min(1,abs(prev-f.open)*.53/dt);
-    e.strafe=-q.side*Math.sign(f.open-prev)*e.move;
-    if(f.open<1)return true;
-    e.move=e.strafe=0;f.opened=true;
-    return false;
+    const called=e.alertUntil>clock&&clock>=e.answerAt;
+    if(!f.shots&&!f.moving&&((dist>f.range&&!called)||(f.wait-=dt)>0)){
+      GardenPatrol.stop(e);
+      // A man behind a barricade watches the road. Do not track somebody
+      // through a wall before the alarm has reached him.
+      GardenPatrol.face(e,atan2(q.s,q.c)+.17*sin(clock*1.09+e.pattern),dt,1.7);
+      return true
+    }
+    if(f.returning||e.reload>.53){
+      if(f.returning){
+        if(walk(e,q.hide.x,q.hide.z,2.04,dt))f.returning=false;
+        if(e.blocked>.39)return release()
+      }else{
+        GardenPatrol.stop(e);e.reload=max(0,e.reload-dt);
+        GardenPatrol.face(e,atan2(q.s,q.c)+q.side*.37,dt,2.3)
+      }
+      f.moving=false;e.cover=min(1,e.cover+dt*1.9);return true
+    }
+    f.moving=true;e.cover=max(0,e.cover-dt*2.2);
+    if(e.reload)e.reload=max(0,e.reload-dt);
+    if(!walk(e,q.px,q.pz,1.85,dt)){
+      if(e.blocked>.39)return release();
+      return true
+    }
+    GardenPatrol.stop(e);
+    f.opened=true;e.check=0;e.setFeet=clock+.22;
+    return false
   }
   return {set,clear,free,reach,update,root,place:o=>obstacles.push(o),get frames(){return frames}};
 }

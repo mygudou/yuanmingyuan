@@ -7,7 +7,24 @@ const GardenMusket=Object.freeze({
  packets:Object.freeze({2:2,524:1,25:1,47:1,56:1,569:1,80:2,87:1,108:1,
    613:1,113:1,131:1,646:1,157:1,166:1,684:1,692:1,200:1,204:1,
    217:1,223:1,228:1,744:1,246:1,253:1,266:2,771:2,276:2}),
- duration:(type,improved)=>type==='pistol'?6:improved?7.4:8.6,
+ // The four hand contacts are fractions of one cycle. Standard gives
+ // time for a return shot while the man across the gate is reloading.
+ duration(type,improved,difficulty=1){
+   return (type==='pistol'?[2.6,3.25,6]:improved?[3.2,3.95,7.4]:[3.65,4.6,8.6])[difficulty]
+ },
+ // The sight lies above the optical centre. Optical zoom must be about
+ // that ray. A change of FOV otherwise lowers the point of aim ~36 mm/m.
+ sightElevation:fov=>Math.atan(.10*Math.tan(fov*Math.PI/360)),
+ // World-space silhouette. Give the tunic, sleeves and shako their full
+ // width. Small input tolerance has a hard cap, even at the far gate.
+ body(off,dy,height,range,assist,touch,difficulty){
+   const slack=difficulty===2?0:Math.min(touch?.16:.09,range*(touch?.006:.0038));
+   const rim=slack+(assist?.185:0);
+   if(height<.025||dy>.665+rim)return false;
+   if(dy>.285)return (off/(.196+rim))**2+((dy-.435)/(.238+rim))**2<=1;
+   const width=dy<-.50?.236:dy<-.27?.303:.348;
+   return off<=width+rim
+ },
  // Cues follow the grip closing on each object, not wall time.
  cue:progress=>progress<.101?-1:progress<.321?0:progress<.557?1:progress<.818?2:3,
  stage(progress,type,improved){

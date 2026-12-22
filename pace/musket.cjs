@@ -12,9 +12,14 @@ for(const [d,a,enabled,expected] of [[0,0,0,false],[29.999,3,1,true],[30,3.001,1
  assert.equal(rules.assists(d,a*Math.PI/180,{difficulty:1,assist:enabled}),expected);
  assert.equal(rules.assists(d,a*Math.PI/180,{difficulty:2,assist:enabled}),false);
 }
-for(const type of ['rifle','pistol'])for(const improved of [true,false]){
- const seconds=rules.duration(type,improved),steps=new Set();
- if(type==='rifle')assert(seconds>=7&&seconds<=9);else assert.equal(seconds,6);
+for(const type of ['rifle','pistol'])for(const improved of [true,false])for(const difficulty of [0,1,2]){
+ const seconds=rules.duration(type,improved,difficulty),steps=new Set();
+ if(difficulty===2){
+   if(type==='rifle')assert(seconds>=7&&seconds<=9);else assert.equal(seconds,6)
+ }else{
+   assert(seconds>=2.5&&seconds<=4.6);
+   assert(seconds<rules.duration(type,improved,difficulty+1));
+ }
  for(const dt of [.016,.04,.078])for(const still of [true,false]){
    let left=seconds,t=0;
    const cues=[];
@@ -30,6 +35,13 @@ for(const type of ['rifle','pistol'])for(const improved of [true,false]){
    assert.equal(left,0);assert(Math.abs(t-seconds/(still?1.15:1))<dt+.00001);
  }
  assert.equal(steps.size,4);
+}
+for(const d of [4,15,30,44,69]){
+ assert(rules.body(.285,.08,1.30,d,false,false,1));
+ assert(rules.body(.155,.37,1.59,d,false,false,1));
+ assert(!rules.body(.61,.08,1.30,d,false,true,1));
+ assert(!rules.body(.07,.84,2.06,d,false,false,1));
+ assert(!rules.body(0,-.9,-.02,d,false,false,1));
 }
 let health=100;
 for(const expected of [51,2,0]){

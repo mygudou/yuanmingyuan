@@ -135,7 +135,7 @@ function makeStoryUI(actions, config = {}) {
       <div id="stHand" data-story-control aria-label="可用动作"></div>
       <div id="stToast" role="status"></div>
       <canvas id="stReticle" width="216" height="216" aria-hidden="true" hidden></canvas>
-      <div id="stCallout" aria-hidden="true"></div>
+      <div id="stCallout" role="status"></div>
       <div id="stTrack" aria-live="polite"></div>
       <button id="stPrompt" type="button" data-story-control hidden></button>
       <div id="stMeters">
@@ -959,6 +959,11 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
 #storyUI.isRange :is(#stSmoke,#stAuto,#stStick,#stDodge,#stView,#stMount,#stAssist,#stJump,#stOpen){display:none!important}
 #stCallout{position:absolute;left:calc(50% + clamp(38px,4vw,64px));top:43.5%;pointer-events:none;font:600 clamp(13px,1.12vw,19px)/1.5 var(--f);letter-spacing:.12em;color:#ffdb8b;white-space:pre;text-align:left;text-shadow:1px 1px 3px #211a0c,0 0 6px #251603;opacity:0}
 #storyUI #stAmmo.low #stRounds{color:#ff9871}
+#stCallout:not(:empty){padding:2px 12px;border-left:2px solid currentColor;background:linear-gradient(90deg,#130f0ad9,transparent);text-shadow:1px 1px 2px #110b04}
+#stCallout[data-result=miss]{color:#fff6dc}
+#stCallout[data-result=down]{color:#ffbb73}
+#storyUI #stTrack:not(:empty){background:linear-gradient(90deg,transparent,#101918ce 14%,#101918ce 86%,transparent);padding:3px 19px}
+#storyUI #stTrack.loading{top:calc(45% + 46px)}
 #storyUI #stAmmo.low #stPips .ready{background:#ff9b63}
 #storyUI.onFuhai :is(#stAssist,#stView,#stAmmo,#stSmoke,#stLeap,#stMount,#stShoot,#stFocus,#stAim,#stButt,#stSwitch,#stGuard,#stDuck,#stReload,#stDodge){display:none!important}
 #storyUI.onFuhai #stMeters{justify-content:flex-start}
@@ -2204,17 +2209,18 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     dataText('Load',d.guarding?'收枪':reload?d.loadStep||'装填中':weaponName);
     el('Track').classList.toggle('loading',reload);
     if(reload)el('Pips').style.setProperty('--empty',Math.ceil(100-d.reload*100)+'%');
+    const reloadHint=d.reserve===0?'':root.classList.contains('touch')?'点装填':'R 装填';
     const waiting=d.boating||busy?'':reload?('一二三四'[Math.min(3,Math.floor(d.reload*4))]+' · '+d.loadStep):
-      d.loadStop?d.loadStop+' · 装填中断':d.ammo===0?d.reserve===0?'无药子':root.classList.contains('touch')?'点装填':'R 装填':'';
+      d.loadStop?d.loadStop+' · 装填中断':d.ammo===0?[d.swap,reloadHint].filter(Boolean).join('　')||'无药子':'';
     const distance=(d.ads>.63&&d.aimRange>0&&!d.hiddenShot&&d.sightTime-d.sightShot>.24)?(d.aimDevice?d.aimDevice+'　':'')+Math.ceil(d.aimRange)+' 米':'';
     dataText('Track',d.parry&&!d.loadStop?'格挡中':waiting||distance);
     el('Ammo').classList.toggle('low',!reload&&!d.ammo);
     if(Number.isFinite(d.sightTime)){
       const gap=d.sightTime-strikeAt;
-      if(lastCall&&gap>=0&&gap<.96&&!d.hiddenShot){
-        lastCall.style.opacity=String(Math.min(1,(.96-gap)*4));
+      if(lastCall&&gap>=0&&gap<1.18){
+        lastCall.style.opacity=String(Math.min(1,(1.18-gap)*3.5));
         lastCall.style.transform='translateY('+(-Math.min(10,gap*13)).toFixed(1)+'px)';
-      }else if(lastCall){lastCall.style.opacity='0';lastCall=null}
+      }else if(lastCall){lastCall.style.opacity='0';lastCall.textContent='';lastCall=null}
     }
   }
   function toast(text) {
@@ -2287,14 +2293,14 @@ function drawBoreSight(ctx, d) {
     const radius=load?1.46:2.26-.42*lift;
     dot(radius+1.45,dark);dot(radius,load?brass:light);
   }
-  if(hit>0 && !d.baked&&d.practice){
+  if(hit>0 && !d.baked){
     ctx.globalAlpha=base*hit;
     const shock=1-step(hs/.134), inner=(practiceHit?10.4:9.4)+shock*3.7;
     const outer=(practiceHit?26.3:21.7)+shock*5.9;
     ctx.rotate(Math.PI/4);
     four(()=>{
       line(inner,outer,0,practiceHit?6.3:5.59,dark);
-      line(inner,outer,0,practiceHit?4.15:3.32,practiceHit?'#ff4b2d':light);
+      line(inner,outer,0,practiceHit?4.15:3.32,practiceHit?'#ffae57':light);
       if(practiceHit)line(inner,inner+3.65,0,3.91,'#ffe0a5');
     });
   }
@@ -2304,12 +2310,15 @@ function drawBoreSight(ctx, d) {
   const sight = el('Reticle'), pen = sight.getContext('2d');
   let lastStroke='', strikeAt=-100, strike=0, lastTime=-100, stride=0;
   let lastCall=null;
-  // Only practice targets and inanimate devices can flash a label.
-  function objectHit(label,when,practice=false){
+  function report(label,when,result,mark){
     lastCall=el('Callout');
+    lastCall.dataset.result=result;
     lastCall.textContent=label;
-    strikeAt=when;strike=practice?2:1
+    strikeAt=when;strike=mark
   }
+  const objectHit=(label,when,practice=false)=>report(label,when,'object',practice?2:1);
+  const impact=(label,when,down)=>report(label,when,down?'down':'hit',down?2:1);
+  const miss=(label,when)=>report(label,when,'miss',0);
   function drawSight(d) {
     if(!Number.isFinite(d.sightTime)||d.holstered){
       if(!sight.hidden)sight.hidden=true;
@@ -2425,5 +2434,5 @@ function drawBoreSight(ctx, d) {
     lastY=e.clientY;
   },e=>{if(lookId===e.pointerId)lookId=null;});
 
-  return {moment,lastView,get hasStill(){return !finalView.hidden},storageNotice,transition(on){root.dataset.flight=on?'1':'0';if(on){el('Noise').hidden=true;dataText('Noise','')}},show,update,toast,objectHit,hurt,closeAtlas,isControl,setTouch,get touching(){return root.classList.contains('touch')}};
+  return {moment,lastView,get hasStill(){return !finalView.hidden},storageNotice,transition(on){root.dataset.flight=on?'1':'0';if(on){el('Noise').hidden=true;dataText('Noise','')}},show,update,toast,objectHit,impact,miss,hurt,closeAtlas,isControl,setTouch,get touching(){return root.classList.contains('touch')}};
 }
