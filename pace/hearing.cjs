@@ -51,7 +51,7 @@ module.exports=function hearing({story,scene,cam},{document}){
    assert(el('Trail').hidden);
    const [side,noise]=msg.split('　');
    assert.ok(['左前','左边','左后','右前','右边','右后','身后','近处','前头'].includes(side),msg);
-   assert.ok(['靴底一转','枪机一响','枪响','靴声','钟声','木箱响','纸响','马嘶'].includes(noise),msg);
+   assert.ok(['一声尖哨','靴底一转','枪机一响','枪响','靴声','钟声','木箱响','纸响','马嘶'].includes(noise),msg);
    frames++;before=msg;
    if(old===msg)return;
    directions[side]=(directions[side]||0)+1;

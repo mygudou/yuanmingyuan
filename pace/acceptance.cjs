@@ -67,7 +67,10 @@ const crossings=itinerary.flatMap((e,i)=>[
 assert.equal(stations.length,66);assert.equal(crossings.length,85);
 for(const [name,mode,opts] of campaigns){
  const r=read(name),{settings:s,end,stats,post,surface}=r;
- if(opts.SOUND_TEXT)assert.ok(r.hearing?.frames>0&&r.hearing.counts['马嘶']>0,'键鼠潜行未显示马嘶字幕');
+ if(opts.SOUND_TEXT){
+   assert.ok(r.hearing?.frames>0&&r.hearing.counts['马嘶']>0,'键鼠潜行未显示马嘶字幕');
+   assert.ok(r.hearing.counts['一声尖哨']>0,'键鼠潜行未显示哨兵示警字幕')
+ }
  assert.equal(s.mode,mode);
  assert.equal(s.runtime,'node-garden');assert.equal(s.difficulty??1,1);
  assert.equal(s.dt,Number(opts.DT||.04));assert.equal(s.random,Number(opts.SEED||8321));

@@ -140,8 +140,8 @@ const parse=file=>{
      assert(calls.length&&replies?.length===calls.length,'马嘶字幕缺失，未逐次查到守兵反应');
      for(const [i,r] of replies.entries()){
        assert.equal(r.index,calls[i].index);assert.equal(r.leg,calls[i].leg);
-       assert(r.change>0&&['钟声','木箱响','靴底一转','枪机一响','枪响'].includes(r.prior));
-       assert(r.next===r.prior||['靴底一转','枪机一响','枪响'].includes(r.next));
+       assert(r.change>0&&['钟声','木箱响','靴底一转','一声尖哨','枪机一响','枪响'].includes(r.prior));
+       assert(r.next===r.prior||['靴底一转','一声尖哨','枪机一响','枪响'].includes(r.next));
        console.log('马嘶同时有优先字幕',calls[i].location,r.prior,'→',r.next,'听见的守兵',r.change)
      }
    }
