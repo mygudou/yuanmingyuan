@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 纸马过河
+
+```sh
+node pace/offline.cjs showcheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs showcheck
+node pace/restpost.cjs
+```
+
+从宫门走向戏台，停步、暂停、起跳、等船、看完离场。核对初见手记和战役路标各自保存，走到桥头牵回真马，检查绒花只在一处，第二次来访保留首次选择。另开新战役不继承。木障用中央、边缘、立柱和双侧空隙检查探身条件。
+
 ## 放下枪的人
 
 ```sh
