@@ -358,8 +358,16 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
           const side=i?-1:1;
           job.hands(side,wrist);
           bend.set(.73*side,-.91,-.29);
-          h.quaternion.copy(origHand[i]);
-          h.rotateX(.33);h.rotateZ(-side*.93)
+          if(job.palms!=null){
+            // Align fingers and thumbs in the hand's bind frame. At
+            // shoulder height the palms open towards the challenger.
+            orient(roll,dir.set(side*.108,.975,.18).normalize(),hint.set(-side*.963,.074,.19)).multiply(origHand[i]);
+            h.quaternion.slerp(roll,job.palms);
+            if(job.relax)h.quaternion.slerp(roll.identity(),job.relax)
+          }else{
+            h.quaternion.copy(origHand[i]);
+            h.rotateX(.33);h.rotateZ(-side*.93)
+          }
         }
         solve(n,wrist,bend);
         if(job?.contact)job.contact(i?-1:1,h.position);

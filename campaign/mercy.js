@@ -1,0 +1,130 @@
+// A soldier with a loose ramrod needs room. He can abandon the post,
+// take his chance with the reload, or give up the weapon when challenged.
+// None of these decisions reads a hidden player's new position.
+const GardenMercy=(()=>{
+ const {cos,sin,atan2,min,max,hypot}=Math;
+ const ramp=x=>{x=max(0,min(1,x));return x*x*(3-2*x)};
+ function cover(e,team,p,line){
+   // Help should be obvious to the man being challenged: an adjacent
+   // comrade in the lane or another man already lining up a shot.
+   for(const o of team){
+     if(o===e||!o.hp||o.stun||o.reload||!o.alarm||!o.clear||o.dist>22||o.bash||o.approach==='waiting')continue;
+     if(!o.warning&&hypot(o.x-e.x,o.z-e.z)>3.2)continue;
+     if(cos(o.dir-atan2(p.x-o.x,p.z-o.z))<.47)continue;
+     if(line(e,o))return true
+   }
+   return false
+ }
+ function exposed(e){
+   return !!(e&&e.hp&&e.alarm&&e.clear&&e.reload>.28&&e.fire<.23&&!e.retreat&&!e.stun&&!e.bash&&
+     !e.inquiry&&!e.trace&&!e.signal&&!e.street&&e.dist<=11.8&&e.role!=='looting')
+ }
+ function corner(e,p,team,nav,streets){
+   const back=atan2(e.x-p.x,e.z-p.z),side=e.side||1;
+   const before=hypot(e.x-p.x,e.z-p.z);
+   let choice=null,best=-Infinity;
+   for(const a of [0,.46,-.46,.92,-.92,1.29,-1.29]){
+     const dx=sin(back+a*side),dz=cos(back+a*side);
+     let height=e.y;
+     for(let k=1;k<=10;k++){
+       const d=k*.36,x=e.x+dx*d,z=e.z+dz*d;
+       if(!nav.clear(x,z,height,.34)||!streets.free(x,z,.34)||
+          team.some(o=>o!==e&&o.hp&&o.approach!=='waiting'&&
+            (hypot(o.x-x,o.z-z)<.99||o.retreat?.to&&hypot(o.retreat.to.x-x,o.retreat.to.z-z)<1.13)))break;
+       const y=nav.floor(x,z,height);if(Math.abs(y-height)>.29)break;
+       height=y;
+       if(d<1.4)continue;
+       const gain=hypot(x-p.x,z-p.z)-before;
+       if(gain<1.1)continue;
+       const mate=team.some(o=>o!==e&&o.hp&&o.clear&&!o.reload&&hypot(x-o.x,z-o.z)<3.8);
+       const score=gain+.22*d+(mate?.82:0)-Math.abs(y-e.y);
+       if(score>best){choice={x,z};best=score}
+     }
+   }
+   return choice
+ }
+ // Count actual paused seconds across quick repeated aim presses.
+ function reload(e,dt){
+   if(!e.reload||e.retreat)return;
+   if(e.haltFor!==e.fired){e.haltFor=e.fired;e.halt=0}
+   if(e.doubt>0&&(e.halt||0)<1){
+     const spent=min(dt,1-(e.halt||0));
+     e.halt=(e.halt||0)+spent;dt-=spent
+   }
+   e.reload=max(0,e.reload-dt)
+ }
+ function finish(e,time){
+   e.retreat=null;e.setFeet=time+.21;e.check=0;e.blocked=0;
+   e.trigger=max(e.trigger,1.2);GardenPatrol.stop(e)
+ }
+ function cancel(e){
+   e.retreat=null;e.doubt=0
+ }
+ function tick(e,p,team,nav,streets,dt,now,pinned,walk){
+   if(e.retreat){
+     const a=e.retreat,age=now-a.start;
+     if(e.stun||e.bash||!e.hp||!e.reload){finish(e,now);return false}
+     if(age<.29){
+       GardenPatrol.stop(e);
+       GardenPatrol.face(e,a.face,dt,5.3)
+     }else if(!a.to||age>2.92||e.blocked>.47||walk(e,a.to.x,a.to.z,2.56,dt,.13)){
+       finish(e,now)
+     }
+     return true
+   }
+   if(!exposed(e)){e.doubt=0;return false}
+   if(pinned){
+     // Stop the hands and look for an ally. The player still decides
+     // whether to call out. There is no automatic disarm on a slow aim.
+     e.doubt=min(2.5,(e.doubt||0)+dt);
+     e.cover+=(-e.cover)*(1-Math.exp(-dt*5.7));
+     GardenPatrol.stop(e);
+     GardenPatrol.face(e,atan2(p.x-e.x,p.z-e.z),dt,5.6);
+     return true
+   }
+   e.doubt=0;
+   if(e.dist<3.65&&e.reload>1.08&&e.soughtRoom!==e.fired){
+     e.soughtRoom=e.fired;e.blocked=0;e.bound=e.pathIn=null;
+     e.retreat={to:corner(e,p,team,nav,streets),face:atan2(p.x-e.x,p.z-e.z),start:now};
+     GardenPatrol.stop(e);return true
+   }
+   return false
+ }
+ function gesture(e,now){
+   if(e.disarmed&&e.departure!=null){
+     const t=max(0,now-e.departure),up=ramp(t/.33),raise=up*(1-ramp((t-1.04)/.63));
+     const job=()=>{};
+     job.yaw=(e.side||1)*.36*raise*ramp((t-.44)/.44);
+     job.gaze=.21*raise;
+     job.hands=(s,w)=>{
+       const swing=.18*sin(t*8.3)*s*(1-raise);
+       w.x+=(s*(.285+.163*raise)-w.x)*up;
+       w.y+=(.98+.686*raise+.035*s*raise-w.y)*up;
+       w.z+=(.09+.187*raise+swing-w.z)*up
+     };
+     job.palms=raise;job.relax=ramp((t-1.04)/.63);return job
+   }
+   const pause=e.doubt||0;
+   if(!pause&&!e.retreat)return null;
+   const t=pause||now-e.retreat.start;
+   const amount=ramp(t/.23)*(pause?1:1-ramp((t-.28)/.31));
+   const job=barrel=>{
+     barrel.position.y-=.093*amount;
+     barrel.rotation.x+=.27*amount;
+     barrel.rotation.y-=.35*amount
+   };
+   job.yaw=(e.side||1)*.59*amount*(1-ramp((t-.31)/.43));
+   job.gaze=-.17*amount;
+   return job
+ }
+ function page(kit){
+   if(!kit?.disarmed?.length)return null;
+   const first=kit.disarmed[0],blue=(first>>1&7)%3===1;
+   const struck=kit.fallen.some(i=>(i&~1)===first);
+   const words=struck?'我朝他摆手，让他走。他信了。后来那声枪响，我还听得见。':
+     blue?'他把枪搁下，举起两只手。一只袖口开了线。他往后走，一边走，一边还想拿牙去咬那根线。':
+       '他把枪一松，双手举过肩，掌心跟我的一个颜色。都是黑的。都是刚抹过火药的。';
+   return {place:'放下枪的人',company:blue?'蓝衣':'红衣',words}
+ }
+ return {cover,exposed,corner,reload,finish,cancel,tick,gesture,page}
+})();

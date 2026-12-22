@@ -150,10 +150,13 @@ const GardenPatrol=(()=>{
     return job
  }
  function activity(e,time){
+    if(e.departure!=null&&e.disarmed)return time-e.departure<1.09?'举手':'空手撤走';
     if(e.departure!=null)return e.quiet?'警戒':'撤走';
     if(!e.hp)return '倒地';
     if(e.approach==='waiting')return '待命';
     if(e.stun||e.pinUntil>time)return '躲避';
+    if(e.retreat)return e.retreat.to?'找退路':'护住枪';
+    if(e.doubt>=.14)return '犹豫';
     if(e.bash)return '扑来';
     if(e.signal)return '打手势';
     if(e.attention?.until>time)return '回望';

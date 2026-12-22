@@ -188,6 +188,7 @@ require('../pace/musket.cjs');
 require('../pace/patrol.cjs');
 require('../pace/cornerpost.cjs');
 require('../pace/restpost.cjs');
+require('../pace/morale.cjs');
 
 require('../pace/stealth.cjs');
 require('../pace/encounters.cjs');

@@ -1619,15 +1619,17 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       '料门　我守到他们退开。门里却是实心的。'
     ].filter((s,i)=>details.found&(1<<i));
     const bridge=GardenWestBridge.page(kit?.dial,details.westOpen);
-    if(bridge||kit?.ink){
+    const surrender=GardenMercy.page(kit);
+    if(bridge||kit?.ink||surrender){
       put(notes,'h4','纸背小记','history-title');
       const leaves=kit?.ink?GardenInk.leaves(kit.ink).reverse():[];
+      if(surrender)leaves.unshift(surrender);
       if(bridge)leaves.unshift(bridge);
       for(const item of leaves){
         const card=put(notes,'article','','paper-note');
         const head=put(card,'div','','paper-head');
         put(head,'b',item.place);put(head,'span',item.company);
-        if(details.canChart&&(item!==bridge||item.mark)){
+        if(details.canChart&&item!==surrender&&(item!==bridge||item.mark)){
           const x=item.mark?.px??item.x,z=item.mark?.py??item.z,title=item.mark?.name||item.place;
           const view=put(head,'button',item.mark?'找人':'看舆图');
           view.type='button';view.setAttribute('aria-label','在舆图上看'+title);
@@ -1854,6 +1856,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
          ['应声',choose('1 / 2 回话，也可以不答','点想说的那句话，也可以不答')]]],
        ['前哨与补给',[
          ['过哨',choose('靠近，按住 E','靠近，长按交互提示')],
+         ['缴械',choose('举枪瞄住正在装填的守兵。见他犹豫，按 U','按住「瞄准」对着正在装填的守兵。见他犹豫，点「缴械」')+'。走到他放下的枪旁再拾。近旁有人掩护时，他不肯松手。'],
          ['缴枪',choose('步行靠近掉落的长枪，按 1 换枪','步行靠近掉落的长枪，点「拾枪」')+'。换过后路过弹包自动补弹。'],
          ['装药','标准难度下，鸟枪约 4.6 秒，线膛枪约 3 秒，短铳约 3.3 秒。站定或蹲下会快一些。'],
          ['备弹','换章时，低、标准、险境分别补到 14、10、6 发。箱里的药子另外算。'],

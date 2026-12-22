@@ -328,6 +328,13 @@ function makeStorySound() {
         tone(t+.041,1820,2226,.185,.013*v,x,.028,true);
         break
       }
+      case 'setDown':
+        // Wood, then a small metal ring at the second contact.
+        hiss(t,1426,.137,.066,x,.56,.02);
+        tone(t+.47,211*k,104,.16,.109,x,.006);
+        hiss(t+.48,690,.117,.093,x,.77,.008);
+        tone(t+.49,932*k,857,.19,.045,x,.005,true);
+        tone(t+.657,354*k,226,.096,.037,x,.004);break;
       case 'shoulder':
         // A sleeve brushing the stock. Keep it low and dull so that
         // the bright clink of an approaching sling remains distinct.

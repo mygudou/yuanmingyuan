@@ -26,12 +26,23 @@ function validGardenRecord(r){
   const h=r.horse;
   if(!h||Object.keys(h).length!==6||!['trust','panic','tired','injury'].every(k=>Number.isFinite(h[k])&&h[k]>=0&&h[k]<=1)||
      typeof h.wood!=='boolean'||!Number.isSafeInteger(h.memories)||h.memories<0||h.memories>127)return false;
+  // Only a guard who visibly handed over his rifle adds an ammunition
+  // source. A man struck afterwards still owns just one packet.
+  const letGo=Object.hasOwn(r,'disarmed');
+  let sources=r.fallen.length;
+  if(letGo){
+    const ids=r.disarmed;
+    if(!Array.isArray(ids)||!ids.length||ids.length>250||new Set(ids).size!==ids.length||
+       ids.some(n=>!Number.isSafeInteger(n)||n<0||n>=211*256||(n&129)!==0))return false;
+    const dead=new Set(r.fallen.map(n=>n&~1));
+    for(const n of ids)if(!dead.has(n))sources++
+  }
   // The original 60 rounds are still tied to the two loaded guns, chapter
   // rations and named stores. Extra rounds must have a source. No more than
   // one top-up per chapter and one packet per recorded soldier.
   if(!Number.isSafeInteger(r.supplied)||r.supplied< -1||r.supplied>23||
      !Number.isSafeInteger(r.refill)||r.refill<0||r.refill>14*(r.supplied+1)||
-     !Number.isSafeInteger(r.salvaged)||r.salvaged<0||r.salvaged>6*r.fallen.length)return false;
+     !Number.isSafeInteger(r.salvaged)||r.salvaged<0||r.salvaged>6*sources)return false;
   const issued=60+r.refill+r.salvaged;
   const limits={silver:3,loadLong:1,loadShort:1,reserve:issued,cloth:10,shots:issued,hits:r.shots,clean:r.hits};
   if(!Number.isSafeInteger(r.reinforced)||r.reinforced< -1||r.reinforced>23||!Number.isFinite(r.noise)||r.noise<0||r.noise>100)return false;
@@ -59,7 +70,7 @@ function validGardenRecord(r){
   // checkpoint health or rounds. No dialogue is read from the record.
   const dial=Object.hasOwn(r,'dial');
   if(dial&&(typeof r.dial!=='string'||!/^(luo|cheng)(\/(word|hand|shot)(\/kept)?)?$/.test(r.dial)))return false;
-  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(alternate)+Number(notes)+Number(dial);
+  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(alternate)+Number(notes)+Number(dial)+Number(letGo);
 }
 // The same offline file may be open in two windows. Compare against
 // the exact bytes this page last read or wrote before replacing a slot.
@@ -156,7 +167,7 @@ function makeCampaignTransfer({events,chapters,read,accept}){
     }
     if(file.version===5&&isRecord(file.slot?.pack)){
       const old=file.slot.pack;
-      if(Object.hasOwn(old,'refill')||Object.hasOwn(old,'salvaged'))fail('旧版弹药记录有误。');
+      if(Object.hasOwn(old,'refill')||Object.hasOwn(old,'salvaged')||Object.hasOwn(old,'disarmed'))fail('旧版弹药记录有误。');
       file={...file,version,slot:{...file.slot,pack:{...old,refill:0,salvaged:0}}}
     }
     if(file.version!==version)fail('存档版本不兼容，请使用相同版本的游戏。');
@@ -166,6 +177,7 @@ function makeCampaignTransfer({events,chapters,read,accept}){
     if(!integer(s.index,0,events.length-1))fail('存档的任务编号无效。');
     const e=events[s.index],arc=e.arc,c=chapters[arc];
     if(!validGardenRecord(s.pack)||s.pack.supplied>arc)fail('随身物品或伤势记录无效。');
+    if(s.pack.disarmed?.some(n=>(n>>8)>s.index))fail('缴械记录早于相遇。');
     if(s.pack.firstRide&&s.index<=events.findIndex(t=>t.id===4))fail('解缰的记载早于桥头。');
     if(!integer(s.leg,0,1)||s.leg&&!e.entry)fail('当前任务没有此前哨。');
     if(!c||chapter!==arc+1||s.index<c.first||s.index>=c.limit||!integer(best,arc,chapters.length-1))

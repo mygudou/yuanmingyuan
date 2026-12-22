@@ -1,6 +1,6 @@
 // Disarmed muskets can outlast the squad that carried them. Only a real
-// defeat calls spill(). A surrender, a retreat or crossing a route trigger
-// never creates loot. Retry destroys the local scene and restores the pack.
+// loss of a gun calls spill(): defeat or a visible handover. Retreat or
+// crossing a route trigger never creates loot. Retry restores the pack.
 function makeGardenSalvage(T,actors,nav,streets){
  const {sin,cos,hypot,abs,PI,min,max}=Math;
  const pool=[],items=[];

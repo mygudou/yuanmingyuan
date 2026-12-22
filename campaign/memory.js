@@ -255,6 +255,10 @@ const GardenMemory=(()=>{
  }
  function echo(kit){
    const rows=[];
+   if(kit.disarmed?.length){
+     const broken=kit.fallen.some(n=>(n&~1)===kit.disarmed[0]);
+     rows.push(['掌心',broken?'他把枪放下了。我那一枪却没收住。':'那人举着两只空手。我也把手张开看了看。'])
+   }
    if(kit.firstRide?.helped)rows.push(['官道东边','有人打了两声短哨。枣红和顺子一齐回过头去。']);
    if(kit.dial?.endsWith('/kept'))rows.push(['点卯','顺子把表贴在耳边。明早，谁去替成安拨回那一刻呢。']);
    else if(kit.dial?.includes('/'))rows.push(['御河西桥',kit.dial.endsWith('/word')?'隔着一条河，师徒俩请了个最忙的人来传话。':'一高一低两声。对岸那盏小灯升起来了。']);
