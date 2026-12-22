@@ -9,14 +9,14 @@ const GardenMusket=Object.freeze({
      get left(){return left},get rate(){return rate},
      reset(){left=1;span=0;rate=1},
      stop(){span=0;rate=1},
-     advance(dt,level,raised,focus){
+     advance(dt,level,raised,focus,watch=false){
        rate=1;
        if(!focus||!raised||level===2||left<=0){
          span=0;
          if(!raised)left=Math.min(1,left+dt/(level===0?2.2:3.2));
          return dt
        }
-       const duration=level===0?3:2.25;
+       const duration=(level===0?3:2.25)+(watch?.5:0);
        const ramp=Math.min(1,(span+.5*dt)/.14,Math.max(0,(left*duration-.5*dt)/.32));
        rate=1-(level===0?.63:.54)*ramp*ramp*(3-2*ramp);
        span+=dt;left=Math.max(0,left-dt/duration);

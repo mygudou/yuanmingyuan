@@ -679,7 +679,29 @@ function makeEscortFPS(T,field,options={}){
       elbow.set(side*(side>0?.352:.393),-.392+bob,side>0?.065:-.138);
       if(side<0&&pistol)elbow.z=.035;
       if(side<0){elbow.x-=.144*release;elbow.y+=.225*windowed(load,.209,.397,.772,.943);elbow.z+=.091*release;}
-      if(beg?.job==='iron'){
+      if(beg?.job==='watch'){
+        const {age}=beg,rise=range(age,0,.62),close=range(age,.45,1.24);
+        const away=range(age,2.44,3.16),low=.291*(1-rise)+.31*away,breath=.009*sin(age*5);
+        if(side<0){
+          // Supinated forearm. Fingers extend from the wrist along local -Y.
+          root.position.set(-.127+.065*close-.031*away,-.162-low+.102*close+.014*slim+bob+breath,
+            -.568+.239*close-.037*slim+.065*away);
+          const x=axis.set(-.267,-.41+.133*close,-.932).normalize();
+          const z=ring.crossVectors(x,contact.set(-.844,-.531,.43)).normalize();
+          const y=contact.crossVectors(z,x).normalize();
+          root.quaternion.setFromRotationMatrix(watchBasis.makeBasis(x,y,z));
+          root.rotateY(.19*(1-close)-.064*sin(age*3.1)-.39*away);
+          elbow.set(-.399+.14*slim,-.349-.11*low,-.074);
+          hand.morphTargetInfluences[4]=.193+.117*away+.07*(1-close)
+        }else{
+          const wind=windowed(age,.32,.63,.94,1.34);
+          root.position.set(.115-.035*wind-.043*slim,-.199+.045*wind-low+bob-.24*close,
+             -.501-.032*wind+.032*close);
+          root.rotation.set(-1.22,PI+.44,-1.149+.26*wind,'ZYX');
+          hand.morphTargetInfluences[4]=.468+.139*wind;
+          elbow.set(.37-.105*slim,-.359-.12*low,-.12)
+        }
+      }else if(beg?.job==='iron'){
         const tool=nippers.frame;
         nippers.grasp(root,side);
         root.position.applyQuaternion(tool.quaternion).add(tool.position);
@@ -856,6 +878,99 @@ function makeEscortFPS(T,field,options={}){
        -.462-.245*(1-pull)-.04*slim+.027*low);
     tool.rotation.set(.96+.162*pull-.491*low,.32*(1-pull),-.26+.317*pull-.31*low,'ZXY')
   }
+  const watchBasis=new T.Matrix4();
+  let keepsake=null;
+  function pocketWatch(){
+    const frame=group(actor,'罗师父的表');frame.scale.setScalar(.86);
+    // Enamel, blued hands and an open balance. Only the three working
+    // pieces move independently of the chased brass case.
+    const casework=group(frame,'金边与珐琅'),rim=(m,r,t,z,x=0,y=0)=>
+      mesh(casework,new T.TorusGeometry(r,t,8,52),m,x,y,z);
+    const r=.038;
+    pin(casework,darkGold,[0,0,-.007],[0,0,.002],r,r,56);
+    pin(casework,pearl,[0,0,.002],[0,0,.004],r-.002,r-.002,56);
+    rim(brass,.038,.0021,.002);rim(gold,.0366,.0016,.004);
+    rim(blued,.0341,.00076,.0042);
+    const porcelain=texture(512,512,c=>{
+       c.translate(256,256);
+       const glaze=c.createRadialGradient(-99,-97,40,0,0,270);
+       glaze.addColorStop(0,'#fff6da');glaze.addColorStop(.72,'#f0e7cb');glaze.addColorStop(1,'#d0b686');
+       c.fillStyle=glaze;c.fillRect(-256,-256,512,512);
+       const ring=(r,w,ink)=>{c.beginPath();c.arc(0,0,r,0,tau);c.lineWidth=w;c.strokeStyle=ink;c.stroke()};
+       ring(159,2,'#795a39');ring(142,1,'#947453');ring(214,1.6,'#283441');
+       c.font='bold 40px Georgia, serif';c.textAlign='center';c.textBaseline='middle';
+       const digits=['XII','I','II','III','IV','V','VI','VII','VIII','IX','X','XI'];
+       for(let i=0;i<12;i++){
+         c.fillStyle=i===0?'#94311c':'#182b3b';
+         c.fillText(digits[i],0,-186,72);c.rotate(tau/12)
+       }
+       for(let i=0;i<48;i++){
+         c.fillStyle='#a08b64';c.fillRect(-1.7,-151,3.4,i%4?3:7);
+         c.rotate(tau/48)
+       }
+       c.fillStyle='#6b4b29';c.font='bold 38px STKaiti,KaiTi,serif';c.fillText('平',0,-79);
+       c.lineWidth=2.7;c.strokeStyle='#af8548';
+       for(const side of [1,-1]){
+         c.save();c.scale(side,1);c.beginPath();
+         c.moveTo(25,-84);c.bezierCurveTo(48,-53,61,-93,38,-90);
+         c.bezierCurveTo(26,-89,49,-72,67,-74);c.stroke();c.restore()
+       }
+    });
+    mesh(casework,new T.CircleGeometry(.034,72),mat(0xffffff,.56,.04,{map:porcelain}),0,0,.00422);
+    for(let k=0;k<60;k++){
+      const major=k%5===0,a=k*tau/60,b=major?.0311:.032;
+      box(casework,k%15===0?cord:blued,b*sin(a),b*cos(a),.00436,
+        major?.00104:.00044,major?.00365:.00156,.00065,0,0,-a)
+    }
+    pin(casework,brass,[0,.037,0],[0,.046,0],.0031,.0035,12);
+    rim(gold,.0088,.00135,.0002,0,.049);
+    // The loop turns back across the thumb, curling towards the cuff.
+    // Equal arc lengths keep the alternate, edge-on links threaded.
+    const links=new T.CatmullRomCurve3([
+      [0,.057,.0003],[-.012,.052,.0006],[-.03,.038,.002],[-.041,.021,.003],
+      [-.047,.001,.004],[-.051,-.024,.003],[-.063,-.041,.002],[-.086,-.055,-.007]
+    ].map(p=>new T.Vector3(...p)));
+    const count=Math.ceil(links.getLength()/.00431);
+    for(let i=0;i<=count;i++){
+      const t=i/count,v=links.getPointAt(t);
+      const link=mesh(casework,new T.TorusGeometry(.00294,.00068,6,14),i%2?darkGold:gold,v.x,v.y,v.z);
+      link.quaternion.setFromAxisAngle(links.getTangentAt(t),i%2?1.32:-.12)
+    }
+    pin(casework,darkGold,[0,-.012,.0044],[0,-.012,.0056],.008,.008,36);
+    rim(gold,.008,.00088,.0056,0,-.012);
+    for(let j=0;j<8;j++){
+      const a=j*tau/8;
+      bead(casework,gold,.006*sin(a),-.012+.006*cos(a),.0058,.00074)
+    }
+    const spring=group(frame,'擒纵',0,-.012,.006);
+    mesh(spring,new T.TorusGeometry(.0047,.00064,7,24),brass);
+    box(spring,brass,0,0,.0005,.011,.001,.0007);
+    bead(spring,jade,0,0,.0011,.0016);
+    const minute=group(frame,'分针',0,0,.008);
+    box(minute,blued,0,.011,0,.0011,.033,.001);
+    bead(minute,blued,0,.019,0,.0017,.0042,.0006);
+    const hour=group(frame,'时针',0,0,.007);
+    box(hour,blued,0,.008,0,.0016,.024,.001);
+    mesh(hour,new T.TorusGeometry(.0023,.00072,6,16),blued,0,.015,.0002);
+    bead(casework,gold,0,0,.009,.0023);
+    bake(casework);bake(spring);bake(minute);bake(hour);
+    return {frame,spring,hour,minute}
+  }
+  function receiveWatch(beg,time){
+    if(beg?.job!=='watch'){
+      if(keepsake)keepsake.frame.visible=false;
+      return
+    }
+    if(!keepsake)keepsake=pocketWatch();
+    const {frame,spring,hour,minute}=keepsake,{age}=beg,palm=left.root;
+    frame.visible=true;
+    frame.position.set(-.036,-.061,.009).applyQuaternion(palm.quaternion).add(palm.position);
+    frame.rotation.set(-.29-.21*(1-range(age,.42,1.26)),.26+.067*sin(age*3),
+       .096-.17*range(age,.22,1.1)+.032*sin(age*5),'YXZ');
+    hour.rotation.z=1.178-time*tau/43200;
+    minute.rotation.z=PI/2-time*tau/3600;
+    spring.rotation.z=.83*sin(age*PI*6)
+  }
   const coin=group(right.root,'指间的碎银');
   bead(coin,silver,0,0,0,.017,.012,.023);
   bead(coin,silver,.004,.004,.01,.013,.009,.014);
@@ -917,7 +1032,7 @@ function makeEscortFPS(T,field,options={}){
   // frame. Sleeves run to the elbow behind the viewer's shoulder.
   // Borrow the sheet that was just caught. Its geometry and print still
   // belong to the encounter and must not enter the view-model disposal list.
-  let heldPage=null,reading=0;
+  let heldPage=null,reading=0,atPeace=0;
   function foldPage(sheet,side,age,slim){
     if(!heldPage||heldPage.geometry!==sheet.geometry){
       heldPage?.removeFromParent();
@@ -1146,7 +1261,7 @@ function makeEscortFPS(T,field,options={}){
       emberPos.needsUpdate=emberTint.needsUpdate=true
     }
   }
-  function render(renderer,{dt=.016,time=0,move=0,ride=false,duck=0,weapon="rifle",aim=0,pitch=0,fire=0,reload=0,dodge=0,bash=0,parry=0,elapsedShot,confirm=0,improved=false,escort=null,beg=null,holster=false,folio=null,watching=false,wall=null}={}){
+  function render(renderer,{dt=.016,time=0,move=0,ride=false,duck=0,weapon="rifle",aim=0,pitch=0,fire=0,reload=0,dodge=0,bash=0,parry=0,elapsedShot,confirm=0,improved=false,escort=null,beg=null,holster=false,folio=null,watching=false,lowered=false,wall=null}={}){
     const gun=weapon==="pistol"?pistol:improved?fieldGun():rifle;
     if(gun.pistol)improved=false;
     if(previous&&previous!==gun)draw=0;
@@ -1231,11 +1346,18 @@ function makeEscortFPS(T,field,options={}){
     // before shooting. The aim ray and the ordinary firing stance stay put.
     reading+=((watching?1:0)-reading)*(1-Math.exp(-dt*17));
     if(S>0)weaponMount.position.y-=.048*S*reading;
+    atPeace+=((lowered?1:0)-atPeace)*(1-Math.exp(-dt*(lowered?6:13)));
+    if(atPeace>.001){
+      const t=atPeace*free*ready;
+      weaponMount.position.y-=.106*t;weaponMount.rotation.x-=.39*t;
+      weaponMount.rotation.y+=.14*t
+    }
     const binding=beg?.job==='bind';
     if(!binding)winding?.hide();
     takeIron(beg,slim,bob);
     drape(beg);
     left.update(gun,reload,bob,load,beg,slim,improved);right.update(gun,reload,bob,load,beg,slim,improved);
+    receiveWatch(beg,time);
     weaponMount.visible=!holster;
     coin.visible=beg?.sign===1&&!beg.band&&beg.age<1.14;
     const knot=beg?.job==='bell'&&beg.work<.84;

@@ -100,7 +100,7 @@ return (async()=>{
  console.log('garden',nav.cells.size,'cells');
  const renderer={domElement:document.getElementById('world'),shadowMap:{},extensions:{has:()=>false},
    getPixelRatio:()=>1,getSize:v=>v.set(innerWidth,innerHeight),getDrawingBufferSize:v=>v.set(innerWidth,innerHeight),render(){},clear(){},clearDepth(){},getRenderTarget(){return this.buffer??null},setRenderTarget(value){this.buffer=value}};
- const engine=window.expansion={Triangle:d1.Triangle,Raycaster:d1.Raycaster,scene,cam,nav,renderer,palace,court,top,plan:Db,field:e,quality:1,change(n){this.quality=n},house:{hero:{}},ui:{life:{quiet(){}}},
+ const engine=window.expansion={Group:d1.Group,Vector3:d1.Vector3,Triangle:d1.Triangle,Raycaster:d1.Raycaster,scene,cam,nav,renderer,palace,court,top,plan:Db,field:e,quality:1,change(n){this.quality=n},house:{hero:{}},ui:{life:{quiet(){}}},
   pool:{reset(){}},render(){}};
  const sun=new d1.DirectionalLight(0xfff4ab,5),hemi=new d1.HemisphereLight(0xf2f6ff,0x776651,1);
  scene.add(hemi,sun,sun.target);
@@ -132,7 +132,7 @@ if(process.env.LEVEL!=null){
  settings.difficulty=Number(process.env.LEVEL)
 }
 async function run(){
- const inputs=(process.env.INPUTS||["inputcheck","bearingcheck","guardcheck","sightcheck","fightcheck","courtcheck","forkcheck","roamcheck","saddlecheck","listencheck"].includes(mode))&&require("./inputs.cjs")(api,html);
+ const inputs=(process.env.INPUTS||["inputcheck","bearingcheck","guardcheck","sightcheck","fightcheck","courtcheck","forkcheck","roamcheck","saddlecheck","listencheck","westcheck"].includes(mode))&&require("./inputs.cjs")(api,html);
  // A previous campaign unlocks chapter replay. Exercise the normal menu,
  // never write to live game state or feed the pilot a fabricated position.
  if(mode==='tourcheck')storage.set('threeGardens.rider.1860.solo.tour','1');
@@ -201,14 +201,14 @@ async function run(){
    if(failed)process.exitCode=1;
    return
  }
- if(['inputcheck','sightcheck','fightcheck','courtcheck','forkcheck','roamcheck','saddlecheck','listencheck'].includes(mode)){
-   const test={inputcheck:'practice',sightcheck:'sight',fightcheck:'fight',courtcheck:'courtyard',forkcheck:'fork',roamcheck:'roam',saddlecheck:'saddle',listencheck:'listen'}[mode];
+ if(['inputcheck','sightcheck','fightcheck','courtcheck','forkcheck','roamcheck','saddlecheck','listencheck','westcheck'].includes(mode)){
+   const test={inputcheck:'practice',sightcheck:'sight',fightcheck:'fight',courtcheck:'courtyard',forkcheck:'fork',roamcheck:'roam',saddlecheck:'saddle',listencheck:'listen',westcheck:'westbell'}[mode];
    // The player can pause before lifting the second weapon. Fix the
    // sequence of enemy volleys so a change to the rules can be compared
    // against the same inputs. Use SEED to test a different sequence.
    const ordinary=Math.random;
    let seed=settings.random;
-   if(mode==='fightcheck'||mode==='courtcheck'||mode==='forkcheck'||mode==='roamcheck'||mode==='listencheck')Math.random=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
+   if(mode==='fightcheck'||mode==='courtcheck'||mode==='forkcheck'||mode==='roamcheck'||mode==='listencheck'||mode==='westcheck')Math.random=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
    const shoes=process.env.BOOT_TEST&&require('./footing.cjs')(engine);
    const advance=engine.story.advance;
    if(shoes)engine.story.advance=(dt)=>{advance(dt);shoes.sample()};

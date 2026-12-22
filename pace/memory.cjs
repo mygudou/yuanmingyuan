@@ -1,8 +1,8 @@
 'use strict';
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const src=['raiders','ink','memory','encounters','gardenwalk','moments','checkpoints'].map(s=>fs.readFileSync(__dirname+'/../campaign/'+s+'.js','utf8')).join('\n');
-const {ink,brief,mem,places,actions,visits,book,clean,valid,timeline,fiction}=
- vm.runInNewContext(src+'\n;({ink:GardenInk,brief:GARDEN_BRIEFS,mem:GardenMemory,places:GARDEN_REMINDERS,actions:GARDEN_ACTIONS,visits:GARDEN_VISITS,book:GARDEN_RELICS,clean:gardenRecord,valid:validGardenRecord,timeline:GARDEN_HISTORY,fiction:GARDEN_FICTION})');
+const src=['raiders','ink','westbell','memory','encounters','gardenwalk','moments','checkpoints'].map(s=>fs.readFileSync(__dirname+'/../campaign/'+s+'.js','utf8')).join('\n');
+const {west,ink,brief,mem,places,actions,visits,book,clean,valid,timeline,fiction}=
+ vm.runInNewContext(src+'\n;({west:GardenWestBridge,ink:GardenInk,brief:GARDEN_BRIEFS,mem:GardenMemory,places:GARDEN_REMINDERS,actions:GARDEN_ACTIONS,visits:GARDEN_VISITS,book:GARDEN_RELICS,clean:gardenRecord,valid:validGardenRecord,timeline:GARDEN_HISTORY,fiction:GARDEN_FICTION})');
 const letters='ABCDEFGHIJKLMNOPQRST',allInk=[...letters].map((l,i)=>l+i%3).join('');
 const linesSeen=new Set();
 assert.ok(valid({...clean(),ink:allInk}));
@@ -140,6 +140,22 @@ for(const method of ['hand','shot','west']){
  assert.equal(mem.echo(kit).some(r=>r[1].includes('两声短哨')),helped)
 }
 console.log('首章两种解困、独自西行的手记、随行簿与片尾回声通过');
+assert.equal(west.page(undefined,true),null);
+for(const person of ['cheng','luo']){
+ const letter=west.page(person,true);
+ assert(letter.mark.name.includes(person==='cheng'?'罗平':'成安'));
+ assert.equal(west.page(person,false).mark,null);
+ for(const how of ['word','hand','shot'])for(const kept of [true,false]){
+   const dial=person+'/'+how+(kept?'/kept':'');
+   const kit={...clean(),dial};
+   assert(valid(kit));assert.equal(west.keeps(dial),kept);
+   assert.match(west.page(dial,true).mark.name,/师徒/);
+   assert.equal(west.page(dial,false).mark,null);
+   const end=mem.echo(kit).map(v=>v.join('')).join(' ');
+   assert.match(end,kept?/替成安拨回/:how==='word'?/传话/:/小灯/)
+ }
+}
+console.log('御河西桥两个起点、三条路、借表与不借表的手记和尾声通过');
 for(const n of [0,1,12]){const kit=clean();kit.fallen=Array(n).fill(0);replies.add(JSON.stringify(mem.echo(kit)))}
 assert.equal(replies.size,27);
 assert.ok(timeline.some(a=>a.join('').includes('待考')));

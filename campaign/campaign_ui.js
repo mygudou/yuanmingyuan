@@ -1618,18 +1618,22 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       '伏鞍　皇上死死攥着我的腰带，子弹从冠顶擦了过去。',
       '料门　我守到他们退开。门里却是实心的。'
     ].filter((s,i)=>details.found&(1<<i));
-    if(kit?.ink){
+    const bridge=GardenWestBridge.page(kit?.dial,details.westOpen);
+    if(bridge||kit?.ink){
       put(notes,'h4','纸背小记','history-title');
-      for(const item of GardenInk.leaves(kit.ink).reverse()){
+      const leaves=kit?.ink?GardenInk.leaves(kit.ink).reverse():[];
+      if(bridge)leaves.unshift(bridge);
+      for(const item of leaves){
         const card=put(notes,'article','','paper-note');
         const head=put(card,'div','','paper-head');
         put(head,'b',item.place);put(head,'span',item.company);
-        if(details.canChart){
-          const view=put(head,'button','看舆图');
-          view.type='button';view.setAttribute('aria-label','在舆图上看'+item.place);
+        if(details.canChart&&(item!==bridge||item.mark)){
+          const x=item.mark?.px??item.x,z=item.mark?.py??item.z,title=item.mark?.name||item.place;
+          const view=put(head,'button',item.mark?'找人':'看舆图');
+          view.type='button';view.setAttribute('aria-label','在舆图上看'+title);
           view.onclick=()=>{
-            centerMap(item.x,item.z,Math.max(4.3,map.zoom));
-            previewPoint(item.x,item.z,item.place,true)
+            centerMap(x,z,Math.max(4.3,map.zoom));
+            previewPoint(x,z,title,true)
           }
         }
         put(card,'p',item.words,'inked')
@@ -2114,7 +2118,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     }
     if(selectedMark){selectLocation(selectedMark.index,false);return}
     if(!details.canChart||!map.k)return;
-    const where=map.sites?.find(s=>Math.abs(s.x-x)<s.width/2+3&&Math.abs(s.y-y)<13);
+    const where=map.sites?.find(s=>Math.abs(s.x-x)<s.width/2+3&&Math.abs(s.y-y)<(s.site.lantern?20:13));
     const tx=(x-map.dx)/map.k,tz=(y-map.dy)/map.k;
     if(where)previewPoint(where.site.px,where.site.py,where.site.name);
     else if(tx>=0&&tz>=0&&tx<=2620&&tz<=1770)previewPoint(tx,tz);
@@ -2229,20 +2233,34 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       ctx.font='500 '+(small?12:14)+'px "YuanText","YuanSong","Songti SC",serif';
       ctx.textAlign='center';ctx.textBaseline='middle';
       const flag=pinned?mapPoint(pinned.x,pinned.z):null;
-      const candidates=actions.chartSites().filter(s=>map.zoom>=3.4||s.forty||s.key);
+      // One warm light at the bridge is enough at this scale. The two
+      // banks remain individually searchable even if labels would collide.
+      const candidates=actions.chartSites().filter(s=>map.zoom>=3.4||s.forty||s.key)
+        .sort((a,b)=>Number(!!b.lantern)-Number(!!a.lantern));
       for(const site of candidates){
         const [x,y]=mapPoint(site.px,site.py);
         if(x<16||x>w-16||y<24||y>h-15||x>w-62&&y<80)continue;
         if(w<=495&&y<44||!el('MarkTray').hidden&&y>h-el('MarkTray').offsetHeight-24)continue;
         if(pinned?.site===site.name||Math.abs(y-py)<26&&Math.abs(x-px)<66)continue;
         if(flag&&Math.abs(y-flag[1])<52&&Math.abs(x-flag[0])<92)continue;
-        const width=ctx.measureText(site.name).width+12;
+        const text=site.lantern||site.name,width=ctx.measureText(text).width+(site.lantern?32:12);
         if(x<width/2+6||x>w-width/2-6)continue;
-        if(map.marks.some(v=>Math.abs(y-v.y)<54&&Math.abs(x-v.x)<width/2+58))continue;
+        if(map.marks.some(v=>Math.abs(y-v.y)<54&&Math.abs(x-v.x)<width/2+(site.lantern?34:58)))continue;
         if(map.sites.some(v=>Math.abs(y-v.y)<(small?39:47)&&Math.abs(x-v.x)<(width+v.width)/2+17))continue;
         map.sites.push({x,y,width,site});
-        ctx.fillStyle='#0e2826ac';ctx.fillRect(x-width/2,y-10,width,21);
-        ctx.fillStyle='#fff0c4';ctx.fillText(site.name,x,y+.5)
+        if(site.lantern){
+          // A local story always previews a real walk, just like a monument.
+          const u=x-width/2+12;
+          ctx.fillStyle='#4a2015ea';ctx.fillRect(x-width/2,y-12,width,24);
+          ctx.strokeStyle='#deb777';ctx.lineWidth=.85;ctx.strokeRect(x-width/2,y-12,width,24);
+          ctx.fillStyle='#f6b55d';ctx.beginPath();ctx.ellipse(u,y-.48,5.4,6,0,0,Math.PI*2);ctx.fill();
+          ctx.fillStyle='#ffe5a4';ctx.fillRect(u-2.7,y-8,5.4,1.52);ctx.fillRect(u-2.7,y+5,5.4,1.52);
+          ctx.fillRect(u-.61,y+6,1.22,3);ctx.fillRect(u-.81,y-5.5,1.62,9.8);
+          ctx.fillStyle='#fff1ce';ctx.fillText(text,x+8,y+.5)
+        }else{
+          ctx.fillStyle='#0e2826ac';ctx.fillRect(x-width/2,y-10,width,21);
+          ctx.fillStyle='#fff0c4';ctx.fillText(text,x,y+.5)
+        }
       }
       ctx.restore()
     }

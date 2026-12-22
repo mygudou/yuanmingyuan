@@ -298,6 +298,22 @@ function makeStorySound() {
         hiss(t,402,.85,.031,x,.47,.34);
         hiss(t+.48,785,1.33,.017,x,.98,.44);
         tone(t+1.04,439,642,.114,.009,x,.026);break;
+      case 'deepDial':case 'brightDial':{
+        const f=name==='deepDial'?329.63:493.88;
+        const v=(info.shot?.129:.102)/(1+.048*(info.distance||0));
+        hiss(t,2865,.086,v*.53,x,1.25,.004);
+        for(const [n,s,d] of [[1,1,3.12],[1.007,.45,2.38],[2.61,.32,1.29],[4.32,.15,.54]])
+          tone(t+.012,n*f*1.005,n*f,d,s*v,x,.004,true);
+        break
+      }
+      case 'windWatch':
+        for(let i=0;i<6;i++){
+          hiss(t+i*.085,3025-i*96,.05,.031,x,2.4);
+          tone(t+i*.085,1258,732,.044,.017,x)
+        }
+        tone(t+.63,987,980,.34,.022,x);break;
+      case 'watchTick':
+        hiss(t,2496,.035,.016,x,1.83);tone(t,1116,934,.045,.012,x);break;
       case 'mindRule':
         hiss(t,1120,.32,.028,x,.39,.06);tone(t+.11,245,141,.34,.017,x,.04);break;
       case 'mindHorse':

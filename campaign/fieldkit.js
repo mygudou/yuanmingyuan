@@ -1086,15 +1086,22 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
     }
     // Retain only a handful of full-resolution faces at once.
     if(cast.size>=5){const [key,value]=cast.entries().next().value;retire(value);cast.delete(key)}
+    const a=castActor(id);
+    cast.set(id,a);return a
+  }
+  // A neighbour may stand by the river at the same time as the
+  // speaker at the next stop. Share the fittings, never the skeleton.
+  function castActor(id,guest=false){
     let [name,role,age,seed]=people[id]||["园中人","attendant",29+(+id%17),+id];
-    const a=createPerson(seed,{age,role});
+    const a=createPerson(seed,guest?{age,role,level:1}:{age,role});
     a.g.name="行军 · "+name;
-    a.kit=costume(id);
+    const gear=costume(id);
+    a.kit=guest?Object.fromEntries(Object.entries(gear).map(([k,g])=>[k,g.clone()])):gear;
     if(id==="stone")a.g.scale.multiplyScalar(.929);
     (a.costume?.collar||a.g).add(a.kit.torso);
     (a.costume?.belt||a.g).add(a.kit.waist);
     if(a.rightHand)a.rightHand.add(a.kit.wrist);
-    cast.set(id,a);return a;
+    return a;
   }
   function clothInterval(distance2){
     if(options.vis===0)return distance2>24*24?.21:distance2>11*11?.115:0;
@@ -2358,7 +2365,7 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
     const q=anchor.worldToLocal(probe.set(x,anchor.position.y,z)),r=ride?1.36:.42;
     return q.z>-1.42+r||q.z< -6.43-r||abs(q.x)>4.54+r;
   }
-  return {place,tick,hide,dispose,free,shadow,get bandages(){return current&&active.bandages},get evidence(){return current&&active.evidence},get keg(){return current&&active.keg},linen:parent=>riderLinen(T,parent,own),castMember:actor,get speaker(){return present?.q||null},get patient(){return present?.patient},get focusY(){return focusY},
+  return {place,tick,hide,dispose,free,shadow,get bandages(){return current&&active.bandages},get evidence(){return current&&active.evidence},get keg(){return current&&active.keg},linen:parent=>riderLinen(T,parent,own),castMember:actor,visitor:id=>castActor(id,true),get speaker(){return present?.q||null},get patient(){return present?.patient},get focusY(){return focusY},
     get identity(){
       return current&&(bystander.root.visible||["guard","rescue","rally"].includes(active.type))?active.identity:null;
     }

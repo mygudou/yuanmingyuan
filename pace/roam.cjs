@@ -2,7 +2,7 @@
 // Begin in the courtyard and walk on the ground. No position, ammunition,
 // encounter or chapter changes are supplied by the pilot.
 const assert=require('node:assert/strict');
-module.exports=function roam({story,inputDevice},{document,innerWidth,innerHeight,localStorage}){
+function pilot({story,inputDevice},{document,innerWidth,innerHeight,localStorage}){
  const state=()=>story.status(),find=id=>document.getElementById(id);
  const touch=!!process.env.TOUCH,dt=Number(process.env.DT||.04);
  const pad=touch&&require('./handset.cjs')(find,innerWidth,innerHeight,story);
@@ -69,6 +69,11 @@ module.exports=function roam({story,inputDevice},{document,innerWidth,innerHeigh
    assert.deepEqual([s.id,s.at,s.stock,s.p.x,s.p.z,s.yaw],[q.id,q.at,q.stock,q.p.x,q.p.z,q.yaw]);
    return r
  }
+ return {start,play,look,press,tap,walk,reset,state,select,step,dt,pad,find}
+}
+module.exports=function roam(engine,api){
+ const {story}=engine,{localStorage}=api;
+ const {start,play,press,tap,walk,reset,state,select,step,dt,pad,find}=pilot(engine,api);
  start();tap('KeyX');play(.5);assert.equal(state().fork?.id,4);
  const lake=select(1402,676,'福海');
  assert(lake.edge&&lake.gap>100&&lake.distance>600);assert.equal(state().fork?.id,4);
@@ -134,3 +139,5 @@ module.exports=function roam({story,inputDevice},{document,innerWidth,innerHeigh
  }
  console.log('重回东石桥',Math.round(back),'米，解缰',b.firstRide,'剩余',b.stock,'药子，体力',b.p.hp)
 };
+
+module.exports.pilot=pilot;

@@ -256,6 +256,8 @@ const GardenMemory=(()=>{
  function echo(kit){
    const rows=[];
    if(kit.firstRide?.helped)rows.push(['官道东边','有人打了两声短哨。枣红和顺子一齐回过头去。']);
+   if(kit.dial?.endsWith('/kept'))rows.push(['点卯','顺子把表贴在耳边。明早，谁去替成安拨回那一刻呢。']);
+   else if(kit.dial?.includes('/'))rows.push(['御河西桥',kit.dial.endsWith('/word')?'隔着一条河，师徒俩请了个最忙的人来传话。':'一高一低两声。对岸那盏小灯升起来了。']);
    if(kit.tooth===1)rows.push(['衣襟里','有个小硬东西。是福海上捡回来的那颗牙。']);
    if(kit.tooth===2)rows.push(['福海','船早就漂远了。船板缝里还有顺子的一颗牙。']);
    const token=kit.moments[19];

@@ -55,7 +55,11 @@ function validGardenRecord(r){
     if(typeof v!=='string'||v.length>40||v.length%2||!/^([A-T][012])+$/.test(v)||
        new Set(v.match(/[A-T]/g)).size*2!==v.length)return false
   }
-  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(alternate)+Number(notes);
+  // The watch is a memory. Like margin notes it cannot change
+  // checkpoint health or rounds. No dialogue is read from the record.
+  const dial=Object.hasOwn(r,'dial');
+  if(dial&&(typeof r.dial!=='string'||!/^(luo|cheng)(\/(word|hand|shot)(\/kept)?)?$/.test(r.dial)))return false;
+  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(alternate)+Number(notes)+Number(dial);
 }
 // The same offline file may be open in two windows. Compare against
 // the exact bytes this page last read or wrote before replacing a slot.

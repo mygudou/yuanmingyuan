@@ -124,15 +124,15 @@ assert.equal(2+opening+recovered,60);
 console.log('初装 2 发，分章带入',opening,'发，',seen.size,'处沿路拾取',recovered,'发，含铜锁',locks,'处');
 console.log('四步装填、轻微吸附边界、标准三枪重伤／四枪失败、停步包扎、标准不回血通过，24 章补给共',rounds.reduce((a,b)=>a+b),'发');
 
-for(const dt of [.016,1/60,.04,.078])for(const level of [0,1,2]){
+for(const dt of [.016,1/60,.04,.078])for(const watch of [false,true])for(const level of [0,1,2]){
  const c=rules.concentration();let t=0,slow=0,field=0;
  for(;t<4;t+=dt){
-   const delta=c.advance(dt,level,true,true);
+   const delta=c.advance(dt,level,true,true,watch);
    assert(delta>0&&delta<=dt);
    field+=delta;if(delta<dt)slow+=dt;
-   if(t>3.2)assert.equal(c.rate,1)
+   if(t>3.7)assert.equal(c.rate,1)
  }
- const duration=[3,2.25,0][level];
+ const duration=(watch?[3.5,2.75,0]:[3,2.25,0])[level];
  assert(Math.abs(slow-duration)<dt+.001);
  assert(Math.abs((t-field)-(level===2?0:(duration-.23)*(level===0?.63:.54)))<.006);
  assert.equal(c.left,level===2?1:0);

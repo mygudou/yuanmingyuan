@@ -125,4 +125,3 @@ function makeGardenFootwork(){
  }
  return {step,clear}
 }
-

@@ -101,20 +101,25 @@ module.exports=async function imports(story,api){
  for(const ink of [null,[1,2],'U0','A2A1','K0x','V2','B0C9','D0E0D1','A1B1\n']){
    assert(!await select(file(undefined,current.index,{ink})),JSON.stringify(ink))
  }
+ for(const dial of [null,{},[],42,'','chen','luo/','luo/kept','cheng/hand/drop','luo/shot/kept/kept','cheng/word\n']){
+   assert(!await select(file(undefined,current.index,{dial})),JSON.stringify(dial))
+ }
  const bridge=events.findIndex(t=>t.id===4);
  assert(!await select(file({from:0,helped:false},bridge)));
  assert.deepEqual(saved(),kept);
  for(const a of [undefined,{from:2,helped:false},{from:504,helped:false},
    {from:0,helped:true,method:'hand'},{from:1,helped:true,method:'shot'}]){
    const ink=a?.helped?'P0E1H2':undefined;
-   const f=file(a,current.index,{hits:Number(a?.method==='shot'),...(ink?{ink}:{})});
+   const dial=a?.helped?(a.method==='hand'?'luo/word':'cheng/shot/kept'):a?.from===2?'cheng':undefined;
+   const f=file(a,current.index,{hits:Number(a?.method==='shot'),...(ink?{ink}:{}),...(dial?{dial}:{})});
    assert(await select(f));op('ApplySave');act.continue();act.next();
    const s=story.status();
+   assert.equal(s.dial,dial);assert.equal(saved().slot.pack.dial,dial);
    assert.deepEqual(s.firstRide,a);assert.equal(s.kit.ink,ink);assert.equal(saved().slot.pack.ink,ink);
    assert.deepEqual([s.p.hp,s.ammo,s.stock,s.shotHits,s.shotCount,s.kit.cloth],[51,0,2,f.slot.pack.hits,1,1]);
    act.press('Escape',true);act.press('Escape',false);act.quit();
  }
- console.log('v6 原档、解缰前后、拔销、打销及损坏记录的文件导入通过');
+ console.log('v6 原档、解缰前后、拔销、打销、西桥捎话、怀表及损坏记录的文件导入通过');
  // Go through the same panel for every old position, not just the codec.
  // The fixtures are constructed locally. Version 2 has no outpost flag.
  const {royal}=require('./route.cjs').journey();

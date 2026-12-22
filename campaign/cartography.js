@@ -203,7 +203,7 @@ function makeGardenTrail(nav,streets,path,plan){
  const story=makeGardenFork(nav,streets,path),chart=makeGardenCartography(nav,streets,plan);
  const {hypot}=Math;
  let run=null,finish=null,pending=null;
- function* preview(p,x,z,name){
+ function* preview(p,x,z,name,visit){
    // A pause may interrupt the return search. A preview temporarily
    // borrows its grid, so restore the pending walk on resume even if the
    // preview was cancelled part way through.
@@ -212,7 +212,7 @@ function makeGardenTrail(nav,streets,path,plan){
    if(!route)return null;
    const site=name&&chart.sites.filter(q=>q.name===name)
      .sort((a,b)=>hypot(x-a.px,z-a.py)-hypot(x-b.px,z-b.py))[0];
-   const landmark=site||chart.nearby(x,z,22);
+   const landmark=site||visit||chart.nearby(x,z,22);
    const edge=route.gap>5;
    const twins=landmark&&chart.sites.some(q=>q!==landmark&&q.name===landmark.name);
    const title=landmark?(twins?landmark.garden+' · ':'')+landmark.name+(edge?'附近':''):'舆图落点';
