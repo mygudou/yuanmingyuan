@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 不落镫
+
+```sh
+node pace/offline.cjs snagcheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs snagcheck
+node pace/offline.cjs loadcheck
+```
+
+宫门缴械后，用短铳对付第二名仍在战斗的哨兵。把两支枪留在地上，循声去东石桥解缰。用舆图寻回第一支枪，核对暂停、收绳、举枪与换枪的中断，骑马收回一枪一包，备弹从 10 到 15 再到 19，第二次仍握短铳。核对落物的标记、远行、满十二件时的保留顺序。另查左右手套绳、木障和墙面遮挡、枪身端点，六种屏幕尺寸下的前景手掌和世界绳头。
+
 ## 收队号
 
 ```sh
