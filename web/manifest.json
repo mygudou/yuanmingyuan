@@ -1,5 +1,5 @@
 {
-  "sha256": "7d6747a4744d584bbe481223434137c982f777cc9a89cadbd070bc7d210df5f0",
+  "sha256": "1d7575c25caea65f8229ae062c24d0c6b72cc4e13b579662173801b5dd6af325",
   "template": "garden/garden.html.in",
   "head": "<style id=\"campaignTypography\">/* Local subsets from the same OFL sources as the bundled garden typefaces.\n   The text fonts also cover the campaign characters missing from the garden. */\n@font-face{font-family:YuanMark;src:url(data:font/woff2;base64,@@FILE:campaign/typography/YuanMark.woff2@@) format(\"woff2\");font-display:block}\n@font-face{font-family:YuanText;src:url(data:font/woff2;base64,@@FILE:campaign/typography/YuanText.woff2@@) format(\"woff2\");font-display:block}\n@font-face{font-family:YuanInscription;src:url(data:font/woff2;base64,@@FILE:campaign/typography/YuanInscription.woff2@@) format(\"woff2\");font-display:block}\n#boot{\n --f:\"YuanText\",\"YuanSong\",\"Songti SC\",\"STSong\",\"SimSun\",\"Noto Serif CJK SC\",serif;\n --kai:\"YuanInscription\",\"YuanKai\",\"Kaiti SC\",\"STKaiti\",\"KaiTi\",var(--f);\n --title:\"YuanMark\",var(--kai);\n}\n#boot::before{content:\"\";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,#03161440,transparent 65%),linear-gradient(0deg,#02110f4d,transparent 50%)}\n#boot h2{font-size:clamp(56px,6.2vw,104px);margin:.12em 0 .16em -.04em;line-height:1.14;letter-spacing:.065em;color:#ffedc3;text-shadow:0 3px 6px #120e0bb0}\n#boot .arrival>p:first-of-type{letter-spacing:.15em;line-height:1.65}\n#boot .arrival small{letter-spacing:.14em}\n#boot .controls{grid-template-columns:repeat(3,max-content);column-gap:1.45em}\n#boot .controls span{white-space:nowrap}\n@media(max-height:510px){#boot h2{font-size:clamp(36px,14vh,58px)}}\n@media(max-width:500px){\n #boot::before{background:linear-gradient(0deg,#01151180,#04181366 62%,transparent)}\n #boot .controls{column-gap:1em}\n}\n</style>\n<script type=\"application/octet-stream\" id=\"rider-infantry.glb\">@@FILE:campaign/infantry.glb@@</script>\n<script type=\"application/octet-stream\" id=\"rider-cartography.jpg\">@@FILE:campaign/cartography.jpg@@</script>\n</head>",
   "episode": "function createEscortEpisode(engine){\n@@SOURCES@@\nconst bytes=()=>unpackGardenAsset('infantry.glb').buffer;\nconst terrainMap=\"data:image/jpeg;base64,\"+takeGardenAsset('cartography.jpg');\nreturn createCampaign(d1,engine,bytes,terrainMap);\n}\n",
@@ -71,7 +71,7 @@
     "campaign/boarding.js"
   ],
   "sizes": {
-    "garden/garden.html.in": 6691095,
+    "garden/garden.html.in": 6691610,
     "campaign/infantry.js": 20898,
     "campaign/actors.js": 38158,
     "campaign/mounting.js": 36518,
@@ -249,7 +249,7 @@
     "campaign/cartography.jpg": 2674624
   },
   "digests": {
-    "garden/garden.html.in": "092619ff6c38e73bcdb54770b27a0dc093c4c3688478c6d38fd07d3598f5c9b6",
+    "garden/garden.html.in": "039812ced29df9256c671c6da79a5214f2cbd6d0d8966e8a01f7d9870c5e0f97",
     "campaign/infantry.js": "06452c2db936d368b70e98fa74b5db46f8673df3067000e7e8e8bd3d2506ff37",
     "campaign/actors.js": "49f69d3b5542d5445fa405324425846710fa9cc2f14a2bca03c818927358da9f",
     "campaign/mounting.js": "cddca2a67b282ca371bdd5611828e7585559088544eba2393ba176a64af2b422",
