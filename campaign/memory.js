@@ -264,6 +264,10 @@ const GardenMemory=(()=>{
    if(kit.royal.answers[kit.royal.firstPerson]==='2')rows.push(['马背上','万岁爷唤了一声。顺子应得很轻。']);
    const n=kit.fallen.length;
    rows.push(['门外',n>=12?'好多双靴子。顺子已经记不清哪一双在哪儿停下了。':n?'想起'+(n===1?'那一个':'最先倒下的那一个')+'，顺子没听见他叫什么。':'风歇了一刻，能听清枣红的鼻息。']);
+   if(kit.ink){
+     const [first]=GardenInk.leaves(kit.ink);
+     rows.push(['纸背',first.place+'。顺子在这几个字底下，轻轻划了一道。'])
+   }
    const answer=voice[+kit.moments[22]];
    if(answer)rows.push(['还有路吗？',answer]);
    return rows

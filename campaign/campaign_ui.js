@@ -69,11 +69,26 @@ function makeStoryUI(actions, config = {}) {
       <div id="stMapPane">
         <div id="stMapHead"><span>三园舆图</span><span id="stMapHint">拖动平移 · 点选地点</span></div>
         <div id="stMapBox"><canvas id="stChart" aria-label="战役路线、行迹和方位"></canvas>
+          <div id="stMarkHelp" hidden>点图选去处</div>
+          <div id="stMarkTray" hidden>
+            <div aria-live="polite"><b id="stMarkTitle"></b><small id="stMarkDetail"></small></div>
+            <button type="button" id="stMarkBack">取消</button>
+            <button type="button" id="stMarkGo">去这里</button>
+          </div>
+          <section id="stPlaceBook" hidden aria-label="查地名">
+            <div id="stPlaceBar">
+              <input id="stPlaceName" type="search" placeholder="找地名、别名" maxlength="36" autocomplete="off" enterkeyhint="search" aria-label="搜索三园地名和别名"/>
+              <button id="stPlaceDone" type="button">收起</button>
+            </div>
+            <div id="stPlaceGardens" aria-label="按园查找"></div>
+            <div id="stPlaceList" aria-label="地点，按远近排列"></div>
+          </section>
           <div id="stNorth" aria-hidden="true">北${svg('26 32','<path d="M13 2 23 29 13 23 3 29Z" stroke="currentColor" fill="#13362d"/> <path d="M13 2 13 23 3 29Z" fill="currentColor"/>')}</div>
         </div>
         <div id="stMapFoot">
           <div id="stLegend"><span>所在</span><span>目标</span><span>已过</span></div>
           <div id="stTools">
+            <button type="button" id="stPlaces" aria-controls="stPlaceBook" aria-expanded="false">地名</button>
             <button type="button" id="stLocate" title="定位当前位置和目标" aria-label="定位当前位置和目标">${focusIcon}</button>
             <button type="button" id="stFit">全图</button>
             <button type="button" id="stLess" aria-label="缩小">−</button>
@@ -503,6 +518,32 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stMapBox{position:relative;flex:1;min-height:0;overflow:hidden}
 #stChart{display:block;position:absolute;width:100%;height:100%;inset:0;touch-action:none;cursor:grab}
 #stChart:active{cursor:grabbing}
+#stChart:focus-visible{outline:2px solid #efd292;outline-offset:-3px}
+#stMarkHelp{display:none;pointer-events:none}
+#stMarkTray{position:absolute;z-index:3;bottom:14px;left:50%;transform:translateX(-50%);width:min(96%,510px);
+ display:flex;align-items:center;gap:10px;background:#0b241fef;color:#f7ebcd;border:1px solid #dec18abf;
+ box-shadow:0 3px 18px #03171294;padding:11px 14px;text-align:left;touch-action:manipulation}
+#stMarkTray div{flex:1;min-width:0}
+#stMarkTray b{display:block;color:#ffdf98;font:600 clamp(14px,1.15vw,18px)/1.45 var(--f);overflow-wrap:anywhere}
+#stMarkTray small{display:block;line-height:1.45;font-size:13px;color:#eee5cf}
+#stMarkTray button{font:500 15px/1.4 var(--f);background:transparent;color:#fbeacf;letter-spacing:.06em;border:0;
+ min-height:44px;white-space:nowrap;padding:5px 9px;cursor:pointer}
+#stMarkTray #stMarkGo{background:#f3d99d;color:#1d362b;border:1px solid #edc77f;padding-inline:14px;font-weight:650}
+#stMarkTray button:hover,#stMarkTray button:focus-visible{box-shadow:inset 0 0 0 1px #f2d5a1}
+#stMarkTray #stMarkGo:hover,#stMarkTray #stMarkGo:focus-visible{background:#ffebba;color:#0c372e}
+@media(max-width:950px),(max-height:570px){
+ #stMarkTray{bottom:6px;gap:4px;padding:6px 8px}
+ #stMarkTray button{font-size:14px;padding-inline:7px}
+ #stMarkTray #stMarkGo{padding-inline:10px}
+ #stMarkTray small{font-size:12px}
+ #stMarkHelp{display:block;position:absolute;top:6px;left:50%;transform:translateX(-50%);color:#fff1c7;
+   background:#0f2723db;font-size:12px;letter-spacing:.05em;padding:4px 8px}
+}
+@media(max-width:360px){
+ #stMarkTray{width:100%}
+ #stMarkHelp{left:56%}
+ #stMarkTray small{font-size:11px}
+}
 #stNorth{position:absolute;right:14px;top:14px;display:flex;flex-direction:column;align-items:center;color:#ffe4a8;pointer-events:none;font:16px var(--f);filter:drop-shadow(0 1px 3px #091713) drop-shadow(0 1px 2px #091713)}
 #stNorth svg{width:23px;height:30px}
 #stMapFoot,#stAtlasActions{flex:none;min-height:clamp(76px,11vh,120px)}
@@ -511,6 +552,26 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stLegend span:before{content:'';width:12px;height:12px;border-radius:50%;background:#18665b;border:2px solid #ffedb6;box-sizing:border-box}
 #stLegend span:first-child:before{width:14px;height:15px;border:0;border-radius:0;clip-path:polygon(50% 0,100% 100%,50% 75%,0 100%);background:#b7faff}
 #stLegend span:nth-child(2):before{background:#a5462e}
+#stPlaceBook{position:absolute;z-index:6;inset:8px auto 8px 8px;width:min(347px,calc(100% - 16px));display:flex;flex-direction:column;padding:9px;border-radius:5px;border:1px solid #d8b97b99;background:linear-gradient(160deg,#173e32fc,#0d241ff9);color:#f7edcf;box-shadow:0 7px 20px #07160e88;gap:6px;text-shadow:none}
+#stPlaceBook[hidden]{display:none}
+#stPlaceBar,#stPlaceGardens{display:flex;gap:5px}
+@media(max-width:372px),(max-width:840px) and (orientation:landscape){
+ #stMapFoot #stLegend span:last-child{display:none}
+ #stMapFoot #stTools{gap:3px}
+ #stMapFoot #stTools button{min-width:31px;padding-inline:5px}
+}
+#stPlaceBook button,#stPlaceName{font:15px/1.35 var(--f);background:transparent;border:0;color:inherit;min-height:35px;cursor:pointer;letter-spacing:0}
+#stPlaceName{flex:1;min-width:0;cursor:text;color:#f9ebbf;background:#051e1799;border:1px solid #d8b97b88;border-radius:3px;padding:6px 10px;font-size:16px}
+#stPlaceName::placeholder{color:#d1dccc}
+#stPlaceBook :focus-visible{outline:2px solid #f4cf83;outline-offset:-2px}
+#stPlaceBook #stPlaceDone{padding-inline:9px}
+#stPlaceGardens button{flex:1;white-space:nowrap;border:1px solid #bca56c45;border-radius:3px;padding:2px}
+#stPlaceGardens button[aria-pressed=true]{background:#f5d599;color:#132e25}
+#stPlaceList{overflow:auto;touch-action:pan-y;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#9e9573 #163b31;flex:1;min-height:0}
+#stPlaceList button{width:100%;min-height:45px;padding:5px 8px;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;border-bottom:1px solid #e5dcb028}
+#stPlaceList button:hover,#stPlaceBook #stPlaceDone:hover{background:#315949}
+#stPlaceList small{color:#cfdbc6;font:13px/1.4 var(--ui);white-space:nowrap}
+#stPlaceList p{padding:.6em;color:#e9dcb2;font:14px/1.5 var(--ui)}
 #stTools{gap:4px}
 #stTools button{height:40px;min-width:40px;border:1px solid #e7cf9560;padding:0 9px;border-radius:3px;letter-spacing:.035em;background:#10261ec7;color:#ffde9f}
 #stTools button:hover{background:#274439}
@@ -790,6 +851,13 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stPage .absence{position:relative;margin:12px 0;padding:8px 16px 10px;background:#fff4d663;border:1px solid #89652c52;box-shadow:inset 0 0 0 4px #f7ebca, inset 0 0 0 5px #90774a33}
 #stPage .absence h4{padding:0;font:21px/1.5 var(--f)}
 #stPage .absence p{margin:.46em 0}
+#stPage .paper-note{padding:11px 0;border-bottom:1px solid #81693136}
+#stPage .paper-note p{margin:.35em 0}
+#stPage .paper-head{display:flex;align-items:center;gap:.55em;flex-wrap:wrap}
+#stPage .paper-head b{color:#813721;font-size:17px}
+#stPage .paper-head span{font-size:13px;color:#645344}
+#stPage .paper-head button{margin-left:auto;background:transparent;border:1px solid #27614e85;border-radius:3px;color:#1d4e3f;font:15px/1.4 var(--f);padding:5px 9px}
+#stPage .paper-head button:hover,#stPage .paper-head button:focus-visible{color:#fff0c4;background:#18493b}
 #stPage .history-title{padding-top:15px;margin-top:18px;border-top:1px solid #283d2c33}
 #stPage .source{border:0;margin-top:0;padding:0;font-size:15px}
 @media(max-width:940px),(max-height:560px){
@@ -1428,13 +1496,20 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
   }
   for(const dialog of [scene,atlas]) dialog.addEventListener('keydown',event=>{
     if (event.key !== 'Tab') return;
-    const enabled = Array.from(dialog.querySelectorAll('button')).filter(b=>!b.disabled&&b.offsetWidth);
+    const listing=dialog===atlas&&!el('PlaceBook').hidden;
+    const enabled = Array.from((listing?el('PlaceBook'):dialog).querySelectorAll(listing?'input,button':'button'))
+      .filter(b=>!b.disabled&&b.offsetWidth&&b.tabIndex>=0);
+    if(dialog===atlas&&details.canChart&&!listing)enabled.unshift(chart);
     if (!enabled.length) return;
     const n = enabled.indexOf(document.activeElement) + (event.shiftKey ? -1 : 1);
     enabled[(n+enabled.length)%enabled.length].focus();
     event.preventDefault();
   });
+  let preview=null,pinError='',cursor=null,plot=null;
   function openAtlas() {
+    preview=cursor=plot=null;pinError='';fingers.clear();
+    el('Places').hidden=!details.canChart;
+    closeNames(false);
     scene.hidden = true;
     atlas.hidden = false;
     leaf = 'progress';
@@ -1449,6 +1524,10 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     el('Quit').hidden = el('Retry').hidden = !pause;
     el('Return').focus({preventScroll:true});
     displayPage();
+    chart.tabIndex=details.canChart?0:-1;
+    chart.setAttribute('aria-label',details.canChart?'三园舆图。方向键移动落点，回车预览去处':'战役路线、行迹和方位');
+    dataText('MapHint',details.canChart?'拖动平移 · 点图选去处':'拖动平移 · 点选地点');
+    updateMarkTray();
     if (pause || mode==='lost' || mode==='brief') locateTask(5.6);
     else fitMap();
   }
@@ -1539,6 +1618,23 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       '伏鞍　皇上死死攥着我的腰带，子弹从冠顶擦了过去。',
       '料门　我守到他们退开。门里却是实心的。'
     ].filter((s,i)=>details.found&(1<<i));
+    if(kit?.ink){
+      put(notes,'h4','纸背小记','history-title');
+      for(const item of GardenInk.leaves(kit.ink).reverse()){
+        const card=put(notes,'article','','paper-note');
+        const head=put(card,'div','','paper-head');
+        put(head,'b',item.place);put(head,'span',item.company);
+        if(details.canChart){
+          const view=put(head,'button','看舆图');
+          view.type='button';view.setAttribute('aria-label','在舆图上看'+item.place);
+          view.onclick=()=>{
+            centerMap(item.x,item.z,Math.max(4.3,map.zoom));
+            previewPoint(item.x,item.z,item.place,true)
+          }
+        }
+        put(card,'p',item.words,'inked')
+      }
+    }
     for(const line of memories)put(notes,'p',line,'inked');
     if(!kit?.recall)put(notes,'p','靠近旧物，想起的事会记在这里。','detail');
     for(let i=reached;i>=0;i--){
@@ -1741,7 +1837,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
          ['低头',choose('别处按住 H，1 递钱，2 指路，3 装哑','长按「低头」，再点要做的事')],
          ['来枪','往旁边闪，伏低身子，或借烟藏身']]],
        ['照料与护驾',[
-         ['包扎',choose('下马停步按住 E 三秒','下马停步长按包扎提示三秒')+'，用一条布恢复体力。险境最多恢复到七成'],
+         ['包扎',choose('停稳按住 E 三秒','停稳长按包扎提示三秒')+'，用一条布恢复体力。马背上先勒停，离开追兵也能包扎。险境最多恢复到七成'],
          ['照顾枣红',choose('到它颈边，按住 E','到它颈边，长按提示')],
          ['一起上马',choose('靠近按 X，按住 E 跪稳','点「上马」，长按跪稳提示')],
          ['下马搀扶',choose('按住 E 和 W 慢行，松开停步','长按搀扶提示，推摇杆慢行')],
@@ -1803,12 +1899,13 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
   }
   function fitMap() {centerMap(1310,885,1)}
   function destinationPoint(index) {
+    if(index===current&&activeLeg()&&details.returnTo)return [details.returnTo.x,details.returnTo.z];
     if(index===current&&activeLeg()&&details.trail)return [details.trail.x,details.trail.z];
     return route[destination(index)]
   }
   function locateTask(zoom) {
     const [x,y]=playerOnMap();
-    const [tx,ty]=destinationPoint(current) || [x,y];
+    const [tx,ty]=details.marked?[details.marked.x,details.marked.z]:destinationPoint(current)||[x,y];
     const w=chart.clientWidth,h=chart.clientHeight;
     if (!w||!h) {fitMap();return}
     const k=Math.min(w/2620,h/1770);
@@ -1830,6 +1927,154 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     }
     locateTask(Math.max(5.6,map.zoom));
   };
+  // Look up the site the player wants, including names used by the
+  // original scene catalogue. Distances here are straight-line estimates.
+  const bookPanel=el('PlaceBook'),bookQuery=el('PlaceName'),bookRows=el('PlaceList');
+  let filterGarden='';
+  function closeNames(focus=true){
+    bookPanel.hidden=true;
+    el('Places').setAttribute('aria-expanded','false');
+    if(focus)el('Places').focus({preventScroll:true})
+  }
+  function paintNames(){
+    const query=(bookQuery.value||'').trim().replace(/\s+/g,'');
+    const [hereX,hereZ]=playerOnMap(),places=[];
+    for(const place of actions.chartSites()){
+      if(filterGarden&&place.garden!==filterGarden)continue;
+      const direct=place.name.includes(query);
+      const alias=direct?'':place.aliases.find(s=>s.includes(query));
+      if(!direct&&!alias&&!place.garden.includes(query))continue;
+      const rank=!query?0:place.name===query?0:direct?1:alias===query?2:3;
+      places.push({place,alias,rank,d:Math.hypot(place.px-hereX,place.py-hereZ)})
+    }
+    places.sort((a,b)=>a.rank-b.rank||a.d-b.d);
+    bookRows.replaceChildren();
+    for(const [i,{place,alias,d}] of places.entries()){
+      const row=put(bookRows,'button');
+      row.type='button';row.tabIndex=i?-1:0;
+      put(row,'span',place.name+(alias?' · '+alias:''));
+      put(row,'small',place.garden+'　直线 '+Math.round(d)+' 米');
+      row.onclick=()=>{
+        closeNames(false);
+        centerMap(place.px,place.py,Math.max(3.5,map.zoom));
+        previewPoint(place.px,place.py,place.name,true)
+      }
+    }
+    if(!places.length)put(bookRows,'p',filterGarden?'这座园里没找到。试试「三园」。':'没找到这个名字，试试只写一两个字。');
+    bookRows.scrollTop=0;
+    for(const b of el('PlaceGardens').children)b.setAttribute('aria-pressed',String(b.dataset.garden===filterGarden))
+  }
+  for(const garden of ['','圆明园','长春园','绮春园']){
+    const b=put(el('PlaceGardens'),'button',garden||'三园');
+    b.type='button';b.dataset.garden=garden;
+    b.onclick=()=>{filterGarden=garden;paintNames()}
+  }
+  el('Places').onclick=()=>{
+    if(!details.canChart)return;
+    if(!bookPanel.hidden){closeNames();return}
+    plot=cursor=preview=null;pinError='';updateMarkTray();drawMap();
+    bookPanel.hidden=false;el('Places').setAttribute('aria-expanded','true');
+    filterGarden=bookQuery.value='';paintNames();
+    (root.classList.contains('touch')?el('PlaceDone'):bookQuery).focus({preventScroll:true})
+  };
+  el('PlaceDone').onclick=()=>closeNames();
+  bookQuery.addEventListener('input',paintNames);
+  bookPanel.addEventListener('keydown',event=>{
+    if(event.isComposing||event.keyCode===229)return;
+    if(event.key==='Escape'){event.preventDefault();closeNames();return}
+    const rows=bookRows.querySelectorAll('button');
+    if(event.key==='Enter'&&(event.target===bookQuery||bookRows.contains(event.target))){
+      event.preventDefault();
+      if(!event.repeat)(event.target===bookQuery?rows[0]:event.target.closest('button'))?.click();
+      return
+    }
+    if(!['ArrowDown','ArrowUp'].includes(event.key)||!rows.length)return;
+    event.preventDefault();
+    const i=Array.from(rows).indexOf(event.target);
+    if(i<=0&&event.key==='ArrowUp'){bookQuery.focus({preventScroll:true});return}
+    const next=rows[Math.min(i+(event.key==='ArrowDown'?1:-1),rows.length-1)];
+    next.focus({preventScroll:true});next.scrollIntoView({block:'nearest'})
+  });
+  function updateMarkTray(){
+    const pin=preview||details.marked;
+    const tray=el('MarkTray');
+    tray.hidden=!details.canChart||!pin&&!pinError&&!plot;
+    el('MarkHelp').hidden=!details.canChart||!tray.hidden;
+    if(tray.hidden)return;
+    if(plot){
+      el('MarkGo').hidden=true;el('MarkBack').hidden=false;
+      dataText('MarkTitle','对照舆图，找一条能走的路');
+      dataText('MarkDetail','可以另选一处');
+      return
+    }
+    const trouble=!!pinError;
+    el('MarkGo').hidden=trouble;
+    el('MarkBack').hidden=!trouble&&!preview;
+    dataText('MarkGo',preview?'去这里':'撤下标记');
+    const label=trouble?'没找到通路':(preview?'':'正前往 · ')+pin.name;
+    dataText('MarkTitle',label);
+    let text=pinError;
+    if(!trouble){
+      const d=preview?pin.distance:(details.liveRoute||[]).reduce((sum,at,i,pts)=>{
+        const a=i?pts[i-1]:playerOnMap();
+        return sum+Math.hypot(at[0]-a[0],at[1]-a[1])
+      },0);
+      text=(d<=2?'就在近旁':(preview?'沿路约 ':'还要走 ')+Math.round(d)+' 米')+
+        (pin.edge?' · 距选点 '+Math.round(pin.gap)+' 米':'');
+      if(details.urgent)text='火捻还在烧 · '+text
+    }
+    dataText('MarkDetail',text)
+  }
+  function previewPoint(x,z,name,key=false){
+    if(!bookPanel.hidden)closeNames(false);
+    const job=plot=actions.previewRoad(x,z,name);
+    preview=null;pinError='';cursor=[x,z];
+    function advance(){
+      if(job!==plot||mode!=='pause'||atlas.hidden)return;
+      const until=performance.now()+7;
+      do{
+        const step=job.next();
+        if(!step.done)continue;
+        plot=cursor=null;preview=step.value;
+        pinError=preview?'':'换个地方，或靠路边再试。';
+        updateMarkTray();
+        if(preview){
+          const [a,b]=mapPoint(preview.x,preview.z);
+          if(a<30||a>chart.clientWidth-30||b<40||b>chart.clientHeight-el('MarkTray').offsetHeight-28)
+            centerMap(preview.x,preview.z+32/map.k,map.zoom)
+        }
+        drawMap();
+        if(key)el(preview?'MarkGo':'MarkBack').focus({preventScroll:true});
+        return
+      }while(performance.now()<until);
+      requestAnimationFrame(advance)
+    }
+    advance();
+    if(plot){updateMarkTray();drawMap()}
+  }
+  el('MarkBack').onclick=()=>{
+    plot=preview=cursor=null;pinError='';updateMarkTray();drawMap();chart.focus({preventScroll:true})
+  };
+  el('MarkGo').onclick=()=>{
+    if(!details.canChart||pinError||plot)return;
+    if(actions.chooseRoad(!!preview)){preview=cursor=null;pinError=''}
+  };
+  chart.addEventListener('keydown',e=>{
+    if(!details.canChart||!map.k)return;
+    const step=(e.shiftKey?35:10)/map.k;
+    const dx=e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0;
+    const dz=e.key==='ArrowUp'?-1:e.key==='ArrowDown'?1:0;
+    const [x,z]=cursor||[map.cx,map.cy];
+    if(dx||dz){
+      cursor=[bound(x+dx*step,9,2619),bound(z+dz*step,8,1769)];
+      const [a,b]=mapPoint(...cursor);
+      if(a<25||b<42||a>chart.clientWidth-25||b>chart.clientHeight-72)centerMap(...cursor,map.zoom);
+      else drawMap()
+    }else if(e.key==='Enter'||e.code==='Space'){
+      previewPoint(x,z,null,true)
+    }else return;
+    e.preventDefault();e.stopPropagation()
+  });
   const mapBox=el('MapBox');
   const redraw=()=>{if(!atlas.hidden) drawMap()};
   new ResizeObserver(redraw).observe(mapBox);
@@ -1838,7 +2083,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
   chart.addEventListener('pointerdown',e=>{
     if (e.button!==0) return;
     e.preventDefault();
-    chart.setPointerCapture(e.pointerId);
+    cursor=null;chart.setPointerCapture(e.pointerId);
     fingers.set(e.pointerId,{x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY});
     dragged=fingers.size>1;
   });
@@ -1867,7 +2112,12 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       const gap=Math.hypot(m.x-x,m.y-y);
       if(gap<radius) {radius=gap;selectedMark=m}
     }
-    if(selectedMark) selectLocation(selectedMark.index,false);
+    if(selectedMark){selectLocation(selectedMark.index,false);return}
+    if(!details.canChart||!map.k)return;
+    const where=map.sites?.find(s=>Math.abs(s.x-x)<s.width/2+3&&Math.abs(s.y-y)<13);
+    const tx=(x-map.dx)/map.k,tz=(y-map.dy)/map.k;
+    if(where)previewPoint(where.site.px,where.site.py,where.site.name);
+    else if(tx>=0&&tz>=0&&tx<=2620&&tz<=1770)previewPoint(tx,tz);
   });
   for (const name of ['pointercancel','lostpointercapture']) chart.addEventListener(name,e=>fingers.delete(e.pointerId));
   chart.addEventListener('wheel',e=>{
@@ -1937,6 +2187,14 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       ctx.fillStyle=fill;ctx.fill();
       ctx.strokeStyle=stroke;ctx.lineWidth=line;ctx.stroke();
     }
+    const pinned=preview||details.marked;
+    if(preview){
+      ctx.save();ctx.lineJoin=ctx.lineCap='round';ctx.beginPath();ctx.moveTo(px,py);
+      for(const v of preview.path)ctx.lineTo(...mapPoint(...v));
+      ctx.strokeStyle='#0e3027cc';ctx.lineWidth=4;ctx.stroke();
+      ctx.setLineDash([6,4]);ctx.strokeStyle='#ffe4a2';ctx.lineWidth=2.4;ctx.stroke();
+      ctx.restore()
+    }
     // Keep the route fixed on the survey. Only a label can be displaced, with a leader.
     map.marks=[];
     ctx.textAlign='center';ctx.textBaseline='middle';
@@ -1965,6 +2223,29 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       }
       map.marks.push(bestPoint);
     }
+    map.sites=[];
+    if(details.canChart){
+      ctx.save();
+      ctx.font='500 '+(small?12:14)+'px "YuanText","YuanSong","Songti SC",serif';
+      ctx.textAlign='center';ctx.textBaseline='middle';
+      const flag=pinned?mapPoint(pinned.x,pinned.z):null;
+      const candidates=actions.chartSites().filter(s=>map.zoom>=3.4||s.forty||s.key);
+      for(const site of candidates){
+        const [x,y]=mapPoint(site.px,site.py);
+        if(x<16||x>w-16||y<24||y>h-15||x>w-62&&y<80)continue;
+        if(w<=495&&y<44||!el('MarkTray').hidden&&y>h-el('MarkTray').offsetHeight-24)continue;
+        if(pinned?.site===site.name||Math.abs(y-py)<26&&Math.abs(x-px)<66)continue;
+        if(flag&&Math.abs(y-flag[1])<52&&Math.abs(x-flag[0])<92)continue;
+        const width=ctx.measureText(site.name).width+12;
+        if(x<width/2+6||x>w-width/2-6)continue;
+        if(map.marks.some(v=>Math.abs(y-v.y)<54&&Math.abs(x-v.x)<width/2+58))continue;
+        if(map.sites.some(v=>Math.abs(y-v.y)<(small?39:47)&&Math.abs(x-v.x)<(width+v.width)/2+17))continue;
+        map.sites.push({x,y,width,site});
+        ctx.fillStyle='#0e2826ac';ctx.fillRect(x-width/2,y-10,width,21);
+        ctx.fillStyle='#fff0c4';ctx.fillText(site.name,x,y+.5)
+      }
+      ctx.restore()
+    }
     for(const {x,y,origin} of map.marks){
       if(Math.hypot(origin[0]-x,origin[1]-y)<r+1) continue;
       ctx.beginPath();ctx.moveTo(...origin);ctx.lineTo(x,y);
@@ -1982,7 +2263,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const active=map.marks.find(item=>item.index===selected);
     if(active) {
       const {x,y}=active,item=chapters[selected];
-      const place=selected===current&&activeLeg()&&details.loc?details.loc:item.place.split('→').pop().trim();
+      const place=selected===current&&activeLeg()&&details.loc?(details.returnTo?.name||details.loc):item.place.split('→').pop().trim();
       ctx.font='500 '+(small?12:15)+'px "YuanText","YuanSong","Songti SC","Microsoft YaHei",serif';
       const boxH=small?25:31, boxW=Math.min(w-12,ctx.measureText(place).width+20);
       const candidates=[
@@ -2005,6 +2286,25 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       }
     }
     ctx.save();
+    if(pinned&&details.canChart){
+      const [a,b]=mapPoint(pinned.x,pinned.z);
+      if(pinned.edge){
+        const [u,v]=mapPoint(...pinned.requested);
+        ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(u,v);
+        ctx.setLineDash([2,5]);ctx.lineWidth=1.5;ctx.strokeStyle='#fff5d2cc';ctx.stroke();ctx.setLineDash([]);
+        disk(u,v,5,'#16382b91','#f4e2ba')
+      }
+      if(!pinError){
+        ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(a-10,b-19);ctx.lineTo(a,b-31);
+        ctx.lineTo(a+10,b-19);ctx.closePath();
+        ctx.fillStyle='#f6ce7a';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#362518';ctx.stroke();
+        disk(a,b-19,4,'#994828','#573620')
+      }
+    }
+    if(cursor){
+      const [a,b]=mapPoint(...cursor);
+      disk(a,b,9,'#173c3096','#ffedb8',2.5);disk(a,b,2,'#f9d382','#343728')
+    }
     ctx.translate(px,py);ctx.rotate(details.yaw||0);
     if(small)ctx.scale(.8,.8);
     ctx.beginPath();ctx.moveTo(0,-14);ctx.lineTo(9,10);ctx.lineTo(0,5);ctx.lineTo(-9,10);ctx.closePath();

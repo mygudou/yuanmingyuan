@@ -10,7 +10,7 @@ assert(process.argv.length===(replay?3:2),'node pace/acceptance.cjs [--replay]')
 const directory=replay?fs.mkdtempSync(path.join(os.tmpdir(),'yuanmingyuan-replay-')):path.join(__dirname,'redesign');
 console.log(replay?'本次复测写到':'核对目录',directory);
 const base={...process.env};
-for(const name of ['BREATH','BRIDGE','SOUND_TEXT','ARCHIVE_CASE','TIMING_GC','LOW','TOGGLE','QUIET_VIEW','HANDSET','COMPANY','THIRD','STAND','SADDLE','STARTS','LEVEL','RESTORE_ALL','PROFILE','PORTRAIT','HORSE_SKIN','DT','INPUTS','REDUCE','EXPOSED','BANK_SECONDS','NO_INNER','SEED','REHEARSAL','TOUCH','UNTIL','LENS_DIR','LENS_DELAY','LENS_MATCH'])delete base[name];
+for(const name of ['BREATH','BRIDGE','SOUND_TEXT','ARCHIVE_CASE','TIMING_GC','LOW','TOGGLE','QUIET_VIEW','HANDSET','COMPANY','THIRD','STAND','SADDLE','STARTS','LEVEL','RESTORE_ALL','PROFILE','PORTRAIT','HORSE_SKIN','DT','INPUTS','REDUCE','EXPOSED','BANK_SECONDS','NO_INNER','SEED','REHEARSAL','TOUCH','UNTIL','LENS_DIR','LENS_DELAY','LENS_MATCH','MARK','NOTE','ROAM_LIMIT','SADDLE','LONGRIDE','STOP_AT','FROM_SITE','INTERRUPT','SURVEY_ERRORS','LANDINGS'])delete base[name];
 function run(file,args,flags={}){
  try{
    return execFileSync(file,args,{cwd:root,env:{...base,...flags},encoding:'utf8',stdio:['ignore','pipe','pipe']})
@@ -40,8 +40,10 @@ for(const [file,...args] of [['tools/loader_test.cjs'],['tools/inscriptions_test
 if(replay){
  console.log(node('pace/offline.cjs','displaycheck').trim());
  console.log(run(process.execPath,['pace/offline.cjs','displaycheck'],{LOW:'1'}).trim());
- for(const mode of ['opencheck','roadcheck','inputcheck','sightcheck','fightcheck','forkcheck','courtcheck','loadcheck','comfortcheck','companycheck','talkcheck','bearingcheck','guardcheck','reincheck','fieldcheck','savecheck','archivecheck','tourcheck'])console.log(node('pace/offline.cjs',mode).trim());
- for(const check of ['fightcheck','forkcheck']){
+ for(const mode of ['opencheck','roadcheck','inputcheck','sightcheck','fightcheck','forkcheck','courtcheck','loadcheck','comfortcheck','companycheck','talkcheck','bearingcheck','guardcheck','reincheck','fieldcheck','savecheck','archivecheck','tourcheck','mapcheck','saddlecheck'])console.log(node('pace/offline.cjs',mode).trim());
+ console.log(run(process.execPath,['pace/offline.cjs','roamcheck'],{SADDLE:'1',LONGRIDE:'1'}).trim());
+ console.log(run(process.execPath,['pace/offline.cjs','roamcheck'],{TOUCH:'1',PORTRAIT:'1',MARK:'1172,1438',NOTE:'R0',INTERRUPT:'1'}).trim());
+ for(const check of ['fightcheck','forkcheck','saddlecheck']){
    console.log(run(process.execPath,['pace/offline.cjs',check],{TOUCH:'1',PORTRAIT:'1'}).trim())
  }
  for(const [name,mode,flags] of records){

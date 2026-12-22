@@ -47,7 +47,15 @@ function validGardenRecord(r){
        typeof a.helped!=='boolean'||Object.keys(a).length!==(a.helped?3:2))return false;
     if(a.helped&&(a.from===504||!['hand','shot'].includes(a.method)||a.method==='shot'&&!r.hits))return false
   }
-  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(alternate);
+  // An optional series of first visits. The portable codec also runs
+  // without the terrain or the renderer. Never load text from a save.
+  const notes=Object.hasOwn(r,'ink');
+  if(notes){
+    const v=r.ink;
+    if(typeof v!=='string'||v.length>40||v.length%2||!/^([A-T][012])+$/.test(v)||
+       new Set(v.match(/[A-T]/g)).size*2!==v.length)return false
+  }
+  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(alternate)+Number(notes);
 }
 // The same offline file may be open in two windows. Compare against
 // the exact bytes this page last read or wrote before replacing a slot.

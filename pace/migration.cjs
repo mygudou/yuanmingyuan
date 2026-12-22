@@ -98,15 +98,19 @@ module.exports=async function imports(story,api){
    {from:3,helped:true,method:'horse'},{from:0,helped:true,method:'hand',gift:1}]){
    assert(!await select(file(a)),JSON.stringify(a))
  }
+ for(const ink of [null,[1,2],'U0','A2A1','K0x','V2','B0C9','D0E0D1','A1B1\n']){
+   assert(!await select(file(undefined,current.index,{ink})),JSON.stringify(ink))
+ }
  const bridge=events.findIndex(t=>t.id===4);
  assert(!await select(file({from:0,helped:false},bridge)));
  assert.deepEqual(saved(),kept);
  for(const a of [undefined,{from:2,helped:false},{from:504,helped:false},
    {from:0,helped:true,method:'hand'},{from:1,helped:true,method:'shot'}]){
-   const f=file(a,current.index,{hits:Number(a?.method==='shot')});
+   const ink=a?.helped?'P0E1H2':undefined;
+   const f=file(a,current.index,{hits:Number(a?.method==='shot'),...(ink?{ink}:{})});
    assert(await select(f));op('ApplySave');act.continue();act.next();
    const s=story.status();
-   assert.deepEqual(s.firstRide,a);
+   assert.deepEqual(s.firstRide,a);assert.equal(s.kit.ink,ink);assert.equal(saved().slot.pack.ink,ink);
    assert.deepEqual([s.p.hp,s.ammo,s.stock,s.shotHits,s.shotCount,s.kit.cloth],[51,0,2,f.slot.pack.hits,1,1]);
    act.press('Escape',true);act.press('Escape',false);act.quit();
  }

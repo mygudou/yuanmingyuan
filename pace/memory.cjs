@@ -1,8 +1,31 @@
 'use strict';
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const src=['raiders','memory','encounters','gardenwalk','moments','checkpoints'].map(s=>fs.readFileSync(__dirname+'/../campaign/'+s+'.js','utf8')).join('\n');
-const {brief,mem,places,actions,visits,book,clean,valid,timeline,fiction}=
- vm.runInNewContext(src+'\n;({brief:GARDEN_BRIEFS,mem:GardenMemory,places:GARDEN_REMINDERS,actions:GARDEN_ACTIONS,visits:GARDEN_VISITS,book:GARDEN_RELICS,clean:gardenRecord,valid:validGardenRecord,timeline:GARDEN_HISTORY,fiction:GARDEN_FICTION})');
+const src=['raiders','ink','memory','encounters','gardenwalk','moments','checkpoints'].map(s=>fs.readFileSync(__dirname+'/../campaign/'+s+'.js','utf8')).join('\n');
+const {ink,brief,mem,places,actions,visits,book,clean,valid,timeline,fiction}=
+ vm.runInNewContext(src+'\n;({ink:GardenInk,brief:GARDEN_BRIEFS,mem:GardenMemory,places:GARDEN_REMINDERS,actions:GARDEN_ACTIONS,visits:GARDEN_VISITS,book:GARDEN_RELICS,clean:gardenRecord,valid:validGardenRecord,timeline:GARDEN_HISTORY,fiction:GARDEN_FICTION})');
+const letters='ABCDEFGHIJKLMNOPQRST',allInk=[...letters].map((l,i)=>l+i%3).join('');
+const linesSeen=new Set();
+assert.ok(valid({...clean(),ink:allInk}));
+for(const bad of ['',null,{},1,'A','*1','A0x','A1A2','U0','A3',allInk+'Z0','B0\n',allInk+'A0'])
+ assert.equal(valid({...clean(),ink:bad}),false,'手记损坏 '+bad);
+const clockwork=ink.observer();
+for(const key of letters)for(let mode=0;mode<=2;mode++){
+ const page=ink.leaves(key+mode)[0];
+ const pos={x:page.x,z:page.z,speed:.5},step=(quiet=true,book={})=>clockwork.tick(.1,pos,book,quiet,mode);
+ assert.ok(page.words.length<=43);linesSeen.add(page.words);
+ assert.equal(ink.nearby(pos),key);
+ clockwork.reset();
+ for(let i=0;i<18;i++)assert.equal(step(),undefined);
+ pos.speed=.01;
+ for(let i=0;i<12;i++)assert.equal(step(),undefined);
+ step(false);
+ for(let i=0;i<15;i++)assert.equal(step(),undefined);
+ assert.deepEqual(step(),page);
+ for(let i=0;i<150;i++)assert.equal(step(true,{ink:key+mode}),undefined);
+ assert.ok(mem.echo({...clean(),ink:key+mode}).some(([topic,line])=>topic==='纸背'&&line.includes(page.place)))
+}
+assert.equal(linesSeen.size,60);
+console.log('纸背 20 处、三种同行记忆，停留、中断、旧页与尾声通过');
 const {events,chapters}=require('./route.cjs').journey();
 const sizes=brief.map(parts=>Array.from(parts.join('')).length);
 assert.equal(brief.length,24);assert.ok(brief.every(parts=>parts.length===2&&parts.every(Boolean)));
