@@ -35,6 +35,16 @@ def manifest(game):
     }, ensure_ascii=False, indent=2) + "\n"
 
 
+def check_loader(sha256):
+    loader = (ROOT / "web/play.js").read_text("utf-8")
+    versions = re.findall(r"""^\s*const\s+version\s*=\s*['"]([0-9a-f]{64})['"]\s*;""", loader, re.M)
+    if versions != [sha256]:
+        raise SystemExit(
+            f"web/play.js version must match web/manifest.json sha256 ({sha256}). "
+            "Update snapshot to the commit containing the matching game files."
+        )
+
+
 def package(game):
     out = ROOT / "dist"
     out.mkdir(exist_ok=True)
@@ -54,7 +64,7 @@ def package(game):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="Verify the web manifest only")
+    parser.add_argument("--check", action="store_true", help="Verify the web manifest and download version")
     args = parser.parse_args()
     game = rebuild.assemble()
     f = ROOT / "web/manifest.json"
@@ -62,7 +72,9 @@ if __name__ == "__main__":
     if args.check:
         if not f.is_file() or f.read_bytes() != plan:
             raise SystemExit("Run python3 tools/release.py to refresh web/manifest.json")
-        print("OK", hashlib.sha256(game).hexdigest())
+        sha256 = json.loads(plan)["sha256"]
+        check_loader(sha256)
+        print("OK", sha256)
     else:
         package(game)
         f.write_bytes(plan)

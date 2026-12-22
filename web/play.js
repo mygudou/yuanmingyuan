@@ -9,8 +9,8 @@
   const name = location.pathname.split('/')[1];
   // Use the immutable release snapshot only for this exact game. A fork or
   // a new build loads its own tree. Never accept a mismatched assembled game.
-  const snapshot = 'ff72dedbf11bca5dce4d2f97626d04c1ad1c3001';
-  const version = 'a9b07962e6a8d029b22fac7df291229080b7261d0d2f3d68af40b128b4f127ad';
+  const snapshot = '4f80bbf0c1bee143bf32e42113c25461488d8076';
+  const version = '0217881ecdd6adaf87e99616385808f64b896e4512bc171aa10c0b1237208bc6';
   const published = host?.[1] === 'mygudou' && name === 'yuanmingyuan';
   const mirror = 'https://raw.githubusercontent.com/mygudou/yuanmingyuan/' + snapshot + '/';
   if (host && /^[\w.-]+$/.test(name)) {
@@ -49,9 +49,13 @@
       meter.value = Math.min(100, read / total * 100);
       tell('载入三园　' + (read / 1e6).toFixed(1) + ' / ' + Math.ceil(total / 1e6) + ' MB');
     }
-    async function read(path, retry = false) {
-      const url = base && !retry ? base + path : path + '?v=' + plan.sha256.slice(0, 12);
-      // Retry a stalled transfer from the Pages copy, keeping completed files.
+    async function read(path, attempt = 0) {
+      const local = path + '?v=' + plan.sha256.slice(0, 12);
+      // A stalled Pages fallback needn't discard the other completed files.
+      // Try the pinned copy once more. Forks only retry their own files.
+      const urls = base ? [base + path, local, base + path] : [local, local];
+      const url = urls[attempt];
+      const retry = attempt > 0;
       const current = new AbortController();
       const abort = () => current.abort();
       signal.addEventListener('abort', abort, { once: true });
@@ -80,13 +84,13 @@
         files.set(path, text ? new TextDecoder().decode(data) : await encode(data.buffer));
         return;
       } catch (e) {
-        if (retry || signal.aborted) throw e;
+        if (attempt + 1 === urls.length || signal.aborted) throw e;
         progress(path, 0);
       } finally {
         clearTimeout(timer);
         signal.removeEventListener('abort', abort);
       }
-      return read(path, true);
+      return read(path, attempt + 1);
     }
     async function worker() {
       while (queue.length && !signal.aborted) await read(queue.shift());
