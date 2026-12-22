@@ -33,7 +33,7 @@ const records=[...campaigns,...horses];
 const filename=name=>path.join(directory,name+'.json');
 const game=run('python3',['campaign/rebuild.py','--check']).trim();
 console.log(game);
-for(const [file,...args] of [['tools/loader_test.cjs'],['campaign/verify.cjs'],['pace/forward.cjs','--all'],['pace/guideflow.cjs'],['pace/horsepath.cjs'],['pace/guide.cjs'],['pace/jump.cjs'],['pace/patrol.cjs'],['pace/musket.cjs'],['pace/memory.cjs']]){
+for(const [file,...args] of [['tools/loader_test.cjs'],['tools/inscriptions_test.cjs'],['campaign/verify.cjs'],['pace/forward.cjs','--all'],['pace/guideflow.cjs'],['pace/horsepath.cjs'],['pace/guide.cjs'],['pace/jump.cjs'],['pace/patrol.cjs'],['pace/musket.cjs'],['pace/memory.cjs']]){
  const report=node(file,...args).trim();
  console.log(file,report.split('\n').filter(s=>/检查通过　24|存档读取|不回血|福海可操作/.test(s)).join('\n')||report.split('\n').at(-1))
 }
