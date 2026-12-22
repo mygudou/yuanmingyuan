@@ -337,15 +337,16 @@ function makeStoryActors(T,scene,glbData,config={}){
         .042*sin(kneel*PI)**2+.027*cover-.158*cover*cover);
     }
     // Stable center of mass for targeting, independent of footfall and kick.
-    function chest(reload=0,cover=0){
-      const kneel=kneePhase(reload);
+    function chest(reload=0,cover=0,stoop=0){
+      const kneel=max(stoop,kneePhase(reload));
       cover*=1-kneel;
       return 1.22+torsoShift(kneel,cover)+(imported?shoulderShift(kneel,cover):0);
     }
     const ramp=(x,a,b)=>ease(min(1,max(0,(x-a)/(b-a))));
     const reaction={flinch:0,buckle:0,twist:0,fall:0,land:0,side:sign};
     let grounded=false;
-    function pose({time=0,move=0,fire=0,down=0,pitch=0,reload=0,cover=0,strafe=0,bash=0,stun=0,
+    const boots=imported?makeGardenFootwork():null;
+    function pose({ground:terrain,who,stoop=0,time=0,move=0,fire=0,down=0,pitch=0,reload=0,cover=0,strafe=0,bash=0,stun=0,
       trauma=10,handed=sign,high=false,close=false,wounded=false,plead=0,work}={}){
       // A short local recoil, a buckling step, then an accelerating fall.
       // The same curve drives both the militia rig and the skinned uniforms.
@@ -359,8 +360,15 @@ function makeStoryActors(T,scene,glbData,config={}){
       // skeleton off the ground around an ankle as the shoulders rise.
       const pull=wounded?ramp(trauma,.78,1.17)*(1-ramp(trauma,4.8,6.14))*(.64+.36*sin(time*4.2)):0;
       Object.assign(reaction,{flinch,buckle,twist,fall,land,side:handed,plead,work,pull});
-      const phase=(time-(down>0?trauma:0))*9.15+index*3.76;
-      const kneel=kneePhase(reload)*(1-fall);
+      const strideAllowed=terrain&&who&&down===0&&trauma>.38&&bash<.01&&stun<.01;
+      if(boots&&!strideAllowed)boots.clear();
+      const feet=reaction.feet=boots&&strideAllowed?
+        boots.step(who,root.position,root.rotation.y,time,pivot.scale.y,terrain):null;
+      // Blinks, breaths and glances keep their own clock even when the
+      // next step is a turn on the spot, or a shortened final stride.
+      const idle=reaction.idle=(time-(down>0?trauma:0))*9.15+index*3.76;
+      const phase=feet?feet.phase:idle;
+      const kneel=max(stoop,kneePhase(reload))*(1-fall);
       cover*=1-kneel;cover*=1-fall;
       const planted=1-ramp(down,0,.32);
       const load=kneel*sin(reload*PI)**2,step=strafe*planted*(1-kneel);
@@ -369,7 +377,7 @@ function makeStoryActors(T,scene,glbData,config={}){
       const draw=ease(max(0,min(1,bash/.47,(.74-bash)/.17)))*(1-fall)*(1-stun);
       // A parry has its own recoil. A gunshot already has the impulse above.
       stun*=trauma<1?0:1-fall;
-      const nod=.004*sin(phase*.23),kick=fire*fire;
+      const nod=.004*sin(idle*.23),kick=fire*fire;
       const sweep=.36+.23*(index%3)+.12*(close?1:0);
       const force=high?.15:close?.132:.088;
       if(!grounded&&down>=.795&&down<1){
@@ -389,7 +397,7 @@ function makeStoryActors(T,scene,glbData,config={}){
       // Compensate for the planted boot's arc. The two models have different stances.
       const ground=imported?.025+.025*cos(phase*2)-.011*sin(phase*2)-.040*sin(phase)-.004*cos(phase)-.008*sin(phase*3)
                            :-.009+.020*cos(phase*2)-.005*sin(phase*2)-.005*cos(phase*4);
-      body.position.set(.022*sin(phase)*run,ground*run-.008*kick+.003*sin(phase*.3),-.049*kick);
+      body.position.set(.022*sin(phase)*run,ground*run-.008*kick+.003*sin(idle*.3),-.049*kick);
       body.position.y+=torsoShift(kneel,cover)-.23*buckle-.022*flinch;
       body.position.x+=.029*step*sin(phase);
       body.rotation.z=-.029*sin(phase)*run-.057*step+handed*.06*twist;
@@ -403,7 +411,7 @@ function makeStoryActors(T,scene,glbData,config={}){
       body.rotation.y+=sign*(.17*draw-.12*thrust);
       if(imported){imported.pose(phase,run,kick,fall,pitch,kneel,cover,step,load,draw,thrust,stun,reaction);return}
       head.position.set(-.031,1.552+nod,.039);
-      head.rotation.set(.07-pitch*.55+(work?.gaze||0)+.052*fire+.17*fall+.36*load+.208*cover,(work?.yaw||0)+.031*sin(phase*.23),.065);
+      head.rotation.set(.07-pitch*.55+(work?.gaze||0)+.052*fire+.17*fall+.36*load+.208*cover,(work?.yaw||0)+.031*sin(idle*.23),.065);
       barrel.position.set(-.131,1.412+nod-.14*run-.21*fall,.069-.057*kick);
       barrel.rotation.set(-pitch+.25*run-.124*kick+.29*fall+nod,.031+.37*run+sign*.72*fall,.015*run);
       barrel.position.y-=.181*kneel+.129*cover;
@@ -422,7 +430,7 @@ function makeStoryActors(T,scene,glbData,config={}){
       right(phase,run,barrel,fall,kneel,cover,step,load,reaction);
     }
     pose();
-    return {root,pose,chest,barrel:imported?.barrel||barrel,muzzle:imported?imported.muzzle:muzzleOf(barrel)};
+    return {root,pose,chest,get footfall(){return reaction.feet?.contact},get hasSoles(){return !!boots},barrel:imported?.barrel||barrel,muzzle:imported?imported.muzzle:muzzleOf(barrel)};
   }
   // A seamless robe map in the original costume's coordinates, front at u=.5.
   function silk(sleeve){

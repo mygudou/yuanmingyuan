@@ -246,9 +246,10 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
     const loose=vector(),roll=new T.Quaternion(),dropEuler=new T.Euler();
     const old=vector(),inverse=new T.Quaternion(),side=(index%2?1:-1);
     function pose(phase,run,kick,fall,pitch,kneel,cover,step,load,draw,thrust,stun,reaction){
-      face?.(phase,run,kick,fall,draw,thrust,stun,reaction);
+      const idle=reaction?.idle??phase;
+      face?.(idle,run,kick,fall,draw,thrust,stun,reaction);
       const flinch=reaction?.flinch||0,twist=reaction?.twist||0,buckle=reaction?.buckle||0,land=reaction?.land||0;
-      const hitSide=reaction?.side||side,breath=.0036*sin(phase*.23+.51*index);
+      const hitSide=reaction?.side||side,breath=.0036*sin(idle*.23+.51*index);
       const pull=reaction?.pull||0;
       const stride=sin(phase),cycle=cos(phase),covering=.107*kneel+.113*cover,pace=run+abs(step)*.48;
       const relax=min(1,max(0,(fall-.082)*1.14)),free=relax*relax*(3-2*relax);
@@ -262,6 +263,23 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
       pelvis.position.copy(R[0]);pelvis.position.y+=hipDrop+bob+.062*fall;
       pelvis.position.z+=-.084*kneel-.054*cover-.047*flinch-.066*free;
       pelvis.rotation.set(.032+.091*kneel,-.18+.124*run*stride-.074*step,.014*pace*stride,'YXZ');
+      // A wide step or a lower tread needs a little give in both knees.
+      // Find the highest pelvis that can reach both soles without stretching
+      // a shin. Move the torso before posing the gun, hands and head.
+      if(reaction?.feet&&kneel<1){
+        inverse.copy(parent.quaternion).invert();
+        let drop=0;
+        for(let i=0;i<2;i++){
+          const f=reaction.feet.shoes[i],n=i?14:11,m=limb[n];
+          branch(n,0);
+          ankle.set(f.x,R[n+2].y+.002+f.y+.162*sin(f.pitch),f.z)
+            .sub(parent.position).applyQuaternion(inverse).sub(B[n].position);
+          const h=(m.a+m.b)*.995;
+          const reach=sqrt(max(0,h*h-ankle.x*ankle.x-ankle.z*ankle.z));
+          drop=max(drop,-ankle.y-reach)
+        }
+        pelvis.position.y-=min(.094,drop)*(1-kneel)
+      }
       branch(1,0);branch(2,0);
       waist.rotation.set(lean*.51,wind*.45,-.026*stride*pace+.09*hitSide*twist,'YXZ');
       waist.position.z+=lean*.039;
@@ -285,7 +303,7 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
       head.position.x-=.009*(1-run);
       head.position.z-=.052*fall;
       head.rotation.set(.079+(reaction?.work?.gaze||0)+.052*run-.86*pitch+.39*load+.117*cover+.046*kick-.19*flinch+.21*buckle-.225*stun+.09*fall+.34*pull-.129*land,
-        (reaction?.work?.yaw||0)+.025*sin(phase*.23)-.05*draw-.17*load+hitSide*(.24*twist+.14*fall),
+        (reaction?.work?.yaw||0)+.025*sin(idle*.23)-.05*draw-.17*load+hitSide*(.24*twist+.14*fall),
         .178-.134*run-.105*kneel+hitSide*(.22*flinch+.18*fall),'YXZ');
       // Butt seated at the right collarbone, gun clear of face and belt during reload.
       const gunY=chest.position.y+.079+.043*sight-.18*run-.105*cover-.113*kneel-.039*load-.023*buckle-.125*fall;
@@ -355,19 +373,29 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
       for(let i=0;i<2;i++){
         const n=i?14:11,s=i?-1:1,lift=max(0,s*cycle);
         branch(n,0);
+        const foot=reaction?.feet?.shoes[i];
         const raised=lift*(.138*run+.092*abs(step));
         const z=.154*s*(1-run)+.292*run*stride*s+.022*step-.069*(1-s)*kneel+.11*thrust*s+.051*draw*s;
         const x=s*(.151+cover*.028+step*.14*stride-.049*run);
-        const tipDown=.26*raised+.196*lift*run+.53*kneel*i;
+        let tipDown=.26*raised+.196*lift*run+.53*kneel*i;
         ankle.set(x,R[n+2].y+.002+raised+.162*sin(tipDown),z);
         if(i)ankle.z-=.27*kneel;
+        let heading=.12*s-.078;
+        if(foot){
+          const free=1-kneel;
+          tipDown+=(foot.pitch-tipDown)*free;
+          heading+=foot.turn*free;
+          ankle.x+=(foot.x-ankle.x)*free;
+          ankle.z+=(foot.z-ankle.z)*free;
+          ankle.y+=(R[n+2].y+.002+foot.y+.162*sin(foot.pitch)-ankle.y)*free
+        }
         // Once on his back both heels are on the floor. The standing
         // forward/back stagger would lift one leg and bury the other.
         old.set(s*(.177+s*hitSide*.026),R[n+2].y+.051+.037*(1+s*hitSide)+.064*pull,-.099+.003*s);
         ankle.sub(parent.position).applyQuaternion(inverse).lerp(old,fall);
         bend.set(s*.12+.092*step,-.07,1);
         solve(n,ankle,bend);
-        B[n+2].rotation.set(tipDown+.225*fall,.12*s-.078,.061*step+.215*s*fall,'YXZ');
+        B[n+2].rotation.set(tipDown+.225*fall,heading,.061*step+.215*s*fall,'YXZ');
         B[n+2].quaternion.premultiply(inverse);
       }
     }

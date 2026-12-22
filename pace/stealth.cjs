@@ -120,6 +120,11 @@ console.log('近处让路与拒绝条件、跪、叩、松手、走动、举枪�
    ear.play(kind,{x:p.x,z:p.z+range+.01},p,1,8);assert.equal(calls.length,before);
    ear.play(kind,{x:p.x,z:p.z+range},p,1,9);assert.equal(calls.length,before+1)
  }
+ ear.clear();ear.play('stone',{x:p.x-8,z:p.z},p,0,.2);
+ assert.equal(ear.read(.22),'左边　碎瓷落地');
+ assert.equal(calls.at(-1)[1],-1);
+ ear.play('scrape',{x:p.x+6,z:p.z},p,0,.33);
+ assert.equal(ear.read(.35),'左边　瓷响　·　右边 靴底一转');
  ear.clear();ear.play('neigh',{x:p.x+38,z:p.z},p,0,1);
  assert.equal(ear.read(1.01),'右边　马嘶');
  ear.clear();ear.play('neigh',{x:p.x+38.01,z:p.z},p,0,2);

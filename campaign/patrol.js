@@ -12,9 +12,9 @@ const GardenPatrol=(()=>{
  function stop(e){
     e.move=e.strafe=e.pace=0
  }
- function walk(e,x,z,speed,dt,nav,streets,others,p){
+ function walk(e,x,z,speed,dt,nav,streets,others,p,arrival=.13){
     const d=hypot(x-e.x,z-e.z);
-    if(d<.13){stop(e);return true}
+    if(d<arrival){stop(e);return true}
     const desired=atan2(x-e.x,z-e.z);
     // Try an angled step only if the unobstructed line really is closed.
     // Remember the side around a post instead of flipping on every tick.
@@ -33,7 +33,7 @@ const GardenPatrol=(()=>{
        if(gap>.51){stop(e);e.turnTime=(e.turnTime||0)+dt;if(e.turnTime>.78)e.blocked+=dt;return false}
        e.turnTime=0;e.stride=heading;e.x=X;e.z=Z;e.y=nav.floor(X,Z,e.y);
        e.pace=length/dt;e.move=min(1,e.pace/2.43);e.strafe=0;e.blocked=0;
-       return hypot(X-x,Z-z)<.13
+       return hypot(X-x,Z-z)<arrival
     }
     face(e,desired,dt);e.blocked+=dt;stop(e);return false
  }
@@ -159,6 +159,7 @@ const GardenPatrol=(()=>{
     if(e.attention?.until>time)return '回望';
     if(e.bound)return e.bound.kind==='rush'?'逼近':'换位';
     if(e.street?.returning)return '退回掩体';
+    if(e.inquiry)return ({look:'侧耳',watch:'留守',inspect:e.inquiry.close?'察看':'张望',approach:'探路',return:'归队'})[e.inquiry.phase];
     if(e.street?.moving&&!e.street.opened)return '出掩体';
     if(e.reload)return '装填';
     if(e.warning>0)return '瞄准';

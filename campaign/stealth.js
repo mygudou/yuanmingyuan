@@ -228,7 +228,7 @@ function makeGardenEar(sound,options){
  const rows={
    rally:['一声尖哨',48,3,1.25],boot:['靴声',11,1,.95],scrape:['靴底一转',17,3,1.6],cock:['枪机一响',24,4,.87],
    enemy:['枪响',120,5,1.08],bronze:['钟声',42,2,1.5],clasp:['木箱响',24,2,1.32],
-   rustle:['纸响',13,1,1.1],neigh:['马嘶',38,2,1.27]
+   stone:['碎瓷落地',24,2,1.44],rustle:['纸响',13,1,1.1],neigh:['马嘶',38,2,1.27]
  };
  const {hypot,cos,sin,atan2,abs}=Math;
  let line='',until=0,rank=0,last='',repeat=0,scraped=0;
@@ -247,7 +247,9 @@ function makeGardenEar(sound,options){
    const audible=kind==='neigh'&&info?.distant?116:reach;
    if(!options.captions||d>audible||now<until&&priority<=rank||now<repeat&&kind===last)return;
    const where=d<.68?'近处':GardenMusket.direction(a);
-   line=where+'　'+words;rank=priority;until=now+span;
+   line=now<until&&last==='stone'&&kind==='scrape'?
+     line.replace('碎瓷落地','瓷响')+'　·　'+where+' 靴底一转':where+'　'+words;
+   rank=priority;until=now+span;
    last=kind;repeat=now+(kind==='boot'?3.1:span)
  }
  // A shard can land silently behind a wall. Wait for the sentry's body
@@ -348,28 +350,99 @@ function makeAppeal(T,actor,veil){
 
 // Reuse the fragments. A throw is a visible arc to the first wall or the
 // ground ahead. Only the landing sound diverts a file, never the thrower.
-function makeDistraction(T,layer,nav,sound){
- const shard=new T.Mesh(new T.TetrahedronGeometry(.075),new T.MeshLambertMaterial({color:0xd1e3db}));
- shard.visible=false;layer.add(shard);
- let from,to,time=0;
+function makeDistraction(T,layer,nav,streets){
+ // A chipped piece of blue-and-white porcelain. The painted band belongs
+ // to the curved surface, so it flashes once on each turn through the air.
+ const surface=new T.BufferGeometry(),vertices=[],colors=[];
+ for(let i=0;i<4;i++){
+   const point=(u,v)=>[
+     -.088+.169*u+.023*v,(u-.5)**2*.045+.006*v,(-.064+.12*v)*(1-.74*u)+.026*u
+   ];
+   const strips=[0,.16,.245,.32,1],l=strips[i],r=strips[i+1];
+   for(const [u,v] of [[0,l],[1,l],[0,r],[1,l],[1,r],[0,r]]){
+     vertices.push(...point(u,v));
+     colors.push(...(i===1?[.025,.094,.24]:[.79,.88,.84]))
+   }
+ }
+ surface.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+ surface.setAttribute('color',new T.Float32BufferAttribute(colors,3));surface.computeVertexNormals();
+ const glaze=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+ const shard=new T.Mesh(surface,glaze),pieces=[];
+ shard.name='引路 · 青花碎瓷';shard.visible=false;layer.add(shard);
+ for(let i=0;i<5;i++){
+   const chip=new T.Mesh(surface,glaze);
+   chip.visible=false;layer.add(chip);
+   pieces.push({chip,scale:.57-i*.078,spin:i%2?1:-1,speed:new T.Vector3()})
+ }
+ const from=new T.Vector3(),to=new T.Vector3(),last=new T.Vector3(),hit=new T.Vector3();
+ let time=0,flight=.96,heading=0;
+ function reset(){
+   shard.visible=false;
+   for(const part of pieces)part.chip.visible=false;
+   time=0
+ }
+ function scatter(){
+   time=0;shard.visible=false;
+   for(let i=0;i<pieces.length;i++){
+     const {chip,speed,scale}=pieces[i],a=heading+2.41*i;
+     chip.visible=true;pieces[i].still=false;chip.position.copy(shard.position);
+     chip.rotation.set(.7*i,.6*i,.3*i);chip.scale.setScalar(scale);
+     speed.set(Math.sin(a)*(.74+i*.22),.92+i*.29,-Math.cos(a)*(.74+i*.22))
+   }
+   return hit.copy(shard.position)
+ }
+ function settle(dt){
+   for(const part of pieces){
+     const {chip,spin,speed,scale}=part;
+     if(!chip.visible)continue;
+     if(time>=4.55){chip.visible=false;continue}
+     if(time>4.22)chip.scale.setScalar(scale*(4.55-time)/.33);
+     if(part.still)continue;
+     const here=chip.position;
+     last.copy(here);
+     here.addScaledVector(speed,dt);here.y-=4.905*dt*dt;
+     speed.y-=9.81*dt;
+     if(streets.reach(last,here)<last.distanceTo(here)){
+       here.x=last.x;here.z=last.z;speed.x*=-.27;speed.z*=-.27
+     }
+     const floor=nav.floor(here.x,here.z,here.y)+.012;
+     chip.rotation.x+=dt*spin*16;chip.rotation.z+=dt*spin*9;
+     if(here.y<=floor){
+       here.y=floor;
+       if(speed.y<-.87)speed.set(speed.x*.56,-speed.y*.31,speed.z*.56);
+       else {part.still=true;speed.set(0,0,0);chip.rotation.x=chip.rotation.z=0}
+     }
+   }
+ }
  return {
    get flying(){return shard.visible},
    cast(p,yaw,eye,water){
-     (water||layer).add(shard);
-     from=new T.Vector3(p.x,eye-.18,p.z);to=from.clone();
+     reset();heading=yaw;
+     const s=Math.sin(yaw),c=Math.cos(yaw);
+     from.set(p.x,eye-.21,p.z);
+     to.set(p.x,p.y+.05,p.z);
      for(let i=1;i<=27;i++){
-       const x=p.x+Math.sin(yaw)*i*.52,z=p.z-Math.cos(yaw)*i*.52;
+       const x=p.x+s*i*.52,z=p.z-c*i*.52;
        if(!water&&!nav.line(p.x,p.z,x,z,.1,p.y))break;
-       to.set(x,water?p.y-.35:nav.floor(x,z)+.08,z)
+       to.set(x,water?p.y-.35:nav.floor(x,z)+.05,z)
      }
-     shard.position.copy(from);time=0;shard.visible=true;
+     flight=.52+.032*Math.hypot(to.x-p.x,to.z-p.z);
+     shard.position.copy(from);shard.rotation.set(0,-yaw,0);shard.visible=true
    },
-   reset(){shard.visible=false},
+   reset,
    tick(dt){
-     if(!shard.visible)return;
-     const f=Math.min(1,(time+=dt)/.79);
-     shard.position.lerpVectors(from,to,f);shard.position.y+=6*f*(1-f);shard.rotation.x+=dt*8;
-     if(f>=1){shard.visible=false;sound.play('stone',.4,{distance:12});return to}
+     time+=dt;
+     if(!shard.visible){if(time<5)settle(dt);return}
+     const f=Math.min(1,time/flight),p=shard.position;
+     last.copy(p);
+     p.lerpVectors(from,to,f);p.y+=4.905*flight*flight*f*(1-f);
+     shard.rotation.x+=dt*12.4;shard.rotation.z+=dt*5.1;
+     const len=last.distanceTo(p),travel=streets.reach(last,p,len);
+     if(travel<len){
+       p.lerp(last,1-Math.max(0,travel-.024)/len);
+       return scatter()
+     }
+     if(f>=1)return scatter()
    }
  }
 }
