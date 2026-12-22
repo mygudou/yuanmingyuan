@@ -288,7 +288,7 @@ function makeStorySound() {
   function emit(name,pan,info){
     const t = ac.currentTime, x = range(pan,-1,1), k = .95+rnd()*.1;
     if(name==='lose'||name==='win'||name==='coda')fieldMusic.reset();
-    else if(name==='bell'||name==='gong')fieldMusic.duck(t,2.11);
+    else if(name==='bell'||name==='gong'||name==='eastBell')fieldMusic.duck(t,2.11);
     else if(name==='shot'||name==='hurt'||name==='pistol'||name==='pass')fieldMusic.duck(t);
     if (battle.play(name,t,x,k,info||{})) return;
     switch (name) {
@@ -1606,6 +1606,15 @@ function makeStorySound() {
       if(guns.play(name,t,x,k,info))return true;
       switch(name) {
         case 'horn':fieldCall(t,x,k,info.back);break;
+        case 'eastBell':
+          // Two distant strikes are a reply, independent of the close bell's cooldown.
+          for(const d of [.08,.96]){
+            for(const [hz,decay,gain] of [[246,2.1,.042],[247.4,1.88,.019],[372,1.45,.022],[512,1.32,.017],[666,.72,.011]]){
+              tone(t+d,hz*1.003,hz,decay,gain,x,.023,true)
+            }
+            hiss(t+d,770,.114,.018,x);
+          }
+          break;
         case 'bell':bell(t+(info.windup||0),x,info.crack?.77:1.39);
           if(info.crack){hiss(t+(info.windup||0),1630,.42,.116,x);tone(t+(info.windup||0),544,480,.54,.063,x)}
           break;

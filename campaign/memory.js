@@ -1,6 +1,6 @@
 // 章首留在眼前。未删节的章稿和旧打法随原章存入手记。
 const GARDEN_BRIEFS=[
- ['马厩那边还有嘶声。迎面跑来的全是自己人。','贴着墙根往东石桥走，先找到枣红。'],
+ ['马厩那边还有嘶声。迎面跑来的全是自己人。','去前院问问侍卫，或循马嘶先去东石桥。'],
  ['前湖上泊着御舟。船边溅起水花，舱帘一动不动。','沿岸往南码头去。'],
  ['九洲清晏里尽是笑声。人缝里闪过一抹明黄。','跟上去，看清是谁。'],
  ['鱼池边亮着一盏送驾的灯。风一吹，水里的殿也晃了。','过桥去万方安和。'],
@@ -202,8 +202,40 @@ const GardenMemory=(()=>{
  function names(kit,events){
    return kit.fallen.map((n,i)=>gravestone(n,events,kit.witness?.[i]))
  }
+ // On returning to chapter one, use what the player actually knows.
+ // The original manuscript remains available separately after the chapter.
+ function bridgeBrief(e,kit){
+   const r=kit?.firstRide;
+   switch(e?.id){
+     case 1:return ['侍卫指了指东边。台阶上的泥还湿着。','顺着脚印走，或直接去东石桥。'];
+     case 2:return ['脚印乱成一片。东角门那边扔着枪药。','去拿枪药，或绕路先找枣红。'];
+     case 3:return ['东角门的药包还干着。御河边有人赶马。','沿河找马夫，或折去东石桥。'];
+     case 504:case 4:return ['马夫说，东哨那边还有马叫。','绕过马厩东哨，在东石桥解下枣红。'];
+     case 5:return r?.helped?
+       ['田叔还在东边。他说，跑出去了就回我两声。','去西配房撞钟，给他传信。']:
+       ['枣红还认得我。可皇上坐什么走的？','到西配房撞钟，试试门班还在不在。'];
+     case 6:return r?.helped?
+       ['我撞了一声钟。风从东边吹过来。','上二宫门南桥，听田叔的回钟。']:
+       ['西配房的钟响了。','冲上御桥，从二宫门入园。'];
+     case 12:return r?.helped?
+       ['东边回了两声。追兵循着墨子的蹄声去了。','趁援兵没来，进正大光明看御案。']:
+       ['二宫门开着，正殿里静悄悄的。','穿过守兵，去正大光明看御案。'];
+     default:return null
+   }
+ }
+ function groom(kit){
+   if(!kit?.firstRide?.helped)return null;
+   const shot=kit.firstRide.method==='shot';
+   const line=shot?'田叔夸我枪法好。那会儿我手抖，没敢叫他看。':'在马厩里，他也总替我托着重的一头。';
+   const scene=shot?'一枪下去，连销子带红布都掉在草里。':'我拔销子，田叔在那头托着口衔。销子一松，我们俩差点儿坐到地上。';
+   return {id:3,code:kit.firstRide.method,who:'马夫田叔',line,entry:scene+line}
+ }
  function trace(kit,chapter){
    if(!kit)return '';
+   if(chapter===1&&kit.firstRide){
+     if(kit.firstRide.helped)return kit.moments[0]==='-'?'跟田叔约好了，我敲一声，他回两声。':'我敲了一声。过了南桥，东头果然回了两声。';
+     return '隔着两道门，一听就知道是枣红。它还认得我这截袖子。'
+   }
    const v=Number(kit.moments[chapter-1]);
    if(!v)return '';
    switch(chapter){
@@ -223,6 +255,7 @@ const GardenMemory=(()=>{
  }
  function echo(kit){
    const rows=[];
+   if(kit.firstRide?.helped)rows.push(['官道东边','有人打了两声短哨。枣红和顺子一齐回过头去。']);
    if(kit.tooth===1)rows.push(['衣襟里','有个小硬东西。是福海上捡回来的那颗牙。']);
    if(kit.tooth===2)rows.push(['福海','船早就漂远了。船板缝里还有顺子的一颗牙。']);
    const token=kit.moments[19];
@@ -259,7 +292,8 @@ const GardenMemory=(()=>{
      footnote=line+(people.length>1?'　这一页还有'+(people.length-1)+'人。':'')
    }
    const met=GardenEncounters.leaves(kit.roadBook).filter(m=>events.find(e=>e.id===m.id)?.arc===i);
+   if(i===0&&groom(kit))met.unshift(groom(kit));
    return {carried,traceText,footnote,relics,met,count:people.length,wounded:witnesses.length}
  }
- return {recalled,record,validWitness,names,gravestone,trace,passage,echo,leaf}
+ return {recalled,record,validWitness,names,gravestone,trace,passage,echo,leaf,groom,bridgeBrief}
 })();

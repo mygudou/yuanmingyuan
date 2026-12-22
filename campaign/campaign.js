@@ -379,12 +379,13 @@ function createCampaign(T,engine,modelBytes,map){
    const [x,z]=menu?path[goal]:[p.x,p.z];
    const trail=mode==='pause'?guide.goal:null;
    const book=menu?slot.pack:pack;
+   const localBrief=e.arc===0?GardenMemory.bridgeBrief(e,book):null;
    const detour=!menu&&['play','pause'].includes(mode)&&guide.goal;
    const progress=detour?(detour.id===4?'寻马':'回哨'):
      book?.firstRide&&e.arc===0?(e.id===5?'西行':e.id===6?'入门':'寻驾'):progressText(n,entry);
-   return {unlocked,book,liveRoute:mode==='pause'&&!range.active&&!ford.active&&!guide.waiting?guide.points(step,task.i):null,leg:entry,practice:range.active?range.result():null,chapter:menu?e.arc:chapter,best,time:menu?slot.elapsed:elapsed,
+   return {unlocked,book,localBrief,liveRoute:mode==='pause'&&!range.active&&!ford.active&&!guide.waiting?guide.points(step,task.i):null,leg:entry,practice:range.active?range.result():null,chapter:menu?e.arc:chapter,best,time:menu?slot.elapsed:elapsed,
      x,z,yaw,waypoint:goal,hasSave:!!slot,progress,allies:n<=journey.royal?'寻驾':'突围',reserve:stock,
-     trail,objective:trail?forkOrder():mode==='pause'&&task?.id===e.id?task.caption:e.instruction||e.caption,region:e.region,guide:trail?forkStory():e.guide,party:'',loot:menu?slot.loot:loot,marks:menu?slot.marks:marks,loc:trail?.name||e.name,done:menu?.completed?events.length:index,
+     trail,objective:trail?forkOrder():mode==='pause'&&task?.id===e.id?task.caption:localBrief?.[1]||e.instruction||e.caption,region:e.region,guide:trail?forkStory():localBrief?'':e.guide,party:'',loot:menu?slot.loot:loot,marks:menu?slot.marks:marks,loc:trail?.name||e.name,done:menu?.completed?events.length:index,
      taskIndex:e.i,found:menu?(slot.found||0):found,backup:!!backup,fresh:fresh&&!!(slot?.index||slot?.elapsed),replay,completedRun:!!slot?.completed};
  };
  const progressText=(n,v=leg)=>{
@@ -614,7 +615,10 @@ function createCampaign(T,engine,modelBytes,map){
  function audio(){if(options.sound){sound.ringing(options.ring);sound.unlock();sound.pause(false)}}
  function announce(){
    if(leg)say(task.name+'|'+task.guide,5);
-   else if(!index)say('溃兵|皇上早往热河去啦！快跑！',5.4);
+   else if(!index){
+     say('溃兵|皇上早往热河去啦！快跑！',5.4);
+     task.neighWhen=clock+2.6
+   }
    else if(index===journey.royal+1)say('顺子|万岁爷，您攥紧了。',4.6);
    else if(task.gain)say('顺子|'+task.gain,4.1);
    else if(index===chapters[chapter].first)say('顺子|'+GARDEN_TRACKS[chapter][1],4.4,true);
@@ -665,14 +669,14 @@ function createCampaign(T,engine,modelBytes,map){
    if(task.siegeMode==='hunt')task.command=true;
    if(task.siegeMode==='slip')silent=true;
    if(task.id===3)task.tip='马厩那班人认蓝穗，沿路留心点儿。';
-   if(task.id===24&&(found&2))task.tip='岸边还没人举旗，船工能靠过来。';
+   if(task.id===24&&(found&2))task.tip=pack.firstRide?.helped?'东头有人牵着追兵。趁这会儿，把船叫过来。':'岸边还没人举旗，船工能靠过来。';
    if(!task.gain&&taken&&task.siegeMode==='slip'&&pursuit>=55)task.tip='刚才那几枪把人引过来了，先绕开。';
    if(task.id===12&&(found&1))task.tip='侍卫指的那面旗。打断旗绳，别让援兵过门。';
    if(pack.firstRide?.helped){
-     if(task.id===5){task.line='顺子|田叔，听见钟就回我一声！';task.caption='到西配房撞钟，给田叔传信'}
+     if(task.id===5){task.line='顺子|田叔，听得见吗？';task.caption='到西配房撞钟，给田叔传信'}
      if(task.id===6){
        task.caption='上御桥，听东边的回钟';
-       task.line='田叔|听见了！我赶墨子往东跑，把追兵引开！'
+       task.line='顺子|两下。田叔跑出去了。……追兵也跟着他走了。'
      }
      if(task.id===12){
        task.waves=1;task.device=null;task.noReinforce=true;
@@ -1471,6 +1475,13 @@ function createCampaign(T,engine,modelBytes,map){
    return terrain*bond.pace*(1-(task.id===257&&guarding()?.26:.76)*bond.buck)
  }
  function routeWhisper(){
+   if(task.neighWhen&&clock>=task.neighWhen){
+     task.neighWhen=0;
+     if(!guide.goal&&!activeCombat&&clock>=neighAt&&!held('Aim')&&!shotCount){
+       ear.play('neigh',steed.horse,p,yaw,clock,{across:true,distant:true});
+       neighAt=clock+3.1
+     }
+   }
    if(leg||ford.active||arrived||captionTime||activeCombat||clock<firstNudge||ready||index!==chapters[chapter].first+1)return;
    const cue=GARDEN_TRACKS[chapter][1];firstNudge=Infinity;
    if(!chapter||[9,15].includes(chapter))say('顺子|'+cue,4.6,true);
@@ -1584,11 +1595,11 @@ function createCampaign(T,engine,modelBytes,map){
    if(!paddock.release(shot?'shot':'hand'))return;
    if(shot){shotHits++;confirm=1;storyUI.objectHit('闸销',clock);vfx.impact(aimPoint,.34)}
    guide.select(null);roadWind.hide();takeReins();
-   target=lock=null;pack.firstRide={...pack.firstRide,helped:true};
+   target=lock=null;pack.firstRide={...pack.firstRide,helped:true,method:shot?'shot':'hand'};
    retryStats={...retryStats,pack:carry(),ride,weapon,elapsed,chapterTime};save();
-   task.line='顺子|田叔，听见钟就回我一声！';task.caption='到西配房撞钟，给田叔传信';
-   say(shot?'田叔|好枪法！去西边撞钟，东边有我。':'田叔|顺子！你往西去，撞一声钟，我就知道了。',5.4);
-   storyUI.toast('缰绳松了　·　西配房见')
+   task.line='顺子|田叔，听得见吗？';task.caption='到西配房撞钟，给田叔传信';
+   say(shot?'田叔|好枪法！你去西边撞钟。我跟墨子要是出去了，就回你两下。':'田叔|这手劲儿，没白养马！你去西边撞钟，我们出去了就回你两下。',5.8);
+   storyUI.toast('缰绳松了　·　等东边的回钟')
  }
  function answerWhistle(){
    if(paddock.near){loosePin(false);return}
@@ -1639,7 +1650,7 @@ function createCampaign(T,engine,modelBytes,map){
        takeReins();roadWind.hide();guide.select(leaving?null:events[stable]);
        if(leaving)storyUI.toast('循原路　·　'+task.name);
        else{
-          if(clock>=neighAt){ear.play('neigh',steed.horse,p,yaw,clock);neighAt=clock+4}
+          if(clock>=neighAt){ear.play('neigh',steed.horse,p,yaw,clock,{across:goalDist()>40,distant:true});neighAt=clock+4}
           if(!activeCombat)say('顺子|这声儿我认得。枣红在东石桥！',3.2);
           storyUI.toast(storyUI.touching?'找枣红　·　点「辨路」看走向':'先找枣红　·　K 辨路，X 回原路')
        }
@@ -1721,7 +1732,10 @@ function createCampaign(T,engine,modelBytes,map){
    else if(task.lockRead)sound.play('setBox',-.53);
    else if(retrieving)sound.play('hinge',.13);
    else if(task.cutAt==null&&!task.rung&&!moment?.state.listening){
-     if(task.obj==='bell')sound.play('bell',0,{windup:.18,crack:task.id===269});
+     if(task.id===6&&pack.firstRide?.helped){
+       const a=bearing(paddock.mark.x-p.x,paddock.mark.z-p.z)-yaw;
+       sound.play('eastBell',sin(a)*.84,{back:-cos(a)});
+     }else if(task.obj==='bell')sound.play('bell',0,{windup:.18,crack:task.id===269});
      else sound.play(task.lead?'signal':'ready')
    }
    if(task.id===273)sound.play('chainDrag',.32,{back:-.67});
@@ -3482,7 +3496,7 @@ function wardrobe(king,rider){
     pitch=clamp(pitch-(rifle?.009:.014)*(1-.46*braced)*(crouch?.7:1),-1.18,1.28);
     yaw+=impactOffset*(rifle?.0018:.0036)*(1-.5*ads);
     if(range.active)stock=60;
-    if(!range.active&&shotCount===1)say('顺子|倒药。送弹。压实。添引药。手别抖。',5);
+    if(!range.active&&shotCount===1&&!paddock.answered)say('顺子|倒药。送弹。压实。添引药。手别抖。',5);
     if(!stock)storyUI.toast(otherLoaded()?swapHint():'药子用尽　·　用枪托或收枪潜行');
  }
  // Lift the long barrel before solving both arms if the guard faces

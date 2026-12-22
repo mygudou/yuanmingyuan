@@ -82,6 +82,35 @@ module.exports=async function imports(story,api){
  assert.equal(next.kit.cloth,1);assert.equal(next.shotCount,1);
  console.log('取消、备份、拒绝损坏文件、新旧 v5 受伤、空铳、烟药等待、所见所闻与路遇页读档通过');
  act.press('Escape',true);act.press('Escape',false);act.quit();
+ // Version 6 already shipped before the optional bridge diversion. A
+ // missing page, a decision and the method must each survive a round trip.
+ const kept=saved(),current=kept.slot;
+ function file(firstRide,index=current.index,edit={}){
+   const pack={...current.pack,...edit};
+   if(firstRide!==undefined)pack.firstRide=firstRide;
+   const chapter=events[index].arc+1;
+   if(chapter===1)pack.supplied=0;
+   return {game:record.game,version:6,best:15,chapter,slot:{...current,index,leg:0,pack}}
+ }
+ for(const a of [null,{},[],{from:-1,helped:false},{from:3,helped:'yes'},
+   {from:4,helped:false},{from:504,helped:true,method:'hand'},{from:0,helped:true},
+   {from:0,helped:true,method:'shot'},{from:1,helped:false,method:'hand'},
+   {from:3,helped:true,method:'horse'},{from:0,helped:true,method:'hand',gift:1}]){
+   assert(!await select(file(a)),JSON.stringify(a))
+ }
+ const bridge=events.findIndex(t=>t.id===4);
+ assert(!await select(file({from:0,helped:false},bridge)));
+ assert.deepEqual(saved(),kept);
+ for(const a of [undefined,{from:2,helped:false},{from:504,helped:false},
+   {from:0,helped:true,method:'hand'},{from:1,helped:true,method:'shot'}]){
+   const f=file(a,current.index,{hits:Number(a?.method==='shot')});
+   assert(await select(f));op('ApplySave');act.continue();act.next();
+   const s=story.status();
+   assert.deepEqual(s.firstRide,a);
+   assert.deepEqual([s.p.hp,s.ammo,s.stock,s.shotHits,s.shotCount,s.kit.cloth],[51,0,2,f.slot.pack.hits,1,1]);
+   act.press('Escape',true);act.press('Escape',false);act.quit();
+ }
+ console.log('v6 原档、解缰前后、拔销、打销及损坏记录的文件导入通过');
  // Go through the same panel for every old position, not just the codec.
  // The fixtures are constructed locally. Version 2 has no outpost flag.
  const {royal}=require('./route.cjs').journey();

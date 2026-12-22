@@ -1,5 +1,5 @@
 // Route directions in world metres. Rejoin the surveyed path without snapping the player's position.
-function makeGardenGuide(nav,streets,path) {
+function makeGardenGuide(nav,streets,path,openRoad=false) {
  const {min,max,hypot,atan2,abs,sin,cos,round,ceil}=Math;
  let step=-1,via=[],lastX=Infinity,lastZ=Infinity,age=0,search=null,failed=false,lastRetry=0,chosen=null;
  const length=(p,q)=>hypot(q[0]-p[0],q[1]-p[1]);
@@ -47,7 +47,9 @@ function makeGardenGuide(nav,streets,path) {
  }
  // Limit each pass so pathfinding cannot stall shooting on a slow frame.
  function planner(from,base,goal,y0,fine){
-   const cell=fine?.42:.84,heap=[],seen=new Map,offsets=[[1,0],[0,-1],[-1,0],[0,1],[1,1],[1,-1],[-1,-1],[-1,1]];
+   // Long crossings to a landmark can use wider strides in the open,
+   // with the same close checks at each edge as a final walking route.
+   const cell=fine?.42:openRoad&&length(from,goal)>22?1.18:.84,heap=[],seen=new Map,offsets=[[1,0],[0,-1],[-1,0],[0,1],[1,1],[1,-1],[-1,-1],[-1,1]];
    let count=0;
    function push(n){
      let i=heap.length;
@@ -63,7 +65,7 @@ function makeGardenGuide(nav,streets,path) {
    }
    const a=projection(from,base,goal),candidates=[goal];
    const gap=length(a,goal);
-   if(gap>6&&clear(a,goal,nav.floor(...a)))candidates.push(a);
+   if(gap>6&&clear(a,goal,nav.floor(...a),true))candidates.push(a);
    // Charge the remaining road as well. A small preference for a surveyed
    // stretch must not send a rider to the wrong end of a long wall.
    const score=p=>min(...candidates.map(q=>length(p,q)+.88*length(q,goal)));
@@ -99,7 +101,9 @@ function makeGardenGuide(nav,streets,path) {
          let x=n.x+dx,z=n.z+dz,key=x*100000+z,g=n.g+cell*(dx&&dz?Math.SQRT2:1);
          if((seen.get(key)??Infinity)<=g+1e-5)continue;
          let v=[from[0]+x*cell,from[1]+z*cell];
-         if(!clear(n.v,v,n.y,fine))continue;
+         // A loose pass can slip through a corner which output() rejects.
+         // Once that shortcut owns a cell, every route through it is lost.
+         if(!clear(n.v,v,n.y,true))continue;
          seen.set(key,g);push({x,z,key,v,g,parent:n,y:nav.floor(...v,n.y),score:g+score(v)*1.32});
        }
      }

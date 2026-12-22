@@ -17,7 +17,7 @@ function makeGardenFork(nav,streets,path){
    const road=mark.id!==3?streets:{
      free:(X,Z,r)=>(insideGallery||!(X>765-r&&X<798+r&&Z>1175&&Z<1180.82+r))&&streets.free(X,Z,r)
    };
-   side=makeGardenGuide(nav,road,[[x,z+.4],[x,z]]);
+   side=makeGardenGuide(nav,road,[[x,z+.4],[x,z]],true);
  }
  return {
    select,get goal(){return goal},
@@ -168,7 +168,7 @@ function makeEastPaddock(T,layer,nav,streets,person,sound){
    }
    rope.pose(dt,!freed);
    const man=groom.g.position;
-   const look=freed?atan2(h.x-man.x,h.z-man.z):.43;
+   const look=!freed?.43:after>1.05&&man.x<810?PI/2:atan2(h.x-man.x,h.z-man.z);
    groom.g.rotation.y=turn(groom.g.rotation.y,look,1-exp(-dt*5.8));
    const go=freed&&after>1.38&&man.x<810&&nav.line(man.x,man.z,man.x+3*dt,man.z,.38,man.y);
    if(go){man.x+=dt*3;man.y=nav.floor(man.x,man.z,man.y)}
@@ -180,7 +180,7 @@ function makeEastPaddock(T,layer,nav,streets,person,sound){
    sound.play('clasp');sound.play('neigh',.25,{distance:target.dist,fright:method==='shot'});
    return true
  }
- return {reset,tick,release,mark,get active(){return enabled&&!freed},get heard(){return second},get prompt(){return second&&age<12&&target.dist<92},get near(){return near},
+ return {reset,tick,release,mark,get active(){return enabled&&!freed},get answered(){return freed&&after<5.8},get heard(){return second},get prompt(){return second&&age<12&&target.dist<92},get near(){return near},
    get pin(){return enabled&&found&&target.hp?target:null},
    status(){return enabled?{heard:second,near,found,freed,pin:target.hp?[target.x,target.y,target.z]:null,horse:found?[runner.g.position.x,runner.g.position.z]:null}:null}
  }

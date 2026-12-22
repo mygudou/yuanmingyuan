@@ -43,8 +43,9 @@ function validGardenRecord(r){
   const alternate=Object.hasOwn(r,'firstRide');
   if(alternate){
     const a=r.firstRide;
-    if(!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).length!==2||
-       ![0,1,2,3,504].includes(a.from)||typeof a.helped!=='boolean'||a.from===504&&a.helped)return false
+    if(!a||typeof a!=='object'||Array.isArray(a)||![0,1,2,3,504].includes(a.from)||
+       typeof a.helped!=='boolean'||Object.keys(a).length!==(a.helped?3:2))return false;
+    if(a.helped&&(a.from===504||!['hand','shot'].includes(a.method)||a.method==='shot'&&!r.hits))return false
   }
   return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(alternate);
 }

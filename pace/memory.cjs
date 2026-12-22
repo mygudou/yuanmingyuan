@@ -98,6 +98,25 @@ assert.equal(pages.reduce((sum,p)=>sum+p.wounded,0),walked.fallen.filter(n=>n&1)
 assert.equal(pages.flatMap(p=>Array.from(p.relics)).join('|'),book.map(r=>r[1]).join('|'));
 assert.equal(pages.flatMap(p=>Array.from(p.met,m=>m.code)).join(''),walked.roadBook);
 console.log('随行簿 24 页，逐页核对 11 位行人、 211 个任务点的归属、伤者与 17 件失物');
+for(const method of ['hand','shot','west']){
+ const helped=method!=='west';
+ const kit={...clean(),firstRide:helped?{from:2,helped,method}:{from:0,helped}};
+ if(method==='shot'){kit.hits=kit.shots=1;kit.loadShort=0}
+ assert.ok(valid(kit));
+ assert.equal(!!mem.groom(kit),helped);
+ if(helped)assert.match(mem.trace(kit,1),/约好了/);
+ kit.moments='1'+kit.moments.slice(1);
+ const page=mem.leaf(kit,events,0);
+ assert.equal(page.met.length,+helped);
+ if(helped){
+   assert.equal(page.met[0].code,method);
+   assert.ok(page.met[0].entry.endsWith(page.met[0].line));
+   assert.match(page.traceText,/回了两声/);
+   assert.match(page.met[0].entry,method==='shot'?/手抖/:/托着/)
+ }
+ assert.equal(mem.echo(kit).some(r=>r[1].includes('两声短哨')),helped)
+}
+console.log('首章两种解困、独自西行的手记、随行簿与片尾回声通过');
 for(const n of [0,1,12]){const kit=clean();kit.fallen=Array(n).fill(0);replies.add(JSON.stringify(mem.echo(kit)))}
 assert.equal(replies.size,27);
 assert.ok(timeline.some(a=>a.join('').includes('待考')));

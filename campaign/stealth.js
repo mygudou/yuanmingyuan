@@ -244,7 +244,8 @@ function makeGardenEar(sound,options){
    }
    const a=atan2(x,-z)-yaw,s=sin(a),front=cos(a);
    sound.play(kind,(kind==='enemy'?.85:kind==='boot'?.88:1)*s,{...info,back:-front,distance:d});
-   if(!options.captions||d>reach||now<until&&priority<=rank||now<repeat&&kind===last)return;
+   const audible=kind==='neigh'&&info?.distant?116:reach;
+   if(!options.captions||d>audible||now<until&&priority<=rank||now<repeat&&kind===last)return;
    const where=d<.68?'近处':GardenMusket.direction(a);
    line=where+'　'+words;rank=priority;until=now+span;
    last=kind;repeat=now+(kind==='boot'?3.1:span)

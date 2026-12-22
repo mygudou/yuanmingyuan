@@ -1315,9 +1315,10 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     dataText('Type',intro?'架空历史':brief?'任务简报':clear?'本章完':won?'终章':'失利');
     dataText('Title',intro?'最后一骑':brief||clear?c.name:won?'卷终':'未能突围');
     dataText('Sub',brief||clear?'卷'+c.sub:won?'三园行记 · 共'+chapters.length+'章':review?'全'+volumeCount+'卷 · 已通关':intro?(canContinue?'续自'+chapterTag(current)+' · '+chapters[current].name:'全'+volumeCount+'卷 · '+chapters.length+'章 · 突围战役'):'');
+    const briefing=info.localBrief||c.brief;
     dataText('Synopsis', intro
       ? (config.synopsis || enemy+'已闯入园中，圣驾不知去向。你是当值的小太监，须穿行三园，循线索找到'+royal+'，寻一条生路。')
-      : brief ? c.brief[0]
+      : brief ? briefing[0]
       : clear ? GardenMemory.passage(c,current,info.book)
       : won ? (config.ending || '回望三园，火光映红了夜空。风里只剩一缕余烬，落在你的袖口。')
       : promptText(info.reason || '你负伤倒下，前路又被截断了。'));
@@ -1334,7 +1335,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     }
     el('Order').hidden = !(brief || clear && chapters[current+1]);
     dataText('OrderLabel',brief?'眼下':'下一章');
-    dataText('OrderText',brief?c.brief[1]:clear&&chapters[current+1]?chapterTag(current+1)+' · '+chapters[current+1].name:'');
+    dataText('OrderText',brief?briefing[1]:clear&&chapters[current+1]?chapterTag(current+1)+' · '+chapters[current+1].name:'');
     const fresh = brief && info.fresh && canContinue;
     const note = intro||won?GARDEN_FICTION:fresh?'出发后会备份原有进度，可在首页「设置」中找回。'
       :brief && info.replay?'重玩章节不会覆盖战役进度。':'';
@@ -1497,6 +1498,8 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     }
     if(journal==='met'){
       const entries=GardenEncounters.leaves(kit?.roadBook);
+      const groom=GardenMemory.groom(kit);
+      if(groom)entries.unshift(groom);
       if(!entries.length)put(notes,'p','这一页还没落笔。','detail');
       for(const {id,who,entry,code} of entries){
         const line=put(notes,'article','','passer record');
@@ -1530,7 +1533,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     }
     const memories=[
       '侧门　从门班背后绕了进去。昨儿他们还拦着我。',
-      '断旗　旗绳一断，再没人应正殿那一声号。',
+      kit?.firstRide?.helped?'引路　墨子一路往东跑。追兵都循着蹄声去了。':'断旗　旗绳一断，再没人应正殿那一声号。',
       '御药　没惊动西汀的哨兵。药签上的字，直指行殿后窗。',
       '候船　枪口挪开一刻，掌船的终于敢把手伸上岸。',
       '伏鞍　皇上死死攥着我的腰带，子弹从冠顶擦了过去。',
@@ -1647,7 +1650,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
           if(report.length) put(notes,'p',report.join('　·　'),'detail');
         }
       }
-      put(notes,'p',c.brief[0]);
+      put(notes,'p',active&&details.localBrief?details.localBrief[0]:c.brief[0]);
     }
     renderChapterList();
   }

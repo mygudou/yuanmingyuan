@@ -1481,10 +1481,20 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
       }else if(role===2){
         q.action=frame.progress?'答话':near<3.3?'辨认来人':'迎上顺子';
         idea=hurt?.75:2.29;
-        if(!destination||distance(q,destination)<.085)destination=homeward();
-        if(near<1.05&&siteDist<1.35&&!pause){
+        // A safe conversation starts where the two people meet. Returning
+        // to the marker mid-sentence used to withdraw the prompt again.
+        const faceToFace=cleared&&near<6.2&&nav.line(q.x,q.z,x,z,.16,q.y);
+        if(near<1.05&&siteDist<1.35&&!pause&&!frame.progress){
           destination=findPath(q,look+PI,1.12);pause=.65;
-        }else if((near<1.52&&!pause||hurt&&near<2.68)&&distance(q,origin)<1.45)destination={...q};
+        }else if(frame.progress||faceToFace&&near<(ride?3.85:2.95)&&(!pause||near>1.16)){
+          destination={...q};
+        }else if(faceToFace&&(gateGuard||id===3)&&siteDist<6.5&&!hurt){
+          // Take a few steps to meet a stationary rider. Remain by the
+          // post if the steps would cross a screen, a cart or a wall.
+          const welcome=pathEnd(origin,bearing(origin,frame),min(1.96,max(0,siteDist-(ride?2.9:2.12))));
+          if(distance(pathEnd(q,bearing(q,welcome),distance(q,welcome)),welcome)<.09)destination=welcome;
+          else if(!destination||distance(q,destination)<.085)destination=homeward()
+        }else if(!destination||distance(q,destination)<.085)destination=homeward();
       }else if(role===1){
         q.action=hurt?'按住伤口':'快步避火';
         if(!defend){

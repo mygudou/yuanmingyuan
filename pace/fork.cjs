@@ -42,7 +42,7 @@ module.exports=function exercise({story,cam,inputDevice,scene},{document,innerWi
      assert.equal(q.mode,'play');
      const [x,z]=waypoint||q.fork?.target||q.route[0];
      const a=Math.atan2(x-q.p.x,q.p.z-z)-q.yaw,angle=Math.atan2(Math.sin(a),Math.cos(a));
-     const wait=!waypoint&&q.fork?.waiting;
+     const wait=!waypoint&&(q.fork?q.fork.waiting:q.waiting);
      if(!wait&&Math.abs(angle)>.005)look(Math.min(125,Math.max(-125,angle/.00255)),0);
      const go=!wait&&Math.abs(angle)<.32&&Math.hypot(x-q.p.x,z-q.p.z)>.024;
      press('KeyW',go);if(!pad)press('ShiftLeft',go&&Math.hypot(x-q.p.x,z-q.p.z)>4);
@@ -63,7 +63,10 @@ module.exports=function exercise({story,cam,inputDevice,scene},{document,innerWi
    tap('Fire');play(.14);press('Aim',false);play(1.17)
  };
  const resume=()=>{
-   reset();story.actions.quit();story.actions.continue();story.actions.next();return play(1.1)
+   reset();story.actions.quit();story.actions.continue();
+   assert.match(find('stOrderText').textContent,/西配房撞钟/);
+   assert.doesNotMatch(find('stOrderText').textContent,/先去东石桥/);
+   story.actions.next();return play(1.1)
  };
  function ride(choice){
    const beginning=start();
@@ -103,12 +106,17 @@ module.exports=function exercise({story,cam,inputDevice,scene},{document,innerWi
    if(choice==='west'){
      tap('KeyU');play(.55);assert(!state().fork&&!state().firstRide.helped)
    }else{
-     walk(s=>choice==='shot'?Math.hypot(s.p.x-780.67,s.p.z-1182.15)<14:s.paddock?.near);
+     if(choice==='hand'){
+       press('KeyQ',true);play(.33);assert(state().auto);
+       play(40,s=>s.paddock?.near);press('KeyQ',false);play(.25);
+       assert(state().paddock.near&&!state().auto)
+     }else walk(s=>Math.hypot(s.p.x-780.67,s.p.z-1182.15)<14);
      const before=state();assert(before.paddock.found);
      assert(scene.getObjectByName('挂着红布的闸销'));
      if(choice==='shot')aimPin();else{assert(before.paddock.near);tap('KeyU');play(.36)}
      const after=state();assert(!after.fork&&after.firstRide.helped);
-     assert.equal(after.paddock.freed,choice);
+     assert.equal(after.paddock.freed,choice);assert.equal(after.firstRide.method,choice);
+     assert.match(find('rideSub').lastChild.textContent,/回你两下/);
      assert.deepEqual([after.shotCount,after.shotHits],[+ (choice==='shot'),+ (choice==='shot')]);
      play(1.92);assert(state().paddock.horse[0]>before.paddock.horse[0]+3);
      if(choice==='shot'){
@@ -128,9 +136,57 @@ module.exports=function exercise({story,cam,inputDevice,scene},{document,innerWi
    assert.equal(last.firstRide.helped,choice!=='west');
    assert.equal(last.shotCount,+(choice==='shot'));
    assert.equal(last.kills,0);
+   tap('Escape');assert.equal(story.mode,'pause');
+   const heard=story.actions.recentWords().join(' ');
+   if(choice!=='west'){
+     assert.match(heard,/田叔，听得见吗/);
+     assert.match(heard,/两下。田叔跑出去了/)
+   }else assert.doesNotMatch(heard,/听得见吗|田叔跑出去了/);
+   find('stTabs').children.find(b=>b.dataset.leaf==='history').click();
+   const button=(el,name)=>el.tagName==='BUTTON'&&el.textContent===name?el:el.children.map(b=>button(b,name)).find(Boolean);
+   button(find('stPage'),'擦肩的人').click();
+   const ppl=find('stPage').children.filter(e=>e.className==='passer record');
+   const expected=choice==='west'?[]:['3/'+choice];
+   if(last.kit.roadBook[0]!=='-')expected.push('5/'+last.kit.roadBook[0]);
+   assert.deepEqual(ppl.map(row=>row.dataset.id+'/'+row.dataset.meeting),expected);
+   story.actions.resume();
    if(pad){const stats=pad.stats();assert(!stats.missing,JSON.stringify(stats.missing))}
    console.log(choice,Math.round(bridge.elapsed)+'s 到桥头',last.shotHits+'/'+last.shotCount,'HP',last.p.hp,'断援',last.signalCut)
  }
+ // Start at the gate and choose the horse after walking part of the usual
+ // route. Hints and visits to an earlier post are not prerequisites.
+ function halfway(id){
+   start();
+   for(const point of [[690.84,1211.12],[690,1208.6],[691.68,1205.24],[691.68,1198]]){
+     walk(s=>Math.hypot(s.p.x-point[0],s.p.z-point[1])<.32,point)
+   }
+   assert(state().flanked&&state().cleared&&!state().fork);
+   for(let j=0;j<4&&state().id!==id;j++){
+     const q=state(),t=q.id;
+     if(t===3){
+       if(!q.crouch)tap('KeyC');
+       walk(s=>s.dist<15||s.id!==t);
+       tap('KeyG');play(.21)
+     }
+     if(state().id===t)walk(s=>s.ready||s.arrived||s.id!==t);
+     if(state().ready&&!state().arrived&&state().id===t){
+       press('KeyE',true);play(1.6,s=>s.id!==t);press('KeyE',false)
+     }
+     play(7,s=>s.id!==t);const m=state();assert.notEqual(m.id,t,JSON.stringify([t,m.ready,m.arrived,m.p,m.dist,m.speaker,m.moment?.kind,m.interact,m.action,m.route[0]]))
+   }
+   const q=state();assert.equal(q.id,id);assert(!q.firstRide);
+   tap('KeyX');play(.77);assert.equal(state().fork?.id,4);
+   walk(s=>s.tied);
+   const bridge=state();assert.equal(bridge.id,id);assert(!bridge.horse.owned);
+   tap('KeyX');play(.72);
+   const a=state();assert.equal(a.id,5);assert.equal(a.firstRide.from,id);
+   const earned=o=>[o.kills,o.marks,o.stock,o.kit.improved,o.kit.salvaged,o.found];
+   assert.deepEqual(earned(a),earned(q));
+   const again=resume();assert.deepEqual(again.firstRide,a.firstRide);assert.deepEqual(earned(again),earned(a));
+   assert.equal(!!again.paddock,id!==504);
+   console.log(q.task,'转道 ·',Math.round(bridge.elapsed-q.elapsed)+'s 到桥头，保留线索',q.marks,'备弹',q.stock)
+ }
  for(const choice of ['hand','shot','west'])ride(choice);
+ if(!pad)for(const id of [1,2,3,504])halfway(id);
  console.log(touch?'触屏':'键鼠','提前解缰、撤销辨路、手动拔销、马上打销、独自西行和读档通过')
 }
