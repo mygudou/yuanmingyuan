@@ -49,7 +49,7 @@ module.exports=async function imports(story,api){
    console.log('旧版进度',version,index,'→ 第',ch+1,'章',s.task,'前哨',leg,'备弹',s.stock);
    act.press('Escape',true);act.press('Escape',false);act.quit()
  }
- const good=saved(),profile={...good.slot,pack:{...good.slot.pack,hp:51,cloth:1,loadShort:0,shots:1,reserve:2,supplied:15}};
+ const good=saved(),profile={...good.slot,weapon:'pistol',pack:{...good.slot.pack,hp:51,cloth:1,loadShort:0,shots:1,reserve:2,supplied:15}};
  delete profile.pack.refill;delete profile.pack.salvaged;
  const record={game:'圆明三园·最后一骑',version:5,best:15,chapter:16,slot:profile};
  assert.equal(await select({...record,slot:{...profile,pack:{...profile.pack,loadLong:8}}}),false);
@@ -67,6 +67,20 @@ module.exports=async function imports(story,api){
    assert.equal(await select({...record,slot:{...profile,pack:{...pack,smokeWait}}}),false)
  }
  const early={...record,slot:{...profile,pack}};
+ // The old test implicitly relied on forcing every rider onto a pistol.
+ // A v5 rider can have either weapon drawn, and either chamber empty.
+ for(const [weapon,loadLong,loadShort,expected] of [
+   ['rifle',1,0,1],['rifle',0,1,0],['pistol',0,1,1],['pistol',1,0,0]
+ ]){
+   const mixed={...early,slot:{...early.slot,weapon,pack:{...pack,loadLong,loadShort}}};
+   assert.equal(await select(mixed),true);op('ApplySave');
+   act.continue();act.next();
+   const r=story.status();
+   assert.deepEqual([r.ride,r.weapon,r.ammo,r.kit.loadLong,r.kit.loadShort,r.stock,r.shotCount],
+      [true,weapon,expected,loadLong,loadShort,2,1]);
+   act.press('Escape',true);act.press('Escape',false);act.quit()
+ }
+ console.log('v5 同骑手持长枪或短铳，两把枪的空膛和余弹均不互换');
  assert.equal(await select(early),true);op('ApplySave');
  act.continue();act.next();
  let older=story.status();
