@@ -1620,11 +1620,13 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     ].filter((s,i)=>details.found&(1<<i));
     const bridge=GardenWestBridge.page(kit?.dial,details.westOpen);
     const surrender=GardenMercy.page(kit);
-    if(bridge||kit?.ink||surrender){
+    const theatre=GardenShadowPlay.page(kit?.theatre,details.westOpen);
+    if(bridge||kit?.ink||surrender||theatre){
       put(notes,'h4','纸背小记','history-title');
       const leaves=kit?.ink?GardenInk.leaves(kit.ink).reverse():[];
       if(surrender)leaves.unshift(surrender);
       if(bridge)leaves.unshift(bridge);
+      if(theatre)leaves.unshift(theatre);
       for(const item of leaves){
         const card=put(notes,'article','','paper-note');
         const head=put(card,'div','','paper-head');

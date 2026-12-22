@@ -415,7 +415,11 @@ function makeGardenStart(T,scene,nav,sound,person){
    const far=hypot(r.forward,r.lateral);
    r.age+=dt;r.close=far<c.reach;r.low=low;r.ride=ride;r.cloth=!!cloth;
    r.near=far<c.half+8.95;
-   if(r.near&&!r.called&&!r.started&&!r.work&&r.age>3.76){
+   // Facing the wings from behind the gate caller should not trigger
+   // a challenge intended for someone approaching his barricade.
+   const aside=n===1&&abs(r.lateral)>c.reach&&Number.isFinite(controls.yaw)&&
+       cos(controls.yaw-atan2(r.x-p.x,p.z-r.z))<.06;
+   if(r.near&&!aside&&!r.called&&!r.started&&!r.work&&r.age>3.76){
       r.called=true;speak(c.call)
    }
    const last=r.phase,cycle=n===7?4.62:6.3;

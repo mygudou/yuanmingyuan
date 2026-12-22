@@ -372,6 +372,24 @@ function makeStorySound() {
         tone(t+.023,317*k,193*k,.162,.031,x,.018);
         hiss(t+.126,984,.127,.041,x,.52,.036);
         break;
+      case 'boardBeat': {
+        // A wooden clapper against the heel. Let the fundamental of
+        // each foot ring just until the next; the last pair resolves.
+        const damp=.114/(1+.031*(info.distance||0)**1.41);
+        const strike=(d,h,v)=>{
+          const start=t+d,f=h*k,u=damp*v;
+          hiss(start,3160,.027,u*.54,x,1.3,.001);
+          tone(start,f*1.12,f,.142,u,x,.001);
+          tone(start,f*2.13,f*2.04,.073,u*.34,x,.002,true)
+        };
+        if(info.sail)for(const [j,f] of [523,587,784].entries()){
+          strike(j*.224,f,.57);
+          tone(t+j*.224,f,f*.993,.76,damp*.23,x,.022,true)
+        }
+        else if(info.pair){strike(0,info.landing?666:493,.78);strike(.143,info.landing?441:658,.84)}
+        else strike(0,info.count%2?446:557,.68);
+        break
+      }
       case 'bellString':
         // Three adjacent little cups and a single clapper bouncing back.
         // The great bell used elsewhere has a much longer, lower decay.

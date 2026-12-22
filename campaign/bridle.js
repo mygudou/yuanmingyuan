@@ -35,10 +35,11 @@ const GardenBridle=Object.freeze({
      if(immediate&&startle<=0&&r.panic>.55){startle=1.28;return true}
      return false
    }
-   function tick(dt,{speed,ride,braced,danger,rest,last,air,splinters}){
+   function tick(dt,{speed,ride,braced,danger,rest,last,air,splinters,theatre}){
      const lowering=speed<1.1||braced;
      still=lowering?still+dt:0;
-     r.panic=rim(r.panic+dt*((danger?.096:0)-(lowering?.32:.072)*(1+.93*r.trust)));
+     const beat=theatre&&ride&&lowering&&!air?.096:0;
+     r.panic=rim(r.panic+dt*((danger?.096:0)-(lowering?.32:.072)*(1+.93*r.trust)-beat));
      r.tired=rim(r.tired+dt*(ride&&speed>5?.018:rest||speed<.2?-.027:speed<4?-.006:.00045));
      startle=max(0,startle-dt*(1+(lowering?.5:0)+r.trust*.52));
      if(air)r.tired=rim(r.tired+dt*.046);

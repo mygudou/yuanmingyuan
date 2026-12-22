@@ -17,7 +17,17 @@ function makeGardenRest(T,reach){
    if(near<.27||near>2.6)return null;
    const test=near+.96;
    // Ignore a post, a fence with gaps and the thin edge of a jamb.
-   if(run(low,test,.12)>test-.04||run(low,test,-.12)>test-.04)return null;
+   // At the end of a long board only one shoulder may be covered. A
+   // continuous span on that side is as good a rest as the middle.
+   const left=run(low,test,-.12)<=test-.04,right=run(low,test,.12)<=test-.04;
+   if(!left&&!right)return null;
+   if(left!==right){
+     const side=left?-1:1;
+     for(const offset of [.06,.18,.25]){
+       const d=run(low,test,offset*side);
+       if(d>test-.04||abs(d-near)>.46)return null
+     }
+   }
    let top=upper-.064,bottom=low;
    if(run(top,test)<test-.04)return null;
    for(let i=0;i<6;i++){

@@ -107,6 +107,9 @@ module.exports=async function imports(story,api){
  for(const dial of [null,{},[],42,'','chen','luo/','luo/kept','cheng/hand/drop','luo/shot/kept/kept','cheng/word\n']){
    assert(!await select(file(undefined,current.index,{dial})),JSON.stringify(dial))
  }
+ for(const theatre of [null,{},[],13,'','fly/','swim','ride/ride','skiff/fly','/ride','silk','silk/ride','fly/silk/silk','skiff/silk/ride','fly/ride/fly','ride\n']){
+   assert(!await select(file(undefined,current.index,{theatre})),JSON.stringify(theatre))
+ }
  const bridge=events.findIndex(t=>t.id===4);
  assert(!await select(file({from:0,helped:false},bridge)));
  assert.deepEqual(saved(),kept);
@@ -115,9 +118,11 @@ module.exports=async function imports(story,api){
    const ink=a?.helped?'P0E1H2':undefined;
    const dial=a?.helped?(a.method==='hand'?'luo/word':'cheng/shot/kept'):a?.from===2?'cheng':undefined;
    const hands=a?.from===2?{disarmed:[2],salvaged:5,improved:true}:{};
-   const f=file(a,current.index,{...hands,hits:Number(a?.method==='shot'),...(ink?{ink}:{}),...(dial?{dial}:{})});
+   const theatre=a?.helped?(a.method==='hand'?'fly/ride':'skiff/ride/silk'):a?.from===2?'ride/silk':a?'skiff':undefined;
+   const f=file(a,current.index,{...hands,...(theatre?{theatre}:{}),hits:Number(a?.method==='shot'),...(ink?{ink}:{}),...(dial?{dial}:{})});
    assert(await select(f));op('ApplySave');act.continue();act.next();
    const s=story.status();
+   assert.equal(s.theatre,theatre);assert.equal(saved().slot.pack.theatre,theatre);
    assert.equal(s.dial,dial);assert.equal(saved().slot.pack.dial,dial);
    assert.deepEqual(s.kit.disarmed,hands.disarmed);assert.deepEqual(saved().slot.pack.disarmed,hands.disarmed);
    if(hands.disarmed){assert.equal(s.kit.salvaged,5);assert(s.kit.improved)}
