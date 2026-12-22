@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
   <a href="https://mygudou.github.io/yuanmingyuan/"><strong>▶ 在线试玩</strong></a>　／　<a href="https://github.com/mygudou/yuanmingyuan/releases/latest/download/Yuanmingyuan-1860.zip"><strong>下载离线版</strong></a>　／　<a href="docs/PLAY.md">操作指南</a>　／　<a href="campaign/README.md">分章攻略（含剧透）</a>
 </p>
 
-> 在线试玩和离线包均为 [v2.6.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v2.6.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
+> 在线试玩和离线包均为 [v2.7.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v2.7.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
 
 咸丰十年，英法联军入园。你是御马厩当差的小太监顺子，十九岁。
 
@@ -23,6 +23,10 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 听到一声尖哨，看看门里举手的人。两边的兵正要回头。趁这片刻穿过侧门，还是靠住木障，等第一枪？
 
 ![宫门内，哨兵举手向两侧示警。游戏内实拍](docs/images/courtyard.png)
+
+<img src="docs/images/flank.jpg" width="100%" alt="木障左侧的英军从拐角探来，后排两人仍在守门">
+
+靴声从木障左边过来了。刚才还对着你的那支枪，现在守着你消失的地方。往右边换个位置，还是让一片碎瓷在左边响一响？
 
 ## 一匹马，一条穿过三园的路
 
