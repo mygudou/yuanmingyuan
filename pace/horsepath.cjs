@@ -112,3 +112,26 @@ for(const fps of rates){
  assert(horse.z-p.z>1.37,'move away when the player is against the saddle '+fps)
 }
 console.log(rates.length+' narrow bridge retreats passed');
+
+// As the view swings back to the road the rider just crossed, leave
+// part of a second to clear the saddle. A sweeping turn must not move
+// the horse while the same view is swinging away from the road.
+let sweeps=0;
+for(const fps of rates)for(const sign of [-1,1]){
+ const p={x:0,y:0,z:0,dir:0,speed:0},h={g:{visible:true,parent:{visible:true}}};
+ const free=()=>true,dt=.46/fps;
+ const steed=make(T,{floor:()=>0,clear:free},{free},h,{g:{userData:{}}},null,sound);
+ steed.restore(p,'follow');
+ const body=steed.horse,view={aim:true,yaw:0};
+ Object.assign(body,{x:0,z:-5.32,dir:Math.PI});
+ const turn=a=>{
+   const {x,z}=body;view.yaw=sign*a;
+   steed.follow(dt,p,false,true,false,1,view);
+   assert.ok(Math.hypot(x-body.x,z-body.z)<=5.16*dt)
+ };
+ turn(.20);turn(.25);assert.equal(steed.status(p).yielding,false);
+ for(let t=0;t<.19;t+=dt)turn(Math.max(.018,.80-6.4*t));
+ assert.ok(sign*body.x<-.46,'saddle crossed the sight during turn '+[fps,sign,body.x]);
+ sweeps++
+}
+console.log(sweeps+' 次左右回身，枣红提前让开瞄线通过');

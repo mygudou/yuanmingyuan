@@ -8,7 +8,7 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
  const home={x:0,y:0,z:0,dir:0};
  const route=[[0,0],[0,0]],guide=makeGardenGuide(nav,streets,route);
  const trail=[];
- let givingWay=null,holdSide=0;
+ let givingWay=null,holdSide=0,lastAim=null;
  let phase='absent',tie=null,travel=null,speed=0,hoof=0,still=0,wait=0,stuck=0,calm=0;
  const free=(x,z,y)=>nav.clear(x,z,y,.4)&&streets.free(x,z,.38);
  function line(a,b){
@@ -28,7 +28,7 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
  }
  function clear(){
    if(travel)rider.g.userData.pillion=null;
-   guide.reset();trail.length=0;travel=givingWay=null;holdSide=0;speed=still=wait=stuck=calm=hoof=0;
+   guide.reset();trail.length=0;travel=givingWay=lastAim=null;holdSide=0;speed=still=wait=stuck=calm=hoof=0;
  }
  function set(q,state){
    clear();Object.assign(home,{x:q.x,y:q.y,z:q.z,dir:q.dir});phase=state
@@ -208,6 +208,8 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
  // raises the gun across the trail. Step only onto connected, tested
  // ground. Never jump the horse to the opposite side of a closed gate.
  function yieldLane(dt,p,gap,view){
+   const previous=lastAim;
+   lastAim=view?.aim&&!view.busy&&phase==='follow'&&gap<=8?view.yaw:null;
    if(!view||view.busy||phase!=='follow'||gap>8){
      givingWay=null;return false
    }
@@ -224,12 +226,18 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
      const offset=view.aim||!moving?view.shoulder||0:0;
      const front=dx*fx+dz*fz,side=dx*rx+dz*rz-offset;
      const spare=abs(sin(home.dir-dir));
-     if(!crowded&&(front<-.13||abs(side)>(view.aim?.59:moving?.82:.47)+spare*(view.aim?1.12:.71)))return false;
+     // A crouched shot can meet the saddle while the player sweeps back
+     // over a shoulder. Start the step just before the barrel reaches it.
+     // Only anticipate a *closing* arc. Looking away must not chase the horse.
+     const swing=lastAim==null||previous==null?0:sin(lastAim-previous);
+     const lead=side*swing>0&&front>0?min(1.08,abs(swing)*front*.074/max(.01,dt)):0;
+     if(!crowded&&(front<-.13||abs(side)>(view.aim?.59+lead:moving?.82:.47)+spare*(view.aim?1.12:.71)))return false;
      const sign=side<-.04?-1:1;
      // Keep whichever end is already nearest the walker. Turning
      // through a half-circle would sweep the head across the sight.
-     const parallel=cos(home.dir-dir)<0?dir+PI:dir;
-     const width=view.aim?1.45:moving?1.36:1.22;
+     const track=dir+atan2(Math.sign(swing)*min(lead,abs(side)),max(1.5,front));
+     const parallel=cos(home.dir-track)<0?track+PI:track;
+     const width=view.aim?1.45+lead*1.55:moving?1.36:1.22;
      // On a narrow bridge, take one backward diagonal step first.
      search:for(const h of abs(side)>.24?[sign]:[sign,-sign]){
        for(const widthAt of [width,1.05,.78])for(const back of [0,-.55,.46,-1.12,-1.72]){
