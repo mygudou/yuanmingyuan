@@ -67,7 +67,7 @@ const GardenMusket=Object.freeze({
  // Cues follow the grip closing on each object, not wall time.
  cue:progress=>progress<.101?-1:progress<.321?0:progress<.557?1:progress<.818?2:3,
  stage(progress,type,improved){
-   return ['倒药','送弹','通条压实',improved&&type==='rifle'?'上火帽':'添引药'][Math.min(3,Math.floor(progress*4))]
+   return ['倒药','送弹','通条压实',improved&&type==='rifle'?'上火帽':'添引药'][Math.max(0,this.cue(progress))]
  },
  advance:(left,dt,still)=>Math.max(0,left-dt*(still?1.15:1)),
  assists:(distance,radians,options)=>options.difficulty!==2&&!!options.assist&&distance<=30&&Math.abs(radians)<=Math.PI/60,
@@ -108,7 +108,7 @@ const GardenMusket=Object.freeze({
    const pad=Math.min(.38,Math.max(.12,Math.min(142,Math.max(86,width*.104))/width));
    const center=.5+x*(.5-pad);
    let where=this.direction(angle);
-   if(where==='前头'&&Math.abs(x)>.52)where=x<0?'左前':'右前';
+   if(where==='前头'&&Math.abs(x)>.28)where=x<0?'左前':'右前';
    return {center,where,edge:Math.abs(x)>.99?x>0?'right':'left':''}
  },
  direction(angle){

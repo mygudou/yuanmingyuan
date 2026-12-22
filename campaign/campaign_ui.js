@@ -2223,13 +2223,13 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     el('Track').classList.toggle('loading',reload);
     if(reload)el('Pips').style.setProperty('--empty',Math.ceil(100-d.reload*100)+'%');
     const reloadHint=d.reserve===0?'':root.classList.contains('touch')?'点装填':'R 装填';
-    const waiting=d.boating||busy||d.canTake&&!reload?'':reload?('一二三四'[Math.min(3,Math.floor(d.reload*4))]+' · '+d.loadStep):
+    const waiting=d.boating||busy||d.canTake&&!reload?'':reload?('一二三四'[Math.max(0,GardenMusket.cue(d.reload))]+' · '+d.loadStep):
       d.loadStop?d.loadStop+' · 装填中断':d.ammo===0?[d.swap,reloadHint].filter(Boolean).join('　')||'无药子':'';
     const name=d.aimDevice||d.sightName;
     const distance=(d.ads>.63&&d.aimRange>0&&d.sightTime-d.sightShot>.24)?
       (d.hiddenShot?d.sightName||'':(name?name+'　':'')+Math.ceil(d.aimRange)+' 米'):'';
     const focus=d.concentration>0?'凝神':'';
-    dataText('Track',d.parry&&!d.loadStop?'格挡中':waiting||(focus&&distance?focus+'　'+distance:focus||distance));
+    dataText('Track',d.parry&&!d.loadStop?'格挡中':waiting||(d.muzzleCovered?'枪口被挡':focus&&distance?focus+'　'+distance:focus||distance));
     el('Ammo').classList.toggle('low',!reload&&!d.ammo);
     if(Number.isFinite(d.sightTime)){
       const gap=d.sightTime-strikeAt;

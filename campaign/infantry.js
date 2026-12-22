@@ -329,7 +329,14 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
           h.quaternion.copy(roll)
         }
         const job=reaction?.work;
-        if(job?.hands){
+        if(job?.point!=null){
+          if(!i){
+            job.hands(1,wrist);
+            bend.set(.85,-.61,-.46);
+            orient(roll,dir.set(.17,.96-job.sweep,job.sweep+.13).normalize(),hint.set(.64,.46,-.59)).multiply(origHand[i]);
+            h.quaternion.slerp(roll,job.point)
+          }
+        }else if(job?.hands){
           const side=i?-1:1;
           job.hands(side,wrist);
           bend.set(.73*side,-.91,-.29);

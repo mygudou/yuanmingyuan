@@ -14,7 +14,7 @@ module.exports=function fight({story,cam,inputDevice:keys,scene},{document,inner
    press(code,true);press(code,false)
  };
  let active=false,previous,steps=0,returning=0,changes=0,planted=0,noticed=0,returnedFire=0;
- let warningFrames=0;
+ let warningFrames=0,points=0,received=0,turningBack=0;
  const step=()=>{
    story.advance(.04);
    const s=state();if(pad)pad.context(s);if(!active)return s;
@@ -24,6 +24,17 @@ module.exports=function fight({story,cam,inputDevice:keys,scene},{document,inner
      if(!o.hp||!o.visible||!a?.visible||a.leaving!==o.leaving)continue;
      const dx=o.x-a.x,dz=o.z-a.z,d=Math.hypot(dx,dz);
      if(o.shot===1&&a.shot!==1)returnedFire++;
+     if(o.signal){
+       assert(!o.aiming&&!o.shot&&o.activity==='打手势','pointing while firing');
+       points++
+     }
+     if(o.activity==='回望')turningBack++;
+     if(o.responding&&!a.responding){
+       const officer=now.find(other=>other.signal);
+       assert(officer&&points&&turningBack,'a hand signal arrived without a sender');
+       const angle=Math.atan2(officer.x-o.x,officer.z-o.z)-o.dir;
+       assert(Math.cos(angle)>.22,'signal received with back turned');received++
+     }
      if(o.aiming||o.shot===1){
        assert(d<.0001,'firing on the move');planted++
      }
@@ -40,6 +51,7 @@ module.exports=function fight({story,cam,inputDevice:keys,scene},{document,inner
    if(threat&&!alert.hidden&&!alert.dataset.close&&s.index===0){
      const value=Number(alert.lastChild.style.transform.slice(7,-1));
      assert(Math.abs(value-threat.aiming/1.53)<1e-6,'warning clock '+value+' vs '+threat.aiming);
+     assert.equal(!!alert.dataset.late,threat.aiming<=.6,'critical warning follows the real trigger');
      warningFrames++
    }
    previous=now;return s
@@ -178,6 +190,8 @@ module.exports=function fight({story,cam,inputDevice:keys,scene},{document,inner
  }
  console.log('重新开局恢复配给，敌军开火',returnedFire,'次，退回木障',returning,'帧，未凭空掉落物品');
  assert(warningFrames>18,'missing warning');
+ assert(points>8&&turningBack>10&&received>=1,'missing handoff '+[points,turningBack,received]);
+ console.log('手势',points,'帧，听哨回望',turningBack,'帧，实际看见',received,'人次');
  // The player still turns and fires. No target snap, time dilation from
  // pointing at an empty wall, or continuing to run after lowering the gun.
  active=false;tap('Escape');story.actions.quit();start();arrive();run(.36);
@@ -199,4 +213,28 @@ module.exports=function fight({story,cam,inputDevice:keys,scene},{document,inner
  assert.equal(state().focusLeft,1);
  assert.doesNotMatch(by('Track').textContent,/凝神/);
  console.log('预警计时',warningFrames,'帧，',pad?'触控停步自动':'键鼠按 F','凝神 0.6 秒，战场经过',(focus.elapsed-r.elapsed).toFixed(2),'秒，放下枪恢复')
+ // Aiming while walking diagonally into the high gate leaves a loaded
+ // gun. The view and the movement prompt both explain the obstruction.
+ active=false;tap('Escape');story.actions.quit();start();
+ press('KeyW',true);run(5,()=>state().dist<49);tap('KeyC');run(6,()=>state().dist<41);tap('KeyC');
+ look(.459/.00255,-.32/.00226);step();press('Aim',true);
+ run(42,()=>state().navBlock>.8||state().mode!=='play');
+ const stuck=state(),hint=by('Prompt').textContent;
+ assert(stuck.navBlock>.6&&stuck.ads>.8,'collision fixture missed gate '+JSON.stringify([stuck.p,stuck.yaw,stuck.pitch,stuck.mode,stuck.navBlock,hint]));
+ assert.match(by('Track').textContent,/枪口被挡/);
+ assert.doesNotMatch(hint,/跳跃/);
+ assert.match(hint,/转身|挪/);
+ assert.equal(stuck.focusRate,1);
+ assert.deepEqual([stuck.stock,stuck.ammo,stuck.shotCount],[10,1,0]);
+ press('KeyW',false);press('Aim',false);run(.45);
+ if(pad){
+   assert.doesNotMatch(hint,/[ASDT]/);
+   look(Math.PI/.00255,0);step();press('KeyW',true)
+ }else press('KeyS',true);
+ run(.95);press(pad?'KeyW':'KeyS',false);
+ const out=state();
+ assert(Math.hypot(stuck.p.x-out.p.x,stuck.p.z-out.p.z)>.95);
+ assert.equal(out.navBlock,0);assert.doesNotMatch(by('Track').textContent,/枪口被挡/);
+ console.log('撞墙',hint,'，退回后可走，子弹未消耗');
+
 }

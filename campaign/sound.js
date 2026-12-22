@@ -304,6 +304,14 @@ function makeStorySound() {
         hiss(t,485,.37,.031,x,.54,.14);hiss(t+.26,391,.42,.026,x,.76,.1);break;
       case 'mindPain':
         for(const delay of [0,.39])tone(t+delay,86,54,.19,.035,x,.026);break;
+      case 'rally':{
+        // One clipped rising call. The groom answers with two notes.
+        const v=1/(1+.055*(info.distance||0));
+        hiss(t,1960,.13,.026*v,x,.63,.014);
+        tone(t+.014,1740,2170,.236,.045*v,x,.017,true);
+        tone(t+.041,1820,2226,.185,.013*v,x,.028,true);
+        break
+      }
       case 'boot':case 'scrape':case 'cock':{
         const v=1/(1+.103*(info.distance||0));
         if(name==='boot'){

@@ -40,3 +40,40 @@ for(const dt of [.016,.04,.078])for(const side of [-1,1]){
  assert.equal(e.notice,1)
 }
 console.log('守兵先转身再前进，六组步长与方向均未横移。没有射界不换位，受阻不越墙，蹲行离开视线后解除戒备。');
+
+// Sight and sound must agree. A report cannot turn a blind corner, or
+// move with the player after the signal. Firing interrupts the gesture.
+for(const dt of [.016,.04,.078])for(const how of ['pass','shot','stunned','away','smoke','wall','distracted','alert']){
+ const source={x:0,z:0,y:0,hp:100,dir:0,dist:31,clear:true,alarm:true,cover:0};
+ const mate={x:0,z:8,y:0,hp:100,dir:0,idx:1};
+ const rider={x:1,z:31},squad=[source,mate];
+ let clear=true;
+ const visible=()=>clear;
+ assert(!drill.point(source,squad,rider,2,()=>false));
+ assert(drill.point(source,squad,rider,2,visible));
+ assert(!drill.point(source,squad,rider,2.1,visible));
+ rider.x=17;
+ const sample=drill.gesture(source,2.4),w={x:0,y:1.1,z:.4};
+ sample.hands(1,w);assert(w.x>.25&&w.y>1.36&&w.y<1.8&&w.z>.19&&w.z<.56);
+ for(let t=2;t<3.35;t+=dt){
+   if(t>2.2){
+     if(how==='shot')source.hp=0;
+     if(how==='stunned')source.stun=.82;
+     if(how==='smoke'||how==='wall')clear=false;
+     if(how==='distracted')mate.drawnTo=6;
+     if(how==='alert')mate.alarm=true
+   }
+   drill.relay(squad,t,visible);
+   if(how!=='away')drill.attend(mate,t,dt);
+   if(t<2.49)assert(!mate.search);
+   assert(!mate.move)
+ }
+ assert.equal(source.signal,null);
+ if(how==='pass'){
+   assert.deepEqual(Array.from(mate.search),[1,31]);assert(!mate.alarm);
+   assert(mate.answerAt>mate.signalledAt);
+   assert(Math.cos(mate.dir)<-.7,'failed to face caller');
+   assert.equal(drill.activity(mate,3),'支援')
+ }else assert(!mate.search,how+' '+dt)
+}
+console.log('示警 · 听哨转身、传递旧位置、视线受阻、打断和诱离 24 组通过');

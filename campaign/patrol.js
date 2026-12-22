@@ -81,12 +81,82 @@ const GardenPatrol=(()=>{
     e.notice=max(0,min(1,(e.notice||0)+dt*delta));
     return e.notice>=1
  }
+ // The whistle gets attention, the arm gives direction. Only the first
+ // observer leads it, and a scout repeats the point he actually saw.
+ function responder(e,mate,now){
+    return mate!==e&&mate.hp>0&&!mate.alarm&&!mate.stun&&!mate.bash&&!mate.reload&&
+      mate.approach!=='waiting'&&!(mate.alertUntil>now||mate.drawnTo>now)&&
+      hypot(mate.x-e.x,mate.z-e.z)<22
+ }
+ function point(e,pack,p,now,visible){
+    if(!e.hp||e.stun||!e.alarm||!e.clear||e.bash||e.warning||e.fire||e.reload||
+       e.pathIn?.length||e.bound||e.dist<5||e.dist>42||pack.some(o=>o.signal||o.calledUntil>now))return false;
+    const mates=pack.filter(o=>responder(e,o,now)&&visible(e,o));
+    if(!mates.length)return false;
+    const side=sin(atan2(mates[0].x-e.x,mates[0].z-e.z)-e.dir);
+    e.signal={start:now,x:p.x,z:p.z,side:side<0?-1:1,mates,sent:false};
+    for(const mate of mates)mate.attention={x:e.x,z:e.z,until:now+.56};
+    e.calledUntil=now+4.5;stop(e);return true
+ }
+ function attend(e,now,dt){
+    const cue=e.attention;
+    if(!cue)return false;
+    if(now>=cue.until||!e.hp||e.alarm||e.bash||e.reload||e.stun||e.alertUntil>now||e.drawnTo>now){
+      e.attention=null;return false
+    }
+    stop(e);face(e,atan2(cue.x-e.x,cue.z-e.z),dt,5.7);
+    return true
+ }
+ function relay(pack,now,visible){
+    for(const e of pack){
+      const note=e.signal;
+      if(!note)continue;
+      const age=now-note.start;
+      if(!e.hp||!e.alarm||e.stun||e.reload||e.bash||e.dist<3.65||age>=.87){
+        e.signal=null;continue
+      }
+      if(age<.49||note.sent)continue;
+      note.sent=true;
+      for(const mate of note.mates){
+        if(!pack.includes(mate)||!responder(e,mate,now)||!visible(e,mate))continue;
+        if(abs(angle(atan2(e.x-mate.x,e.z-mate.z)-mate.dir))>1.12)continue;
+        mate.attention=null;
+        mate.alertUntil=now+4.8;mate.search=[note.x,note.z];mate.searchTime=now+3.6;
+        mate.answerAt=now+.11+.39*mate.idx;
+        mate.signalledAt=now;mate.heard='signal';mate.inspectBody=false
+      }
+    }
+ }
+ // Lower the barrel with the right hand, glance towards the other post,
+ // then sweep the free arm from above the shoulder down the road.
+ function gesture(e,now){
+    if(!e.signal||!e.hp||e.stun)return null;
+    const u=now-e.signal.start;
+    const ease=t=>{t=max(0,min(1,t));return t*t*(3-2*t)};
+    const k=ease(u/.19)*(1-ease((u-.59)/.27)),sweep=ease((u-.2)/.37);
+    const job=barrel=>{
+      barrel.position.z-=.045*k;
+      barrel.rotation.x+=.37*k;
+      barrel.rotation.y-=.22*k
+    };
+    job.gaze=(-.05+.08*sweep)*k;job.yaw=.63*e.signal.side*k*(1-sweep);
+    job.point=k;job.sweep=sweep;
+    job.hands=(side,wrist)=>{
+      if(side<0)return;
+      wrist.x+=(.46-.18*sweep-wrist.x)*k;
+      wrist.y+=(1.79-.41*sweep-.2*e.cover-wrist.y)*k;
+      wrist.z+=(.19+.33*sweep-wrist.z)*k
+    };
+    return job
+ }
  function activity(e,time){
     if(e.departure!=null)return e.quiet?'警戒':'撤走';
     if(!e.hp)return '倒地';
     if(e.approach==='waiting')return '待命';
     if(e.stun||e.pinUntil>time)return '躲避';
     if(e.bash)return '扑来';
+    if(e.signal)return '打手势';
+    if(e.attention?.until>time)return '回望';
     if(e.bound)return e.bound.kind==='rush'?'逼近':'换位';
     if(e.street?.returning)return '退回掩体';
     if(e.street?.moving&&!e.street.opened)return '出掩体';
@@ -94,10 +164,10 @@ const GardenPatrol=(()=>{
     if(e.warning>0)return '瞄准';
     if(e.alarm&&e.clear)return '举枪';
     if(e.notice>.1)return '起疑';
-    if(e.search&&e.searchTime>time)return '搜寻';
+    if(e.search&&e.searchTime>time)return e.heard==='signal'?'支援':'搜寻';
     if(e.atLoot||e.role==='looting')return '搜掠';
     if(e.street||!e.move)return '警戒';
     return '巡逻'
  }
- return {walk,face,stop,position,order,notice,activity}
+ return {walk,face,stop,position,order,notice,point,attend,relay,gesture,activity}
 })();

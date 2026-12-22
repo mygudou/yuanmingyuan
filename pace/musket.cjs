@@ -26,7 +26,7 @@ for(const type of ['rifle','pistol'])for(const improved of [true,false])for(cons
    while(left>0&&t<15){
     const f=1-left/seconds,d=rules.cue(f);
     if(d>=0&&d!==cues.at(-1)){
-       assert.equal(d,Math.floor(f*4));cues.push(d)
+       assert.equal(rules.stage(f,type,improved),["倒药","送弹","通条压实",improved&&type==="rifle"?"上火帽":"添引药"][d]);cues.push(d)
     }
     steps.add(rules.stage(f,type,improved));
     left=rules.advance(left,dt,still);t+=dt;
@@ -161,5 +161,8 @@ for(const width of [320,390,640,1024,1280,1920]){
    const rear=rules.incoming(a,-Math.sin(a),width);
    assert((rear.center-.5)*a>0);assert.equal(rear.edge,a>0?'right':'left')
  }
- assert.equal(rules.incoming(Math.PI,NaN,width).center,.5)
+ assert.equal(rules.incoming(Math.PI,NaN,width).center,.5);
+ assert.equal(rules.incoming(.095,.34,width).where,'右前');
+ assert.equal(rules.incoming(-.095,-.34,width).where,'左前');
+ assert.equal(rules.incoming(-.023,-.14,width).where,'前头')
 }

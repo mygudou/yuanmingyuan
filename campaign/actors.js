@@ -303,7 +303,7 @@ function makeStoryActors(T,scene,glbData,config={}){
       hand.set(side>0?.046*load:0,-.056+(side>0?.084*load:0),side<0?.277:.503-.204*load).applyQuaternion(rifle.quaternion).add(rifle.position);
       if(reaction.work?.hands){
         reaction.work.hands(side,hand);
-        reaction.work.contact(side,hand)
+        reaction.work.contact?.(side,hand)
       }
       if(reaction.plead)hand.set(side*.286,1.28+.13*reaction.plead,.49*reaction.plead);
       d.subVectors(hand,shoulder);
