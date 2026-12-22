@@ -2,6 +2,19 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 稳枪
+
+```sh
+node pace/musket.cjs
+node pace/offline.cjs finecheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs finecheck
+AIM_CONTROLS=1 node pace/offline.cjs finecheck
+THIRD=1 BRIEF_AIM=1 node pace/offline.cjs finecheck
+node pace/offline.cjs loadcheck
+```
+
+每发从拾枪开始。两个正中样本外，在 17 至 28 米处把准星有意放在衣襟旁。核对长短枪、键鼠和触屏，跟踪实际扣扳机时命中的人、木障、枪口和屏幕上的准星。手动转动、关闭、暂停、松开与险境不得触发自动开枪或带动视角。打到木障按未命中记录。这组刻意偏靶的样本只检查边界，不估算普通玩家的命中率。
+
 ## 门班还在
 
 ```sh
