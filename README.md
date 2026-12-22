@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
   <a href="https://mygudou.github.io/yuanmingyuan/"><strong>▶ 在线试玩</strong></a>　／　<a href="https://github.com/mygudou/yuanmingyuan/releases/latest/download/Yuanmingyuan-1860.zip"><strong>下载离线版</strong></a>　／　<a href="docs/PLAY.md">操作指南</a>　／　<a href="campaign/README.md">分章攻略（含剧透）</a>
 </p>
 
-> 在线试玩和离线包均为 [v2.8.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v2.8.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
+> 在线试玩和离线包均为 [v2.9.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v2.9.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
 
 咸丰十年，英法联军入园。你是御马厩当差的小太监顺子，十九岁。
 
@@ -28,6 +28,10 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 | --- | --- |
 | ![木障一侧的士兵向顺子靠近，另两人守住路口](docs/images/flank.jpg) | ![顺子探出木障，瞄准马车前的法军](docs/images/lean.jpg) |
 | 顺子刚藏好，铜扣就碰响了枪托。往另一头走，或让碎瓷先在远处响一响。 | 对着横木按 C 蹲下。按住右键探身，自己决定什么时候扣扳机。松手就能躲回来。 |
+
+<img src="docs/images/hands.jpg" width="100%" alt="木障前一名失去掩护的联军士兵已经放下长枪，举起双手">
+
+有人跑，有人留下。装填时被逼到跟前，守兵会先转身找几步空地。等他跟同伴拉开距离，趁他还没装好，自己停下来，端稳一支有弹的枪。看见「缴械」按 **U**。他把长枪放在地上，举起双手。往前走几步，按 **1** 捡枪。
 
 ## 一匹马，一条穿过三园的路
 

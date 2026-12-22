@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 放下枪的人
+
+```sh
+node pace/morale.cjs
+node pace/offline.cjs mercycheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs mercycheck
+```
+
+检查退路、转身到位、同伴有无掩护、装填暂停上限、举手、掉落来源和旧档。再从宫门外走进前院，观察开火装填，举枪等到提示后缴械，等枪落地再捡。检查没有开枪也没有击倒，标准难度带一发已装好的线膛枪和十五发备弹到下一处，退出后继续，放行记录还在。另测收枪和直接贴近两种做法，确保没有自动缴械。
+
 ## 探身射击
 
 ```sh
