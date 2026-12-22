@@ -1,6 +1,35 @@
 // Rules use simulation seconds. Only the last step spends a round, so a
 // parry, a change of weapon or a checkpoint cannot duplicate ammunition.
 const GardenMusket=Object.freeze({
+ // The reservoir uses real seconds. A held button can spend one breath,
+ // never refill it. Releasing the sights or reloading restores it.
+ concentration(){
+   let left=1,span=0,rate=1;
+   return {
+     get left(){return left},get rate(){return rate},
+     reset(){left=1;span=0;rate=1},
+     stop(){span=0;rate=1},
+     advance(dt,level,raised,focus){
+       rate=1;
+       if(!focus||!raised||level===2||left<=0){
+         span=0;
+         if(!raised)left=Math.min(1,left+dt/(level===0?2.2:3.2));
+         return dt
+       }
+       const duration=level===0?3:2.25;
+       const ramp=Math.min(1,(span+.5*dt)/.14,Math.max(0,(left*duration-.5*dt)/.32));
+       rate=1-(level===0?.63:.54)*ramp*ramp*(3-2*ramp);
+       span+=dt;left=Math.max(0,left-dt/duration);
+       return dt*rate
+     }
+   }
+ },
+ slowAim(preference,level,touch,holding){
+   return !!preference&&level!==2&&(holding||preference===3||preference===1&&(level===0||touch))
+ },
+ warningTime(index,level,normal){
+   return !index&&level!==2?1.53:index<2?Math.max(1.12,normal):normal
+ },
  // Named supplies remain at the original stops, including eight chests.
  // Once per chapter, bring reserve up to the minimum after loose rounds.
  // A full pouch never loses a round. A retry uses the same inventory.
@@ -68,6 +97,20 @@ const GardenMusket=Object.freeze({
    return busy?'腿软了。先退到隐蔽处。':'躲好，收枪停步，按住 E 包扎。'
  },
  // Use the same eight bearings for the gun, the sound and the retry.
+ // Keep the incoming shot on the side of the shooter even when an
+ // aimed weapon narrows the view. A contact behind the player has an
+ // inverted projection, so use its bearing instead.
+ incoming(angle,screenX,width){
+   const back=Math.cos(angle)<0;
+   const s=Math.sin(angle);
+   const far=back||!Number.isFinite(screenX);
+   const x=far?(Math.abs(s)<.11?0:Math.sign(s)):Math.max(-1,Math.min(1,screenX));
+   const pad=Math.min(.38,Math.max(.12,Math.min(142,Math.max(86,width*.104))/width));
+   const center=.5+x*(.5-pad);
+   let where=this.direction(angle);
+   if(where==='前头'&&Math.abs(x)>.52)where=x<0?'左前':'右前';
+   return {center,where,edge:Math.abs(x)>.99?x>0?'right':'left':''}
+ },
  direction(angle){
    const x=Math.sin(angle),z=Math.cos(angle),side=x<0?'左':'右';
    return Math.abs(x)<.38?(z<0?'身后':'前头'):

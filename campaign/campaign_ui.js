@@ -2228,7 +2228,8 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const name=d.aimDevice||d.sightName;
     const distance=(d.ads>.63&&d.aimRange>0&&d.sightTime-d.sightShot>.24)?
       (d.hiddenShot?d.sightName||'':(name?name+'　':'')+Math.ceil(d.aimRange)+' 米'):'';
-    dataText('Track',d.parry&&!d.loadStop?'格挡中':waiting||distance);
+    const focus=d.concentration>0?'凝神':'';
+    dataText('Track',d.parry&&!d.loadStop?'格挡中':waiting||(focus&&distance?focus+'　'+distance:focus||distance));
     el('Ammo').classList.toggle('low',!reload&&!d.ammo);
     if(Number.isFinite(d.sightTime)){
       const gap=d.sightTime-strikeAt;
@@ -2282,6 +2283,13 @@ function drawBoreSight(ctx, d) {
   const ink=onTarget?'#ffb967':light;
   function mark(w,colour){
     ctx.strokeStyle=colour;ctx.lineWidth=w;ctx.stroke();
+  }
+  if(d.concentration>0&&!load&&!closed){
+    const half=.76*sat(d.concentration);
+    for(const mid of [0,Math.PI]){
+      ctx.beginPath();ctx.arc(0,0,24,mid-half,mid+half);
+      mark(4.3,dark);mark(2.05,brass)
+    }
   }
   if(load){
     ctx.beginPath();ctx.arc(0,0,16,0,Math.PI*2);
@@ -2345,7 +2353,7 @@ function drawBoreSight(ctx, d) {
     lastTime=t;
     const shotAge=Math.min(.45,t-d.sightShot), strikeAge=Math.min(.38,t-strikeAt);
     const sig=[+d.crouch,+d.ride,d.weapon,+d.aim,+!!d.aimDevice,+d.fps,+d.blocked,d.ammo,Math.round(stride*40),
-      Math.round(d.ads*160),Math.round((d.braced||0)*50),Math.round(shotAge*480),Math.round(d.reload*360),strike,Math.round(strikeAge*480)].join('/');
+      Math.round(d.ads*160),Math.round((d.concentration||0)*110),Math.round((d.braced||0)*50),Math.round(shotAge*480),Math.round(d.reload*360),strike,Math.round(strikeAge*480)].join('/');
     if(lastStroke===sig)return;
     lastStroke=sig;
     pen.setTransform(2,0,0,2,108,108);

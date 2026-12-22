@@ -123,3 +123,43 @@ assert.equal(seen.size,Object.keys(rules.packets).length);
 assert.equal(2+opening+recovered,60);
 console.log('初装 2 发，分章带入',opening,'发，',seen.size,'处沿路拾取',recovered,'发，含铜锁',locks,'处');
 console.log('四步装填、轻微吸附边界、标准三枪重伤／四枪失败、停步包扎、标准不回血通过，24 章补给共',rounds.reduce((a,b)=>a+b),'发');
+
+for(const dt of [.016,1/60,.04,.078])for(const level of [0,1,2]){
+ const c=rules.concentration();let t=0,slow=0,field=0;
+ for(;t<4;t+=dt){
+   const delta=c.advance(dt,level,true,true);
+   assert(delta>0&&delta<=dt);
+   field+=delta;if(delta<dt)slow+=dt;
+   if(t>3.2)assert.equal(c.rate,1)
+ }
+ const duration=[3,2.25,0][level];
+ assert(Math.abs(slow-duration)<dt+.001);
+ assert(Math.abs((t-field)-(level===2?0:(duration-.23)*(level===0?.63:.54)))<.006);
+ assert.equal(c.left,level===2?1:0);
+ if(level<2){
+   c.advance(.3,level,true,false);assert.equal(c.left,0);
+   c.advance(.4,level,false,false);const spare=c.left;
+   assert(spare>0&&spare<.2);c.stop();assert.equal(c.left,spare);
+   c.reset();assert.equal(c.left,1);assert.equal(c.rate,1)
+ }
+}
+for(const held of [false,true])for(const touch of [false,true]){
+ assert.equal(rules.slowAim(0,1,touch,held),false);
+ assert.equal(rules.slowAim(1,1,touch,held),touch||held);
+ assert.equal(rules.slowAim(1,0,touch,held),true);
+ assert.equal(rules.slowAim(2,1,touch,held),held);
+ assert.equal(rules.slowAim(3,1,touch,held),true);
+ assert.equal(rules.slowAim(3,2,touch,held),false)
+}
+console.log('凝神 · 四种步长、三档难度、四种设置、耗尽和松手再举通过');
+
+for(const width of [320,390,640,1024,1280,1920]){
+ const edge=rules.incoming(.28,1.81,width),near=rules.incoming(-.28,-.95,width);
+ assert(edge.center>.5&&edge.center<.89);assert.equal(edge.edge,'right');assert.equal(edge.where,'右前');
+ assert(near.center<.5&&near.center>.11);assert.equal(near.edge,'');assert.equal(near.where,'左前');
+ for(const a of [-2.81,2.81,-2,2]){
+   const rear=rules.incoming(a,-Math.sin(a),width);
+   assert((rear.center-.5)*a>0);assert.equal(rear.edge,a>0?'right':'left')
+ }
+ assert.equal(rules.incoming(Math.PI,NaN,width).center,.5)
+}

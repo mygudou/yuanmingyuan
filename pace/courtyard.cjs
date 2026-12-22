@@ -6,6 +6,8 @@
 const assert=require('node:assert/strict');
 module.exports=function courtyard({story,inputDevice,cam}){
  const {press,look}=inputDevice;
+ const focus=process.env.BREATH==='1';
+ let secondsInFocus=0;
  const state=()=>story.status(),field=()=>story.encounter(),dt=.04;
  const tap=key=>{press(key,true);press(key,false)};
  const play=()=>story.mode==='play';
@@ -30,19 +32,21 @@ module.exports=function courtyard({story,inputDevice,cam}){
    if(!play())return;
    const man=field().soldiers.find(o=>o.hp&&o.visible&&o.seen&&!o.leaving);
    if(!man)return;
-   press('Aim',true);
+   press('Aim',true);if(focus)press('KeyF',true);
    for(let i=0;i<seconds/dt-1e-6&&play();i++){
      const e=field().soldiers.find(o=>o.id===man.id);
      if(!e)break;
      const screen=cam.position.clone().set(e.x,e.y+(e.reload?.98:1.19),e.z).project(cam);
-     const k=Math.tan(cam.fov*Math.PI/360),scale=1-state().ads*(pistol?.49:.63);
+     const k=Math.tan(cam.fov*Math.PI/360),s=state();
+     const scale=(1-s.ads*(pistol?.49:.63))*(s.aimed?.72:1);
+     if(s.focusRate<.999)secondsInFocus+=dt;
      const bounded=x=>Math.min(85,Math.max(-85,x));
      look(bounded(Math.atan(screen.x*k*cam.aspect)/(.00255*scale)),
           bounded((Math.atan(.1*k)-Math.atan(screen.y*k))/(.00226*scale)));
      story.advance(dt)
    }
    if(play()){tap('Fire');stay(dt)}
-   press('Aim',false)
+   press('Aim',false);if(focus)press('KeyF',false)
  }
  function cross(d){
    press('KeyW',true);
@@ -81,6 +85,8 @@ module.exports=function courtyard({story,inputDevice,cam}){
    '慢瞄试跑',slow.length,'次，重伤或倒下',sum('low',slow),'次');
  // The very slow group gets time to learn even without using smoke.
  // Standing in the open under fire should still be dangerous.
+ console.log('停步屏息',secondsInFocus.toFixed(2),'秒');
+ if(focus)assert(secondsInFocus>38);else assert.equal(secondsInFocus,0);
  assert.equal(data.length,42);
  assert(sum('gun')>=32&&sum('gun',slow)>=11,'too few chances to take a rifle');
  assert(sum('low',slow)<=6&&sum('down')<=4,'new player under excessive fire');

@@ -14,6 +14,7 @@ module.exports=function fight({story,cam,inputDevice:keys,scene},{document,inner
    press(code,true);press(code,false)
  };
  let active=false,previous,steps=0,returning=0,changes=0,planted=0,noticed=0,returnedFire=0;
+ let warningFrames=0;
  const step=()=>{
    story.advance(.04);
    const s=state();if(pad)pad.context(s);if(!active)return s;
@@ -33,6 +34,13 @@ module.exports=function fight({story,cam,inputDevice:keys,scene},{document,inner
      if(o.activity==='退回掩体')returning++;
      if(o.activity==='出掩体')changes++;
      steps++
+   }
+   const threat=now.filter(o=>o.aiming&&o.seen&&o.hp).sort((a,b)=>a.aiming-b.aiming)[0];
+   const alert=find('crossFire');
+   if(threat&&!alert.hidden&&!alert.dataset.close&&s.index===0){
+     const value=Number(alert.lastChild.style.transform.slice(7,-1));
+     assert(Math.abs(value-threat.aiming/1.53)<1e-6,'warning clock '+value+' vs '+threat.aiming);
+     warningFrames++
    }
    previous=now;return s
  };
@@ -168,5 +176,27 @@ module.exports=function fight({story,cam,inputDevice:keys,scene},{document,inner
     const stats=pad.stats();assert.equal(stats.down,stats.up);assert.deepEqual(stats.unavailable,{});
     console.log('触屏实战 · 手势',stats.down,'次，瞄准',stats.eyes,'次')
  }
- console.log('重新开局恢复配给，敌军开火',returnedFire,'次，退回木障',returning,'帧，未凭空掉落物品')
+ console.log('重新开局恢复配给，敌军开火',returnedFire,'次，退回木障',returning,'帧，未凭空掉落物品');
+ assert(warningFrames>18,'missing warning');
+ // The player still turns and fires. No target snap, time dilation from
+ // pointing at an empty wall, or continuing to run after lowering the gun.
+ active=false;tap('Escape');story.actions.quit();start();arrive();run(.36);
+ press('Aim',true);run(.4);
+ if(!pad){assert.equal(state().focusRate,1);press('KeyF',true)}
+ const r=state();
+ run(.6);
+ const focus=state();
+ assert(Math.abs(focus.focusRate-.46)<.002,'no slowdown '+JSON.stringify([focus.focusRate,focus.ads,focus.p]));
+ assert(focus.focusLeft<.84&&focus.focusLeft>.46);
+ assert.match(by('Track').textContent,/凝神/);
+ assert(focus.elapsed-r.elapsed<.39&&focus.elapsed-r.elapsed>.24);
+ assert.equal(r.yaw,focus.yaw);assert(!focus.locked);
+ press('Aim',false);
+ if(!pad)press('KeyF',false);
+ const clear=step();
+ assert.equal(clear.focusRate,1);assert(clear.focusLeft>=focus.focusLeft);
+ run(1.8);
+ assert.equal(state().focusLeft,1);
+ assert.doesNotMatch(by('Track').textContent,/凝神/);
+ console.log('预警计时',warningFrames,'帧，',pad?'触控停步自动':'键鼠按 F','凝神 0.6 秒，战场经过',(focus.elapsed-r.elapsed).toFixed(2),'秒，放下枪恢复')
 }
