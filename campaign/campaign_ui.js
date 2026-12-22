@@ -165,7 +165,9 @@ function makeStoryUI(actions, config = {}) {
           <span id="stBrawlKeys" hidden><kbd>右键</kbd> 格挡　<kbd>B</kbd> 枪托　<kbd>Z</kbd> 闪避</span>
           　<kbd>Esc</kbd> 舆图
         </div>
-        <div id="stAmmo"><div class="stCaption"><span id="stLoad"></span><b id="stRounds"></b><span id="stMax">发</span><span id="stReserve"></span></div><div id="stPips"><i id="stChamber"></i></div></div>
+        <div id="stAmmo">
+          <div id="stSecond" hidden><kbd id="stOtherKey"></kbd><span id="stOther"></span></div>
+          <div class="stCaption"><span id="stLoad"></span><b id="stRounds"></b><span id="stMax">发</span><span id="stReserve"></span></div><div id="stPips"><i id="stChamber"></i></div></div>
       </div>
       <div id="stTouch" data-story-control>
         <div id="stStick" aria-label="移动摇杆">
@@ -384,7 +386,18 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stBar>div{height:100%;background:linear-gradient(90deg,#e9b65f,#fff0be);transition:transform .16s;transform-origin:left}
 #stHealth.critical #stBar>div{background:#fa7a60}
 #stHealth.critical b{color:#ff9578}
-#stAmmo{min-width:clamp(110px,10vw,165px)}
+#stAmmo{position:relative;min-width:clamp(110px,10vw,165px)}
+#stSecond{position:absolute;right:0;bottom:calc(100% + 6px);display:flex;align-items:center;gap:6px;white-space:nowrap;font:13px/1.5 var(--f);letter-spacing:.04em;color:#eedfc7}
+#stSecond.charged{color:#ffe6a9}
+#stSecond kbd{border:1px solid #f3e1b768;padding:1px 5px;border-radius:4px;background:#0d211fc4;font:12px/1.1 system-ui}
+#storyUI.touch #stSecond{display:none}
+#stSecond::after,#stTouch #stSwitch::after{
+  content:'';display:block;width:9px;height:9px;border:1.5px solid #f7dfad;border-radius:50%;box-sizing:border-box;
+  background:#193130;box-shadow:0 0 0 2px #15231e91
+}
+#stTouch #stSwitch::after{position:absolute;right:0;top:1px;width:12px;height:12px}
+#stSecond.charged::after,#stTouch #stSwitch.charged::after{background:radial-gradient(circle at 32% 25%,#ffffe6,#ffc966 47%,#ad5e22);box-shadow:0 0 0 2px #2d200eb8,0 0 6px #e1b04eab}
+#stTouch #stSwitch.nextShot:not(.pressed){border-color:#ffd285;color:#ffe3a6;box-shadow:0 0 0 1px #88632684,inset 0 0 0 2px #f5c57f42}
 #stAmmo .stCaption{justify-content:flex-end}
 #stMax{font-size:16px;letter-spacing:0}
 #stAmmo.loading #stLoad{color:#ffdc94}
@@ -707,6 +720,15 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stAim{right:var(--r)}
 #stReload{right:calc(var(--r) + var(--tap) + var(--gap))}
 #stLeap,#stGuard,#stSwitch{right:calc(var(--r) + var(--padSize) + var(--gap))}
+/* Keep the catch beside the jump. A rider can change guns without
+   removing that handhold, even in portrait on a 320 px phone. */
+#stTouch.withPassenger #stSwitch{right:calc(var(--r) + var(--padSize) + 2 * var(--gap) + var(--tap))}
+@media(max-width:460px){
+ #stTouch.withPassenger #stSwitch{right:var(--r);bottom:calc(var(--base) + var(--padSize) + 2 * var(--gap) + var(--tap))}
+}
+@media(max-height:520px) and (orientation:landscape) and (min-width:591px){
+ #stTouch.withPassenger #stSwitch{right:calc(var(--r) + var(--padSize) + 3 * var(--gap) + 2 * var(--tap))}
+}
 #stTouch #stGuard{background:#2c423ce6;border:1.5px solid var(--gold);font-weight:600}
 #stTouch #stGuard.urgent{color:#3e1f0c;background:#ffe6a1;box-shadow:0 0 0 3px #ba5829da,0 0 14px #ffd574}
 #storyUI #stTouch button.onHold,#storyUI #stTouch button.pressed{background:#f8dda7;color:#102a23;text-shadow:none}
@@ -1825,7 +1847,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       ['查探',[['拾物与问话','靠近即可'],['检查线索','面向物件或轻触提示'],['处理机关','按提示长按'],['查看舆图','点按暂停']]]
     ]:[
       ['移动',[['前后左右','W A S D'],['转身','移动鼠标或按 ← →，按住转得更快'],['加速','Shift'],['老马识途','骑马在熟路按住 Q，松手停'],['手动接管','W A S D'],['跳跃越障','空格'],['唤马与骑乘','解缰后按 X 唤马，靠近再按 X 上马，骑乘中按 X 下马'],['蹲伏与起身','C / Ctrl'],['闪避','Z']]],
-      ['战斗',[['射击','鼠标左键'],['举枪瞄准','按住右键'],['屏息稳手','按住 F'],['枪托近战','B / 鼠标中键'],['近身格挡','按住右键'],['鸟枪 / 短铳','1 / 2（马上只用短铳）'],['四步装填','R 开始，再按中断'],['施放烟幕','G']]],
+      ['战斗',[['射击','鼠标左键'],['举枪瞄准','按住右键'],['屏息稳手','按住 F'],['枪托近战','B / 鼠标中键'],['近身格挡','按住右键'],['鸟枪 / 短铳','1 / 2，骑马时也能换'],['备用枪','实心金点表示已经装好，空圈表示还要装填'],['四步装填','R 开始，再按中断'],['施放烟幕','G']]],
       ['查探',[['拾物与问话','靠近即可'],['查看线索','面向物件或按 E'],['引线与机关','按提示长按 E'],['第一或第三人称','V'],['返回上一个路标','T'],['暂停与舆图','Esc']]]
     ];
     if(!details.practice){
@@ -2525,11 +2547,22 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     setButton('Duck',d.ride?(d.shield>0?'伏低中':d.shieldRest>0?Math.ceil(d.shieldRest)+'秒':'伏低'):d.peeking?'缩回':d.crouch?'起身':'蹲伏');
     visibility('Duck',!!d.practice||d.shieldRest!=null);
     el('Duck').classList.toggle('onHold',!!d.peeking||d.ride&&d.shield>0);
-    // On horseback only the pistol is usable. On foot changing guns
-    // remains independent of the passenger's question.
+    el('Touch').classList.toggle('withPassenger',!!d.ride&&!!d.escort);
     visibility('Guard',!!d.ride&&!!d.escort);
     el('Guard').classList.toggle('urgent',!!d.catching);
-    visibility('Switch',!d.ride&&!d.conceal&&!d.boating&&action!=='停下');
+    const canSwap=!d.guarding&&!d.conceal&&!d.boating&&action!=='停下';
+    visibility('Switch',canSwap);
+    // The two chambers are independent. Keep a loaded backup legible
+    // while the primary is empty or midway through a reload.
+    const second=(weapon==='rifle'?'短铳':d.improved?'线膛枪':'鸟枪')+(d.swap?' · 已装好':' · 空膛');
+    visibility('Second',canSwap&&!d.question&&!d.canTake);
+    dataText('OtherKey',weapon==='rifle'?'2':'1');
+    dataText('Other',second);
+    el('Second').classList.toggle('charged',!!d.swap);
+    const change=el('Switch'),label='换枪，'+second;
+    if(change.getAttribute('aria-label')!==label)change.setAttribute('aria-label',label);
+    change.classList.toggle('charged',!!d.swap);
+    change.classList.toggle('nextShot',!!d.swap&&!d.ammo);
     for(const id of ['Aim','Shoot','Reload','Focus'])visibility(id,!d.guarding);
     visibility('Butt',!d.practice&&!d.boating&&!d.guarding&&(!d.ride||!!d.melee||!!d.prompt?.includes('枪托')));
     setButton('Aim',d.melee?'格挡':'瞄准');

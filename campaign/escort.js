@@ -154,7 +154,10 @@ const GardenEscort=Object.freeze({
        if(risk)slack+=dt*(s.jump?3.4:s.buck>.38?3.9:6);
        else slack=max(0,slack-dt*.86);
        if(slack>=1.12&&stagger<=0){
-          sliding=1.45+.35*r.trust;slack=1;events.sliding=true
+          // Leave time to read the prompt, release aim and get a thumb
+          // back to the pillion, particularly after an unexpected shot.
+          sliding=(s.difficulty===0?3.25:s.difficulty===1?2.52:1.45)+.35*r.trust;
+          slack=1;events.sliding=true
        }
      }
      if(haveHand&&!s.support&&!s.ride)events.released=true;

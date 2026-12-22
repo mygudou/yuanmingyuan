@@ -1261,7 +1261,7 @@ function makeEscortFPS(T,field,options={}){
       emberPos.needsUpdate=emberTint.needsUpdate=true
     }
   }
-  function render(renderer,{dt=.016,time=0,move=0,ride=false,duck=0,weapon="rifle",aim=0,pitch=0,fire=0,reload=0,dodge=0,bash=0,parry=0,elapsedShot,confirm=0,improved=false,escort=null,beg=null,holster=false,folio=null,watching=false,lowered=false,wall=null}={}){
+  function render(renderer,{dt=.016,time=0,move=0,ride=false,duck=0,weapon="rifle",aim=0,pitch=0,fire=0,reload=0,dodge=0,bash=0,parry=0,elapsedShot,confirm=0,improved=false,escort=null,beg=null,holster=false,folio=null,watching=false,lowered=false,wall=null,present=null}={}){
     const gun=weapon==="pistol"?pistol:improved?fieldGun():rifle;
     if(gun.pistol)improved=false;
     if(previous&&previous!==gun)draw=0;
@@ -1275,7 +1275,7 @@ function makeEscortFPS(T,field,options={}){
     eye.fov=54+slim*16+3*S;eye.updateProjectionMatrix();
     const sway=options.bob===0?0:(.0044*sin(time*1.98)+.016*k*walk)*(1-S);
     const bob=options.bob===0?0:(.003*sin(time*1.79)+.012*k*cos(time*(ride?9.1:15.6)))*(1-S);
-    const rise=1-smooth(wall==null?draw:wall);
+    const rise=1-smooth(wall??present??draw);
     // A coarse render step may skip the entire muzzle flash. Show its
     // peak once, then resume with game time. Smoke persists outdoors.
     const newShot=elapsedShot!=null?elapsedShot<plumeTime-.001:fire>lastFire+.03;
@@ -1373,14 +1373,14 @@ function makeEscortFPS(T,field,options={}){
     if(coin.visible)coin.position.set(.044,-.059,.007);
     const brace=beg?.job==='guard'?(beg.side||1):0;
     right.root.visible=right.sleeve.visible=brace>=0&&(!!beg||!holster);
-    left.root.visible=left.sleeve.visible=brace<=0&&(!!beg||!holster&&!(ride&&escort&&reload>0));
+    left.root.visible=left.sleeve.visible=brace<=0&&(!!beg||!holster&&!(ride&&escort&&gun.pistol&&reload>0));
     if(heldPage)heldPage.visible=false;
     const pick=escort&&ride&&folio&&time-folio.at<1.2&&S<.12&&!load&&!escort.guard?{age:time-folio.at,side:folio.side}:null;
     if(pick)foldPage(folio.sheet,pick.side,pick.age,slim);
     else if(heldPage){heldPage.removeFromParent();heldPage=null}
     // While Shunzi has both arms raised the passenger is still
     // holding his belt, below the lower edge of this close view.
-    for(const grip of passengerHands)grip(binding||beg?.job==='reins'?null:escort,ride,load,slim,S,pick);
+    for(const grip of passengerHands)grip(binding||beg?.job==='reins'?null:escort,ride,gun.pistol?load:0,slim,S,pick);
     particles(gun,age,newShot,S);
     const clear=renderer.autoClear;
     try{

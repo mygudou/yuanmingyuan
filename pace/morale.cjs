@@ -33,6 +33,16 @@ for(const dt of [1/15,1/25,1/60,1/120])for(let k=0;k<16;k++)for(const side of [-
   for(const change of [{alarm:false},{reload:2},{hp:0},{stun:.3},{clear:false},{dir:dir+PI}]){
      assert(!m.cover(q,[q,{...o,...change}],p,seen))
   }
+  for(const level of [0,1,2]){
+    const b=man();b.doubt=.249;
+    assert(!m.answering(b,level));
+    b.doubt=.25;assert(m.answering(b,level));
+    b.doubt+=.97;assert(m.answering(b,level));
+    b.doubt=1.82;assert.equal(m.answering(b,level),level!==2);
+    b.doubt=2.18;assert.equal(m.answering(b,level),!level);
+    b.doubt=2.49;assert(!m.answering(b,level));
+    m.cancel(b);assert(!m.answering(b,level))
+  }
   const far={...o,x:4.2*cos(dir),z:-4.2*sin(dir)};
   assert(!m.cover(q,[q,far],p,seen));assert(m.cover(q,[q,{...far,warning:.54}],p,seen));
   assert.equal(m.corner(q,p,[q],nav,{free:()=>false}),null);

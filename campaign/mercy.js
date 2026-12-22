@@ -15,6 +15,13 @@ const GardenMercy=(()=>{
    }
    return false
  }
+ // Once he has visibly lowered his muzzle, let the player answer.
+ // A comrade raising a gun an instant later cannot take the word
+ // back for him. Looking away or moving still breaks the exchange.
+ function answering(e,difficulty){
+   const t=e.doubt||0;
+   return t>=.25&&t<(difficulty===0?2.38:difficulty===1?1.98:1.28)
+ }
  function exposed(e){
    return !!(e&&e.hp&&e.alarm&&e.clear&&e.reload>.28&&e.fire<.23&&!e.retreat&&!e.stun&&!e.bash&&
      !e.inquiry&&!e.trace&&!e.signal&&!e.street&&e.dist<=11.8&&e.role!=='looting')
@@ -126,5 +133,5 @@ const GardenMercy=(()=>{
        '他把枪一松，双手举过肩，掌心跟我的一个颜色。都是黑的。都是刚抹过火药的。';
    return {place:'放下枪的人',company:blue?'蓝衣':'红衣',words}
  }
- return {cover,exposed,corner,reload,finish,cancel,tick,gesture,page}
+ return {cover,answering,exposed,corner,reload,finish,cancel,tick,gesture,page}
 })();

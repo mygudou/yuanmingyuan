@@ -37,6 +37,32 @@ function storyMountRoom(nav,target,eye){
   return d>.001?nav.cameraLimit(target,back.normalize(),d):d
 }
 
+// The hips stay in the saddle. The ribcage turns first and then leans
+// clear of the pillion. Remember the side across the rear meridian so
+// a one-pixel correction behind the horse never swaps the shoulders.
+function makeSaddleTurn(){
+  const {sin,cos,min,max,abs}=Math;
+  const out={twist:0,bank:0,lean:0,right:0,back:0,look:0};
+  let last=0,side=0;
+  function pose(delta,dt,strength,pair){
+    if(!strength){last=side=0;return null}
+    const sign=delta<0?-1:1;
+    if(!side||abs(delta)<2.84)side=sign;
+    const wish=side*min(1.43,abs(delta)*.74);
+    // Starting already aimed (a view change) should be seamless.
+    last=last===0?wish:last+max(-dt*8.5,min(dt*8.5,wish-last));
+    const edge=max(0,min(1,(abs(delta)-1.03)/1.44));
+    const lean=edge*edge*(3-2*edge),across=lean*max(-1,min(1,last));
+    out.twist=-last*strength;
+    out.bank=-(pair?.47:.32)*across*strength;
+    out.lean=(.05-.037*lean)*strength;
+    out.right=.161*cos(last)+(pair?.318:.212)*across;
+    out.back=.161*sin(last);
+    out.look=-side*min(.94,abs(delta)*.69);
+    return out
+  }
+  return pose
+}
 function createPillionMount(T,nav,horse,rider,passenger,sound){
   const {min,max,sin,cos,hypot,atan2,PI,abs,exp}=Math;
   const v=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
@@ -611,6 +637,9 @@ function createPillionMount(T,nav,horse,rider,passenger,sound){
     if(!f&&mood?.belt!=null){
       const grasp=smooth(mood.belt,.013,.32);
       d.twist-=.41*grasp;d.bank-=.144*grasp
+    }
+    if(!f&&o.aimSeat&&!mood?.guard){
+      d.twist+=o.aimSeat.twist;d.bank+=o.aimSeat.bank;d.lean+=o.aimSeat.lean
     }
     front.pillion=d;
     const out=riderPose.call(rider,{...o,look,lower});

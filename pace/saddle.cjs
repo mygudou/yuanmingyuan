@@ -1,6 +1,7 @@
 'use strict';
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-module.exports=async function saddle({story,inputDevice},api){
+module.exports=async function saddle(engine,api){
+ const {story,inputDevice}=engine;
  const {document,innerWidth,innerHeight}=api,find=id=>document.getElementById(id);
  const {select,op}=require('./migration.cjs').filePicker(story,api);
  const {events}=require('./route.cjs').journey(),a=story.actions;
@@ -12,12 +13,12 @@ module.exports=async function saddle({story,inputDevice},api){
    return q
  };
  const pack=vm.runInNewContext(fs.readFileSync(__dirname+'/../campaign/checkpoints.js','utf8')+'\ngardenRecord()');
- async function load(id,hp,cloth=2){
+ async function load(id,hp,cloth=2,weapon='pistol',improved=false){
    a.quit();
    const index=events.findIndex(t=>t.id===id);
-   const chapter=events[index].arc+1,leg=0,weapon='pistol';
+   const chapter=events[index].arc+1,leg=0;
    const slot={index,leg,found:0,elapsed:180,chapterTime:4,kills:0,saved:0,loot:0,safe:99,marks:0,ride:true,weapon,streak:0,completed:false,
-     pack:{...pack,hp,cloth,supplied:chapter-1,smokeWait:17}};
+     pack:{...pack,hp,cloth,improved,reserve:10,supplied:chapter-1,smokeWait:17}};
    assert(await select({game:'圆明三园·最后一骑',version:6,chapter,best:23,slot}));
    op('ApplySave');a.continue();a.next();
    for(let i=0;i<300&&(i*dt<.64||story.status().transit);i++)tick(dt);
@@ -49,4 +50,6 @@ module.exports=async function saddle({story,inputDevice},api){
  press('KeyE',true);q=tick(3.24);press('KeyE',false);
  assert.deepEqual([q.ride,q.p.hp,q.kit.cloth,q.bandage,q.canBind],[true,100,n-1,0,false]);
  console.log(touch?'触屏':'键鼠','停马包扎通过，未下马，耗布一条');
+ await require('./sidefire.cjs')(engine,{load,press,tap,tick,dt,touch,find,
+   look:(hand||inputDevice).look,release:()=>hand?hand.stats():inputDevice.release()});
 };

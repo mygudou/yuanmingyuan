@@ -48,6 +48,16 @@ const fall=unit(),guard=unit();
 assert(advance(fall,{ride:true,jump:true},10).sliding);
 assert(!advance(fall,{ride:true},29).slip);
 assert(advance(fall,{ride:true},19).slip);fall.fell();
+for(const [difficulty,ticks] of [[0,77],[1,60],[2,33]]){
+  for(const hold of [true,false]){
+    const jolt=unit();
+    assert(advance(jolt,{ride:true,buck:.93,difficulty},9).sliding);
+    assert(!advance(jolt,{ride:true,difficulty},ticks).slip);
+    const end=advance(jolt,{ride:true,difficulty,hold},22);
+    if(hold)assert(end.caught&&!end.slip);
+    else assert(end.slip&&!end.caught)
+  }
+}
 for(const rescue of [{hold:true},{shield:true}]){
  const save=unit();
  assert(advance(save,{ride:true,buck:.88},12).sliding);

@@ -158,7 +158,7 @@ function makeStoryActors(T,scene,glbData,config={}){
     }
     const ramp=(x,a,b)=>ease(max(0,min(1,(x-a)/(b-a))));
     const windowed=(x,a,b,c,d)=>ramp(x,a,b)*(1-ramp(x,c,d));
-    function pose({fire=0,pitch=0,time=0,move=0,reload=0,weapon="rifle",improved=false,bash=0,parry=0}={}){
+    function pose({fire=0,pitch=0,time=0,move=0,reload=0,weapon="rifle",improved=false,bash=0,parry=0,bore=null}={}){
       loading=reload;
       short.visible=weapon==="pistol";
       if(!short.visible&&improved&&!service)service=rifle(root,false);
@@ -170,6 +170,13 @@ function makeStoryActors(T,scene,glbData,config={}){
         .39*load,-.61*load,"XYZ");
       barrel.position.set(.064*load,.006*sin(time*2)+move*.021*sin(time*10)-.132*load,
         (!short.visible?.015:.259)-.084*fire);
+      if(bore&&!reload&&!bash&&!parry){
+        // The short gun extends a handspan beyond the shoulder. Find
+        // elevation from its actual breech after the hand and sway offsets.
+        const o=root.position,span=Math.hypot(bore.x-o.x,bore.z-o.z)-barrel.position.z;
+        if(span>.01)barrel.rotation.x=-Math.atan2(bore.y-o.y-barrel.position.y,span)-
+          (short.visible?.206:.118)*fire*fire
+      }
       if(bash>0||parry>0){
         // Match the first-person anticipation, contact and recovery. The
         // outward arc turns the stock forward while both wrists follow it.
