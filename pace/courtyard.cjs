@@ -30,13 +30,20 @@ module.exports=function courtyard({story,inputDevice,cam}){
  }
  function shoot(seconds,pistol){
    if(!play())return;
-   const man=field().soldiers.find(o=>o.hp&&o.visible&&o.seen&&!o.leaving);
+   // seen reports an open line of sight, including behind the camera.
+   // Only begin the timed aim at a real silhouette in the viewport.
+   const man=field().soldiers.find(o=>{
+     if(!o.hp||!o.visible||!o.seen||o.leaving)return false;
+     const a=cam.position.clone().set(o.x,o.chest,o.z).project(cam);
+     return a.z>=-1&&a.z<1&&Math.abs(a.x)<=1&&Math.abs(a.y)<=1
+   });
    if(!man)return;
    press('Aim',true);if(focus)press('KeyF',true);
    for(let i=0;i<seconds/dt-1e-6&&play();i++){
      const e=field().soldiers.find(o=>o.id===man.id);
      if(!e)break;
      const screen=cam.position.clone().set(e.x,e.y+(e.reload?.98:1.19),e.z).project(cam);
+     if(screen.z>1||screen.z< -1){press('Aim',false);if(focus)press('KeyF',false);return}
      const k=Math.tan(cam.fov*Math.PI/360),s=state();
      const scale=(1-s.ads*(pistol?.49:.63))*(s.aimed?.72:1);
      if(s.focusRate<.999)secondsInFocus+=dt;

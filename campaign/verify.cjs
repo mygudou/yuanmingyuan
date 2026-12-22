@@ -186,6 +186,7 @@ for(let i=0;i<events.length;i++){
 console.log('第 6 版存档兼容第 2、3、4、5 版，保留第 5 版物品，共',migratedCount,'组旧版位置');
 require('../pace/musket.cjs');
 require('../pace/patrol.cjs');
+require('../pace/cornerpost.cjs');
 
 require('../pace/stealth.cjs');
 require('../pace/encounters.cjs');

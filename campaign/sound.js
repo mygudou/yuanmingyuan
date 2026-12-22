@@ -328,9 +328,15 @@ function makeStorySound() {
         tone(t+.041,1820,2226,.185,.013*v,x,.028,true);
         break
       }
-      case 'boot':case 'scrape':case 'cock':{
+      case 'boot':case 'closingBoot':case 'scrape':case 'cock':{
         const v=1/(1+.103*(info.distance||0));
-        if(name==='boot'){
+        if(name==='boot'||name==='closingBoot'){
+          if(name==='closingBoot'){
+            // The leather sling creaks and its brass slide taps the stock.
+            hiss(t+.026,812,.17,.136*v,x,.66,.021);
+            tone(t+.106,1220*k,960,.114,.043*v,x,.003,true);
+            tone(t+.145,734*k,555,.136,.036*v,x,.007,true)
+          }
           tone(t,127*k,68,.095,.065*v,x);
           hiss(t+.016,523,.082,.094*v,x);
           tone(t+.061,776*k,368,.083,.024*v,x,.002,true)

@@ -78,6 +78,14 @@ module.exports=function handset(byId,width,height,story){
    }else emit(btn,'pointerdown',record.id);
 
  }
+ // The same pointer may round the rim or be lifted at the centre.
+ function steer(x,y){
+   if(!x&&!y){release('KeyW');return}
+   if(!holds.has('KeyW'))press('KeyW',true);
+   const {btn,id}=holds.get('KeyW'),r=btn.getBoundingClientRect();
+   const k=.46/Math.max(1,Math.hypot(x,y));
+   emit(btn,'pointermove',id,r.left+r.width*(.5+k*x),r.top+r.height*(.5+k*y))
+ }
  function look(dx,dy){
    if(Math.abs(dx)+Math.abs(dy)<1e-7||state?.transit||['mounting','dismounting'].includes(state?.horse?.phase))return;
    // Translate angular demand to CSS pixels with the mobile sensitivity.
@@ -104,7 +112,7 @@ module.exports=function handset(byId,width,height,story){
    state=s
  }
  const main=()=>activate('Main');
- return {context,press,look,options:story.actions.options,start:main,next:main,continue:main,retry:main,
+ return {context,press,look,steer,options:story.actions.options,start:main,next:main,continue:main,retry:main,
     resume:()=>activate('Return'),quit:()=>activate('Quit'),
     stats(){
      releaseAll();assert.equal(down,up);assert.equal(contacts.size,0);

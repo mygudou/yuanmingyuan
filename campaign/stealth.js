@@ -227,7 +227,7 @@ function makeGardenPost(task){
 function makeGardenEar(sound,options){
  const rows={
    deepDial:['铜片低响',64,3,1.16],brightDial:['铜片清响',64,3,1.16],
-   rally:['一声尖哨',48,3,1.25],boot:['靴声',11,1,.95],scrape:['靴底一转',17,3,1.6],cock:['枪机一响',24,4,.87],
+   rally:['一声尖哨',48,3,1.25],closingBoot:['靴声逼近',18.5,3,1.52],boot:['靴声',11,1,.95],scrape:['靴底一转',17,3,1.6],cock:['枪机一响',24,4,.87],
    enemy:['枪响',120,5,1.08],bronze:['钟声',42,2,1.5],clasp:['木箱响',24,2,1.32],
    stone:['碎瓷落地',24,2,1.44],rustle:['纸响',13,1,1.1],neigh:['马嘶',38,2,1.27]
  };
@@ -237,7 +237,7 @@ function makeGardenEar(sound,options){
  function play(kind,source,p,yaw,now,info){
    const [words,reach,priority,span]=rows[kind];
    const x=source.x-p.x,z=source.z-p.z,d=hypot(x,z);
-   if(d>reach&&(kind==='scrape'||kind==='cock'||kind==='boot'||kind==='rally'))return;
+   if(d>reach&&(kind==='scrape'||kind==='cock'||kind==='boot'||kind==='closingBoot'||kind==='rally'))return;
    if(kind==='scrape'){
      if(now<scraped)return;
      scraped=now+.48;

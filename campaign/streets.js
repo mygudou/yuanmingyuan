@@ -1,5 +1,5 @@
 // 清末巷战。局部 +Z 朝向来路，X 轴沿掩体。正面矮箱可作依托，另一边是高木障。
-// 伏兵的站姿射击点始终保留原战役验证过的站位，只有收身和装填时横移。
+// 伏兵走到矮箱后开火，转身走回木障后装填。绕行时先离开这个岗。
 function makeStreets(T,layer,nav,path){
   const {abs,min,max,hypot,sin,cos,atan2}=Math;
   const unit=t=>max(0,min(t,1)),smooth=t=>(t=unit(t),t*t*(3-2*t));
@@ -213,7 +213,16 @@ function makeStreets(T,layer,nav,path){
     f.opened=true;e.check=0;e.setFeet=clock+.22;
     return false
   }
-  return {set,clear,free,reach,update,root,place:o=>obstacles.push(o),get frames(){return frames}};
+  function atBoard(p,yaw){
+    for(const f of frames){
+      if(!f.player)continue;
+      const dx=p.x-f.x,dz=p.z-f.z,a=dx*f.c-dz*f.s,b=dx*f.s+dz*f.c;
+      if(abs(a)>.94||b<.41||b>2.95||abs(p.y-f.y)>.79)continue;
+      if(cos(yaw)*f.c-sin(yaw)*f.s>.25)return true
+    }
+    return false
+  }
+  return {set,clear,free,reach,update,root,atBoard,place:o=>obstacles.push(o),get frames(){return frames}};
 }
 
 // 程序生成、离线可用的三套掩体。使用同一材质与图集，每处只提交一次绘制。
