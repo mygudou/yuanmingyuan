@@ -31,11 +31,75 @@
     });
   }
 
+  async function digest(bytes) {
+    const sum = await crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(sum), n => n.toString(16).padStart(2, '0')).join('');
+  }
+
+  // Only the game's public static files live here. No service worker or
+  // browser-wide cleanup. A denied or slow disk must not prevent play.
+  async function attempt(action) {
+    let timer;
+    try {
+      const limit = new Promise(resolve => { timer = setTimeout(resolve, 1800); });
+      return await Promise.race([action(), limit]);
+    } catch {
+      return undefined;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function openFiles(plan) {
+    if (!plan.digests) return null;
+    const directory = new URL('./', location.href);
+    const cache = await attempt(() => caches.open('three-gardens-v1:' + directory.pathname));
+    if (!cache) return null;
+    const keys = new Map();
+    for (const [path, id] of Object.entries(plan.digests)) {
+      if (/^[0-9a-f]{64}$/.test(id)) keys.set(path, new URL('.garden/' + id, directory).href);
+    }
+    let writable = true;
+    return {
+      async get(path) {
+        const key = keys.get(path);
+        if (!key) return null;
+        const data = await attempt(async () => {
+          const response = await cache.match(key);
+          return response && new Uint8Array(await response.arrayBuffer());
+        });
+        if (!data) return null;
+        if (data.byteLength === plan.sizes[path] && await digest(data) === plan.digests[path]) return data;
+        await attempt(() => cache.delete(key));
+        return null;
+      },
+      async put(path, bytes) {
+        if (!writable || !keys.has(path)) return;
+        const saved = await attempt(async () => {
+          await cache.put(keys.get(path), new Response(bytes));
+          return true;
+        });
+        if (!saved) writable = false;
+      },
+      async prune() {
+        // Keep a partial download until a complete new game is verified.
+        const live = new Set(keys.values());
+        await attempt(async () => {
+          const prefix = new URL('.garden/', directory).href;
+          const old = (await cache.keys()).filter(request => request.url.startsWith(prefix) && !live.has(request.url));
+          await Promise.all(old.map(request => cache.delete(request.url)));
+        });
+      }
+    };
+  }
+
   async function load(signal) {
     const config = await fetch('web/manifest.json', { cache: 'no-cache', signal });
     if (!config.ok) throw Error('manifest ' + config.status);
     const plan = await config.json();
     const files = new Map();
+    const disk = await openFiles(plan);
+    let reused = 0;
     const queue = Object.keys(plan.sizes).sort((a, b) => plan.sizes[b] - plan.sizes[a]);
     const total = Object.values(plan.sizes).reduce((x, y) => x + y, 0);
     const base = published && plan.sha256 === version ? mirror : '';
@@ -47,9 +111,23 @@
       lastPaint = performance.now();
       const read = [...counts.values()].reduce((a, b) => a + b, 0);
       meter.value = Math.min(100, read / total * 100);
-      tell('载入三园　' + (read / 1e6).toFixed(1) + ' / ' + Math.ceil(total / 1e6) + ' MB');
+      const cached = reused > 1000000 ? '　·　已复用 ' + Math.floor(reused / 1e6) + ' MB' : '';
+      tell('载入三园　' + (read / 1e6).toFixed(1) + ' / ' + Math.ceil(total / 1e6) + ' MB' + cached);
+    }
+    async function keep(path, data) {
+      const text = path === plan.template || path.endsWith('.js');
+      files.set(path, text ? new TextDecoder().decode(data) : await encode(data.buffer));
     }
     async function read(path, attempt = 0) {
+      if (!attempt && disk) {
+        const data = await disk.get(path);
+        if (data) {
+          reused += data.byteLength;
+          progress(path, data.byteLength);
+          return keep(path, data);
+        }
+      }
+      if (signal.aborted) throw signal.reason;
       const local = path + '?v=' + plan.sha256.slice(0, 12);
       // A stalled Pages fallback needn't discard the other completed files.
       // Try the pinned copy once more. Forks only retry their own files.
@@ -80,8 +158,8 @@
           progress(path, size);
         }
         if (size !== data.length) throw Error(path + ' length mismatch');
-        const text = path === plan.template || path.endsWith('.js');
-        files.set(path, text ? new TextDecoder().decode(data) : await encode(data.buffer));
+        if (plan.digests && await digest(data) !== plan.digests[path]) throw Error(path + ' checksum mismatch');
+        await Promise.all([keep(path, data), disk?.put(path, data)]);
         return;
       } catch (e) {
         if (attempt + 1 === urls.length || signal.aborted) throw e;
@@ -106,9 +184,8 @@
       .replace(/@@ASSET:([\w.-]+)@@/g, (_, asset) => files.get('garden/assets/' + asset))
       .replace('@@CAMPAIGN@@', () => episode);
     files.clear();
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(html));
-    const hash = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('');
-    if (hash !== plan.sha256) throw Error('Game checksum mismatch');
+    if (await digest(new TextEncoder().encode(html)) !== plan.sha256) throw Error('Game checksum mismatch');
+    await disk?.prune();
     return html;
   }
 

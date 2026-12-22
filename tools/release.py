@@ -28,10 +28,13 @@ def manifest(game):
     head = rebuild.opening("</head>", marker)
     episode = rebuild.format_episode("@@SOURCES@@")
     sizes = {name: (ROOT / name).stat().st_size for name in files}
+    # The release hash protects the assembled HTML. Per-file hashes let a
+    # later release reuse identical static assets, even across snapshots.
+    digests = {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in sizes}
     return json.dumps({
         "sha256": hashlib.sha256(game).hexdigest(),
         "template": template, "head": head, "episode": episode,
-        "sources": sources, "sizes": sizes,
+        "sources": sources, "sizes": sizes, "digests": digests,
     }, ensure_ascii=False, indent=2) + "\n"
 
 
