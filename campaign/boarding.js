@@ -1,6 +1,6 @@
 /* 上马重演。取大水法行殿的主线坐标，单独创建角色并与主线共用马具和骑乘骨骼约束。
    每帧先解马鞍和前骑、再解后骑，镜头最后跟踪握腕与入镫。 */
-function makeBoarding(T,engine,{actors,layer,sound}){
+function makeBoarding(T,engine,{actors,layer,sound,options={}}){
  const V=(...x)=>new T.Vector3(...x),{max,min,PI:pi,cos,sin}=Math;
  const cam=engine.cam,R=engine.renderer,nav=engine.nav,clip=x=>min(1,max(0,x)),s=x=>clip(x)*clip(x)*(3-2*clip(x));
  const stage=new T.Group();stage.name='大水法 · 扶驾上马';stage.visible=false;engine.scene.add(stage);
@@ -157,7 +157,7 @@ filmScene.add(new T.Mesh(new T.PlaneGeometry(2,2),optics))
  }
  function release(){glass?.dispose();glass=null}
  function render(){
-   if(!cached||!R.extensions.has("EXT_color_buffer_float"))return;
+   if(!cached||options.vis===0||!R.extensions.has("EXT_color_buffer_float"))return;
    const scene=engine.scene,sun=scene.children.find(x=>x.isDirectionalLight);
    if(!sun)return;
    const orig=sun.position.clone(),col=sun.color.clone(),intensity=sun.intensity;

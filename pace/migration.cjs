@@ -1,0 +1,227 @@
+'use strict';
+// Feed simulated file-selection events to the actual saves panel. This
+// exercises the same preview, cancel, read, continue and backup code as a
+// local file. The "disk" is the isolated in-memory profile of offline.cjs.
+const assert=require('node:assert/strict');
+function filePicker(story,{document}){
+ const get=id=>document.getElementById('st'+id);
+ async function select(data){
+   assert.equal(story.mode,'intro');
+   const pane=document.createElement('section');
+   story.actions.options(pane);
+   const input=get('ChooseSave'),text=typeof data==='string'?data:JSON.stringify(data);
+   input.files=[{size:Buffer.byteLength(text),text:async()=>text}];
+   input.fire({type:'change'});
+   await new Promise(setImmediate);
+   return !get('SavePreview').hidden
+ }
+ return {select,op:target=>get(target).fire({type:'click'})}
+}
+module.exports=async function imports(story,api){
+ const {localStorage}=api,key='threeGardens.rider.1860.solo';
+ const act=story.actions;
+ const saved=()=>JSON.parse(localStorage.getItem(key));
+ const {events}=require('./route.cjs').journey();
+ const base={found:1,elapsed:272,chapterTime:25,kills:0,saved:0,loot:0,safe:81,marks:0,ride:false,weapon:'rifle',streak:0,completed:false};
+ const {select,op}=filePicker(story,api);
+ const tests=[[2,9,0,12],[3,4,1,4],[4,108,0,185],[4,109,0,186]];
+ for(const [version,index,leg,id] of tests){
+   const at=events.findIndex(e=>e.id===id),ch=events[at].arc;
+   const slot={...base,index,...(version===2?{}:{leg})};
+   const data={game:'圆明三园·最后一骑',version,best:ch,chapter:ch+1,slot};
+   const before=saved();
+   assert.equal(await select(data),true);
+   op('CancelSave');assert.deepEqual(saved(),before);
+   assert.equal(await select(data),true);op('ApplySave');
+   const current=saved();
+   assert.equal(current.version,5);assert.equal(current.slot.index,at);
+   if(before)assert.deepEqual(current.backup,before.slot);
+   act.continue();assert.equal(story.mode,'brief');act.next();
+   const s=story.status();
+   assert.equal(s.mode,'play');assert.equal(s.index,at);
+   assert.equal(s.chapter,ch);assert.equal(s.leg,leg);
+   assert.equal(s.elapsed,base.elapsed);assert.equal(s.safe,81);
+   assert.equal(s.taken,id>185);assert.equal(s.ride,id>185);
+   assert.equal(s.kit.hp,100);assert.equal(s.kit.shots,0);
+   assert.equal(s.kit.loadLong,1);assert.equal(s.kit.loadShort,1);
+   assert.equal(s.kit.supplied,ch);assert.ok(s.stock>=2&&s.stock<=6);
+   assert.equal(s.kit.recall,0);assert.equal(s.kit.moments,'-'.repeat(24));
+   console.log('旧版进度',version,index,'→ 第',ch+1,'章',s.task,'前哨',leg,'备弹',s.stock);
+   act.press('Escape',true);act.press('Escape',false);act.quit()
+ }
+ const good=saved(),profile={...good.slot,pack:{...good.slot.pack,hp:51,cloth:1,loadShort:0,shots:1,reserve:2,supplied:15}};
+ const record={game:'圆明三园·最后一骑',version:5,best:15,chapter:16,slot:profile};
+ assert.equal(await select({...record,slot:{...profile,pack:{...profile.pack,loadLong:8}}}),false);
+ assert.deepEqual(saved(),good);
+ profile.kills=1;profile.pack.fallen=[events.findIndex(e=>e.id===43)*256];
+ profile.pack.witness=[['stare','stare',1]];
+ const pack={...profile.pack};delete pack.roadBook;delete pack.smokeWait;delete pack.witness;
+ for(const witness of [[['stare','stare',3]],[],[['a']],{x:1}]){
+   assert.equal(await select({...record,slot:{...profile,pack:{...pack,witness}}}),false)
+ }
+ for(const roadBook of ['not-a-page!','qlp-','-----------x',null]){
+   assert.equal(await select({...record,slot:{...profile,pack:{...pack,roadBook}}}),false)
+ }
+ for(const smokeWait of [39.01,-.04,'2',null]){
+   assert.equal(await select({...record,slot:{...profile,pack:{...pack,smokeWait}}}),false)
+ }
+ const early={...record,slot:{...profile,pack}};
+ assert.equal(await select(early),true);op('ApplySave');
+ act.continue();act.next();
+ let older=story.status();
+ assert.deepEqual([older.p.hp,older.ammo,older.stock,older.kit.cloth,older.shotCount],[51,0,2,1,1]);
+ act.press('Escape',true);act.press('Escape',false);act.quit();
+ assert.equal(older.smoke,0);assert.deepEqual(older.kit.fallen,pack.fallen);
+ profile.pack.roadBook='lqsp-f-----';profile.pack.smokeWait=13.14;
+ assert.equal(await select(record),true);op('ApplySave');
+ act.continue();act.next();
+ const next=story.status();assert.equal(next.p.hp,51);assert.equal(next.ammo,0);assert.equal(next.stock,2);
+ assert.equal(next.kit.roadBook,profile.pack.roadBook);assert.equal(next.smoke,13.14);
+ assert.deepEqual(next.kit.fallen,pack.fallen);assert.deepEqual(next.kit.witness,profile.pack.witness);
+ assert.equal(next.kit.cloth,1);assert.equal(next.shotCount,1);
+ console.log('取消、备份、拒绝损坏文件、新旧 v5 受伤、空铳、烟药等待、所见所闻与路遇页读档通过');
+ act.press('Escape',true);act.press('Escape',false);act.quit();
+ // Go through the same panel for every old position, not just the codec.
+ // The fixtures are constructed locally. Version 2 has no outpost flag.
+ const {royal}=require('./route.cjs').journey();
+ const unique=new Set(),count=[0,0,0];
+ async function enter(version,index,leg,completed=false){
+   const at=completed?events.length-1:version===4?index:events.findIndex(e=>e.id>=index);
+   const {arc,id,entry}=events[at],post=!!(entry&&!completed&&(version===2||leg||version===3&&id!==index));
+   const point=post?entry.id:id;
+   const slot={...base,index,completed,...(version!==2?{leg}:{})};
+   const key=[version,index,leg,completed].join('/');
+   const f={game:'圆明三园·最后一骑',version,chapter:arc+1,best:arc,slot};
+   assert.ok(await select(f),'preview '+key);op('ApplySave');
+   act.continue();
+   if(completed){
+     assert.equal(story.mode,'coda',key)
+   }else{
+     assert.equal(story.mode,'brief',key);act.next();
+     const s=story.status();
+     assert.deepEqual([s.mode,s.chapter,s.index,s.leg,s.id,s.taken,s.ride,s.elapsed,s.safe],
+       ['play',arc,at,+post,point,at>royal,at>royal,base.elapsed,base.safe],key);
+     assert.deepEqual([s.kit.supplied,s.kit.hp,s.kit.loadLong,s.kit.loadShort,s.kit.shots,s.kit.recall],
+       [arc,100,1,1,0,0],key);
+     assert.ok(s.stock>=0&&s.stock<=3,key);
+     assert.equal(s.kit.moments,'-'.repeat(24),key);
+     assert.equal(s.kit.royal.answers,'-'.repeat(18),key);
+     story.advance(.04);story.after();assert.equal(story.mode,'play',key);
+     count[version-2]++;unique.add(point);
+     act.press('Escape',true);act.press('Escape',false)
+   }
+   act.quit();assert.equal(story.mode,'intro',key)
+ }
+ for(let i=0;i<=282;i++){
+   await enter(2,i,0);await enter(3,i,0);await enter(3,i,1)
+ }
+ for(const [i,e] of events.entries()){
+   await enter(4,i,0);if(e.entry)await enter(4,i,1)
+ }
+ for(const version of [2,3,4])await enter(version,version===4?events.length-1:282,0,true);
+ assert.deepEqual(count,[283,566,244]);assert.equal(unique.size,244);
+ console.log('进度面板逐个进入旧版位置',count,'组，主目标或前哨',unique.size,'处，三份通关档均到尾声')
+};
+
+function transferCodec(){
+ const fs=require('node:fs'),vm=require('node:vm');
+ const src=['raiders','memory','checkpoints'].map(k=>fs.readFileSync(__dirname+'/../campaign/'+k+'.js','utf8')).join('\n');
+ return vm.runInNewContext(src+'\nmakeCampaignTransfer')
+}
+
+// The script-level tests exercise plausible slots. Re-export every real
+// save written during the run too, without touching the active profile.
+module.exports.filePicker=filePicker;
+module.exports.roundtrip=function roundtrip(entries){
+ const make=transferCodec();
+ const {events,chapters}=require('./route.cjs').journey();
+ let data,peak=0;
+ const unique=new Set();
+ const check=make({events,chapters,read:()=>data,accept:()=>assert.fail('observer attempted a write')});
+ for(const line of entries){
+   data=JSON.parse(line);assert.equal(data.version,5);
+   const s=data.slot;if(!s)continue;
+   const text=check.encode(),restored=check.decode(text);
+   const local=check.local(data,'slot',1);
+   assert.deepEqual(JSON.parse(JSON.stringify(local)),JSON.parse(JSON.stringify(restored)));
+   if(data.backup)assert.ok(check.local(data,'backup',1));
+   const expected={...s};if(expected.advantage!==1)delete expected.advantage;
+   assert.deepEqual(JSON.parse(JSON.stringify(restored.slot)),expected);
+   assert.equal(restored.best,data.best);
+   peak=Math.max(peak,Buffer.byteLength(text));
+   unique.add([s.index,s.leg,s.completed].join('/'))
+ }
+ assert.equal(unique.size,245);assert.ok(peak<131072);
+ return {writes:entries.length,unique:unique.size,maxBytes:peak}
+};
+
+// Go past validation of the JSON. Mount every distinct real checkpoint
+// through the file picker, then start the scene and advance the engine.
+module.exports.reopen=async function reopen(world,api,entries){
+ const {story,cam}=world,{actions:act}=story;
+ const {select,op}=filePicker(story,api);
+ const make=transferCodec();
+ const {events,chapters,royal}=require('./route.cjs').journey();
+ const unique=new Set();
+ const sample=entries.map(s=>JSON.parse(s));
+ const starts=new Set();
+ let data,posts=0,mounted=0,completed=0,visits=0;
+ const check=make({events,chapters,read:()=>data,accept:()=>assert.fail('unexpected import')});
+ for(const [i,current] of sample.entries()){
+   data=current;
+   const s=data.slot;
+   if(!s)continue;
+   const key=[s.index,s.leg,s.completed].join('/');
+   assert.ok(await select(check.encode()),'preview '+key);
+   op('ApplySave');act.continue();
+   if(s.completed){
+     assert.equal(story.mode,'coda');
+     completed++
+   }else{
+     assert.equal(story.mode,'brief');
+     act.next();assert.equal(story.mode,'play');
+     const f=story.status(),task=s.leg?events[s.index].entry:events[s.index];
+     assert.equal(f.id,task.id,key);
+     for(const name of ['index','leg','elapsed','kills','marks','found','safe','ride']){
+       assert.equal(f[name],s[name],key+' '+name)
+     }
+     assert.equal(f.chapter,task.arc,key);
+     assert.equal(f.taken,s.index>royal,key);
+     // A chapter boundary has two independent saves: the chapter-end
+     // page before issuing rations, then the next brief after issue.
+     // The restored scene must be identical from either side.
+     let kit=s.pack;
+     if(kit.supplied<task.arc){
+       assert.equal(kit.supplied,task.arc-1,key);
+       const after=sample[i+1].slot;
+       assert.equal(after.index,s.index,key);assert.equal(after.leg,s.leg,key);
+       assert.equal(after.pack.supplied,task.arc,key);
+       assert.equal(after.elapsed,s.elapsed,key);
+       assert.ok(after.pack.reserve>=kit.reserve&&after.pack.reserve<=kit.reserve+3,key);
+       assert.ok(after.pack.cloth>=kit.cloth&&after.pack.cloth<=kit.cloth+1,key);
+       kit={...kit,supplied:task.arc,reserve:after.pack.reserve,cloth:after.pack.cloth};
+       assert.deepEqual(kit,after.pack,key+' chapter');
+       starts.add(task.arc)
+     }
+     assert.deepEqual(f.kit,kit,key+' kit');
+     assert.equal(f.p.hp,s.pack.hp,key);
+     assert.equal(f.stock,kit.reserve,key);
+     assert.equal(f.ammo,s.weapon==='pistol'?s.pack.loadShort:s.pack.loadLong,key);
+     if(!unique.has(key)){posts+=s.leg;mounted+=Number(f.ride)}
+   }
+   visits++;unique.add(key);
+   story.advance(.04);story.after();
+   assert(cam.matrixWorld.elements.every(Number.isFinite)&&cam.projectionMatrix.elements.every(Number.isFinite),key);
+   if(!s.completed){
+     assert.equal(story.mode,'play',key);
+     act.press('Escape',true);act.press('Escape',false);
+     assert.equal(story.mode,'pause',key)
+   }
+   act.quit();assert.equal(story.mode,'intro')
+ }
+ assert.equal(posts,33);assert.equal(unique.size,245);assert.ok(completed);
+ assert.equal(starts.size,23);assert.equal(visits,sample.length);
+ const result={visits,stops:unique.size,posts,mounted,completed,starts:starts.size};
+ console.log('逐份从进度面板进入新场景',result);
+ return result
+};

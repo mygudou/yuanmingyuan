@@ -1,5 +1,96 @@
 // Reusable battle layer: incoming-fire azimuth, bullet impacts and smoke drifting with the wind.
-function makeBattleEffects(T,scene,nav,cam,sound){
+// Keep the visible drift, the haze on the lens and sight tests together.
+// A puff elsewhere in the garden never makes a running man inconspicuous.
+function makeGardenSmoke(){
+ const {min,max}=Math;
+ let age=0,x=0,z=0,r2=0;
+ function tick(dt){
+   if(!age)return;
+   age=max(0,age-dt);
+   const t=9-age;
+   x-=.28*dt;
+   // By the eighth count on the dike the player can still spoil the aim.
+   const radius=3.8*min(1,t*2.3,age*.96);
+   r2=t<.19||age<.3?0:radius*radius
+ }
+ function inside(p){return r2>0&&(p.x-x)**2+(p.z-z)**2<r2}
+ function blocked(a,b){
+   if(!r2)return false;
+   const dx=a.x-b.x,dz=a.z-b.z,t=min(1,max(0,((x-b.x)*dx+(z-b.z)*dz)/max(.0001,dx*dx+dz*dz)));
+   return (b.x+dx*t-x)**2+(b.z+dz*t-z)**2<r2
+ }
+ return {
+   cast(at){x=at.x;z=at.z;age=9;r2=0},clear(){age=r2=0},
+   get x(){return x},get z(){return z},get age(){return age},
+   tick,blocked,inside
+ }
+}
+// One translucent mesh. Camera-facing curls stay in world space and
+// taper against the actual paving, including steps at the edge of a court.
+// Sample the ground once on deployment, never raycast during the frame.
+function makePowderCloud(T,group,nav,cam,texture,budget){
+ const {sin,cos,min,max,floor}=Math,clamp=t=>min(1,max(0,t));
+ const n=budget?13:19,w=11,h=11,count=w*h*n,geo=new T.BufferGeometry(),indices=[];
+ function attribute(key,dim){
+   const a=new T.BufferAttribute(new Float32Array(count*dim),dim);
+   a.setUsage(T.DynamicDrawUsage);geo.setAttribute(key,a);return a
+ }
+ const pos=attribute('position',3),uv=attribute('uv',2),ink=attribute('color',4);
+ for(let i=0;i<n;i++)for(let y=0;y<h-1;y++)for(let x=0;x<w-1;x++){
+   const a=i*w*h+y*w+x;indices.push(a,a+1,a+w,a+1,a+w+1,a+w)
+ }
+ geo.setIndex(indices);
+ const cloud=new T.Mesh(geo,new T.MeshBasicMaterial({map:texture,vertexColors:true,transparent:true,depthWrite:false}));
+ cloud.name='风里的烟药';cloud.frustumCulled=false;cloud.visible=false;group.add(cloud);
+ // Column bases can sit between vertices, so use a half-metre
+ // grid and fade a little before the obstruction.
+ const stride=29,ground=new Float32Array(stride*25),room=new Float32Array(ground.length);
+ const right=new T.Vector3(),up=new T.Vector3(),ahead=new T.Vector3();
+ let left,north;
+ function cast(o){
+   left=o.x-8;north=o.z-6;
+   for(let i=0;i<ground.length;i++){
+     const x=left+i%stride/2,z=north+floor(i/stride)/2,base=o.y-.7,y=nav.floor(x,z,base);
+     ground[i]=Number.isFinite(y)?max(base-1.3,min(base+1.34,y)):base;
+     room[i]=nav.clear(x,z,ground[i],.51)?1:.07
+   }
+ }
+ const sample=(grid,x,z)=>{
+   const a=min(stride-1.001,max(0,2*(x-left))),b=min(23.999,max(0,2*(z-north)));
+   const k=floor(a)+stride*floor(b),s=a-floor(a),t=b-floor(b);
+   return (1-t)*((1-s)*grid[k]+s*grid[k+1])+t*((1-s)*grid[k+stride]+s*grid[k+stride+1])
+ };
+ function settle(bank,origin){
+   const t=9-bank.age,growth=min(1,t*1.95),fade=min(1,bank.age*.675);
+   cloud.visible=true;
+   right.setFromMatrixColumn(cam.matrixWorld,0);
+   up.setFromMatrixColumn(cam.matrixWorld,1);
+   ahead.setFromMatrixColumn(cam.matrixWorld,2).negate();
+   let j=0;
+   for(let i=0;i<n;i++){
+     const a=i*2.4+.13*t,r=.14+2.66*growth*Math.sqrt(i/n);
+     const x=bank.x+cos(a)*r,z=bank.z+sin(a)*r;
+     const low=sample(ground,x,z),size=(2.74+.188*(i%7)+.068*t)*growth;
+     const y=.7*low+.3*(origin.y-.7)+.36+growth*(.66+.616*sin(i*19.2))+.106*t;
+     const depth=(x-cam.position.x)*ahead.x+(y-cam.position.y)*ahead.y+(z-cam.position.z)*ahead.z;
+     // A billboard that crosses the eye must not wipe the screen.
+     const strength=clamp((depth-.11)/1.07)*fade*(budget?.59:.467)*(.131+.869*growth);
+     const roll=i*2.991+t*.117,rx=cos(roll),ry=sin(roll);
+     for(let row=0;row<h;row++)for(let col=0;col<w;col++,j++){
+       const s=col/(w-1)-.5,b=row/(h-1)-.5,dx=s*size*1.235,dy=b*size;
+       const X=x+right.x*dx+up.x*dy,Y=y+right.y*dx+up.y*dy,Z=z+right.z*dx+up.z*dy;
+       pos.setXYZ(j,X,Y,Z);
+       uv.setXY(j,.5+s*rx-b*ry,.5+b*rx+s*ry);
+       const f=clamp((Y-sample(ground,X,Z)-.043)/.64),air=sample(room,X,Z);
+       const shade=.108+.108*(b+.5)+.031*cos(2.5*i);
+       ink.setXYZW(j,shade*.898,shade*.975,shade,strength*f*f*(3-2*f)*air*air)
+     }
+   }
+   pos.needsUpdate=uv.needsUpdate=ink.needsUpdate=true
+ }
+ return {cast,settle,hide(){cloud.visible=false},get visible(){return cloud.visible}}
+}
+function makeBattleEffects(T,scene,nav,cam,sound,options={}){
  const {min,max,random,cos,sin,hypot,PI}=Math,v=(...a)=>new T.Vector3(...a);
  const group=new T.Group();scene.add(group);group.name='烟尘与碎石';
  const screen=document.createElement('div');screen.id='dustLenses';screen.innerHTML=`<div id="rideBearing"><i></i></div><div id="rideFlash"></div><div id="rideFog"></div>`;
@@ -11,7 +102,7 @@ function makeBattleEffects(T,scene,nav,cam,sound){
  mask-image:radial-gradient(closest-side,transparent 88%,black 91%,black 96%,transparent);filter:drop-shadow(0 0 3px #570901)}
  #rideFlash,#rideFog{position:absolute;inset:0;opacity:0;will-change:opacity}
  #rideFlash{background:radial-gradient(closest-side,transparent 48%,#38301e22 82%,#080d13a8 180%)}
- #rideFog{background:linear-gradient(#b9b9ae99,#74716add);mix-blend-mode:screen}`;
+ #rideFog{background:linear-gradient(#8b939888,#555e62bd);mix-blend-mode:screen}`;
  document.head.append(css);document.body.append(screen);
  const canvas=document.createElement('canvas');canvas.width=canvas.height=192;const c=canvas.getContext('2d');
  let k=5883;const seed=()=>((k=Math.imul(1664525,k)+1013904223)>>>0)/4294967296;
@@ -20,17 +111,25 @@ function makeBattleEffects(T,scene,nav,cam,sound){
    grad.addColorStop(0,'rgba(255,255,255,'+(.34*(1-r/85))+')');grad.addColorStop(1,'rgba(255,255,255,0)');
    c.fillStyle=grad;c.fillRect(0,0,192,192)
  }
- const texture=new T.CanvasTexture(canvas),smoke=Array.from({length:29},(_,i)=>{
-   const m=new T.Sprite(new T.SpriteMaterial({map:texture,color:[0xdad7d1,0xbfbab3,0x928e85,0xd4c7b5][i%4],depthWrite:false,transparent:true}));
-   m.visible=false;group.add(m);return m
- });
+ // A zero-alpha border keeps the edges clean as the texture turns.
+ c.globalCompositeOperation='destination-out';
+ for(let i=0;i<49;i++){
+   const x=seed()*192,y=seed()*192,g=c.createRadialGradient(x,y,0,x,y,7+seed()*22);
+   g.addColorStop(0,'rgba(0,0,0,.54)');g.addColorStop(1,'transparent');
+   c.fillStyle=g;c.fillRect(0,0,192,192)
+ }
+ const border=c.createRadialGradient(96,96,46,96,96,95);
+ border.addColorStop(0,'white');border.addColorStop(1,'rgba(255,255,255,0)');
+ c.globalCompositeOperation='destination-in';c.fillStyle=border;c.fillRect(0,0,192,192);
+ const texture=new T.CanvasTexture(canvas),smoke=makePowderCloud(T,group,nav,cam,texture,options.vis===0);
  const debris=[],rock=new T.DodecahedronGeometry(.026,0),timber=new T.BoxGeometry(.071,.014,.025),cloud=new T.SpriteMaterial({map:texture,depthWrite:false,transparent:true,color:0xc2b19b});
  const rockMats=[0xae9074,0x886c55,0x83796d,0x645448].map(color=>new T.MeshLambertMaterial({color}));
  for(let i=0;i<36;i++){
    const m=i%5===0?new T.Sprite(cloud.clone()):new T.Mesh(i%2?rock:timber,rockMats[i%4]);
    m.visible=false;group.add(m);debris.push({m,i,v:v(),life:0,base:0})
  }
- let angle=0,shock=0,az=0,age=0,origin=v(),cool=0,where=0;
+ const bank=makeGardenSmoke(),origin=v();
+ let angle=0,shock=0,az=0,where=0;
  function impact(hit,scale=1){
    if(cam.position.distanceTo(hit)>56)return;
    for(let j=0;j<11;j++){
@@ -46,25 +145,20 @@ function makeBattleEffects(T,scene,nav,cam,sound){
    angle=bearing;az=hit?1:.55;shock=max(shock,hit?1:.51)
  }
  function deploy(p,yaw){
-   if(cool>0)return false;
-   age=9;cool=26;origin.set(p.x,p.y+.7,p.z);
+   origin.set(p.x,p.y+.7,p.z);
    for(let i=0;i<5;i++){
       const x=origin.x+sin(yaw)*.59,z=origin.z-cos(yaw)*.59;
       if(!nav.clear(x,z,origin.y-.7,.16))break;
       origin.set(x,nav.floor(x,z,origin.y-.7)+.7,z)
    }
-   sound.play('dodge');sound.play('flame',0);return true
- }
- function blocked(a,b){
-   if(age<.75||age>8.53)return false;
-   const dx=a.x-b.x,dz=a.z-b.z,t=min(1,max(0,((origin.x-b.x)*dx+(origin.z-b.z)*dz)/max(.01,dx*dx+dz*dz)));
-   return hypot(b.x+dx*t-origin.x,b.z+dz*t-origin.z)<3.8
+   bank.cast(origin);smoke.cast(origin);sound.play('powder');return true
  }
  function tick(dt,p,time,yaw=0,show=true){
    screen.hidden=!show;group.visible=show;if(!show)return;
-   age=max(0,age-dt);cool=max(0,cool-dt);az=max(0,az-dt*1.22);shock=max(0,shock-dt*1.32);
+   bank.tick(dt);const age=bank.age;
+   az=max(0,az-dt*1.22);shock=max(0,shock-dt*1.32);
    ring.style.opacity=min(1,az*2);if(az>0)ring.style.transform='translate(-50%,-50%) rotate('+(angle-yaw)+'rad)';
-   flash.style.opacity=min(.92,shock*.79+max(0,40-p.hp)*.01);
+   flash.style.opacity=options.flash===0?0:min(.92,shock*.79+max(0,40-p.hp)*.01);
    for(let a of debris){
       if(!a.m.visible)continue;
       a.life-=dt;
@@ -74,15 +168,11 @@ function makeBattleEffects(T,scene,nav,cam,sound){
       a.m.position.addScaledVector(a.v,dt)
    }
    if(age>0){
-      const t=9-age,fade=min(1,age*.57),growth=min(1,t*1.3);
-      for(let i=0;i<smoke.length;i++){
-         const m=smoke[i],a=i*3.872+t*.15,r=(.36+i%4*.79)*growth;
-         m.visible=true;m.position.set(origin.x+cos(a)*r-.28*t,origin.y+sin(a*2)*.42+growth*(.52+.61*sin(i*19.2))+.084*t,origin.z+sin(a)*r);
-         m.scale.setScalar((2.46+i%8*.4+.065*t)*growth);m.material.opacity=fade*.68;m.material.rotation=i*.93+t*.083
-      }
-      veil.style.opacity=min(1,max(0,4-hypot(p.x-origin.x,p.z-origin.z))*.13)*fade*growth;
-   }else if(smoke[0].visible){for(let m of smoke)m.visible=false;veil.style.opacity=0}
+      const fade=min(1,age*.76),growth=min(1,(9-age)*1.59);
+      smoke.settle(bank,origin);
+      veil.style.opacity=min(.37,max(0,4-hypot(p.x-bank.x,p.z-bank.z))*.147)*fade*growth;
+   }else if(smoke.visible){smoke.hide();veil.style.opacity=0}
  }
- function reset(){az=shock=age=cool=0;for(const a of group.children)a.visible=false;screen.hidden=true;veil.style.opacity=0}
- return {impact,warn,deploy,blocked,tick,reset,replenish(){cool=0},get cooldown(){return cool}}
+ function reset(){az=shock=0;bank.clear();for(const a of group.children)a.visible=false;screen.hidden=true;veil.style.opacity=0}
+ return {impact,warn,deploy,blocked:bank.blocked,inside:bank.inside,tick,reset,get smoke(){return bank.age}}
 }

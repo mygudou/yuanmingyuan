@@ -1,0 +1,96 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const load=name=>fs.readFileSync(path.join(__dirname,'../campaign/'+name+'.js'),'utf8');
+const {rules,prefs}=vm.runInNewContext(load('musket')+'\n'+load('options')+'\n;({rules:GardenMusket,prefs:makePreferences("test").values})',{window:{}});
+assert.equal(prefs.assist,0);
+for(const [data,expected] of [[{difficulty:0},1],[{difficulty:0,assist:0},0],[{difficulty:1},0],[{difficulty:2,assist:1},0]]){
+ const p=vm.runInNewContext(load('options')+'\nmakePreferences("local").values',{window:{},localStorage:{getItem:()=>JSON.stringify(data)}});
+ assert.equal(p.assist,expected);
+ for(const k of ['line','mini','access'])assert.equal(p[k],0)
+}
+for(const [d,a,enabled,expected] of [[0,0,0,false],[29.999,3,1,true],[30,3.001,1,false],[30.001,0,1,false],[5,90,1,false],[30,3,1,true]]){
+ assert.equal(rules.assists(d,a*Math.PI/180,{difficulty:1,assist:enabled}),expected);
+ assert.equal(rules.assists(d,a*Math.PI/180,{difficulty:2,assist:enabled}),false);
+}
+for(const type of ['rifle','pistol'])for(const improved of [true,false]){
+ const seconds=rules.duration(type,improved),steps=new Set();
+ if(type==='rifle')assert(seconds>=7&&seconds<=9);else assert.equal(seconds,6);
+ for(const dt of [.016,.04,.078])for(const still of [true,false]){
+   let left=seconds,t=0;
+   const cues=[];
+   while(left>0&&t<15){
+    const f=1-left/seconds,d=rules.cue(f);
+    if(d>=0&&d!==cues.at(-1)){
+       assert.equal(d,Math.floor(f*4));cues.push(d)
+    }
+    steps.add(rules.stage(f,type,improved));
+    left=rules.advance(left,dt,still);t+=dt;
+   }
+   assert.deepEqual(cues,[0,1,2,3]);
+   assert.equal(left,0);assert(Math.abs(t-seconds/(still?1.15:1))<dt+.00001);
+ }
+ assert.equal(steps.size,4);
+}
+let health=100;
+for(const expected of [51,2,0]){
+ health=rules.wounded(health,1,true);assert.equal(health,expected);
+ for(const difficulty of [1,2])assert.equal(rules.recover(health,120,difficulty,120),health)
+}
+let tested=0;
+for(const ride of [false,true])for(const cloth of [0,1])for(const wait of [0,12]){
+ for(const safe of [95,64])for(const rear of [false,true])for(const busy of [false,true]){
+   const hint=rules.aid({ride,cloth,shieldRest:wait,smokeWait:wait,safe,rear,busy});
+   assert.equal(hint.includes('按住 Y'),!!(rear&&safe<70&&cloth));
+   assert.equal(hint.includes('按住 E'),!!(!rear&&!ride&&cloth&&!busy));
+   if(!cloth)assert(!hint.includes('包扎'));
+   if(wait)assert(!/放烟|按 C/.test(hint));
+   if(ride&&hint.includes('包扎'))assert(hint.includes('下马'));
+   tested++
+ }
+ for(const hp of [51,100])for(const [angle,direction] of [[0,'前头'],[-1.5,'左边'],[1.5,'右边'],[Math.PI,'身后'],[.78,'右前'],[-.78,'左前'],[-2.36,'左后'],[2.36,'右后']]){
+   const args={name:'石桥',shot:true,angle,royal:false,ride,pack:{hp,cloth,smokeWait:wait}};
+   const tip=rules.retry(args);
+   assert(tip.includes(direction)&&tip.includes('石桥'));
+   assert.equal(tip.includes('按住 E'),!!(!ride&&cloth&&hp<70));
+   assert.equal(tip.includes('伏低'),ride);
+   if(wait)assert(!tip.includes('放烟'));
+   assert(rules.retry({...args,shot:false}).includes('格挡'));
+   assert(rules.retry({...args,royal:true}).includes('护住'));
+   tested+=3
+ }
+}
+for(const wait of [0,15]){
+  const foot={name:'南汀',shot:true,angle:0,pack:{hp:70,cloth:0,smokeWait:wait}};
+  assert.match(rules.retry({...foot,smoke:8.94}),/烟还没散开/);
+  assert.match(rules.retry({...foot,inside:true,smoke:6}),/挡不住/);
+  assert.match(rules.retry({...foot,smoke:5}),/隔在/);
+  assert.equal(rules.retry(foot).includes('G 放烟'),!wait)
+}
+console.log('受伤与路标提示',tested,'组，护身、来枪方向、无布和烟药未备通过');
+assert(rules.downed(2)&&!rules.downed(51));
+assert(rules.recover(51,30,0,10)>51);
+assert.equal(rules.bind(2.95,.04,true).done,false);
+assert.equal(rules.bind(2.98,.04,true).done,true);
+assert.equal(rules.bind(2.95,.04,false).elapsed,0);
+const rounds=Array.from({length:24},(_,i)=>rules.ration(i));
+assert(rounds.every(n=>n>=2&&n<=6));
+const {events,chapters}=require('./route.cjs').journey();
+const seen=new Set();
+let opening=0,recovered=0,locks=0;
+for(const [c,{first,limit}] of chapters.entries()){
+   let total=rules.loose(c,first,1,events);
+   assert(total===1||total===2);opening+=total;
+   for(let i=first;i<limit;i++)for(const t of [events[i].entry,events[i]].filter(Boolean)){
+     assert.equal(rules.loose(c,i,+(t===events[i].entry),events),total);
+     const n=rules.packets[t.id]||0;
+     if(t.device==='lock'){assert(n>0);locks++}
+     if(n){assert(!seen.has(t.id));seen.add(t.id);recovered+=n;total+=n}
+     const goal=[t.instruction||t.caption,t.gesture||t.interact,t.tip,t.guide].join(' ');
+     assert(!/击退|杀出|打退|清掉|补满|拔掉|射退|清空|金区|快装|连击|余敌|自动循路|弹匣/.test(goal),goal)
+   }
+   assert.equal(total,rounds[c])
+}
+assert.equal(seen.size,Object.keys(rules.packets).length);
+assert.equal(2+opening+recovered,60);
+console.log('初装 2 发，分章带入',opening,'发，',seen.size,'处沿路拾取',recovered,'发，含铜锁',locks,'处');
+console.log('四步装填、轻微吸附边界、两枪倒地／三枪失败、停步包扎、标准不回血通过，24 章补给共',rounds.reduce((a,b)=>a+b),'发');

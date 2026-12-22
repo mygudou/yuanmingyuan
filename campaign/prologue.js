@@ -1,4 +1,4 @@
-function makePrologue(T,engine,{actors,layer,sound,enabled=()=>true}){
+function makePrologue(T,engine,{actors,layer,sound,furnish,options={},enabled=()=>true}){
  const V=(...v)=>new T.Vector3(...v),{min,max,sin,cos}=Math,cl=x=>min(1,max(0,x)),s=x=>cl(x)*cl(x)*(3-2*cl(x));
  const cam=new T.PerspectiveCamera(36,1,.028,46),task={obj:"royal",x:0,z:0,i:1},p={x:1,z:1};
  function view(pos,to,angle){cam.position.copy(pos);cam.lookAt(to);cam.fov=angle;cam.updateProjectionMatrix();cam.updateMatrixWorld(true)}
@@ -9,7 +9,7 @@ function makePrologue(T,engine,{actors,layer,sound,enabled=()=>true}){
 function lightRig(stage,pos,aim,color,intensity,angle,far=8){
  let spot=new T.SpotLight(color,intensity,far,angle,.73,1.65);
  spot.position.set(...pos);spot.target.position.set(...aim);stage.add(spot,spot.target);
- spot.castShadow=true;spot.shadow.mapSize.set(1536,1536);spot.shadow.bias=-.00029;spot.shadow.normalBias=.0035;
+ spot.castShadow=true;spot.shadow.mapSize.setScalar(options.vis===0?768:1536);spot.shadow.bias=-.00029;spot.shadow.normalBias=.0035;
  spot.shadow.camera.near=.16;spot.shadow.camera.far=far;spot.shadow.radius=3;return spot
 }
 
@@ -58,7 +58,7 @@ void main(){
 }`});
 filmScene.add(new T.Mesh(new T.PlaneGeometry(2,2),optics))
 
-const king=actors.emperor(),h=createThrone(T,new T.Group(),{floor:()=>0},king,[[0,1]]);h.update(task,false,22.44,0,p);
+const king=actors.emperor(),h=createThrone(T,new T.Group(),{floor:()=>0},king,[[0,1]],furnish);h.update(task,false,22.44,0,p);
   h.court(0);
   const hall=h.hall;
   const world=new T.Scene();world.background=new T.Color(0x191010);world.add(hall,king.root);
@@ -189,7 +189,7 @@ function render(){
   try{
     R.autoClear=true;R.shadowMap.enabled=true;R.shadowMap.needsUpdate=true;
     uni.sharp.value=focus;uni.iris.value=iris;
-    if(R.extensions.has('EXT_color_buffer_float')){
+    if(options.vis!==0&&R.extensions.has('EXT_color_buffer_float')){
       if(lensBuffer.width!==w||lensBuffer.height!==h)lensBuffer.setSize(w,h);
       R.setRenderTarget(lensBuffer);R.render(world,cam);
       R.setRenderTarget(null);R.render(filmScene,passCam)

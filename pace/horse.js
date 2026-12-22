@@ -18,8 +18,9 @@ let maxGap=0,gapAt='',offLead=0,longestLag=0,turnFrames=0,shoreInput=false;
 const project=h=>world.cam.position.clone().set(h.x,h.y+1.3,h.z).project(world.cam);
 const inFrame=v=>Math.abs(v.x)<1&&Math.abs(v.y)<1&&Math.abs(v.z)<1;
 const transitioning=h=>['mounting','dismounting'].includes(h.phase);
+let atLantern=null;
 function inspect(v){
- if(v.mode!=='play'){track=null;return}
+ if(v.mode!=='play'||v.transit){track=null;return}
  if(v.ride!==lastRide){
   log('change',short(v));changes++;lastRide=v.ride;
  }
@@ -27,14 +28,24 @@ function inspect(v){
  const h=v.horse;
  assert(h,'status().horse unavailable',v);
  if(v.boating)assert(!v.ride,'mounted in boat',v);
+ // The lantern close-up hides the roaming actors. The horse must stay
+ // put throughout that shot and return with the first playable view.
+ const lantern=v.moment?.kind==='lantern';
+ if(atLantern&&!lantern){
+   assert(!v.ride&&h.owned&&h.visible,'horse did not return after lantern',v);
+   log('after lantern',short(v));atLantern=null
+ }
  if(!v.ride&&h.owned&&h.phase!=='away'&&!v.boating){
-   assert(h.visible,'horse missing on foot',v);
+   if(lantern){
+     if(!atLantern){assert(track?.horse.visible,'horse missing before lantern',v);atLantern=h}
+     assert(!h.visible&&h.x===atLantern.x&&h.z===atLantern.z,'horse moved or visible in lantern close-up',v)
+   }else assert(h.visible,'horse missing on foot',v);
    if(h.phase==='follow'||h.phase==='coming'){
     if(h.distance>maxGap){maxGap=h.distance;gapAt=short(v)}
     offLead=h.distance>15?offLead+dt:0;longestLag=Math.max(longestLag,offLead);
    }
  }
- if(track&&track.horse.visible&&h.visible&&!v.ride&&!track.ride){
+ if(track&&!v.ride&&!track.ride&&(track.horse.visible||track.moment?.kind==='lantern')&&(h.visible||lantern)){
    const d=Math.hypot(h.x-track.horse.x,h.z-track.horse.z);
    maxDelta=Math.max(d,maxDelta);
    assert(d<1,'horse moved too far in 40ms',v);
@@ -45,8 +56,8 @@ function advance(){
  story.advance(dt);const v=state();inspect(v);return v
 }
 function stop(){
- for(const key of ['KeyQ','KeyE','KeyF','ShiftLeft','Aim','Fire','KeyA','KeyD'])press(key,false);
- tap('KeyW'); // Cancel tap-to-cruise without moving the player.
+ for(const key of ['KeyW','KeyQ','KeyE','KeyF','ShiftLeft','Aim','Fire','KeyA','KeyD'])press(key,false);
+
 }
 function moveUntil(done,seconds,reason,check){
  let v=state();
@@ -89,9 +100,14 @@ function bridgeCheck(){
   s=>assert(s.ride&&!transitioning(s.horse),'dismounted during jump',s));
  switchSeat(false);
  // Move away on foot before calling. No direct movement or save writes.
- press('ShiftLeft',true);press('KeyQ',true);
+ const v=state(),[x,z]=v.route[0],dir=Math.atan2(x-v.p.x,v.p.z-z)-v.yaw;
+ let angle=Math.atan2(Math.sin(dir),Math.cos(dir));
+ while(Math.abs(angle)>.01){
+    const a=Math.sign(angle)*Math.min(.42,Math.abs(angle));act.look(a/.00255,0);angle-=a
+ }
+ press('ShiftLeft',true);press('KeyW',true);
  const far=moveUntil(s=>s.horse.distance>=4&&!s.horse.canMount,3.6,'could not move away',
-  s=>assert(!s.ride,'Q mounted without consent',s));
+  s=>assert(!s.ride,'W mounted without consent',s));
  stop();tap('KeyX');
  const recalled=waitBesideHorse();recalls++;
  log('called',far.horse.distance.toFixed(2),'to',recalled.horse.distance.toFixed(2));
@@ -127,9 +143,10 @@ function beforeFrame(s){
   released=true;log('after E',short(s));
   if(!legacy){
    assert(!s.ride&&s.horse.owned&&s.horse.visible,'E should release without mounting',s);
-   press('KeyQ',true);
-   for(let tick=0;tick<8;tick++)advance();
-   const paused=state();
+   // The pilot may have begun its next manual step. Isolate the Q-only test.
+   stop();press('KeyQ',true);
+   for(let tick=0;tick<8;tick++){const v=advance();assert(!v.auto,'Q moved player on foot',v)}
+   const paused=state();log('after Q',project(paused.horse).x.toFixed(3),project(paused.horse).y.toFixed(3));
    assert(paused.horse.canMount&&inFrame(project(paused.horse)),'held Q left saddle before choice',paused);
    bridgeCheck();
   }
@@ -145,25 +162,50 @@ function beforeFrame(s){
   }
  }
 }
-const port={...story,actions:{...act,
+// Observe the just-completed frame before the pilot can turn to the next
+// waypoint. Otherwise the Q-only check includes the pilot's mouse swipe.
+let seatOrder=null;
+const port={...story,status(){beforeFrame(state());return state()},actions:{...act,
   press(code,down){
+   const before=code==='KeyX'&&down&&!legacy?state():null;
    if(code==='KeyE'&&down&&!legacy){
      const s=state();
      if(s.index===64&&!s.leg&&s.ready){shoreInput=true}
      if(scenario==='portrait'&&s.index===4&&!s.leg&&s.ready&&!s.arrived&&!inFrame(project(s.horse))){
-       // Let the camera settle once Q has stopped, as on the touch controls.
+       // Let the camera settle after approaching, as on the touch controls.
        assert(++turnFrames<=8,'horse outside camera before E',s);return
      }
    }
    press(code,down)
+   // Only an X that actually started a seat change authorizes one.
+   // Calling from a distance or tapping during travel grants no later change.
+   if(before&&!transitioning(before.horse)){
+     const after=state();
+     if(transitioning(after.horse)){
+       const phase=before.ride?'dismounting':'mounting';
+       assert(!seatOrder&&before.ride===expectedRide&&before.horse.visible,'unexpected stance before X',before);
+       if(!before.ride)assert(before.horse.canMount&&before.horse.distance<4,'pilot mounted from afar',before);
+       assert(after.ride===before.ride&&after.horse.phase===phase,'wrong start after X',after);
+       seatOrder={phase,from:before.ride,at:before.elapsed};
+       log('pilot X',short(before),phase)
+     }
+   }
   },
   next(){track=null;act.next()},
   retry(){track=null;act.retry()}
  },advance(){
- beforeFrame(state());
  const v=advance();
  if(legacy||v.mode!=='play')return;
- if(v.index<64||v.index===64&&!shoreInput)assert(v.ride===expectedRide&&!transitioning(v.horse),'unexpected automatic change',v);
+ if(seatOrder){
+   const elapsed=v.elapsed-seatOrder.at;
+   assert(elapsed<3&&v.horse.visible,'unfinished pilot X',v);
+   if(transitioning(v.horse))assert(v.horse.phase===seatOrder.phase&&v.ride===seatOrder.from,'interrupted pilot X',v);
+   else{
+     assert(elapsed>.24&&v.ride===!seatOrder.from,'wrong stance after pilot X',v);
+     expectedRide=v.ride;seatOrder=null
+   }
+ }
+ if(v.index<64||v.index===64&&!shoreInput)assert(v.ride===expectedRide&&(!transitioning(v.horse)||seatOrder),'unexpected automatic change',v);
  if(v.index>64)assert(!v.ride,'mounted without consent on shore',v);
 }};
 const pilotWindow={expansion:{...world,story:port},
@@ -172,6 +214,8 @@ const pilotWindow={expansion:{...world,story:port},
 const stopAt=scenario==='ferry'?69:18;
 const result=await runPilot({mode:'tactical',dt,stop:stopAt,random:8321},pilotWindow);
 assert(result.end.index===stopAt&&result.end.why==='subset','pilot stopped early');
+assert(!seatOrder,'unfinished pilot X at stop');
+assert(!atLantern,'missing exit from lantern');
 assert(post&&seen&&released,'missed bridge');
 if(!legacy)assert(cycles===(scenario==='foot'?2:3)&&resumed&&recalls,'missing mount coverage');
 if(scenario==='ferry')assert(shoreInput&&sent&&boated&&landed,'missing crossing');

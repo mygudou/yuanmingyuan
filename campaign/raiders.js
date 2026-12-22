@@ -1,3 +1,72 @@
+// Idle work has its own beat. All contacts require line of sight to the
+// object, a stationary actor and both hands free of the fighting state.
+const GardenPlunder=Object.freeze({
+ allowed(e,clock,at){
+   return !!(e.atLoot&&e.hp>0&&!e.alarm&&!(e.alertUntil>clock)&&!(e.searchTime>clock)&&
+     !e.reload&&!e.stun&&!e.bash&&!e.fire&&!e.warning&&!e.move&&e.departure==null&&
+     !e.pathIn?.length&&e.approach!=='waiting'&&
+     Math.hypot(e.x-at.home[0],e.z-at.home[1])<.21&&Math.cos(e.dir-at.dir)>.991)
+ },
+ lane(path,task,x,z){
+   if(Math.hypot(task.x-x,task.z-z)<2.4)return false;
+   for(let i=Math.max(1,task.approach+1);i<=Math.min(path.length-1,task.i+3);i++){
+     const [a,b]=path[i-1],[c,d]=path[i],u=c-a,v=d-b;
+     const f=Math.min(1,Math.max(0,((x-a)*u+(z-b)*v)/(u*u+v*v||1)));
+     if(Math.hypot(x-a-f*u,z-b-f*v)<1.61)return false
+   }
+   return true
+ },
+ // Once chosen, a pair can work only while BOTH men can see each
+ // other and their feet stay planted. No actors are added to the wave.
+ job(id,pair){
+   if(pair&&[61,113,154,156,244].includes(id))return 'tug';
+   if([31,50,105,129,154,158,203,244].includes(id))return 'scroll';
+   if([43,49,78,131,146,155,181,209,238].includes(id))return 'stare';
+   return [12,27,30,69,153,159,166,171].includes(id)?'bell':'case'
+ },
+ words:{
+   bell:['把绳子割了。','钟舌也拿走。','轻点，震得手麻。'],
+   case:['撬箱角，别磕了花纹。','锁眼里有半截钥匙。','你听，里头还有一层。'],
+   scroll:['别折，里头有画。','抓木头，别抓绢！','把穗子塞进去。'],
+   tug:['松手！这头是我的。','那就从当中撕开。'],
+   stare:['就这一只。','这里头还塞着棉花。','这么小的鞋。']
+ },
+ create(kind){
+   const bell=kind==='bell',s={age:0,swing:0,bend:0,angle:0,touch:false,hits:0,breaks:0,working:false};
+   const ramp=(t,a,b,u=Math.min(1,Math.max(0,(t-a)/(b-a))))=>u*u*(3-2*u);
+   function advance(dt,working){
+     if(!working){
+       if(s.working)s.breaks++;
+       s.working=false;s.touch=false;s.age=0;s.swing=0;s.bend=0;
+       s.angle*=Math.exp(-dt*8);return false
+     }
+     s.working=true;
+     if(kind==='scroll'||kind==='stare'||kind==='tug'){
+       const roll=kind==='scroll',pull=kind==='tug',span=pull?3.8:roll?6.2:7.5;
+       const before=s.touch,t=s.age=(s.age+dt)%span;
+       s.swing=ramp(t,.47,1.59)*(1-ramp(t,span-1.83,span-.37));
+       s.bend=pull?.52+.44*Math.sin(t*2*Math.PI/span):roll?(1-s.swing)*.68:.11+.29*s.swing;
+       s.angle=pull?Math.sin(t*2*Math.PI/span):s.swing*(roll?1.2:.41);
+       s.touch=t>.61&&t<span-.38;
+       if(!before&&s.touch){s.hits++;return true}
+       return false
+     }
+     const span=bell?3.17:3.89,t=s.age=(s.age+dt)%span;
+     const before=s.touch;
+     s.touch=t>=.79&&t<(bell?.94:1.51);
+     s.swing=ramp(t,.52,.79)*(1-ramp(t,bell?.94:1.51,bell?1.44:2.29));
+     s.bend=ramp(t,.23,.93)*(1-ramp(t,1.56,2.88));
+     if(bell){
+       const age=t-.79;
+       s.angle=age<0?0:.126*Math.sin(age*16)*Math.exp(-age*3.27)
+     }else s.angle=.443*ramp(t,.87,1.46)*(1-ramp(t,1.55,1.95));
+     if(!before&&s.touch){s.hits++;return true}
+     return false
+   }
+   return {state:s,advance}
+ }
+});
+
 // Existing infantry keep both hands on their rifles. The load is lashed to the
 // outside of the pack, on the moving shoulder bone or the procedural torso.
 function makeRaiderProps(T,layer,nav){
@@ -190,9 +259,395 @@ function makeRaiderProps(T,layer,nav){
     flame.renderOrder=11;cloud.renderOrder=12;g.add(flame,cloud);
     return {g,uniforms};
   }
+  // Reuse the stands across the entire journey. The trunk hinge is on its
+  // far side. The small bell, down from its frame, rocks on a wooden cradle.
+  const models={},tip=V(),direction=V(),localTip=V(),angle=new T.Euler(0,0,0,'YXZ');
+  let work;
+  function stand(kind){
+    if(models[kind])return models[kind];
+    const root=new T.Group(),ring=kind==='bell';
+    root.name=ring?'取下的铜钟':'未能合上的漆箱';stage.add(root);
+    const solid=(group,build)=>{
+      const body=new T.Mesh(bake(build),shared);
+      body.castShadow=body.receiveShadow=true;group.add(body);return body
+    };
+    solid(root,(add,orb,rod)=>{
+      const plank=(c,x,y,z,w,h,d)=>add(c,new T.BoxGeometry(w,h,d),x,y,z);
+      if(ring){
+        for(const z of [-.235,.235]){
+          plank(0x673820,0,.094,z,.798,.17,.129);
+          for(const x of [-.28,.28])plank(0x492616,x,.165,z,.095,.27,.166)
+        }
+        plank(0x7c4a29,0,.126,0,.278,.092,.554)
+      }else{
+        const wood=0x733124;
+        for(const x of [-.452,.452]){
+          plank(0x4f1f16,x,.263,0,.058,.514,.59);
+          rod(0x92623a,[x,.06,-.26],[x,.06,.26],.06)
+        }
+        plank(wood,0,.112,0,.897,.046,.551);
+        for(const z of [-.279,.279]){
+          plank(wood,0,.301,z,.917,.439,.046);
+          for(const x of [-.322,.322])plank(0x996637,x,.307,z,.055,.43,.065)
+        }
+        plank(0xb48746,0,.452,-.312,.137,.138,.028);
+        for(let i=0;i<5;i++){
+          const x=.295-i*.144;
+          rod(i%2?0x9f4736:0xe3cc98,[x,.46,-.209],[x,.46,.216],.059);
+          for(const z of [-.131,.14])rod(0x664328,[x,.46,z],[x,.46,z+.02],.063)
+        }
+      }
+    });
+    const lid=new T.Group();root.add(lid);lid.position.set(0,ring?.17:.526,ring?0:.301);
+    if(ring)solid(lid,(add,orb,rod)=>{
+      const r=[[.27,0],[.282,.038],[.273,.059],[.206,.14],[.19,.397],[.171,.466],[.137,.495],[.07,.517],[0,.52]];
+      add(0x906c39,new T.LatheGeometry(r.map(([x,y])=>new T.Vector2(x,y)),26));
+      for(const [y,radius] of [[.04,.279],[.174,.204],[.197,.203],[.387,.191]])
+        add(0x534125,new T.TorusGeometry(radius,.012,6,25),0,y,0,0,0,PI*.5);
+      for(let k=0;k<10;k++){
+        const a=k*tau/10;
+        orb(0xb79256,sin(a)*.197,.297,cos(a)*.197,.021,.061,.021)
+      }
+      add(0x7e5931,new T.TorusGeometry(.079,.023,8,22),0,.553,0)
+    });
+    else solid(lid,(add,orb)=>{
+      add(0x6a281d,new T.BoxGeometry(.981,.094,.622),0,.047,-.301);
+      // Broken brass hasp, separate from the plate on the front of the case.
+      add(0xb9894f,new T.BoxGeometry(.168,.113,.047),0,.053,-.629);
+      add(0xe3b252,new T.BoxGeometry(.138,.028,.08),0,.006,-.65);
+      orb(0x513726,0,.06,-.654,.019,.019,.005);
+      for(const x of [-.322,.322]){
+        add(0x996637,new T.BoxGeometry(.061,.106,.637),x,.047,-.301);
+        for(const z of [-.56,-.32,-.061])orb(0xd7a360,x,.105,z,.012)
+      }
+    });
+    root.visible=false;
+    return models[kind]={root,lid}
+  }
+  // Keep a single set of props for these tasks, even across retries. The
+  // brass ends of the scroll sit on a common rigid axle. The two borders of
+  // the silk are driven by four hands, with slack falling below their grips.
+  function carried(kind){
+    if(models[kind])return models[kind].root;
+    const root=new T.Group();root.visible=false;stage.add(root);
+    root.name=({scroll:'院画 · 双轴',tug:'争夺的金地红绸',stare:'灯下的小棉鞋'})[kind];
+    if(kind==='tug'){
+      const geometry=new T.BufferGeometry();
+      const data=new T.BufferAttribute(new Float32Array(21*4*3),3);
+      data.setUsage(T.DynamicDrawUsage);
+      const ix=[],rgb=[];
+      for(let i=0;i<=20;i++)for(let j=0;j<4;j++){
+        const k=i*4+j,c=new T.Color(j===0||j===3?gold:i%5===2?0xd26b30:0xaf1a09);
+        rgb.push(c.r,c.g,c.b);
+        if(i&&j)ix.push(k-5,k-4,k,k,k-1,k-5)
+      }
+      geometry.setIndex(ix);geometry.setAttribute('position',data);
+      geometry.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+      const cloth=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
+      const ribbon=new T.Mesh(geometry,cloth);ribbon.frustumCulled=false;
+      root.add(ribbon)
+    }else{
+      const geometry=bake((add,orb,rod,knot)=>{
+        if(kind==='scroll'){
+          for(const [y,z,len,color] of [[0,0,.759,0xd8bc78],[.085,0,.657,0x77a091]]){
+            rod(leather,[-len-.09,y,z],[len+.09,y,z],.029);
+            rod(color,[-len,y,z],[len,y,z],.057,.057,18);
+            for(const k of [-1,1]){
+              rod(gold,[k*(len-.023),y,z],[k*(len+.015),y,z],.06);
+              orb(lacquer,k*(len+.094),y,z,.033,.045,.045);
+              rod(0x8e231c,[k*.405,y,z],[k*.436,y,z],.06)
+            }
+          }
+          // A torn corner still has the outline of a hill and a red seal.
+          add(0xe6cc8c,new T.BoxGeometry(.318,.24,.009),-.563,-.12,.052);
+          for(let j=0;j<9;j++)orb(0x496d62,-.685+j*.032,-.157,.061,.029,.044+.038*sin(.98*j),.006);
+          add(lacquer,new T.BoxGeometry(.046,.048,.006),-.452,-.065,.062)
+        }else{
+          // Cotton sole, contrasting piping and two embroidered eyes
+          // on a turned-up toe. The small shoe has to read against a cuff.
+          orb(0x4c2720,0,-.012,0,.075,.02,.153);
+          orb(0xf6d693,0,.004,0,.076,.022,.155);
+          orb(0xc83513,0,.044,.006,.076,.054,.145);
+          orb(0xb4220d,0,.075,.092,.078,.058,.064);
+          rod(0xbd3418,[0,.06,-.06],[0,.137,-.065],.07,.077,20);
+          rod(0xffdfa4,[0,.121,-.064],[0,.153,-.064],.08,.079,20);
+          rod(0x361c17,[0,.154,-.064],[0,.156,-.064],.064,.062,20);
+          add(0xffe7c4,new T.TorusGeometry(.071,.011,6,24),0,.153,-.064,0,0,PI/2);
+          for(const k of [-1,1]){
+            knot(0xffdda1,[[.072*k,.047,-.035],[.064*k,.082,-.079],[.071*k,.119,-.061]],.005);
+            knot(0xffbc32,[[k*.046,.055,-.104],[k*.073,.064,-.01],[k*.071,.078,.061],[k*.043,.103,.127]],.006);
+            orb(0xffb539,.044*k,.118,.083,.023,.029,.014,-k*.34);
+            orb(0xfee092,.036*k,.091,.142,.022,.021,.012);
+            orb(0x3e241b,.036*k,.092,.152,.01)
+          }
+          orb(0xffba38,0,.068,.153,.014,.011,.015)
+        }
+      });
+      let fabric=shared;
+      if(kind==='stare'){
+        // A little bounced light from the torch. Bake into this one prop,
+        // without turning on a real-time light or brightening the uniform.
+        const {normal,color}=geometry.attributes;
+        for(let i=0;i<color.count;i++){
+          const f=.72+.28*normal.getY(i)+.08*normal.getZ(i);
+          color.setXYZ(i,color.getX(i)*f,color.getY(i)*f,color.getZ(i)*f)
+        }
+        fabric=new T.MeshBasicMaterial({vertexColors:true})
+      }
+      const mesh=new T.Mesh(geometry,fabric);
+      mesh.castShadow=mesh.receiveShadow=true;root.add(mesh)
+    }
+    models[kind]={root};return root
+  }
+  const wrap=V(),drop=V(),boneTurn=new T.Quaternion(),rot=new T.Quaternion();
+  function handler(w,actor,index){
+    const {root,kind,q}=w,roll=kind==='scroll',pull=kind==='tug';
+    const arms=[V(),V()],base=V(),q0=new T.Quaternion();
+    const track=w.contacts[index]=[V(),V()];
+    const offsets=roll?[V(-.211,0,0),V(.211,0,0)]:[V(-.039,-.008,-.068),V(.039,-.011,.049)];
+    let body;
+    function job(barrel){
+      body=barrel.parent;
+      // Sling the rifle across the pack before the wrists leave the stock.
+      barrel.position.set(-.243,.794,-.288);
+      barrel.rotation.set(-1.34,.029,-.37,'YXZ');
+      const m=q.state,t=m.age,f=m.swing,j=.015*sin(t*3.6);
+      job.gaze=roll?.22*(1-f):pull?.16:.36-.23*f;
+      if(pull){
+        const sway=m.angle*(index?1:-1);
+        for(const k of [-1,1])arms[k>0?1:0].set(.19*k,1.12+.081*sway+j,.338-.118*sway+k*.039)
+      }else{
+        if(roll){
+          base.set(.124*f,1.01+.448*f+j,.37-.151*f);
+          q0.setFromEuler(angle.set(-.087,1.18*f,-.09+.128*f,'YXZ'))
+        }else{
+          const yes=actor.answering||0,turn=actor.exchange||0;
+          const low=actor.sign===3?yes:0;
+          job.yaw=actor.glance||0;
+          job.gaze=job.gaze*(1-turn)-turn*.19+low*.25;
+          base.set(.048+.022*turn,1.072+.195*f*(1-turn)+.109*turn-.223*low+j,.373-.063*f+.092*turn-.054*low);
+          q0.setFromEuler(angle.set(-m.angle*(1-turn)-.068*turn,.48*sin(t*1.83)*(1-turn)+.37*turn,.066,'YXZ'))
+        }
+        for(let k=0;k<2;k++)arms[k].copy(offsets[k]).applyQuaternion(q0).add(base);
+        body.updateWorldMatrix(true,false);
+        stage.updateWorldMatrix(true,false);
+        keep.copy(stage.matrixWorld).invert().multiply(body.matrixWorld);
+        keep.decompose(root.position,boneTurn,root.scale);
+        root.position.copy(base).applyMatrix4(keep);
+        root.quaternion.multiplyQuaternions(boneTurn,q0);
+        root.updateWorldMatrix(false,false)
+      }
+      w.posed++
+    }
+    job.hands=(side,target)=>target.copy(arms[side>0?1:0]);
+    job.contact=(side,point)=>{
+      const i=side>0?1:0;
+      body.localToWorld(track[i].copy(point));
+      if(!pull){
+        root.localToWorld(wrap.copy(offsets[i]));
+        w.maxGap=max(w.maxGap,track[i].distanceTo(wrap))
+      }
+    };
+    return {actor,job,home:actor.home,dir:actor.caseDir}
+  }
+  function silk(w){
+    const [a,b]=w.contacts,m=w.q.state;
+    const attr=w.root.children[0].geometry.attributes.position;
+    const force=.11+.84*Math.abs(m.angle);
+    const slack=min(.95,.125+w.reach*(.165-.087*force));
+    const length=20;
+    for(let i=0;i<=length;i++){
+      const u=i/length,sag=sin(PI*u);
+      for(let j=0;j<4;j++){
+        const fraction=[0,.083,.917,1][j];
+        wrap.lerpVectors(a[0],a[1],fraction);
+        drop.lerpVectors(b[1],b[0],fraction);
+        wrap.lerp(drop,u);
+        wrap.y-=sag*(slack+.041*sin(7*PI*u+6*m.age+j*.41));
+        attr.setXYZ(4*i+j,wrap.x,wrap.y,wrap.z)
+      }
+    }
+    attr.needsUpdate=true;
+    for(const [i,v] of [[0,a[0]],[3,a[1]],[4*length,b[1]],[4*length+3,b[0]]]){
+      w.maxGap=max(w.maxGap,wrap.fromBufferAttribute(attr,i).distanceTo(v))
+    }
+    tip.fromBufferAttribute(attr,41)
+  }
+  function bundle(kind,e,other,p){
+    const [a,b]=e.home;
+    const actors=other?[e,other]:[e];
+    const root=carried(kind),q=GardenPlunder.create(kind);
+    const w=work={kind,e,actors,root,q,x:a,z:b,y:nav.floor(a,b),contacts:[],near:0,seen:false,
+      maxGap:0,pending:false,posed:0,drop:0,reach:0};
+    if(other){
+      const [x,z]=other.home;
+      w.reach=Math.hypot(x-a,z-b);
+      w.x=(x+a)/2;w.z=(z+b)/2;w.y=nav.floor(w.x,w.z);
+      e.caseDir=Math.atan2(x-a,z-b);
+      other.caseDir=e.caseDir+PI;other.role='looting'
+    }else{
+      // Offer the player a three-quarter view of the load, leaving the
+      // ordinary detection code in charge if the actor turns to look.
+      e.caseDir=Math.atan2(p.x-a,p.z-b)+(e.idx%2?.84:-.91)
+    }
+    root.visible=false;
+    w.jobs=actors.map((actor,i)=>handler(w,actor,i))
+  }
+  let band;
+  function dress(body,wrist,progress){
+    if(!band){
+      band=new T.Mesh(bake((add,orb,rod,knot)=>{
+        rod(0x9e8b6b,[0,0,-.044],[0,0,.048],.052,.051,16);
+        for(const k of [-1,0,1]){
+          const z=.031*k;
+          rod(k===0?0xeee3c6:0xdacbb2,[0,0,z-.014],[0,0,z+.014],.055,.054,16)
+        }
+        orb(0xf9edc8,.019,-.035,.041,.026,.019,.02);
+        knot(0xe9dbbd,[[.022,-.039,.043],[.016,-.084,.042],[.036,-.134,.031]],.011);
+        knot(0xe9dbbd,[[.022,-.039,.043],[.059,-.081,.063],[.061,-.11,.059]],.008)
+      }),shared)
+    }
+    if(body!==band.parent)body.add(band);
+    band.visible=true;band.position.copy(wrist);band.scale.set(progress,progress,1.26);
+    band.rotation.y=.49+.58*progress
+  }
+  function begin(dt,clock){
+    if(band)band.visible=false;
+    const w=work;
+    if(!w?.jobs)return;
+    w.posed=0;
+    const acting=w.jobs.every(at=>at.actor.keepWorking||GardenPlunder.allowed(at.actor,clock,at));
+    w.pending=w.q.advance(dt,acting);
+    if(!acting){
+      if(w.root.visible&&w.drop<1){
+        const f=w.drop=min(1,w.drop+dt*2.48);
+        if(w.kind==='tug'){
+          const attr=w.root.children[0].geometry.attributes.position;
+          for(let i=0;i<attr.count;i++){
+            const y=attr.getY(i);
+            attr.setY(i,y+(w.y+.038-y)*f*f)
+          }
+          attr.needsUpdate=true
+        }else{
+          const y=w.y+(w.kind==='scroll'?.142:.031);
+          w.root.position.y+=f*f*(y-w.root.position.y);
+          w.root.quaternion.slerp(rot.identity(),f*f)
+        }
+      }
+      return
+    }
+    w.drop=0;
+    for(const [i,actor] of w.actors.entries()){
+      actor.cover=w.kind==='tug'?.24+.19*w.q.state.angle*(i?-1:1):.55*w.q.state.bend
+    }
+  }
+  function install(task,foes,path,streets,p){
+    if(task.obj==='royal'||!Number.isFinite(task.approach))return;
+    const e=foes.find(e=>e.role==='looting'&&!e.street&&!e.forward&&e.unit?.root)||
+      foes.find(e=>e.role==='looting'&&!e.forward&&e.unit?.root);
+    if(!e)return;
+    const [a,b]=e.home,h=nav.floor(a,b);
+    const other=foes.find(o=>{
+      if(o===e||o.forward||o.street||o.reserveMan||!o.unit?.root)return false;
+      const [x,z]=o.home,d=Math.hypot(x-a,z-b);
+      return d>2.2&&d<8.5&&Math.abs(nav.floor(x,z,h)-h)<.28&&nav.line(a,b,x,z,.14,h)
+    });
+    const kind=GardenPlunder.job(task.id,other),ring=kind==='bell';
+    if(kind==='tug')return bundle(kind,e,other,p);
+    if(kind==='scroll'||kind==='stare')return bundle(kind,e,null,p);
+    if(e.street)return bundle('stare',e,null,p);
+    const reach=ring?1.30:1.563;
+    for(const bias of [0,.31,-.31,.62,-.63,1.07,-.93]){
+      const dir=e.watch+1.88+bias,s=sin(dir),c=cos(dir);
+      const x=a+s*reach-c*.096,z=b+c*reach+s*.096,y=nav.floor(x,z,h);
+      if(!Number.isFinite(y)||Math.abs(y-h)>.096||Math.hypot(p.x-x,p.z-z)<2.8||
+         !GardenPlunder.lane(path,task,x,z)||!nav.line(a,b,x,z,.22,h)||
+         !nav.clear(x,z,h,.62)||!streets.free(x,z,.7)||
+         foes.some(o=>o!==e&&Math.hypot(o.home[0]-x,o.home[1]-z)<1.56))continue;
+      const model=stand(kind),{root,lid}=model;
+      root.visible=true;root.position.set(x,y,z);root.rotation.y=dir;lid.rotation.x=0;
+      streets.place({x,z,s,c,w:ring?.393:.485,d:.306,y:y+.31,h:.31});
+      const q=GardenPlunder.create(kind);
+      work={kind,home:e.home,e,dir,x,z,y,root,lid,q,ring,near:0,seen:false,maxGap:0,pending:false};
+      e.caseDir=dir;return
+    }
+    // A shoulder load needs no stand or space in the firing lane.
+    bundle(task.id%2?'scroll':'stare',e,null,p)
+  }
+  // Resolve the actual end of the prop before either of the two arm solvers.
+  // Both uniforms use the same 1.366 m mesh. Rotate and slide it as a rigid
+  // object so its contact follows the opening lid rather than cutting through.
+  function grip(barrel){
+    const weight=work.q.state.swing;
+    localTip.copy(tip);barrel.parent.worldToLocal(localTip);
+    direction.subVectors(localTip,barrel.position);
+    const x=Math.atan2(-direction.y,Math.hypot(direction.x,direction.z)),y=Math.atan2(direction.x,direction.z);
+    aim.setFromEuler(angle.set(x,y,-.14,'YXZ'));
+    direction.set(0,0,-1.366).applyQuaternion(aim).add(localTip);
+    barrel.position.lerp(direction,weight);barrel.quaternion.slerp(aim,weight)
+  }
+  function compose(e,dt,clock){
+    if(work?.jobs)return work.q.state.working?work.jobs.find(a=>a.actor===e)?.job:undefined;
+    if(!work||e!==work.e)return;
+    const {q,lid,ring}=work,m=q.state;
+    const acting=GardenPlunder.allowed(e,clock,work);
+    work.pending=q.advance(dt,acting);
+    lid.rotation.x=m.angle;
+    if(acting)e.cover=.32+.53*m.bend;
+    if(!acting||!m.swing)return;
+    tip.set(0,ring?.653:-.018,ring?0:-.664);
+    lid.localToWorld(tip);
+    return grip
+  }
+  function check(cam){
+    if(!work)return;
+    const {q,e}=work,m=q.state;
+    if(!m.working||!e.hp||!e.unit.root.visible)return;
+    if(work.jobs){
+      if(work.posed!==work.actors.length)return;
+      work.root.visible=true;
+      if(work.kind==='tug')silk(work);
+      else work.root.getWorldPosition(tip);
+      work.x=tip.x;work.z=tip.z
+    }
+    if(!m.touch)return;
+    const gap=work.jobs?work.maxGap:e.unit.muzzle().distanceTo(tip);
+    work.maxGap=max(work.maxGap,gap);
+    const frame=localTip.copy(tip).project(cam);
+    if(e.clear&&e.dist<21&&Math.abs(frame.x)<1&&Math.abs(frame.y)<1&&Math.abs(frame.z)<1&&
+       nav.cameraReach(cam.position,tip)+.085>=cam.position.distanceTo(tip)){
+      work.seen=true;
+      e.remembered=work.kind;
+      const other=work.actors?.[1];
+      if(other?.clear&&other.unit.root.visible){
+        frame.set(other.x,other.y+1.17,other.z).project(cam);
+        if(Math.abs(frame.x)<1&&Math.abs(frame.y)<1&&Math.abs(frame.z)<1)other.remembered='other'
+      }
+    }
+    if(work.pending&&e.dist<18&&gap<.026){
+      work.near++;return work.kind
+    }
+  }
+  function speak(cam,id){
+    const w=work;
+    if(!w||!w.q.state.working||!w.q.state.touch||w.e.dist>17.5||!w.e.clear||!w.e.unit.root.visible||
+       w.jobs&&w.posed!==w.jobs.length||w.told&&(w.kind!=='tug'||w.reply))return;
+    if(nav.cameraReach(cam.position,tip)+.2<cam.position.distanceTo(tip))return;
+    const lines=GardenPlunder.words[w.kind];
+    const reply=w.told,n=reply?1:w.kind==='tug'?0:id%lines.length;
+    if(reply)w.reply=true;else w.told=true;
+    return {actor:reply?w.actors[1]:w.e,quote:[w.kind,n],line:(reply?'另一个兵|':'联军士兵|')+lines[n]}
+  }
+  function workState(){
+    if(!work)return null;
+    const {kind,x,z,e,seen,near,maxGap,q}=work,{hits,breaks,working,touch,angle,swing}=q.state;
+    return {kind,x,z,idx:e.idx,partner:work.actors?.[1]?.idx,told:!!work.told,reply:!!work.reply,seen,near,hits,breaks,working,touch,angle,swing,maxGap}
+  }
   const pool=[],keep=new T.Matrix4(),head=V(),aim=new T.Quaternion();
   let used=0;
   function reset(){
+    band?.removeFromParent();
+    if(work){work.root.visible=false;work=null}
     for(const a of pool){
       a.mesh.visible=false;if(a.fx)a.fx.g.visible=false;
       a.foe=a.bone=null;
@@ -219,7 +674,7 @@ function makeRaiderProps(T,layer,nav){
     const {id=0,obj,kind,station}=task;
     let type;
     if(obj==='fuse'||kind==='torch'||kind==='fuse')type='fire';
-    else if(obj==='loot'||kind==='loot')type='loot';
+    else if(obj==='loot'||kind==='loot'||task.role==='looting')type='loot';
     else if(obj==='guard'||kind==='guard'){
       if(id===6)return;
       type=[15,16,33,34,41,42,45].includes(station)?'fire':'loot';
@@ -236,7 +691,7 @@ function makeRaiderProps(T,layer,nav){
       const foe=candidates[(id+wave+i*Math.ceil(candidates.length*.5))%candidates.length];
       const root=foe.unit.root,shoulder=root.getObjectByName('肩'),bone=shoulder||root.getObjectByName('步态')||root;
       const a=allocate(used++,type),s=a.side=(id+wave+i)%2?1:-1;
-      a.type=type;a.foe=foe;a.bone=bone;a.imported=!!shoulder;a.fall=-1;
+      foe.looting=type==='loot';a.type=type;a.foe=foe;a.bone=bone;a.imported=!!shoulder;a.fall=-1;a.swing=1;
       a.seed=(id*.679+wave*1.953+i*2.125)%tau;
       a.mesh.scale.set(s,1,1);
       const fire=type==='fire';
@@ -245,13 +700,23 @@ function makeRaiderProps(T,layer,nav){
     }
   }
   // Keep props in their own layer. No additions to the rig or combat state.
-  function follow(a,time){
+  function follow(a,time,dt){
     const {foe:e,mesh:m,bone}=a,phase=(e.idx||0)*3.76+time*9.15,run=e.move||0;
     bone.updateWorldMatrix(true,false);
     keep.multiplyMatrices(inverse,bone.matrixWorld);
     keep.decompose(m.position,m.quaternion,m.scale);
     const s=a.side;
     m.position.copy(a.offset).applyMatrix4(keep);m.scale.x*=s;
+    // A pack needs more room than the soldier's feet. Keep the load
+    // on his shoulder, against the near face of a wall. Let it swing
+    // back out after he turns away. Do not shift his gun or sight line.
+    const radius=a.type==='fire'?.26:.284;
+    const {x,z}=m.position;
+    let fit=1;
+    while(fit>0&&!nav.clear(e.x+(x-e.x)*fit,e.z+(z-e.z)*fit,e.y,radius))fit-=.25;
+    a.swing=min(fit,a.swing+dt*3);
+    m.position.x=e.x+(x-e.x)*a.swing;
+    m.position.z=e.z+(z-e.z)*a.swing;
     m.position.y+=run*.011*sin(phase*2+.88);
     const sway=.029*run*sin(phase-.43)+.009*cos(time*1.17+a.seed);
     aim.setFromAxisAngle(Z,s*((a.type==='fire'?-.49:-.234)+sway));
@@ -293,19 +758,24 @@ function makeRaiderProps(T,layer,nav){
     }
   }
   const inverse=new T.Matrix4();
-  function tick(dt,time,foes){
+  function tick(dt,time,foes,cam){
     if(!used)return;
     stage.updateWorldMatrix(true,false);inverse.copy(stage.matrixWorld).invert();
     for(let i=0;i<used;i++){
       const a=pool[i],e=a.foe,m=a.mesh;
       if(foes&&!foes.includes(e)){reset();return}
       if(a.fall<0){
-        if(e.hp>0||!m.visible){
+        if(e.hp>0||e.departure!=null||!m.visible){
           m.visible=e.unit.root.visible&&!e.phase;
           if(!m.visible){if(a.fx)a.fx.g.visible=false;continue}
-          follow(a,time);
+          follow(a,time,dt);
+          if(!e.visibleLoad&&e.hp&&e.clear&&e.dist<24&&cam){
+            m.getWorldPosition(head).project(cam);
+            if(Math.abs(head.x)<1&&Math.abs(head.y)<1&&Math.abs(head.z)<1)
+              e.visibleLoad=a.type==='fire'?'flame':'bundle'
+          }
         }
-        if(e.hp<=0)release(a);
+        if(e.hp<=0&&e.departure==null)release(a);
       }
       if(a.fall>=0)tumble(a,dt);
       if(a.type==='fire'){
@@ -318,5 +788,5 @@ function makeRaiderProps(T,layer,nav){
       }
     }
   }
-  return {spawn,tick,reset};
+  return {spawn,tick,reset,install,begin,compose,check,speak,workState,dress};
 }

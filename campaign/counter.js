@@ -1,5 +1,5 @@
 // 圆明三园 · 水榭遭遇战。直接使用游戏的英军骨架、长枪、顺子手部和园区。
-function makeCounterDuel(T,engine,{foot,actors}){
+function makeCounterDuel(T,engine,{foot,actors,options={}}){
 const a=engine,cam=a.cam,V=(...v)=>new T.Vector3(...v),pi=Math.PI,{min,max,sin,cos}=Math;
 const cl=x=>min(1,max(0,x)),s=x=>(x=cl(x),x*x*(3-2*x)),blend=(a,b,k)=>a+(b-a)*k
 const lastView={p:cam.position.clone(),q:cam.quaternion.clone(),angle:cam.fov,lens:cam.userData.lens}
@@ -754,7 +754,7 @@ function episode(i){
  [114,.19,1.511,1.512,-.377,.351,-.411,.033,57],
  [131,.137,1.447,1.061,-.322,.221,-.501,.004,61]
  ])
- const shake=(i>=34?Math.exp(-(i-34)/3.7):0)*.65+(i>=76?Math.exp(-(i-76)/4.8):0)
+ const shake=options.bob===0?0:(i>=34?Math.exp(-(i-34)/3.7):0)*.65+(i>=76?Math.exp(-(i-76)/4.8):0)
  const eye=w(ox+.004*shake*sin(i*2.4),oy+fl(ox,ol)+.011*shake*cos(i*1.93)+.018*sin(i*.56)*win(-9,-1,11,26),ol)
  const aim=w(tx+.011*shake*cos(i*2.013),ty+.016*shake*sin(i*1.67),tz)
  view(eye,aim,fov)
@@ -792,7 +792,7 @@ function episode(i){
  dao.actor.position.addScaledVector(goal,win(28,34,40,48))
  dao.actor.updateMatrixWorld(true)
  let crash=win(33,34,34.6,39)
- dao.flash.intensity=crash*.25
+ dao.flash.intensity=options.flash===0?0:crash*.25
  dao.flash.position.copy(dao.actor.worldToLocal(contact.clone())).add(V(.027,.04,.021))
  for(const part of filings){
   const {tri,speed,burst,length,life,drift}=part,age=i-33.3-burst
@@ -829,7 +829,7 @@ function episode(i){
  cam.updateMatrixWorld(true)
  const hit=contact.clone().project(cam)
  uni.strike.value.set(.5+.5*hit.x,.5+.5*hit.y)
- uni.sweep.value=.95*win(33.11,34.07,34.39,36.6)
+ uni.sweep.value=options.flash===0?0:.95*win(33.11,34.07,34.39,36.6)
  return [zfocus,k]
 }
 

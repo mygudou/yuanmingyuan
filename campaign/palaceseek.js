@@ -1,6 +1,6 @@
 // 福海到行殿。每件事只活在当前这条路上，绕行、错过或不接手都不锁住主线。
 // 位置由存档路段的折线测算；道具避开路中、路障、水下和陡坡，不给引路增加碰撞。
-function makePalaceSeek({T,props,nav,streets,sound}){
+function makePalaceSeek({T,props,nav,streets,sound,personFactory}){
   const {sin,cos,abs,PI,hypot,atan2,min,max,exp}=Math;
   const V=(...v)=>new T.Vector3(...v),clamp=(a,l,h)=>min(h,max(l,a));
   const red=0xb02e1f,ebony=0x42291e,wood=0x82441f,bronze=0xa2622b,gold=0xe8af4d,blue=0x24477b,white=0xfff4da;
@@ -39,6 +39,7 @@ function makePalaceSeek({T,props,nav,streets,sound}){
   function reset(task,route){
     run=null;
     if(horse)horse.g.removeFromParent();
+    for(const w of watches)w?.group.removeFromParent();
     stage.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});
     stage.clear();spans=[];total=0;
     const build=task&&({107:bank,130:medicine,142:mount,154:cart,167:pipe,179:tea})[task.id];
@@ -90,58 +91,132 @@ function makePalaceSeek({T,props,nav,streets,sound}){
     return V(x,y,z).applyAxisAngle(V(0,1,0),g.rotation.y).add(g.position)
   }
 
-  // 湖墙有两盏摆灯。光斑和判定同相，错过空当仍可蹲下、放烟或从暗处绕行。
+  // 湖墙夜巡（虚构）。判定取提灯人的灯芯在地上的投影。
+  // 纸灯、衣袖和一张贴地的光晕各建一次。读档只重新采样岸坡。
+  const watches=[];
+  function makeWatch(i){
+    const group=new T.Group(),carrier=sub(group),arm=sub(carrier,.206,1.34,.42);
+    const man=personFactory(670+i,{role:'duty',job:'empty',age:i?54:29,level:1});
+    carrier.add(man.g);
+    const f=V();
+    man.g.userData.storyHold=(side,limb)=>{
+      if(side===1)limb.wrist.copy(arm.position)
+    };
+    const lantern=sub(arm,0,.129,.52);
+    const make=makeGardenModeler(T,new T.MeshBasicMaterial({vertexColors:true}));
+    make(arm,({post})=>post(0x93602e,0,.05,.16,.019,.026,.862,1.32));
+    // A bamboo cage, a red paper seam and two tassels frame the flame.
+    const wick=make(lantern,({post,orb,box})=>{
+      post(0x9a6236,0,-.059,0,.015,.019,.154);
+      orb(0xffdf89,0,-.346,0,.205,.249,.205);
+      for(const y of [-.129,-.552]){
+        post(0x713115,0,y,0,.158,.143,.066);
+        post(0xe49837,0,y-.014,0,.161,.152,.015)
+      }
+      for(let j=0;j<8;j++){
+        const a=j*PI/4;post(j%2?0xbf5823:0xa13d1c,.192*cos(a),-.345,.192*sin(a),.009,.009,.244)
+      }
+      box(0x983621,0,-.341,.203,.068,.213,.007);
+      for(const j of [-1,1]){
+        post(0xb63520,j*.11,-.669,0,.013,.023,.218);
+        post(0xeea333,j*.11,-.633,0,.019,.019,.043)
+      }
+    });
+    wick.material.toneMapped=false;
+    const fire=thresholdHalo(T,lantern);fire.position.y=-.34;
+    const c=document.createElement('canvas');c.width=c.height=128;
+    const ctx=c.getContext('2d'),fade=ctx.createRadialGradient(64,64,0,64,64,64);
+    for(const [t,col] of [[0,'#fff4b9ce'],[.27,'#ffd570ab'],[.51,'#ffaf5180'],[.72,'#ff8d3834'],[1,'#f6702300']])fade.addColorStop(t,col);
+    ctx.fillStyle=fade;ctx.fillRect(0,0,128,128);
+    const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;
+    const size=12,diameter=6.8;
+    const ground=new T.PlaneGeometry(size,size,26,26).rotateX(-PI/2);
+    map.repeat.set(size/diameter,size/diameter);
+    const material=new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,
+      blending:T.AdditiveBlending,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-2});
+    const pool=mesh(group,ground,material,0,0,0);
+    function place(q){
+      q.g.add(group);
+      const a=ground.attributes.position,yaw=q.g.rotation.y;
+      pool.position.z=q.r/2;
+      for(let k=0;k<a.count;k++){
+        const x=a.getX(k),z=a.getZ(k)+pool.position.z;
+        const h=nav.floor(q.x+x*cos(yaw)+z*sin(yaw),q.z-x*sin(yaw)+z*cos(yaw),q.y);
+        a.setY(k,clamp(h-q.y,-.72,.72)+.048)
+      }
+      a.needsUpdate=true;ground.computeBoundingSphere()
+    }
+    function pose(q,dt,t,z,face,step,raised){
+      const yaw=q.g.rotation.y,u=sin(yaw),v=cos(yaw);
+      const x=q.x+u*z,w=q.z+v*z;
+      carrier.position.set(0,nav.floor(x,w,q.y)-q.y,z);
+      carrier.rotation.y=face;
+      arm.position.y=1.27+.062*sin(step*4*PI)+raised*.43;
+      lantern.rotation.x=.11*sin(step*2*PI)+.06*sin(t*2.1);
+      man.pose({time:t,dt:dt||.016,speed:q.pace||0,phase:step,look:.12*sin(t*2),lower:0,turn:0});
+      const flutter=.91+.055*sin(t*15)+.03*cos(t*27);
+      fire.scale.setScalar(2.61*flutter);fire.material.opacity=.75*flutter;
+      material.opacity=flutter;material.color.setRGB(1,1-.73*raised,1-.82*raised);
+      // In parent space, including the sway of the paper on the pole.
+      f.copy(fire.position).applyQuaternion(lantern.quaternion).add(lantern.position)
+        .add(arm.position).applyQuaternion(carrier.quaternion).add(carrier.position);
+      map.offset.set(.5-(size*.5+f.x)/diameter,.5-(size*.5+pool.position.z-f.z)/diameter);
+      return {x:q.x+v*f.x+u*f.z,z:q.z-u*f.x+v*f.z,y:q.y+f.y,body:{x,z:w}}
+    }
+    return {group,place,pose}
+  }
   function bank(){
     const posts=[];
     for(const [i,t] of [.255,.68].entries()){
-      const q=site(total*t,i?-1:1,2.7);
+      const q=site(total*t,i?-1:1,3.26,.48);
       if(!q)continue;
-      const arm=sub(q.g,0,2.37,0);
-      assemble(q.g,(box,rod)=>{
-        box(ebony,0,1.22,0,.125,2.44,.125);
-        for(const y of [.18,.39,2.27,2.48])box(bronze,0,y,0,.16,.1,.16);
-        rod(wood,0,.11,0,.165,.22,0,0,.29)
-      });
-      assemble(arm,(box,rod)=>{
-        box(wood,0,0,.28,.08,.10,.85);
-        for(const y of [-.13,-.59])rod(ebony,0,y,.58,.23,.087);
-        for(const x of [-.15,.15])box(gold,x,-.36,.71,.023,.46,.023);
-        box(bronze,0,-.36,.42,.38,.46,.13)
-      });
-      light(arm,0,-.36,.58,0xffca62,.174,.26,.17);
-      const nd=q.r-.58;
-      const beam=mesh(arm,new T.CylinderGeometry(.17,1.64,hypot(1.98,nd),24,1,true),
-        new T.MeshBasicMaterial({transparent:true,color:0xffc676,opacity:.119,depthWrite:false}),0,-1.35,.58+nd*.5);
-      beam.rotation.x=-atan2(nd,1.98);
-      const pool=light(arm,0,-2.32,q.r,0xffab44,1.91,.097,2.27);
-      pool.material.transparent=true;pool.material.opacity=.50;pool.material.depthWrite=false;
-      q.arm=arm;q.pool=pool;q.index=i;posts.push(q)
+      q.actor=watches[i]??=makeWatch(i);q.actor.place(q);
+      q.index=i;q.step=0;q.exposure=0;q.alarm=0;posts.push(q)
     }
     if(!posts.length)return;
     let passed=0,seen=false;
+    const smooth=t=>(t=clamp(t,0,1),t*t*(3-2*t));
     return (dt,s)=>{
       const out={};
       for(const q of posts){
-        const a=1.14*sin(s.clock*1.54+q.index*2.84),{arm,pool}=q;
-        arm.rotation.y=a;
-        const x=q.x+q.r*sin(q.g.rotation.y+a),z=q.z+q.r*cos(q.g.rotation.y+a);
-        const ground=nav.floor(x,z,q.y);
-        pool.visible=abs(ground-q.y)<.38;
-        pool.position.y=ground+.022-q.y-2.37;
-        if(q.done)continue;
         const u=(s.p.x-q.b.x)*q.b.dx+(s.p.z-q.b.z)*q.b.dz;
-        if(abs(s.progress-q.d)<16&&u<3){
-          const open=abs(a)>.71;
-          out.slow=true;out.hint=open?'灯已转开 · 过堤':s.ride?'巡灯扫堤 · 伏低或等灯转开':'巡灯扫堤 · 蹲下或等灯转开';
-          if(!seen&&distance(s.p,{x,z})<1.90&&pool.visible&&!s.crouch&&!s.duck&&!s.smoke&&visible(s.p,q,1.9)){
-            seen=true;out.toast='灯光扫到了衣角 · 哨兵有了防备';sound.play('bell',q.hand*.6)
+        if(q.done&&u>12){q.g.visible=false;continue}
+        q.g.visible=true;
+        // The second keeper lingers at the edge of the road a little longer.
+        const phase=(s.clock+2.65+q.index*4.1)%(q.index?11.9:10.65);
+        const stride=smooth(phase/2.7)-smooth((phase-5.1)/2.25);
+        const z=stride*(q.r-.72);
+        const face=q.hand*PI*(smooth((phase-4.35)/1.19)-smooth((phase-(q.index?10.7:9.45))/1.2));
+        const dz=z-(q.zLast??z);
+        const planted=Math.floor(q.step*2);
+        q.step+=abs(dz)/1.31;q.zLast=z;q.pace=abs(dz)/(dt||.016);
+        if(Math.floor(q.step*2)>planted&&distance(q,s.p)<14)sound.play('boot',q.hand*.61,{distance:distance(q,s.p)});
+        if(q.alert)q.alarm=min(1,q.alarm+dt*3.55);
+        const lamp=q.actor.pose(q,dt,s.clock,z,face,q.step,q.alarm);
+        if(q.done)continue;
+        // The guide can still be finding its way back to a missed
+        // signpost after a detour. Use the actual lane here.
+        const lateral=(s.p.z-q.b.z)*q.b.dx-(s.p.x-q.b.x)*q.b.dz;
+        if(u>-16&&u<3.6&&abs(lateral)<12){
+          const d=distance(s.p,lamp),touch=distance(s.p,lamp.body)<(s.ride?1.23:.78);
+          const light=d<(s.crouch||s.duck?1.87:2.26)&&visible(s.p,lamp,0);
+          const shade=s.obscured(s.p,lamp),danger=touch||light&&!shade;
+          q.exposure=clamp(q.exposure+(danger?dt:-2.5*dt),0,1);
+          const near=abs(u)<6.5,wide=abs(lateral)>3.6&&d>3.12;
+          out.slow=!wide&&u<1.6;
+          if(!seen&&(s.bullet||q.exposure>=(s.crouch?.78:.53)||touch)){
+            seen=q.alert=true;out.raised=true;
+            out.toast='铜铃响了 · 斜桥已有防备';out.line='巡夜人|斜桥！有人往水边去了！';
+            sound.play('bell',q.hand*.6)
           }
+          const away=phase>=5.1&&phase<(q.index?10.7:9.45)&&distance(lamp,q.b)>2.62&&z<1.72;
+          out.hint=seen?'往斜桥去 · 当心桥哨':danger?'脚边亮了 · 退开':u>1.6?'':wide?'已绕到暗处':
+            shade?'借烟走，别碰着人':!near?'巡灯往复 · 也能绕到暗处':away?'灯光移开了':'等他提灯走远，或绕过亮处';
         }
-        if((u>=3&&abs(s.progress-q.d)<15)||s.progress>q.d+12){
+        if(u>=3.6||s.progress>q.d+12){
           q.done=true;passed++;
-          if(passed===posts.length&&!seen&&distance(s.p,q)<12){
-            Object.assign(out,{toast:'巡灯没照见人 · 堤路畅通',reward:true,line:'顺子|好，岸上还当我在西湾。'})
-          }
+          if(!seen&&passed===posts.length)Object.assign(out,{toast:'巡灯没照见人 · 堤路畅通',reward:true,line:'顺子|好，岸上还当我在西湾。'});
+          else if(!seen)out.line='顺子|还有一盏。'
         }
       }
       return out
@@ -199,9 +274,7 @@ function makePalaceSeek({T,props,nav,streets,sound}){
   }
   // 遇到生人就跑。过快靠近会惊动白马，再给一次沿路追上的机会。
   // 沿主路跑动时用实地高度算四蹄落点，不用移动一尊静态马像。
-  function mount(){
-    if(typeof X8A!=='function')return;
-    const start=site(total*.194,1,1.85,.83);if(!start)return;
+  function courser(){
     if(!horse){
       horse=X8A(3);horse.g.name='空鞍 · 失散的白马';
       // This is an independent instance. The player horse shares its textures,
@@ -220,6 +293,12 @@ function makePalaceSeek({T,props,nav,streets,sound}){
         }
       }
     }
+    return horse
+  }
+  function mount(){
+    if(typeof X8A!=='function')return;
+    const start=site(total*.194,1,1.85,.83);if(!start)return;
+    courser();
     const g=horse.g;stage.add(g);g.visible=true;
     let m=start.d,phase='wait',tries=0,calm=0,target=start.d,turned=start.g.rotation.y;
     const {x,z,y}=start;
@@ -366,11 +445,9 @@ function makePalaceSeek({T,props,nav,streets,sound}){
       for(let i=0;i<7;i++)box(i%2?wood:ebony,(i-3)*.169,.134,.79,.16,.17,.57,.19*sin(i),.024)
     });
     const plug=light(g,0,1.42,.45,0xff5b2e,.211,.211,.067);
-    const drops=[];
-    for(let i=0;i<12;i++){
-      const m=light(g,0,1.42,.49,0xb1e2fb,.032,.057,.027);
-      drops.push(m)
-    }
+    const stream=gardenRill(T,g,0,1.42,.451,1.18,.664,.156);
+    light(g,0,1.42,.412,0x231609,.188,.188,.028);
+    const drops=Array.from({length:4},()=>light(g,0,1.22,.47,0x91c6d2,.012,.036,.014));
     // A single animated strip above the kindling. Heat collapses into white
     // vapour when the jet reaches the wood, then fades out in the draught.
     const uniforms={clock:{value:0},age:{value:0}};
@@ -407,18 +484,27 @@ function makePalaceSeek({T,props,nav,streets,sound}){
       const out={};
       if(t)t=min(5,t+dt);
       else if(d<32&&visible(s.p,q,1.42)){
-        if(s.progress<q.d+4){out.hint='射破铜管红塞 · 放水压住火头';out.slow=d<18}
+        const {origin,direction}=s.aim;
+        const x=center.x-origin.x,z=center.z-origin.z;
+        const ahead=x*direction.x+z*direction.z,side=z*direction.x-x*direction.z;
+        if(s.progress<q.d+4&&(ahead>0||s.progress<q.d)){
+          const off=abs(side)>.21*ahead;
+          out.hint=off?(side>0?'往右看':'往左看')+' · 射破铜管红塞放水':'射破铜管红塞 · 放水压住火头';
+          out.slow=d<18
+        }
         if(struck(s.bullet,center,.38)){
-          sound.play('block',q.hand*.38);sound.play('oar',q.hand*.38);
+          sound.play('outflow',q.hand*.38);
           t=.001;plug.visible=false;out.reward=true;out.toast='余水浇灭了火把 · 纵火队调头';
           out.line='顺子|还剩这一口水，够了。'
         }
       }
+      if(t)stream(t,min(1,(4.65-t)*.72));
       for(const [i,m] of drops.entries()){
-        const u=(i/drops.length+s.clock*(t?2.02:1.59))%1;
-        m.visible=(t||i<4)&&t<4;
-        m.scale.setScalar(t?.069:.025);m.scale.z*=t?1.97:.8;
-        m.position.set((t?.54:.047)*sin(i*17)*u,1.42-u*u*1.26,.53+u*(t?.83:.19))
+        m.visible=!t;
+        if(t)continue;
+        const u=(i/drops.length+s.clock*.986)%1;
+        m.position.set(.039*sin(i*17),1.229-u*u*1.08,.494+u*.092);
+        m.scale.y=.011+.041*u
       }
       uniforms.clock.value=s.clock;uniforms.age.value=t;flame.visible=t<2.31;
       return out
@@ -479,5 +565,5 @@ function makePalaceSeek({T,props,nav,streets,sound}){
       return out
     }
   }
-  return {reset,tick:(dt,s)=>run?.(dt,s)}
+  return {reset,courser,tick:(dt,s)=>run?.(dt,s)}
 }

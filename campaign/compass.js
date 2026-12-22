@@ -22,7 +22,7 @@ function makeRouteDial(canvas,image){
    poly([0,0,-45,-60,45,-60]);fill('#ffedc726');
    c.save();c.rotate(-d.yaw);
    const pt=q=>[(q[0]-d.x)*zoom,(q[1]-d.z)*zoom];
-   if(!nav.waiting&&!d.use){
+   if(d.line&&!nav.waiting&&!d.use){
      c.beginPath();c.moveTo(0,0);for(const v of nav.trail)c.lineTo(...pt(v));
      stroke('#271d11dc',5.5);stroke('#ffcf59',2.9);
    }

@@ -150,10 +150,17 @@ function makeRout(T,layer,nav,personFactory,path,{cam,streets,sound,actors,clear
     hat(q);
   }
   // 过路人物不随任务点刷新。先在前方的园路选好一条真的能走的退路，
-  // 逆着人流经过，跑出视野或退入掩体后才回收。整个战役共用四个角色。
-  const passers=new Map(),takingRefuge=new T.Group();
+  // 逆着人流经过，跑出视野或退入掩体后才回收。整个战役共用六个角色。
+  const passers=new Map(),takingRefuge=new T.Group(),meet=makeRoadEncounter(T,takingRefuge);
   takingRefuge.name='残兵与流人';layer.add(takingRefuge);
   const specs={
+    sowar:['duty',35,'empty','在山石背后迷路的锡克骑兵'],
+    priest:['records',47,'empty','随军神父'],
+    thief:['gardener',27,'empty','偷拿铜炉的本地人'],
+    wounded:['duty',34,'empty','倒地讨饶的伤兵'],
+    merciful:['duty',23,'empty','故意看向湖面的哨兵'],
+    maid:['maid',24,'empty','箱后的宫女'],
+    lantern:['attendant',19,'empty','提灯找人的小太监'],
     guard:['duty',37,'empty','殿后的侍卫'],
     book:['records',52,'album','抢出文簿的书吏'],
     garden:['gardener',32,'basket','提筐避乱的花匠'],
@@ -172,6 +179,11 @@ function makeRout(T,layer,nav,personFactory,path,{cam,streets,sound,actors,clear
   function walker(role){
     if(passers.has(role))return passers.get(role);
     const [job,age,carry,name]=specs[role];
+    if(role==='wounded'||role==='merciful'){
+      const soldier=actors.soldier(role==='wounded'?14:16);
+      const g=soldier.root;g.name=name;g.visible=false;takingRefuge.add(g);
+      const q={g,role,soldier};passers.set(role,q);return q
+    }
     const a=personFactory(415+age*57,{role:job,age,job:'empty',level:role==='guard'?2:1});
     const g=a.g;g.name=name;g.visible=false;takingRefuge.add(g);
     const body=g.userData.pillion={lean:0,bank:0,twist:0};
@@ -193,6 +205,15 @@ function makeRout(T,layer,nav,personFactory,path,{cam,streets,sound,actors,clear
   }
   function act(q,dt){
     const {a,g,age,phase,speed,panic,body,arm}=q;
+    if(q.soldier){
+      const hurt=q.role==='wounded',m=q.meet?.state;
+      const avert=!hurt&&m?.seen&&!m.flared?min(1,m.wait*1.33):m?.spared?1:0;
+      g.position.set(q.x,q.y,q.z);g.rotation.y=q.dir+q.side*avert*1.41;
+      q.soldier.pose({time:age,move:clamp(speed/4,0,1),pitch:hurt?-.52:-.25-avert*.38,
+        trauma:3.2,down:hurt?1:0,wounded:hurt,stun:m?.mode==='fear'?.46:0,
+        plead:hurt?.38+.51*(m?.gesture||0)+.094*sin(age*3.25):0});
+      return
+    }
     const beat=sin(phase*2*PI),run=smooth(speed/3.8),ready=q.aim;
     const tremor=sin(age*4.17+q.seed);
     const bump=arm&&q.fired?max(0,1-(age-q.fired)/.39):0;
@@ -201,6 +222,7 @@ function makeRout(T,layer,nav,personFactory,path,{cam,streets,sound,actors,clear
     body.twist=.089*beat*run+.059*tremor-.19*ready;
     body.bank=.059*beat*run+.076*panic*q.side+.058*q.turn;
     g.position.set(q.x,q.y,q.z);g.rotation.y=q.dir;
+    if(q.meet)meet.pose(q);
     if(arm){
       arm.root.position.set(-.105+.033*run*beat,1.04+.309*ready+.025*tremor,.177-.115*ready);
       arm.root.rotation.set(.31*(1-ready),.78*(1-ready),-.082*(1-ready),'YXZ');
@@ -208,7 +230,7 @@ function makeRout(T,layer,nav,personFactory,path,{cam,streets,sound,actors,clear
     }
     const glance=arm?-.13*ready:q.side*.53*pulse(age,q.started===undefined?1.04:q.started+1.04,.84);
     a.pose({time:age+q.seed,dt,phase,speed,turn:q.turn,ground:q.ground,
-      lower:.13*panic+.027*tremor,look:glance+.17*q.turn+.066*tremor,speak:.15*panic+.07*run});
+      lower:.13*panic+.027*tremor+(q.meet&&q.role==='maid'&&!q.running?.167+.18*q.meet.state.gesture:0),look:glance+.17*q.turn+.066*tremor,speak:.15*panic+.07*run});
   }
   // 检查脚下每一步。前方有墙、深水、街垒或高差时就换另一条巷子。
   function corridor(origin,d,len){
@@ -241,13 +263,44 @@ function makeRout(T,layer,nav,personFactory,path,{cam,streets,sound,actors,clear
       id,hold,started:undefined,watch:0,running:false,distance:0,rest:0,step:0});
     q.stop=escape(q,d,12);
     if(gap(q,q.stop)<5)return;
-    q.g.visible=true;act(q,.016);
+    if(GardenEncounters.sites[id]?.[0]===role)meet.bind(q);
+    q.g.visible=true;act(q,.016);return true
   }
   // 不在拐弯处正中摆人。沿主路插值，再往路肩找落脚点。两侧可各自
   // 因为地形、封路或邻近战斗取消，既不用随机刷点也不挤占玩家通道。
+  // Pick a straight stretch with a full sightline from the approach,
+  // two clear shoulders and a checked escape on the figure's own side.
+  function encounter(task,p,role){
+    const lanes=[];
+    for(let i=task.approach+1;i<=task.i;i++){
+      const [x,z]=path[i-1],[u,v]=path[i],len=hypot(u-x,v-z);
+      if(len>=18)lanes.push({x,z,len,d:atan2(u-x,v-z)})
+    }
+    for(const {x,z,len,d} of lanes.sort((a,b)=>b.len-a.len)){
+      for(const share of [.62,.49,.74,.36,.82,.122,.181,.064]){
+        const spot=point(x+sin(d)*len*share,z+cos(d)*len*share);
+        if(gap(p,spot)<22||gap(task,spot)<13)continue;
+        for(const side of [-1,1]){
+          const at=corridor(spot,d+side*PI/2,2.24);
+          if(gap(spot,at)<1.18)continue;
+          // The little lamp disappears behind the near lip of the
+          // embankment. Put the bearer on the level shoulder of the path.
+          if(role==='lantern'&&Math.abs(spot.y-at.y)>.21)continue;
+          const approach=corridor(spot,d+PI,12);
+          if(gap(approach,spot)<10||!nav.line(approach.x,approach.z,at.x,at.z,.14,approach.y))continue;
+          if(send(role,at,d+PI,side,task.id,.95)){
+            const q=passers.get(role);
+            q.dir=d+PI;q.exit=d+PI+side*.27;
+            q.stop=escape(q,q.exit,12);return
+          }
+        }
+      }
+    }
+  }
   function schedule(task,p,restart){
+    meet.reset();
     for(const q of passers.values()){
-      if(restart||task.id===111||gap(q,p)>100||gap(q,p)>39&&offscreen(q))q.g.visible=false;
+      if(q.soldier||restart||task.id===111||gap(q,p)>100||gap(q,p)>39&&offscreen(q))q.g.visible=false;
       else if(q.g.visible&&q.id!==task.id){
         q.started=q.age;q.running=true;
       }
@@ -256,6 +309,9 @@ function makeRout(T,layer,nav,personFactory,path,{cam,streets,sound,actors,clear
     if(id===0){
       if(actors&&clearShot)send('guard',point(670.88,1225.64),.73,1,id,1.85);
       return;
+    }
+    if(GardenEncounters.sites[id]){
+      encounter(task,p,GardenEncounters.sites[id][0]);return
     }
     if(id<2||id===111||task.obj==='royal'||task.kind==='sneak'||task.dark||!task.i)return;
     const water=/河|湖|渡|码头|柳|水|湾|汀|溪|海|岸|池|桥/.test(task.name);
@@ -395,12 +451,44 @@ function makeRout(T,layer,nav,personFactory,path,{cam,streets,sound,actors,clear
       }
     }else {q.speed=0;q.rest+=dt}
     const stride=1.32+1.06*smooth((q.speed-.85)/2.59);
-    q.phase=(q.phase+walked/(q.a.size*stride))%1;
+    q.phase=(q.phase+walked/((q.soldier?1:q.a.size)*stride))%1;
   }
-  function crossing(dt,p,foes){
+  function watch(q,dt,p,far,player){
+    const a=angle(q,p),height=q.y+(q.role==='wounded'?.53:q.role==='maid'?1.23:1.43);
+    const visible=far<24&&!offscreen(q)&&Math.abs(gaze.y)<1.06&&nav.line(p.x,p.z,q.x,q.z,.1,p.y)&&
+      clearShot(gaze.set(p.x,player.eye,p.z),vec.set(q.x,height,q.z));
+    const watch=visible&&Math.abs(turn(-a-player.yaw))<.22&&
+      Math.abs(player.pitch-atan2(player.eye-height,far))<.23;
+    const m=q.meet.tick(dt,{far,visible,still:p.speed<.24,aim:watch&&player.aim,shot:player.shot});
+    if(m.line&&m.called!==m.line&&visible&&player.speak(m.line,m.mode==='fear'?1.14:2.29)){
+      m.called=m.line;m.heard=m.mode
+    }
+    if(m.away||far<3.6){
+      if(!m.away){m.away=true;if(m.mode==='waiting')m.mode='pass'}
+      if(m.seen&&!m.recorded){player.remember?.(m);m.recorded=true}
+      if(q.role==='wounded'||q.role==='merciful'&&m.mode!=='fled'){
+        // Leave one man on the ground and the other at his post.
+        if(far>38)q.g.visible=false;
+        else act(q,dt);
+        return true
+      }
+      q.started=q.age;q.running=true;q.shock=m.mode==='fled'?2:0;
+      m.away=true;return false
+    }
+    if(far>35)return true;
+    if(q.role!=='wounded')q.dir+=turn(a-q.dir)*(1-exp(-dt*4.7));
+    q.panic=.09+.86*m.gesture;
+    q.aim=q.arm?.096+.37*(1-m.gesture):0;
+    q.delay+=dt;
+    if(far<23||q.delay>.12){act(q,q.delay);q.delay=0}
+    return true
+  }
+  function crossing(dt,p,foes,player){
     for(const q of passers.values()){
       if(!q.g.visible)continue;
       const far=gap(p,q);q.age+=dt;
+      if(q.meet&&!q.running&&watch(q,dt,p,far,player))continue;
+      if(q.meet)q.meet.state.gesture*=exp(-dt*2.8);
       // Distant tableaux should still be there if the player stops to explore.
       if(q.started===undefined&&(far>(q.arm?19:24)||far>8&&offscreen(q))){
         if(far>58)continue;
@@ -445,9 +533,9 @@ function makeRout(T,layer,nav,personFactory,path,{cam,streets,sound,actors,clear
       q.g.visible=true;runners.push(q);pose(q,.016,p);
     }
   }
-  function tick(dt,p,foes=[]){
+  function tick(dt,p,foes=[],player){
     if(dt<=0)return;
-    crossing(dt,p,foes);
+    crossing(dt,p,foes,player);
     if(!root.visible)return;
     time+=dt;
     let visible=false;
@@ -539,5 +627,28 @@ function makeRout(T,layer,nav,personFactory,path,{cam,streets,sound,actors,clear
     }
     view(cam,t/4);
   }
-  return {reset,tick,view,take};
+  function pressure(p){
+    if(event!==0&&event!==1)return 0;
+    let crowd=0;
+    for(const q of runners){
+      if(!q.g.visible)continue;
+      const x=q.x-p.x,z=q.z-p.z;
+      if(x*sin(p.dir)-z*cos(p.dir)>.02)crowd+=max(0,1-hypot(x,z)/1.52)
+    }
+    return min(1,crowd)
+  }
+  // The actual runner in the front rank. Restore his arm swing on an
+  // interrupted pickup too, before any reset reuses this character.
+  function carryGun(reach){
+    const q=cache[0];
+    if(!q?.g.visible||event!==0)return;
+    const data=q.g.userData,body=data.storyHold;
+    data.storyHold=(sign,limb)=>{
+      body(sign,limb);
+      if(sign>0)reach(q.g,limb)
+    };
+    pose(q,.001);
+    return ()=>{data.storyHold=body}
+  }
+  return {reset,tick,view,take,pressure,encounter:meet.status,carryGun,get scatter(){return root}};
 }

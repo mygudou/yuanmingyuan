@@ -9,7 +9,7 @@ function journey(directory=path.resolve(__dirname,fs.existsSync(path.join(__dirn
 }
 function group(events,tag,fn=()=>1){return events.reduce((r,e)=>{const k=tag(e);r[k]=Math.round(((r[k]||0)+fn(e))*1e5)/1e5;return r},{})}
 function summarize(dir){
- const {route,events,chapters,traveled,meters,royal}=journey(dir);
+ const {route,events,chapters,traveled,meters,royal,full,spans=[]}=journey(dir);
  // onFoot now controls pace on approach. Riding is a choice from the
  // bridge until the release at 109, then from the far bank to the reunion.
  const hitch=events.findIndex(t=>t.id===4);
@@ -28,7 +28,11 @@ function summarize(dir){
  const follow=steps.reduce((s,e)=>s+e.meters/(e.group==='escort'?4.37:2.34),0)-ford/2.34;
  const ride=steps.reduce((s,e)=>s+e.meters/(e.group==='foot'?2.34:4.37),0)-ford/2.34;
  const byKind=group(steps.filter(e=>e.device),e=>e.device);
- const stats={route:route.length,meters,ford,stages:steps.length,chapters:chapters.length,events:events.length,royal,travel:group(steps,e=>e.group,e=>e.meters),
+ const planned=steps.reduce((n,s)=>n+s.foes,0);
+ // One possible off-camera reinforcement per chapter. The previous file
+ // can still be visible during a crossing, including its retiring members.
+ const peak=2*(1+Math.max(...steps.map(t=>t.count)));
+ const stats={surveyMeters:full,filmed:spans.reduce((s,e)=>s+e.meters,0),transfers:spans.length,planned,peak,ceiling:planned+chapters.length,route:route.length,meters,ford,stages:steps.length,chapters:chapters.length,events:events.length,royal,travel:group(steps,e=>e.group,e=>e.meters),
    foes:group(steps,e=>e.group,e=>e.foes),waves:group(steps,e=>e.group,e=>e.waves),encounters:steps.filter(e=>e.foes).length,stations:byKind,
    nominal:{walkThenRide:Math.round(follow),rideWhenPossible:Math.round(ride)}};
  return {stats,steps,chapters}

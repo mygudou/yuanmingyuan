@@ -23,7 +23,7 @@ for(const dt of [1/144,1/60,.04,.08]){
    let max=0,t=0;
    for(;t<2&&jump.active;t+=dt){
      if(t===0||t>.4&&t<.43)assert.equal(jump.takeoff(p,horse),false);
-     jump.tick(dt);jump.step(p,dt,Math.PI/2,horse?4.37:2.34,horse,false,-Infinity);
+     jump.tick(dt);jump.step(p,dt,Math.PI/2,horse?4.37:2.34,horse,-Infinity);
      max=Math.max(p.y,max)
    }
    assert.equal(jump.active,false,JSON.stringify({item,p,t}));
@@ -34,3 +34,24 @@ for(const dt of [1/144,1/60,.04,.08]){
  }
 }
 console.log('64 jump, cover, ceiling, water and terrace scenarios passed');
+const fuse=vm.runInNewContext(fs.readFileSync(__dirname+'/../campaign/breakout.js','utf8')+'\ngardenFusePath');
+for(const dt of [1/144,1/60,.04,.08])for(const riding of [true,false]){
+  for(const side of [0,1.72,2.12,-2.12])for(const timing of ['go','early','stay']){
+    const {p,jump}=fixture(),crossing=fuse();
+    let result='',pressed=false;
+    const pace=riding?4.37:2.34,reach=riding?2.64:1.85;
+    for(let t=0;t<5&&!result;t+=dt){
+      if(!pressed&&timing!=='stay'&&8-p.x<=(timing==='go'?reach:6)){
+        pressed=true;jump.takeoff(p,riding)
+      }
+      jump.tick(dt);jump.step(p,dt,Math.PI/2,pace,riding,-Infinity);
+      result=crossing(8-p.x,side,p.y)
+    }
+    assert.equal(result,Math.abs(side)>2?'around':timing==='go'?'over':'caught',JSON.stringify({dt,riding,side,timing}))
+  }
+}
+const edge=fuse();
+assert.equal(edge(.05,1.95,0),'');
+assert.equal(edge(-.4,2.22,.6),'caught');
+assert.equal(edge(.24,.6,0),'');
+console.log('96 次同骑与步行，跳早、踩中、跨过、侧绕和帧间擦桶通过');

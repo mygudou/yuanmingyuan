@@ -1,15 +1,6 @@
-// 五次岔路上的发现。跟随脚本编号，既不占用主线的交互键，也不改存档。
-// 路程只用于布景；判断玩家有没有看见、踩到、打到，均用实际世界坐标。
-function makeWaterTrail({T,props,nav,streets,sound}){
- const {hypot,atan2,sin,cos,PI,min,max,abs}=Math;
- const root=new T.Group(),cache={};
- root.name='追马 · 从鱼池到长虹';root.visible=false;props.add(root);
- const vec=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
- const wood=0x733b20,dark=0x311f18,red=0xb6240d,gold=0xe5ac52,iron=0x34302c,cream=0xfff1c5;
- const solid=new T.MeshStandardMaterial({vertexColors:true,roughness:.72,metalness:.1});
- const lit=new T.MeshBasicMaterial({vertexColors:true}),dim=new T.MeshBasicMaterial({color:0x8a3f23});
+function makeGardenModeler(T,solid){
  // Bake fittings, wear and fastenings into the same draw call, once per game.
- function model(base,paint,material=solid){
+ return function model(base,paint,material=solid){
    const pos=[],col=[],norm=[];
    function add(g,c,x,y,z,rx=0,ry=0,rz=0){
      const C=new T.Color(c),a=g.attributes.position,b=g.attributes.normal;
@@ -29,7 +20,81 @@ function makeWaterTrail({T,props,nav,streets,sound}){
    for(const [name,array] of [['position',pos],['normal',norm],['color',col]])g.setAttribute(name,new T.Float32BufferAttribute(array,3));
    const m=new T.Mesh(g,material);m.receiveShadow=material===solid;base.add(m);return m
  }
- let active,route;
+}
+
+// A single dynamic buffer for the stream, spindrift and broken
+// reflections. Local +Z is the outlet. The leading edge takes half a
+// second to hit the floor, the tail dies away after the gate shuts.
+function gardenRill(T,parent,x,y,z,drop,throwZ,radius){
+  const {cos,sin,max,min,PI}=Math;
+  const water=new T.BufferGeometry(),a=new Float32Array(3*3*1230),hue=new Float32Array(a.length);
+  const points=new T.BufferAttribute(a,3),colours=new T.BufferAttribute(hue,3);
+  water.setAttribute('position',points);water.setAttribute('color',colours);
+  const jet=new T.Mesh(water,new T.MeshBasicMaterial({vertexColors:true,transparent:true,
+    opacity:.441,depthWrite:false,side:T.DoubleSide,toneMapped:false}));
+  jet.material.forceSinglePass=true;
+  jet.position.set(x,y,z);jet.frustumCulled=false;jet.visible=false;parent.add(jet);
+  let n;
+  function vertex(x,y,z,k){
+    a[n]=x;hue[n++]=k*k*.887;
+    a[n]=y;hue[n++]=k*.973;
+    a[n]=z;hue[n++]=.158+.827*k
+  }
+  const count=29,bands=13,rim=Array.from({length:bands+1},()=>[]);
+  const clamp=k=>max(0,min(1,k));
+  return (age,pressure=1)=>{
+    jet.visible=age>0&&pressure>0;
+    if(!jet.visible)return;
+    n=0;
+    const head=clamp(age/.481),fall=head*head,scale=.57+.43*pressure;
+    let X=0,Y=0,Z=0;
+    for(let i=0;i<=count;i++){
+      const u=head*i/count,r=radius*(1-.38*u+.165*sin(u*13-age*11)*u)*pressure;
+      X=.093*sin(age*12-u*5)*u*u;Y=-drop*u*u;Z=u*throwZ*scale;
+      const turn=u*26-18*age;
+      let ax,ay,az,ak,px,py,pz,pk;
+      for(let j=0;j<=bands;j++){
+        const angle=PI*2*j/bands,v=angle*3+turn;
+        const width=r*(1+.153*u*cos(v)+.054*sin(angle*5-turn*.63)),dx=width*cos(angle),dy=width*sin(angle);
+        const x=X+dx,y=Y+dy*(1-u),z=Z+dy*u;
+        const old=rim[j],k=.322+.127*sin(angle)+.086*cos(v)+.62*max(0,sin(3*angle+7*u+.91*sin(turn+angle)))**6;
+        if(i&&j){
+          vertex(ax,ay,az,ak);vertex(px,py,pz,pk);vertex(x,y,z,k);
+          vertex(ax,ay,az,ak);vertex(x,y,z,k);vertex(old[0],old[1],old[2],old[3])
+        }
+        [ax,ay,az,ak]=old;px=x;py=y;pz=z;pk=k;old[0]=x;old[1]=y;old[2]=z;old[3]=k
+      }
+    }
+    for(let i=0;i<188;i++){
+      const u=(age*(2.05+.49*sin(i*1.74))+i*.2357)%1,f=2.39996*i,v=sin(i*17.94);
+      const splash=i>=72;
+      if(splash&&fall<1||!splash&&u>head)continue;
+      const skid=i>164,w=radius*(.032+.046*(v+1))*(1-.83*u)*scale;
+      const r=radius*(splash?(.7+u*(3.1+v)):1+u*(1.41+v));
+      const x=cos(f)*r+(splash?X:0),z=(splash?Z:throwZ*scale*u)+r*sin(f);
+      const y=splash?-drop+.012+(skid?0:u*(1-u)*drop*(.78+.65*v)):-u*u*drop;
+      const k=.83+.17*v;
+      vertex(x-w,y,z,k);vertex(x,y+w,z+w,k);
+      if(skid)vertex(x-.234*r*sin(f),y+.002,z+.274*r*cos(f),k);
+      else if(splash)vertex(x+w+.05*u*cos(f),y+(.12-u*.24)*scale,z+.028*sin(f),k);
+      else vertex(x+w,y+.176*u*drop,z-.076*throwZ,k)
+    }
+    water.setDrawRange(0,n/3);points.needsUpdate=colours.needsUpdate=true
+  }
+}
+
+// 六次岔路上的发现。跟随脚本编号，既不占用主线的交互键，也不改存档。
+// 路程只用于布景；判断玩家有没有看见、踩到、打到，均用实际世界坐标。
+function makeWaterTrail({T,props,nav,streets,sound,cam,personFactory,options={}}){
+ const {hypot,atan2,sin,cos,PI,min,max,abs}=Math;
+ const root=new T.Group(),cache={};
+ root.name='追马 · 从鱼池到长虹';root.visible=false;props.add(root);
+ const vec=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
+ const wood=0x733b20,dark=0x311f18,red=0xb6240d,gold=0xe5ac52,iron=0x34302c,cream=0xfff1c5;
+ const solid=new T.MeshStandardMaterial({vertexColors:true,roughness:.72,metalness:.1});
+ const lit=new T.MeshBasicMaterial({vertexColors:true}),dim=new T.MeshBasicMaterial({color:0x8a3f23});
+ const model=makeGardenModeler(T,solid);
+ let active,route,visit=null,barrier=null,haul=null,slide=null;
  function spot(at,side=0){
    let u=at;
    for(let i=1;i<route.length;i++){
@@ -48,7 +113,15 @@ function makeWaterTrail({T,props,nav,streets,sound}){
        const b=spot(at+step,offset+n);
        return b&&abs(b.y-a.y)<.14&&nav.clear(b.x,b.z,a.y,.23)&&streets.free(b.x,b.z,.23)
      }))continue;
-     base.position.set(a.x,a.y,a.z);base.rotation.y=a.yaw;return a
+     base.position.set(a.x,a.y,a.z);base.rotation.y=a.yaw;return {...a,m:at+step,side:offset}
+   }
+ }
+ // Measure on the current road. The old fixed distances could leave a
+ // cistern beyond the bridge or the lanterns buried at an inside corner.
+ function along(base,ratio,side,half){
+   for(const drift of [0,-.09,.09,-.17,.17,-.24,.24]){
+     const a=place(base,route.at(-1).m*(ratio+drift),side,half);
+     if(a)return a
    }
  }
  const dist=(a,b)=>hypot(a.x-b.x,a.z-b.z);
@@ -101,7 +174,7 @@ function makeWaterTrail({T,props,nav,streets,sound}){
    })
  }
  function lightTrial(base,set){
-   const a=place(base,76,0,1.65);if(!a)return;
+   const a=place(base,route.at(-1).m-72,0,1.68)||along(base,.42,0,1.68);if(!a)return;
    let held=0,solved=false;
    for(const l of set)l.light.material=lit;
    return (dt,s)=>{
@@ -117,13 +190,13 @@ function makeWaterTrail({T,props,nav,streets,sound}){
        const r=s.aim.distanceSqToPoint(target);
        if(r<best&&aimed(s,target,.49+min(d,18)*.007)){choice=i;best=r}
      }
-     if(solved||d>26||(s.progress>81&&choice<0))return;
+     if(solved||d>26||(s.progress>a.m+5&&choice<0))return;
      held=choice===2?held+dt:0;
      if(held>=.38){
        solved=true;set[0].light.material=set[1].light.material=dim;sound.play('bell');
        return win('认出御前的提灯','顺子|白穗！是马尾拴的。往常都是我剪。')
      }
-     return {slow:d>3&&s.progress<76,hint:choice===2?'白穗 · 稳住准星':choice>=0?'红穗是幌子 · 再瞧旁边':'三盏灯 · 瞄住白穗那一盏'}
+     return {slow:d>3&&s.progress<a.m,hint:choice===2?'白穗 · 稳住准星':choice>=0?'红穗是幌子 · 再瞧旁边':'三盏灯 · 瞄住白穗那一盏'}
    }
  }
 
@@ -213,7 +286,10 @@ function makeWaterTrail({T,props,nav,streets,sound}){
    },lit)
  }
  function reflection(base,seal){
-   const a=place(base,68,-2.24,.97);if(!a)return;
+   // The old mark fell on the rails. Seek the dry shoulder beyond
+   // the bridge first, then look farther along the same walk.
+   const a=place(base,route.at(-1).m-41.5,-2.24,.97)||along(base,.63,2.1,.97)||along(base,.32,1.68,.97);
+   if(!a)return;
    seal.visible=false;
    const target=base.localToWorld(vec(0,1.19,-.124));
    let t=0;
@@ -275,11 +351,11 @@ function makeWaterTrail({T,props,nav,streets,sound}){
    const muzzle=base.localToWorld(flash.position.clone());
    const origin=spot(4);
    barrel.visible=true;flash.visible=tracer.visible=shutter.visible=false;
-   let time=0,beat=0,done=false,trail=0,smoke=0;
+   let time=0,beat=0,done=false,trail=0;
    const numbers='一二三四五六七八九';
    return (dt,s)=>{
      if(done){
-       trail-=dt;tracer.visible=trail>.055;flash.visible=trail>0;
+       trail-=dt;tracer.visible=options.flash!==0&&trail>.055;flash.visible=options.flash!==0&&trail>0;
        return
      }
      const d=dist(s.p,a);
@@ -287,7 +363,6 @@ function makeWaterTrail({T,props,nav,streets,sound}){
        done=true;barrel.visible=flash.visible=false;shutter.visible=true;sound.play('stone');
        return win('枪口偏了 · 趁机过堤','顺子|这一枪，你就甭想打出来了。')
      }
-     if(s.smoke)smoke=4;else smoke-=dt;
      if(!time){
        if(s.progress<2&&dist(s.p,origin)>1.85)return {hint:'堤上长枪 · 数到九就伏低'};
        if(d>28)return
@@ -295,19 +370,19 @@ function makeWaterTrail({T,props,nav,streets,sound}){
      time+=dt;
      const count=min(9,1+Math.floor(time/.39));
      if(count!==beat){beat=count;if(beat<9)sound.play('step',.21)}
-     flash.visible=true;flash.scale.setScalar(.51+.076*beat+.118*cos(time*16));
+     flash.visible=true;flash.scale.setScalar(options.flash===0?.51:.51+.076*beat+.118*cos(time*16));
      if(beat<9)return {slow:true,hint:'数到'+numbers[beat-1]+' · '+(s.ride?'第九下伏低':'第九下蹲伏或闪避')};
      done=true;
      const chest=vec(s.p.x,s.p.y+(s.ride?2.14:1.36),s.p.z);
-     const hidden=smoke>0||!visible(muzzle,chest),evaded=hidden||s.crouch||s.duck||s.dodge;
+     const hidden=s.obscured(muzzle,chest)||!visible(muzzle,chest),evaded=hidden||s.crouch||s.duck||s.dodge;
      sound.play('enemy',.59);
      if(!hidden){
        chest.y+=evaded?.28:.086;
        const end=base.worldToLocal(chest);
        tracer.position.lerpVectors(flash.position,end,.5);
        tracer.scale.z=end.distanceTo(flash.position);
-       tracer.lookAt(base.localToWorld(end));tracer.visible=true;
-       trail=.147;flash.scale.setScalar(2.27);sound.play('pass',-.46)
+       tracer.lookAt(base.localToWorld(end));tracer.visible=options.flash!==0;
+       trail=.147;flash.visible=options.flash!==0;flash.scale.setScalar(2.27);sound.play('pass',-.46)
      }
      if(evaded)return win(hidden?'长枪丢了准头':'第九声 · 躲过冷枪','顺子|十，十一，十二。快走！');
      return {toast:'子弹擦肩 · 当心堤上长枪'}
@@ -350,7 +425,7 @@ function makeWaterTrail({T,props,nav,streets,sound}){
    return {jar,spark,spray}
  }
  function snuff(base,{jar,spark,spray}){
-   const a=place(base,122,-1.84,.52);if(!a)return;
+   const a=along(base,.56,-1.84,.52)||along(base,.59,1.2,.49);if(!a)return;
    const target=base.localToWorld(vec(0,1.414,0));
    jar.visible=true;spark.visible=spray.visible=false;
    let left=9,running=false,done=false,splash=0;
@@ -381,20 +456,249 @@ function makeWaterTrail({T,props,nav,streets,sound}){
      if(left<=0){
        done=true;spark.visible=false;sound.play('enemy',-.6);
        if(d<26)return {toast:'副捻烧尽 · 快去截主捻'}
-     }else if(d<28&&(s.progress<131||aimed(s,target,1.1))){
-       return {slow:d>3&&s.progress<122,hint:(d<2.91?'用枪托砸碎蓝缸':'击碎蓝缸浇灭火捻')+' · '+Math.ceil(left)+' 秒'}
+     }else if(d<28&&(s.progress<a.m+9||aimed(s,target,1.1))){
+       return {slow:d>3&&s.progress<a.m,hint:(d<2.91?'用枪托砸碎蓝缸':'击碎蓝缸浇灭火捻')+' · '+Math.ceil(left)+' 秒'}
      }
    }
  }
 
- const scenes={43:[lanterns,lightTrial],57:[tracks,chase],69:[mirror,reflection],80:[slit,twelve],92:[cistern,snuff]};
+ // The tackle returns the free end to the path BEFORE the wheel. Carry
+ // the marked part forward to lower the gate. A pawl holds each notch.
+ function sluice(base){
+   const brass=0xdca156,oak=0x97542b,twine=0xf6c67b;
+   const man=personFactory(512,{role:'duty',job:'empty',age:53,level:1});
+   const wheel=new T.Group(),gate=new T.Group(),peg=new T.Group();
+   wheel.position.set(0,1.006,.305);base.add(wheel,gate,peg,man.g);
+   model(base,({box,post,add})=>{
+     for(const i of [-1,1]){
+       box(dark,i*.51,.06,.13,.23,.16,1.29);
+       box(oak,i*.51,.73,.14,.131,1.42,.14);
+       post(brass,i*.51,1.193,.249,.035,.035,.143,PI/2);
+       for(const y of [.21,.75,1.31])box(brass,i*.51,y,.14,.15,.058,.184);
+       for(const y of [.21,1.31])post(iron,.51*i,y,.238,.017,.017,.038,PI/2);
+       box(wood,i*.366,.074,.95,.06,.13,1.56);
+       box(oak,i*.349,.094,1.17,.036,.083,1.12);
+       for(let j=0;j<3;j++)box(brass,.371*i,.083,.488+.486*j,.063,.139,.048)
+     }
+     box(dark,0,.04,.89,.68,.069,1.74);
+     box(oak,0,1.43,.14,1.28,.121,.16);
+     post(iron,0,1.006,.131,.069,.069,.578,PI/2);
+     // The last of the water in the brass housing still has pressure.
+     post(0x382720,0,.41,-.196,.262,.262,.222,PI/2);
+     add(new T.TorusGeometry(.258,.045,8,25),brass,0,.41,-.076);
+     box(oak,0,.714,.141,1.018,.08,.138)
+   });
+   model(wheel,({box,add,post})=>{
+     add(new T.TorusGeometry(.309,.041,6,28),brass,0,0,0);
+     for(let j=0;j<4;j++)box(oak,0,0,0,.042,.62,.056,j*PI/4);
+     for(let j=0;j<13;j++){
+       const a=j*2*PI/13;
+       post(iron,.305*cos(a),.305*sin(a),.039,.016,.018,.025,PI/2)
+     }
+     post(oak,0,0,.011,.127,.127,.11,PI/2);
+     post(brass,0,0,.085,.095,.095,.041,PI/2);
+     post(red,0,.305,.112,.045,.051,.233,PI/2)
+   });
+   model(gate,({box,post})=>{
+     for(let j=-3;j<=3;j++)box(j%2?wood:oak,j*.113,.376,.064,.109,.61,.073);
+     for(const y of [.601,.194]){
+       box(brass,0,y,.094,.82,.056,.042);
+       for(const i of [-1,1])post(iron,.32*i,y,.123,.017,.017,.023,PI/2)
+     }
+   });
+   model(peg,({box,add,post})=>{
+     post(oak,0,.343,0,.061,.104,.842);
+     for(const y of [.107,.501,.743])post(brass,0,y,0,.087,.092,.047);
+     post(dark,0,.601,0,.125,.125,.12);
+     add(new T.TorusGeometry(.12,.023,5,18),twine,0,.604,0,PI/2);
+     for(const d of [-1,1])box(wood,.103*d,.038,0,.148,.158,.221)
+   });
+   const cord=()=>model(base,({post})=>post(twine,0,0,0,.014,.014,1));
+   const line=cord(),tail=cord(),sleeve=new T.Group(),toggle=new T.Group();
+   base.add(sleeve,toggle);
+   model(toggle,({post})=>{
+     post(red,0,0,0,.025,.024,.252);
+     for(const d of [-1,1]){
+       post(brass,0,d*.119,0,.03,.03,.021);
+       for(let i=0;i<2;i++)post(twine,0,d*(.073+i*.012),0,.026,.026,.01)
+     }
+   });
+   const hand=new T.Mesh(BDA(0),new T.MeshStandardMaterial({vertexColors:true,color:0xebaf8a,
+     roughness:.78,emissive:0x391c11}));
+   sleeve.add(hand);
+   model(sleeve,({post})=>{
+     post(0x1d393b,0,.379,0,.093,.052,.731);
+     post(0xd7c59b,0,.009,0,.052,.044,.019);
+     post(0xcb8c42,0,.03,0,.055,.055,.009)
+   });
+   const water=gardenRill(T,base,0,.42,-.025,.342,1.43,.173);
+   return {wheel,man,line,tail,peg,gate,sleeve,toggle,hand,water}
+ }
+ function divert(base,{man,wheel,line,tail,peg,water,gate,sleeve,toggle,hand}){
+   const a=place(base,route.at(-1).m-70.46,1.98,.61)||along(base,.5,1.98,.61)||along(base,.52,1.54,.51);
+   if(!a)return;
+   base.updateMatrixWorld(true);
+   const side=Math.sign(a.side);
+   const state=visit={x:a.x,z:a.z,at:a.m,invited:false,available:false,pulling:false,draw:0,done:false,released:0};
+   const eye=base.localToWorld(vec(0,1.03,.24)),world=vec(),local=vec();
+   function height(x,z){
+     world.set(x,0,z).applyMatrix4(base.matrixWorld);
+     const y=nav.floor(world.x,world.z,a.y)-a.y;
+     return abs(y)<.36?y:0
+   }
+   const drum=vec(-.064*side,1.006,.401),up=vec(0,1,0),axis=vec();
+   const knot=vec(),grip=new T.Quaternion().setFromUnitVectors(up,vec(.49,-.62,.76).normalize());
+   const q=new T.Quaternion(),ground=vec();
+   function setSpan(m,start,end){
+     m.position.lerpVectors(start,end,.5);axis.subVectors(end,start);
+     m.scale.y=axis.length();m.quaternion.setFromUnitVectors(up,axis.normalize())
+   }
+   const postX=.91*side-a.side,postZ=7.46;
+   peg.position.set(postX,height(postX,postZ),postZ);
+   const roller=peg.position.clone().add(vec(.122*side,.604,0));
+   const anchor=peg.position.clone().add(vec(-.122*side,.604,0));
+   setSpan(line,drum,roller);
+   let pawl=0,reach=0,since=0,high=0,heldAt=0;
+   const person=man.g;
+   person.position.set(-side*.856,height(-side*.856,.21),.21);
+   person.rotation.y=side*.652;
+   const wrist=vec(),lower=vec();
+   person.userData.storyHold=(sign,limb)=>{
+     // The worker holds the side of the frame with the hand next to it.
+     const hold=sign===side?wrist:lower;
+     limb.wrist.lerp(hold,.96)
+   };
+   gate.position.z=-.332;
+   const flow=dt=>{
+     const t=state.draw*5.8;
+     wheel.rotation.z=t;
+     gate.position.y=.56*(1-state.draw);
+     wrist.set(.213*side,1.231-.071*state.draw,.213);
+     lower.set(-.219*side,1.035+.235*sin(reach*PI),.42);
+     if(state.done)since+=dt;
+     water(since,min(1,(4.71-since)/1.49));
+   };
+   // Keep the player on the free side of the tackle even if they go
+   // straight towards the man. The path itself stays clear in both directions.
+   barrier=(x,z,ride)=>{
+     const l=-a.dz*(x-a.x)+a.dx*(z-a.z),w=-a.dx*(x-a.x)-a.dz*(z-a.z);
+     if(abs(w)>9||abs(l)>3)return true;
+     const pad=ride?.527:.413;
+     return !(abs(l)<.63+pad&&w>-.41-pad&&w<.774+pad||
+        hypot(l-person.position.x,w-person.position.z)<pad+.265||
+        hypot(l-postX,w-postZ)<pad+.107)
+   };
+   // Slide along the face of the frame toward the road when a rider
+   // aiming for the route marker clips the worker or the post. A manual
+   // sidestep, turning away, backing up or jumping stays under player control.
+   slide=(p,heading,ds,move)=>{
+     if(sin(heading)*a.dx-cos(heading)*a.dz<.694)return false;
+     const offset=side*ds;
+     return move(p.x+offset*a.dz,p.z-offset*a.dx)
+   };
+   function tie(){
+     knot.set(0,-.108,0).applyQuaternion(toggle.quaternion).add(toggle.position);
+     setSpan(tail,anchor,knot)
+   }
+   // Keep the red wooden toggle in the same palm on foot and on horseback.
+   // Compute the end of the rope after the character has taken its stance.
+   const handQ=new T.Quaternion().setFromUnitVectors(up,vec(.4,.21,-.88).normalize());
+   haul=(avatar,animate)=>{
+     const data=avatar.g.userData,{storyHold,storyGrip}=data;
+     data.storyHold=(sign,limb,pole)=>{
+       if(sign>0)return storyHold?.(sign,limb,pole);
+       limb.wrist.copy(limb.shoulder);
+       limb.wrist.x-=.11;limb.wrist.y-=.209;limb.wrist.z+=.421-.101*state.draw;
+       pole.set(-.52,-.83,-.26)
+     };
+     data.storyGrip=(sign,palm,rig,index)=>{
+       if(sign>0)return storyGrip?.(sign,palm,rig,index);
+       palm.quaternion.copy(handQ);
+       const digits=rig.tools[index]?.mesh?.morphTargetInfluences;
+       if(digits){digits.fill(0);digits[4]=.943}
+       palm.localToWorld(toggle.position.set(.01,-.077,.009));
+       base.worldToLocal(toggle.position);
+       avatar.g.getWorldQuaternion(q);
+       toggle.quaternion.copy(base.quaternion).invert().multiply(q);toggle.rotateZ(-.208);
+       tie()
+     };
+     try{animate()}finally{data.storyHold=storyHold;data.storyGrip=storyGrip}
+   };
+   sleeve.visible=false;flow(0);
+   return (dt,s)=>{
+     const d=dist(s.p,a);
+     if(d>36){
+       state.available=state.pulling=sleeve.visible=false;
+       if(state.done&&since<4.72)flow(dt);
+       return
+     }
+     // Projection on the actual gate axis, independent of any change of
+     // navigation waypoint. Standing still or pacing backwards buys nothing.
+     local.set(s.p.x,s.p.y,s.p.z);base.worldToLocal(local);
+     const near=d<15&&visible(s.aim.origin,eye),along=-local.z;
+     const help=!state.done&&!s.combat&&near&&along>=-6.8&&along<7.78&&d<9.14;
+     state.available=help&&!s.busy;
+     const draw=state.available&&s.held('KeyU')&&!s.held('Aim')&&!s.held('Fire');
+     if(draw&&!state.pulling){
+       sound.play('rustle',.28*side);
+       heldAt=state.draw;high=along
+     }
+     if(!draw&&state.pulling&&!state.done)state.released++;
+     state.pulling=draw;
+     if(draw){
+       state.draw=min(1,max(state.draw,heldAt+(along-high)/3.12));
+       const lock=Math.floor(state.draw*5);
+       if(lock>pawl&&lock<5)sound.play('ratchet',side*.45);
+       pawl=lock
+     }
+     const finish=state.draw>=1&&!state.done;
+     if(finish){
+       state.done=true;state.available=state.pulling=false;
+       sound.play('sluice',side*.5)
+     }
+     flow(dt);
+     man.pose({time:s.clock,dt,phase:0,speed:0,turn:0,lower:.073+.086*state.draw,look:.12*sin(s.clock*1.62)-.67*side,speak:near?.19:0});
+     reach=max(0,min(1,reach+(draw?dt*5.32:-dt*5.82)));
+     const grasp=reach*reach*(3-2*reach),first=s.first;
+     const tx=postX-.225*side,tz=6.69-state.draw*3.12;
+     ground.set(tx,height(tx,tz)+.056,tz);
+     const carrying=first&&reach>0&&!s.busy&&!s.held('Aim')&&!s.held('Fire');
+     // Bring the sleeve out from below frame. Keep it folded inside the
+     // post on approach to prepare the hands before the player's first pull.
+     sleeve.visible=carrying||!state.done&&d<23;
+     sleeve.scale.setScalar(carrying?1:.001);
+     if(!carrying)sleeve.position.copy(roller);
+     if(carrying){
+       const multiplier=min(1,cam.aspect/.998),jolt=.013*cos(2*PI*state.draw*5);
+       local.set(.256*multiplier,-.127-.33*(1-grasp)+jolt,-.532+.081*state.draw);
+       sleeve.position.copy(local).applyMatrix4(cam.matrixWorld);
+       base.worldToLocal(sleeve.position);
+       q.copy(base.quaternion).invert();
+       sleeve.quaternion.copy(q).multiply(cam.quaternion).multiply(grip);
+       hand.morphTargetInfluences[4]=.33+grasp*.624;
+       toggle.position.set(.013,-.071,.008).applyQuaternion(sleeve.quaternion).add(sleeve.position);
+       toggle.quaternion.copy(q).multiply(cam.quaternion);toggle.rotateZ(.235);toggle.rotateX(.233)
+     }else if(!draw){
+       toggle.position.lerp(ground,since>0||reach>0?min(1,dt*14):1);
+       toggle.rotation.set(0,0,PI/2)
+     }
+     tie();
+     if(finish)return {gate:true,line:'水法匠|听，水往火捻那头去了。',toast:'捻根湿了　·　多了十二秒'};
+     if(!state.invited&&near){
+       state.invited=true;sound.play('clasp',.4*side);
+       return {line:'水法匠|小兄弟，搭把手！替我拽住闸绳。'}
+     }
+   }
+ }
+
+ const scenes={43:[lanterns,lightTrial],57:[tracks,chase],69:[mirror,reflection],80:[slit,twelve],92:[cistern,snuff],166:[sluice,divert]};
  function reset(task,points){
-   root.visible=false;active=null;route=null;
+   root.visible=false;active=null;route=visit=barrier=haul=slide=null;
    const id=task?.id,entry=scenes[id];
    if(!entry||!points?.length)return;
    route=points;
    if(!cache[id]){
-     const base=new T.Group();root.add(base);
+     const base=new T.Group();base.name=({43:'鱼池 · 认灯',92:'桥头 · 副捻',166:'水法房 · 闸绳'})[id]||'路旁 · '+id;root.add(base);
      cache[id]={base,set:entry[0](base)}
    }
    const {base,set}=cache[id];
@@ -402,5 +706,5 @@ function makeWaterTrail({T,props,nav,streets,sound}){
    active=entry[1](base,set);
    root.visible=!!active
  }
- return {reset,tick(dt,s){return active?.(dt,s)}}
+ return {reset,free:(x,z,ride)=>!barrier||barrier(x,z,ride),get haul(){return haul},get slide(){return slide},get visit(){return visit},tick(dt,s){return active?.(dt,s)}}
 }

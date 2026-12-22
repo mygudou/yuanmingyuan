@@ -1,39 +1,132 @@
 function makePreferences(key){
- const defaults={difficulty:1,narration:0,sensitivity:1,bob:1,aid:1,fx:1,sound:1,pace:1,vis:1};
+ const defaults={difficulty:1,toggle:0,subtitles:0,captions:0,flash:1,narration:0,inner:1,sensitivity:1,bob:1,aid:0,assist:0,line:0,access:0,mini:0,fx:1,sound:1,ring:1,photo:0,pace:1,vis:1};
  let values={...defaults};
  const cfg={
-   difficulty:['交战强度','低','标准','险境'],sensitivity:['转向灵敏度','低','标准','高'],bob:['行进晃动','关','开'],aid:['敌军标记','关','开'],
-   narration:['本机朗读对白','关','开'],sound:['环境与战斗音','关','开'],vis:['画面精度','流畅','自动','精细'],fx:['开火镜头后坐','低','标准']
+   difficulty:['交战强度','低','标准','险境'],
+   toggle:['持续动作','按住','点按切换'],subtitles:['字幕字号','标准','大','特大'],captions:['声音字幕','关','开'],
+   flash:['枪火与受伤闪光','关','开'],sensitivity:['转向灵敏度','低','标准','高'],bob:['镜头晃动','关','开'],aid:['敌军标记','关','开'],assist:['无障碍 · 轻微吸附','关','开'],
+   access:['无障碍 · 安全路段自动行进','关','开'],line:['引路金线','关','开'],mini:['小地图','关','开'],
+   inner:['顺子的心里话','关','开'],narration:['本机朗读对白','关','开'],sound:['环境与战斗音','关','开'],ring:['紧张时耳鸣与耳闷','关','开'],photo:['1860 照片 · 蛋白印相','关','开'],vis:['画面精度','低配 · 流畅','自动','精细'],fx:['开火镜头后坐','低','标准']
  };
- try{const data=JSON.parse(localStorage.getItem(key));if(data)for(let k in defaults)if(Number.isInteger(data[k])&&cfg[k]?.[data[k]+1])values[k]=data[k]}catch{}
+ try{
+   const data=JSON.parse(localStorage.getItem(key));
+   if(data){
+     for(const k in defaults)if(Number.isInteger(data[k])&&cfg[k]?.[data[k]+1])values[k]=data[k];
+     // Before the redesign there was no independent aim preference.
+     if(values.difficulty===0&&data.assist===undefined)values.assist=1
+   }
+ }catch{}
+ if(values.difficulty===2)values.assist=values.aid=values.mini=values.line=0;
  const vm=window.speechSynthesis;
  const list=()=>vm?.getVoices?.().filter(x=>x.localService&&/^(zh[-_]CN|cmn)/i.test(x.lang))||[];
- function read(text){
+ let readingQuestion=null;
+ function quietQuestion(){
+   if(!readingQuestion)return;
+   readingQuestion=null;
+   if(vm&&(vm.speaking||vm.pending))vm.cancel()
+ }
+ // Preserve the recorded scenes. Only the new, unvoiced exchanges
+ // on the road use the local reader when the player has enabled it.
+ function ask(words){read('咸丰|'+words,false,true)}
+ function read(text,inward=false,question=false){
    if(!values.narration||!text||document.hidden||!window.SpeechSynthesisUtterance)return;
+   if(inward&&(!values.inner||vm?.speaking||vm?.pending))return;
    const [name,words]=text.split('|');
-   if(!words||name==='咸丰')return;
+   if(!words||name==='咸丰'&&!question)return;
    const choices=list();if(!choices.length)return;
    const v=new SpeechSynthesisUtterance(words);
-   const older=['梁守义','周砚白','安师父','老魏','孙师傅','沈槐','罗平'].includes(name);
+   const older=question||['梁守义','周砚白','安师父','老魏','孙师傅','沈槐','罗平'].includes(name);
    const voice=choices.find(x=>new RegExp(older?'Grandpa|爷爷|Reed|Li-mu':'Rocko|Eddy|Tingting','i').test(x.name))||choices[0];
-   v.voice=voice;v.lang=voice.lang;v.rate=older?.91:1;v.pitch=older?.87:name==='小石头'?1.14:.99;v.volume=.84;
-   if(vm.speaking||vm.pending)vm.cancel();vm.speak(v)
+   v.voice=voice;v.lang=voice.lang;v.rate=older?.91:1;v.pitch=older?.87:name==='小石头'?1.14:.99;v.volume=inward?.46:.84;
+   readingQuestion=null;
+   if(vm.speaking||vm.pending)vm.cancel();
+   if(question){
+     readingQuestion=v;
+     v.onend=v.onerror=()=>{if(readingQuestion===v)readingQuestion=null}
+   }
+   vm.speak(v)
  }
- function stop(){if(values.narration&&vm&&(vm.speaking||vm.pending))vm.cancel()}
+ function stop(){readingQuestion=null;if(values.narration&&vm&&(vm.speaking||vm.pending))vm.cancel()}
  function options(parent,onChange){
    const note=(text,cls='')=>{const el=document.createElement('p');el.textContent=text;el.className=cls;parent.append(el);return el};
    for(const [k,[label,...states]] of Object.entries(cfg)){
      if(k==='narration'&&!list().length)continue;
      const p=note(label,'riderOpt');const b=document.createElement('button');p.append(b);b.type='button';
-     b.setAttribute('data-story-control','');b.textContent=states[values[k]]+'  ›';
-     b.onclick=()=>{const n=values[k]=(values[k]+1)%states.length;b.textContent=states[n]+'  ›';onChange(k,n);
+     b.setAttribute('data-story-control','');b.dataset.rule=k;if(['assist','mini','aid','line'].includes(k))b.disabled=values.difficulty===2;b.textContent=states[values[k]]+'  ›';
+     b.setAttribute('aria-label',label+'，'+states[values[k]]);
+     b.onclick=()=>{const n=values[k]=(values[k]+1)%states.length;if(k==='difficulty'){
+         values.assist=+(n===0);
+         for(const key of ['mini','aid','line']){
+           const other=parent.querySelector('[data-rule="'+key+'"]');
+           if(n===2)values[key]=0;
+           if(other){other.disabled=n===2;other.textContent=cfg[key][values[key]+1]+'  ›';other.setAttribute('aria-label',cfg[key][0]+'，'+cfg[key][values[key]+1])}
+         }
+         const assist=parent.querySelector('[data-rule="assist"]');
+         if(assist){assist.disabled=n===2;assist.textContent=cfg.assist[values.assist+1]+'  ›';assist.setAttribute('aria-label',cfg.assist[0]+'，'+cfg.assist[values.assist+1])}
+       }
+       b.textContent=states[n]+'  ›';onChange(k,n);
+       b.setAttribute('aria-label',label+'，'+states[n]);
        try{localStorage.setItem(key,JSON.stringify(values))}catch{}
-       if(k==='narration'&&n)read('顺子|我叫陈长生。')
+       if(k==='narration'){if(n)read('顺子|我叫陈长生。');else quietQuestion()}
      }
    }
-   note('险境中敌军枪法更准，体力恢复更慢。按住 F 仍可辅助瞄准。','source');
+   note('点按切换时，点一下保持，再点一下松开。可逐个按下几处，暂停会全松开。摇杆松手停，开枪和答话仍只点一下。','source');
+   note('低配减少远烟、倒影和阴影。行殿陈设随首次入殿的画质载入，刷新后可重选。','source');
+   note('选「低」，停步收枪，哨兵会挪开眼。歇一阵能慢慢养伤。标准和险境要用布条，先躲开枪口。','source');
+   note('险境里，长枪一响就可能引来追兵。布条少，放过烟得多等一阵。蹲着走，绕开灯下。','source');
+   note('F 屏息稳手。轻微吸附只在三十米、三度以内放宽准星。险境关闭吸附。','source');
    if(!list().length)note('未检测到设备自带的普通话语音，人物对白以字幕呈现。','source')
  }
  list();
- return {values,read,stop,options}
+ return {values,read,stop,ask,quietQuestion,options,togglePhoto(){
+    values.photo=1-values.photo;
+    try{localStorage.setItem(key,JSON.stringify(values))}catch{}
+    return !!values.photo
+ }}
+}
+
+// A tap can hold an action, never a choice or a shot. Keep the latch
+// separate from physical contacts (keyup, pointer capture and stick).
+function makeGardenHolds(options,release){
+ const held=new Set();
+ const motion=new Set(['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
+ const field=new Set(['Aim','KeyF','KeyH','KeyQ','KeyY','KeyL','KeyE','KeyU']);
+ const lower=new Set(['KeyC','ControlLeft','ControlRight']);
+ function accepts(code,m,bowing){
+   if(!m)return field.has(code)||motion.has(code)||bowing&&lower.has(code);
+   if(m.kind==='bank'||code.startsWith('Digit'))return false;
+   if(m.silent)return ['KeyE','KeyW','KeyD','KeyL','Fire'].includes(code);
+   if(m.kind==='flank'&&m.phase==='protect'&&['KeyL','KeyE','KeyC','KeyD','KeyA'].includes(code))return true;
+   if(code==='Fire'||m.phase==='question'||m.phase==='way'||m.phase==='weigh')return false;
+   if((m.phase==='hull'||m.phase==='mud')&&(code==='KeyA'||code==='KeyD'))return false;
+   // The first input of a new gesture can arrive before its label
+   // has painted. Wait for that first tick before pruning old keys.
+   return (m.age===0||m.keys.some(([k])=>k===code))&&
+     (field.has(code)||motion.has(code)||lower.has(code))
+ }
+ function drop(k){if(held.delete(k))release(k)}
+ function clear(){for(const k of held)drop(k)}
+ function down(code,m,bowing,analog,skip){
+   if(!options.toggle||analog||skip||!accepts(code,m,bowing))return true;
+   if(!m||m.kind==='murmur'||m.kind==='knock'||m.kind==='flank'){
+     const opposite={KeyW:'KeyS',KeyS:'KeyW',KeyA:'KeyD',KeyD:'KeyA',ArrowLeft:'ArrowRight',ArrowRight:'ArrowLeft',ArrowUp:'ArrowDown',ArrowDown:'ArrowUp'};
+     drop(opposite[code])
+   }
+   held.add(code);return true
+ }
+ function scene(m){
+   // A task can change the meaning of a key while it is still held.
+   // Keep explicit releases such as breathing out and lifting the latch.
+   // A tap on 抓稳 must not turn the next 护 button off, and the
+   // previous direction cannot answer the next gun or turn the horse.
+   if(m.kind==='flank'&&(m.braced||m.cuePhase!==m.phase||m.cuePart!==m.part))clear();
+   for(const k of held)if(!accepts(k,m,false))drop(k);
+   // In tap mode a player can choose the side by ear, without having
+   // to catch a half-second window with a second, precisely timed tap.
+   if(m.kind==='knock'&&(m.aligned||Math.abs(m.direction)>.998)||
+      m.kind==='murmur'&&(Math.abs(m.turn)>.998||m.close&&Math.abs(m.drift)<.108)){
+     drop('KeyA');drop('KeyD')
+   }
+ }
+ return {down,drop,clear,scene,has:k=>held.has(k),get keys(){return [...held]}}
 }

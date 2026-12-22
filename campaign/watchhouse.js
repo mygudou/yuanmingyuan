@@ -1,5 +1,43 @@
+// Same oiled paper and lattice seen from the path and from inside.
+function watchLattice(g,w,h,rand){
+  const a=g.createLinearGradient(0,h,0,0);a.addColorStop(0,'#f98c3b');a.addColorStop(.38,'#ac4e28');a.addColorStop(1,'#3e1b16');
+  g.fillStyle=a;g.fillRect(0,0,w,h);
+  for(let i=0;i<9000;i++){g.fillStyle='#251b1721';g.fillRect(rand()*w,rand()*h,2,11*rand())}
+  g.strokeStyle='#251410';g.lineWidth=8;
+  for(let i=0;i<4;i++)for(let j=0;j<6;j++){
+    const x=i*128,y=j*128;
+    g.strokeRect(x,y,128,128);g.strokeRect(x+39,y+39,50,50);g.beginPath();
+    for(const [px,py,tx,ty] of [[0,0,39,39],[128,0,89,39],[128,128,89,89],[0,128,39,89]]){
+      g.moveTo(x+px,y+py);g.lineTo(x+tx,y+ty)
+    }g.stroke()
+  }
+}
+
+function watchSilk(g,w,h,rand){
+  const wash=g.createLinearGradient(0,0,0,h);
+  for(const [at,c] of [[0,'#661916'],[.21,'#c4431b'],[.44,'#fea44c'],[.62,'#fb8c3f'],[.84,'#c84818'],[1,'#471f1a']])wash.addColorStop(at,c);
+  g.fillStyle=wash;g.fillRect(0,0,w,h);
+  for(let i=0;i<15;i++){
+    const y=i*h/14;
+    g.fillStyle='#4c23158f';g.fillRect(0,y,w,2);
+    g.fillStyle='#fffcd37a';g.fillRect(0,y+2,w,1)
+  }
+  for(let i=0;i<16;i++){
+    g.fillStyle='#662e1a52';g.fillRect(i*24-1,0,2,h)
+  }
+  for(let j=0;j<3500;j++){
+    g.fillStyle=rand()<.42?'#ffee9928':'#66181430';
+    g.fillRect(rand()*w,rand()*h,1+4*rand(),1)
+  }
+}
+function watchGlow(g){
+  const glow=g.createRadialGradient(64,64,3,64,64,63);
+  for(const [at,c] of [[0,'#fffaa8'],[.4,'#ff912586'],[1,'#eb693000']])glow.addColorStop(at,c);
+  g.fillStyle=glow;g.fillRect(0,0,128,128)
+}
+
 // 实时演出的值房与守门战共享场景和门框碰撞面。局部 +Z 为后墙。
-function makeWatchhouse(T,layer,actors,cam){
+function makeWatchhouse(T,layer,actors,cam,surfaces){
  const {sin,cos,max,min,PI}=Math,V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
  const X=1757,Y=0,Z=1645,center=V(X,Y,Z),stage=new T.Group();
  stage.name='值房 · 一纸遗诏';layer.add(stage);stage.position.copy(center);stage.visible=false;
@@ -17,10 +55,16 @@ function makeWatchhouse(T,layer,actors,cam){
  const cube=new T.BoxGeometry(1,1,1),plane=new T.PlaneGeometry(1,1),cache=new Map();
  let man,king,hat,flame,glow,bulb,fire,brush,ink,edict,shade,torch,letter,windowMat,painted=false,door=[],tears=0;
  let seed=987377;const rand=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
- function canvas(w,h,f){
+ // Both passes use the same immutable maps. Generate in small strips
+ // on the approach, or finish immediately if someone starts a replay.
+ function* canvas(name,w,h,draw){
+   const ready=surfaces.get(name);
+   if(ready){seed=ready.seed;return ready.map}
    const a=document.createElement('canvas');a.width=w;a.height=h;
-   f(a.getContext('2d'),w,h);const m=new T.CanvasTexture(a);
-   m.colorSpace=T.SRGBColorSpace;m.anisotropy=4;return m
+   yield* draw(a.getContext('2d'),w,h);
+   const map=new T.CanvasTexture(a);
+   map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+   surfaces.set(name,{map,seed});yield;return map
  }
  function material(c){
    if(typeof c!=='number')return c;
@@ -34,38 +78,27 @@ function makeWatchhouse(T,layer,actors,cam){
  function box(c,x,y,z,w,h,d,p=stage){const o=add(cube,c,x,y,z,p);o.scale.set(w,h,d);return o}
  function cyl(c,x,y,z,r,h,top=r,p=stage){return add(new T.CylinderGeometry(top,r,h,28),c,x,y,z,p)}
  const brass=0xba8148,coffee=0x4e2b22,umber=0x2a1916;
- function scene(){
-   const grain=canvas(1024,512,(g,w,h)=>{
+ function* scene(){
+   const grain=yield* canvas('grain',1024,512,function*(g,w,h){
      g.fillStyle='#834931';g.fillRect(0,0,w,h);
      for(let i=0;i<4400;i++){
+       if(i%700===0)yield;
        const v=rand(),x=rand()*w,y=rand()*h;
        g.beginPath();g.moveTo(x-220,y);g.bezierCurveTo(x-100,y+14*v,x+211,y-8,x+397,y+1);
        g.lineWidth=.25+v*1.36;g.strokeStyle=rand()<.46?'#301b1690':'#e29a5e25';g.stroke();
      }
    });
    const oak=new T.MeshStandardMaterial({map:grain,roughness:.68});
-   const tiles=canvas(1024,1024,(g,w,h)=>{
+   const tiles=yield* canvas('tiles',1024,1024,function*(g,w,h){
      for(let i=0;i<8;i++)for(let j=0;j<8;j++){
         g.fillStyle=['#978679','#8c7c70','#a19488','#a69585'][(rand()*4)|0];
         g.fillRect(128*i,128*j,126,126);g.fillStyle='#403831';g.fillRect(128*i,128*j+126,128,2);g.fillRect(128*i+126,128*j,2,128)
      }
-     for(let i=0;i<80000;i++){g.fillStyle=rand()>.5?'#362e241d':'#fff0da1d';g.fillRect(rand()*w,rand()*h,rand()*5,1.4)}
+     for(let i=0;i<80000;i++){if(i%8300===0)yield;g.fillStyle=rand()>.5?'#362e241d':'#fff0da1d';g.fillRect(rand()*w,rand()*h,rand()*5,1.4)}
    });
    tiles.wrapS=tiles.wrapT=T.RepeatWrapping;tiles.repeat.set(3.6,7.4);
    box(new T.MeshStandardMaterial({map:tiles,roughness:.74}),0,-.07,-10,18,.14,31);
-   const windowTex=canvas(512,768,(g,w,h)=>{
-     const a=g.createLinearGradient(0,h,0,0);a.addColorStop(0,'#f98c3b');a.addColorStop(.38,'#ac4e28');a.addColorStop(1,'#3e1b16');
-     g.fillStyle=a;g.fillRect(0,0,w,h);
-     for(let i=0;i<9000;i++){g.fillStyle='#251b1721';g.fillRect(rand()*w,rand()*h,2,11*rand())}
-     g.strokeStyle='#251410';g.lineWidth=8;
-     for(let i=0;i<4;i++)for(let j=0;j<6;j++){
-       const x=i*128,y=j*128;
-       g.strokeRect(x,y,128,128);g.strokeRect(x+39,y+39,50,50);g.beginPath();
-       for(const [px,py,tx,ty] of [[0,0,39,39],[128,0,89,39],[128,128,89,89],[0,128,39,89]]){
-         g.moveTo(x+px,y+py);g.lineTo(x+tx,y+ty)
-       }g.stroke()
-     }
-   });
+   const windowTex=yield* canvas('windowTex',512,768,function*(g,w,h){watchLattice(g,w,h,rand)});
    windowMat=new T.MeshBasicMaterial({map:windowTex});
    function panel(x,z,w,r=0,lit=true){
      const g=new T.Group();stage.add(g);g.rotation.y=r;g.position.set(x,0,z);
@@ -77,6 +110,10 @@ function makeWatchhouse(T,layer,actors,cam){
      return g
    }
    for(let i=-2;i<=2;i++){panel(i*1.48,4.35,1.48,0,abs(i)!==0);for(let side of [-1,1])panel(3.7*side,.6+i*1.5,1.5,PI/2)}
+   const silk=yield* canvas('shades',384,256,function*(g,w,h){watchSilk(g,w,h,rand)});
+   const shadePaper=new T.MeshBasicMaterial({map:silk});
+   const halo=yield* canvas('halo',128,128,function*(g){watchGlow(g)});
+   const haloMat=new T.SpriteMaterial({map:halo,opacity:.36,blending:T.AdditiveBlending,transparent:true,depthWrite:false});
    for(let side of [-1,1]){
      panel(side*2.67,-3.1,2.06);const d=panel(side*.825,-3.1,1.65,0,false);door.push(d);
      cyl(0x633325,side*1.7,1.8,-3.1,.106,3.6);
@@ -88,19 +125,45 @@ function makeWatchhouse(T,layer,actors,cam){
      }
      box(0x302625,side*4.42,3.84,-12,2.54,.29,18).rotation.z=side*.26;
      box(0x251f21,side*4.42,3.52,-12,2.76,.16,18);
-     for(let j=0;j<2;j++)box(oak,side*(3.17-j*.31),.36,-7.47-j*5.7,1.04,.72,1.55).rotation.y=side*.12;
+     // Close the narrow opening under each eave. From the courtyard
+     // there should be mortar and shadow beside the window, not sky.
+     box(coffee,side*4.034,1.912,-3.164,.838,3.871,.166);
+     box(0x522418,side*3.769,1.84,-3.209,.16,3.67,.18);
+     for(let j=0;j<2;j++){
+       if(side<0&&j===1)continue;
+       const chest=new T.Group();stage.add(chest);
+       chest.position.set(side*(3.284-j*.29),0,-7.39-j*5.7);
+       chest.rotation.y=side*(.082+.123*j);
+       box(oak,0,.337,0,1.04,.637,1.56,chest);
+       box(coffee,0,.518,0,1.076,.025,1.584,chest);
+       box(0x4c291a,0,.68,0,1.121,.071,1.654,chest);
+       for(const s of [-1,1]){
+         box(coffee,0,.362,s*.676,1.058,.673,.044,chest);
+         box(0x281e1a,0,.713,s*.676,1.131,.018,.044,chest)
+       }
+       box(brass,-side*.531,.527,0,.023,.167,.104,chest);
+       box(coffee,-side*.551,.52,0,.023,.042,.061,chest)
+     }
      for(let j=0;j<4;j++){
        const z=-6-j*3.69,x=3.72*side;cyl(0x2d1c15,x,3.16,z,.032,.88);
-       const m=new T.MeshBasicMaterial({color:0xf66e22});
-       add(new T.SphereGeometry(.217,16,14),m,x,2.87,z).scale.y=1.38;
-       for(const sign of [-1,1])cyl(umber,x,2.87+sign*.25,z,.126,.075);
+       add(new T.SphereGeometry(.217,24,18),shadePaper,x,2.87,z).scale.y=1.38;
+       for(const sign of [-1,1]){
+         cyl(umber,x,2.87+sign*.25,z,.126,.075);
+         cyl(brass,x,2.87+sign*.228,z,.141,.017)
+       }
+       cyl(0x8c2717,x,2.40,z,.053,.338,.023);
+       cyl(brass,x,2.527,z,.039,.037);
+       const light=new T.Sprite(haloMat);light.position.set(x,2.87,z);light.scale.setScalar(1.25);stage.add(light)
      }
    }
    box(oak,0,3.61,-3.1,7.6,1,.28);box(umber,0,4.03,.67,8,.21,8);
-   box(umber,0,3,-21,10,6,.2);
+   box(umber,0,1.895,-21,10,3.79,.2);
+   for(const face of [-1,1])box(0x251e1c,0,4.04,-21+face,10.74,.217,2.37).rotation.x=.421*face;
+   box(0x181419,0,4.505,-21,10.96,.169,.298);
+   box(0x321e14,0,3.546,-18.93,10.78,.12,.2);
    for(let i=-2;i<=2;i++)panel(i*1.68,-20.82,1.7,0,i!==0);
    for(let i=-2;i<=2;i++)box(0x392421,0,3.79,i*1.56,7.6,.24,.21);
-   const plume=canvas(256,256,(g,w,h)=>{
+   const plume=yield* canvas('plume',256,256,function*(g,w,h){
      let r=g.createRadialGradient(128,128,0,128,128,127);r.addColorStop(0,'#fff');r.addColorStop(.19,'#ffffff88');r.addColorStop(1,'#ffffff00');g.fillStyle=r;g.fillRect(0,0,w,h)
    });
    function pool(x,z,w,d,y=.008,k=.83){
@@ -115,33 +178,35 @@ function makeWatchhouse(T,layer,actors,cam){
    box(0xaf7438,.24,.666,1.951,1.81,.016,.032);
    box(oak,.6,.457,3.31,.64,.078,.53);
    for(let x of [.35,.86])for(let z of [3.13,3.51])box(coffee,x,.217,z,.086,.434,.08);
-   const letterTex=canvas(3072,2048,(g)=>{const w=1536,h=1024;g.scale(2,2);
-     g.fillStyle='#ebcd86';g.fillRect(0,0,w,h);
-     for(let i=0;i<60000;i++){g.fillStyle=rand()<.5?'#8c6f3b26':'#fff3d047';g.fillRect(rand()*w,rand()*h,2+5*rand(),1+rand())}
-     g.strokeStyle='#915026';g.lineWidth=5;g.strokeRect(54,38,w-108,h-76);g.strokeRect(66,50,w-132,h-100);
-     const lines=['朕死','無面目見祖宗於地下','自去冠冕','以髮覆面','任賊分裂朕屍','勿傷百姓一人'];
-     let temper=g.createLinearGradient(0,0,w,h);temper.addColorStop(0,'#4622115b');temper.addColorStop(.3,'#e6c08e34');temper.addColorStop(.52,'#c8a45a66');temper.addColorStop(1,'#a3592f4a');
-     g.fillStyle=temper;g.fillRect(0,0,w,h);
-     for(let i=0;i<31567;i++){g.strokeStyle=rand()<.4?'#5237141a':'#fffdc923';g.lineWidth=rand()*1.26+.33;let x=rand()*w,y=rand()*h;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+2,y+1,x+rand()*8,y+rand()*4-2);g.stroke()}
-     for(let j=0;j<=6;j++){
-       let x=1359-194*j;g.lineWidth=1.19;g.strokeStyle='#821c145e';g.strokeRect(x-94,91,192,837)
-     }
-     for(let [i,line] of lines.entries()){
-       g.textAlign='center';
-       [...line].forEach((j,k)=>{
-          g.save();g.translate(1346-194*i+rand()*14,176+k*96.+rand()*8);g.rotate(rand()*.11-.063);
-          g.font=(97+rand()*13)+'px "Xingkai SC","Kaiti SC","STKaiti",serif';
-          g.shadowColor='#251308a3';g.shadowBlur=2.4;g.fillStyle='#211910';g.scale(1+rand()*.122,.975);
-          g.fillText(j,0,0);g.restore()
-       })
-     }
-     g.fillStyle='#96291b';g.fillRect(142,747,137,148);g.strokeStyle='#ead69a';g.lineWidth=4;g.strokeRect(149,754,123,135);
-     g.fillStyle='#ead69a';g.font='63px "Kaiti SC",serif';g.textAlign='center';
-     for(const [j,ch] of [...'御筆之寶'].entries())g.fillText(ch,239-57*(j>>1),809+63*(j%2))
-     for(let j=0;j<20000;j++){g.fillStyle='#b186503b';g.fillRect(rand()*w,rand()*h,rand()*2.6+1,rand()*3+1)}
-   });
-   letter=add(plane,new T.MeshStandardMaterial({map:letterTex,roughness:1}),.32,.794,2.425);
-   letter.scale.set(.927,.62,1);letter.rotation.order='YXZ';letter.rotation.x=-PI/2;letter.rotation.y=.012;
+   if(actors){
+     const letterTex=yield* canvas('letterTex',3072,2048,function*(g){const w=1536,h=1024;g.scale(2,2);
+       g.fillStyle='#ebcd86';g.fillRect(0,0,w,h);
+       for(let i=0;i<60000;i++){if(i%8300===0)yield;g.fillStyle=rand()<.5?'#8c6f3b26':'#fff3d047';g.fillRect(rand()*w,rand()*h,2+5*rand(),1+rand())}
+       g.strokeStyle='#915026';g.lineWidth=5;g.strokeRect(54,38,w-108,h-76);g.strokeRect(66,50,w-132,h-100);
+       const lines=['朕死','無面目見祖宗於地下','自去冠冕','以髮覆面','任賊分裂朕屍','勿傷百姓一人'];
+       let temper=g.createLinearGradient(0,0,w,h);temper.addColorStop(0,'#4622115b');temper.addColorStop(.3,'#e6c08e34');temper.addColorStop(.52,'#c8a45a66');temper.addColorStop(1,'#a3592f4a');
+       g.fillStyle=temper;g.fillRect(0,0,w,h);
+       for(let i=0;i<31567;i++){if(i%2200===0)yield;g.strokeStyle=rand()<.4?'#5237141a':'#fffdc923';g.lineWidth=rand()*1.26+.33;let x=rand()*w,y=rand()*h;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+2,y+1,x+rand()*8,y+rand()*4-2);g.stroke()}
+       for(let j=0;j<=6;j++){
+         let x=1359-194*j;g.lineWidth=1.19;g.strokeStyle='#821c145e';g.strokeRect(x-94,91,192,837)
+       }
+       for(let [i,line] of lines.entries()){
+         g.textAlign='center';
+         [...line].forEach((j,k)=>{
+            g.save();g.translate(1346-194*i+rand()*14,176+k*96.+rand()*8);g.rotate(rand()*.11-.063);
+            g.font=(97+rand()*13)+'px "Xingkai SC","Kaiti SC","STKaiti",serif';
+            g.shadowColor='#251308a3';g.shadowBlur=2.4;g.fillStyle='#211910';g.scale(1+rand()*.122,.975);
+            g.fillText(j,0,0);g.restore()
+         })
+       }
+       g.fillStyle='#96291b';g.fillRect(142,747,137,148);g.strokeStyle='#ead69a';g.lineWidth=4;g.strokeRect(149,754,123,135);
+       g.fillStyle='#ead69a';g.font='63px "Kaiti SC",serif';g.textAlign='center';
+       for(const [j,ch] of [...'御筆之寶'].entries())g.fillText(ch,239-57*(j>>1),809+63*(j%2))
+       for(let j=0;j<20000;j++){g.fillStyle='#b186503b';g.fillRect(rand()*w,rand()*h,rand()*2.6+1,rand()*3+1)}
+     });
+     letter=add(plane,new T.MeshStandardMaterial({map:letterTex,roughness:1}),.32,.794,2.425);
+     letter.scale.set(.927,.62,1);letter.rotation.order='YXZ';letter.rotation.x=-PI/2;letter.rotation.y=.012;
+   }
    for(let z of [2.038,2.815])box(0x976332,.36,.805,z,.72,.019,.026);
    cyl(0x15161b,-.42,.81,2.245,.156,.046).scale.z=.79;
    cyl(0x3e3c39,-.42,.838,2.245,.144,.012).scale.z=.79;
@@ -156,6 +221,8 @@ function makeWatchhouse(T,layer,actors,cam){
    bulb=new T.PointLight(0xffbf7a,4.65,5,1.56);bulb.position.set(.87,1.51,2.178);stage.add(bulb);
    fire=new T.PointLight(0xff7835,10,15,1.4);fire.position.set(1.8,3.2,-9);stage.add(fire);
    torch=new T.PointLight(0xc8d5f5,.66,9,1.7);torch.position.set(-1,2.9,-.7);stage.add(torch);
+   if(!actors)return;
+   yield;
    man=za({...rV(1,2),level:2});stage.add(man.g);
    king=actors.emperor();throneExpression(T,king.root.getObjectByName('夏朝冠 · 朱纬金顶').parent)(null);
    hat=king.root.getObjectByName('夏朝冠 · 朱纬金顶')?.clone(true);
@@ -179,14 +246,23 @@ function makeWatchhouse(T,layer,actors,cam){
    glow.material.opacity=.42*k;flame.scale.y=2.35*k;
    windowMat.color.setRGB(1,.87*k,.75*k)
  }
+ const building=scene();
+ function prepare(){return building.next().done}
  function open(entry=true){
-   if(!man)scene();
+   while(!prepare()){}
    if(!kept)kept=[cam.near,cam.far];space.add(layer);
-   stage.visible=true;man.g.visible=king.root.visible=entry;painted=entry;
+   stage.visible=true;painted=entry;
+   if(man)man.g.visible=king.root.visible=entry;
    if(hat)hat.visible=false;
+   seal(entry?1:0)
+ }
+ // Both leaves turn about their jambs, rather than sliding over one
+ // another. The bolt can only travel when the leaves meet.
+ function seal(progress){
    for(let j=0;j<2;j++){
-     const d=door[j],r=j===0?-1:1;
-     d.position.x=r*(entry?.825:1.848);d.position.z=entry?-3.1:-3.89;d.rotation.y=entry?0:-r*1.818
+     const d=door[j],side=j?1:-1,angle=side*1.37*(1-progress);
+     d.rotation.y=angle;
+     d.position.set(side*(1.65-.825*cos(angle)),0,-3.1+side*.825*sin(angle))
    }
  }
  function off(){
@@ -245,19 +321,28 @@ function makeWatchhouse(T,layer,actors,cam){
    },
    cameraLimit:()=>2.58,line:()=>true
  };
- return {open,off,play,view,render,light,space,get letter(){return letter},get hat(){return hat},get flame(){return flame},get man(){return man},get king(){return king},nav,X,Y,Z,stage}
+ return {open,off,play,view,render,light,seal,leaves:door,space,prepare,get letter(){return letter},get hat(){return hat},get flame(){return flame},get man(){return man},get king(){return king},nav,X,Y,Z,stage}
 }
 
 
-function makeLastWatch(T,engine,actors,sound){
+function makeLastWatch(T,engine,actors,sound,surfaces){
  const {cam,renderer:R}=engine,V=(...p)=>new T.Vector3(...p),{sin,cos,min,max,PI:pi}=Math;
  const s=x=>(x=max(0,min(1,x)),x*x*(3-2*x));
  const spare=new T.Group();engine.scene.add(spare);spare.visible=false;
- const H=makeWatchhouse(T,spare,actors,cam);let scene=null,active=false,time=0,old;
+ const H=makeWatchhouse(T,spare,actors,cam,surfaces);let scene=null,active=false,time=0,old;
+ function prepare(){
+   if(!H.prepare())return null;
+   if(!scene){
+     spare.add(H.king.root);
+     scene=setup();
+     spare.visible=false
+   }
+   return H
+ }
  function start(){
   if(active)stop();
-  active=true;time=0;H.open();spare.add(H.king.root);spare.visible=true;
-  if(!scene)scene=setup();
+  while(!prepare()){}
+  active=true;time=0;H.open();spare.visible=true;
   scene.draw(0);return 21.5
  }
  function stop(){
@@ -493,5 +578,94 @@ function roomSetup(H){
  }
  return {draw,reset}
  }
- return {start,tick,stop,render(){H.render(R)}}
+ return {start,tick,stop,prepare,render(){H.render(R)}}
+}
+
+// The long last approach is already in the garden. Ask the driver to
+// prepare just the visible gate district and the two small room passes.
+// References are submitted to compile only, never reparented or drawn.
+function* prepareLastRide(T,engine,{west,room,watch,cast,surfaces,coda}){
+ const {renderer:R,scene,cam}=engine;
+ const lights=(base,...parts)=>{
+   const sky=new T.Scene();
+   sky.fog=base.fog;sky.environment=base.environment;
+   base.traverseVisible(o=>{if(o.isLight)sky.children.push(o)});
+   for(const p of parts)p.traverse(o=>{if(o.isLight)sky.children.push(o)});
+   return sky
+ };
+ function* prime(sky,objects,linear){
+   const seen=new Set(),items=[];
+   for(const part of objects)part.traverse(o=>{
+     if(!(o.isMesh||o.isSprite||o.isPoints||o.isLine)||!o.material)return;
+     if(seen.has(o.material))return;
+     seen.add(o.material);items.push(o)
+   });
+   yield;
+   const target=linear?new T.WebGLRenderTarget(1,1,{depthBuffer:false}):null;
+   try{
+     for(let i=0;i<items.length;i++){
+       const o=items[i],n=R.info.programs?.length;
+       const before=R.getRenderTarget();
+       try{
+         if(target)R.setRenderTarget(target);
+         R.compile(o,cam,sky)
+       }finally{if(target)R.setRenderTarget(before)}
+       // Common materials often share a program. Spend a frame only
+       // on a new one, with a hard limit on traversal per frame.
+       if(i%4===3||R.info.programs?.length!==n)yield
+     }
+   }finally{target?.dispose()}
+ }
+ function* buildings(names){
+   const groups=[];
+   for(const [name,level] of names){
+     const model=engine.palace?.prepareLevel?.(name,level);
+     if(model)groups.push(model);
+     yield
+   }
+   return groups
+ }
+ // Wait until the gate camera is finished. Otherwise the roofs of the
+ // hall would be evicted as the camera turns away down the alley.
+ if(coda){
+   let embers;
+   while(!(embers=coda.prepare()))yield;
+   const hall=yield* buildings([['正大光明殿',2],['西配殿',2],['出入贤良门',2],['北楼门',2]]);
+   const trees=scene.children.filter(o=>/Garden trees|九洲清晏|水木明瑟|檐下盆松/.test(o.name));
+   const fire=lights(scene);
+   fire.children=fire.children.filter(o=>o.name!=='檐口散光');
+   yield* prime(fire,[embers,...hall,...trees],true);
+   return
+ }
+ if(west){
+   while(!west.prepare())yield;
+   // At the fold the lens faces north across the water. Include the
+   // visible roofs in that second angle and the posts in the foreground.
+   const street=scene.children.filter(o=>
+     /大宫门|御河|正大光明|勤政親賢|宫墙|踏步|砖石|中轴宫灯|宫门铜缸|西值房|朝房|右门|馆阁书事|v137 activities/.test(o.name)||
+     /万方安和|武陵春色|长春仙馆|杏花春馆|澹泊寧靜|寿山/.test(o.name));
+   const gate=yield* buildings([['大宫门',2],['外西朝房',2],['外西朝房',1],['右门',2],['值房',2],['正大光明殿',1],['正大光明殿',2]]);
+   yield* prime(lights(scene),[west.objects,...gate,...street],true)
+ }
+ const uploaded=new Set();
+ function* warmMaps(){
+   if(!R.initTexture)return;
+   for(const {map} of surfaces.values()){
+     if(uploaded.has(map))continue;
+     uploaded.add(map);R.initTexture(map);yield
+   }
+ }
+ while(!room.prepare())yield;
+ yield* warmMaps();
+ const roomLights=lights(room.space,room.stage);
+ // The entrance light follows the group from horse to threshold.
+ roomLights.add(new T.PointLight(0xffcc94,5.21,8,1.85));
+ yield* prime(roomLights,[room.stage,...cast],false);
+ if(watch){
+   let house;
+   while(!(house=watch.prepare()))yield;
+   yield* warmMaps();
+   yield* prime(lights(house.space,house.stage),[house.stage,house.king.root],false)
+ }
+
 }

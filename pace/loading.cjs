@@ -1,0 +1,145 @@
+'use strict';
+const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
+const {capture}=require('./lens.cjs');
+module.exports=function inspect(engine,{document}){
+  const {story}=engine;
+  const gun=engine.makeGunView(),folder=process.env.LENS_DIR,frames=[];
+  let scene,cam;
+  const renderer={...engine.renderer,render(w,c){scene=w;cam=c}};
+  if(folder)fs.mkdirSync(folder,{recursive:true});
+  // Distance from the closest part of the curled fingers to the tool.
+  function fingerGap(hand,target){
+    let best=Infinity;
+    const mesh=hand.children[0],p=cam.position.clone();
+    const inv=target.matrixWorld.clone().invert().multiply(mesh.matrixWorld);
+    const radius=({'纸包药子':.0108,'铅丸':.0118,'通条':.0036,'火帽':.009,'药匙':.009})[target.name];
+    const bounds=({'纸包药子':[-.042,.044],'通条':[-.54,0]})[target.name];
+    for(let i=0;i<mesh.geometry.attributes.position.count;i++){
+      mesh.getVertexPosition(i,p).applyMatrix4(inv);
+      if(bounds)p.z-=Math.max(bounds[0],Math.min(p.z,bounds[1]));
+      if(target.name==='药匙')p.x-=Math.max(-.064,Math.min(p.x,0));
+      if(target.name==='火帽')p.y-=Math.max(0,Math.min(p.y,.018));
+      best=Math.min(best,p.length()-radius)
+    }
+    return +(best*1000).toFixed(2)
+  }
+  function shot(name,subject,mm){
+    if(!folder)return;
+    const p=path.join(folder,(slim?'slim-':'')+name+'.png');
+    const row=capture(scene,cam,p,subject);
+    row.mm=mm;frames.push(row);
+    if(subject)assert.ok(row.visiblePixels>(subject.name==='铅丸'?65:20),JSON.stringify(row))
+  }
+  const escort={clasp:.45,slack:0,point:0,tremor:0,cough:0,reaching:false};
+  let slim=false;
+  for(slim of [false,true]){
+    renderer.getSize=v=>slim?v.set(390,844):v.set(1280,720);
+    for(const type of ['rifle','improved','pistol','ride']){
+      const ride=type==='ride',weapon=ride||type==='pistol'?'pistol':'rifle';
+      const props={improved:type==='improved',weapon,ride,escort:ride?escort:null};
+      gun.render(renderer,{...props,dt:.016});gun.render(renderer,{...props,dt:.35});
+      for(const [i,reload] of [.158,.365,.58,.66,.846].entries()){
+        gun.render(renderer,{...props,reload,time:reload*8});
+        scene.updateMatrixWorld(true);
+        const obj=scene.getObjectByName(['纸包药子','铅丸','通条','通条',props.improved?'火帽':'药匙'][i]);
+        const hand=scene.getObjectByName(ride?'咸丰 · 左手':'左手 · 护木');
+        assert.ok(obj.visible&&hand.visible);
+        const mm=fingerGap(hand,obj);
+        assert.ok(mm<=5&&mm>=-12,type+' '+i+' '+mm);
+        shot(type+'-'+i,obj,mm)
+      }
+      if(type==='rifle'||ride)for(const part of [.072,.235,.488,.767,.889,.956]){
+        gun.render(renderer,{...props,reload:part,time:part*8});shot(type+'-entry-'+part)
+      }
+    }
+  }
+  gun.dispose();
+  if(folder){
+    fs.writeFileSync(path.join(folder,'loading.json'),JSON.stringify(frames));
+    const data=frames.filter(r=>r.visiblePixels!=null);
+    console.log('二维取景',frames.length,'帧，物件最少可见',Math.min(...data.map(r=>r.visiblePixels)),'像素，最近手指与工具简化外形间距上限',Math.max(...data.map(r=>r.mm)),'毫米')
+  }
+  control(engine,document);
+}
+
+// Repeat on the unmodified in-game practice range. No view model, camera,
+// combat field or timer is set by this test.
+function control({story,cam,scene},document){
+  const {press,look}=story.actions,tap=k=>{press(k,true);press(k,false)};
+  const id=k=>document.getElementById('st'+k);
+  function step(n=1){
+    for(let i=0;i<n;i++){story.advance(.04);story.after()}
+    return story.status()
+  }
+  id('Drill').click();
+  const origin=step(10);
+  assert.ok(origin.practice&&origin.fps);
+  function drift(held){
+    press('KeyF',held);step(40);
+    const dirs=[];
+    for(let i=0;i<250;i++){
+      const s=step();
+      assert.equal(s.yaw,origin.yaw);assert.equal(s.pitch,origin.pitch);
+      assert.equal(s.locked,false);
+      dirs.push(cam.getWorldDirection(cam.position.clone()))
+    }
+    const average=dirs.reduce((sum,v)=>sum.add(v),cam.position.clone().setScalar(0)).normalize();
+    return Math.sqrt(dirs.reduce((total,v)=>total+average.angleTo(v)**2,0)/dirs.length)*180/Math.PI
+  }
+  press('Aim',true);
+  const normal=drift(false),steady=drift(true);
+  assert.ok(normal>.05&&steady>.005&&steady<normal*.35,[normal,steady]);
+  console.log('演武场 250 帧镜头角偏差，瞄准',normal.toFixed(4),'度，屏息',steady.toFixed(4),'度，全程无吸附');
+  tap('Fire');assert.equal(step().ammo,0);press('Aim',false);press('KeyF',false);
+  const haze=scene.getObjectByName('铳口 · 白烟');
+  const opacity=()=>haze.children.filter(q=>q.visible).reduce((a,b)=>a+b.material.opacity,0);
+  step(4);assert.ok(opacity()>2);
+  const cross=haze.children[0],point=cross.position.clone(),before=point.clone().project(cam);
+  tap('Digit2');for(let i=0;i<3;i++){look(160,0);step()}
+  assert.ok(opacity()>2&&cross.position.distanceTo(point)<.4&&Math.abs(before.x-cross.position.clone().project(cam).x)>.7,[opacity(),cross.position.distanceTo(point),before.x,cross.position.clone().project(cam).x]);
+  tap('Digit1');step(30);
+  assert.ok(opacity()>0);step(4);assert.equal(opacity(),0);
+  console.log('转头、换枪后烟仍在原地。1.48 秒可见，1.64 秒消散');
+  for(const weapon of ['rifle','pistol']){
+    if(weapon==='pistol'){
+      tap('Digit2');step(28);tap('Fire');assert.equal(step().ammo,0)
+    }
+    const stock=story.status().stock;
+    for(let part=0;part<=4;part++){
+      tap('KeyR');
+      const cues=[],steps=new Set();let t=0;
+      while(t<10){
+        const s=step();t+=.04;
+        if(!s.reload)break;
+        assert.equal(s.ammo,0);assert.equal(s.stock,stock);
+        steps.add(s.loadStep);
+        if(s.loadCue>=0&&s.loadCue!==cues.at(-1)){
+          cues.push(s.loadCue);
+          assert.ok(id('Track').textContent.includes(s.loadStep));
+          if(part===s.loadCue){
+            const swap=part===2,swapKey=weapon==='rifle'?'Digit2':'Digit1';
+            tap(swap?swapKey:'KeyR');const stopped=step();
+            assert.equal(stopped.reload,0);assert.equal(stopped.stock,stock);
+            assert.equal(stopped.loadStop,swap?'换枪':'收手');
+            assert.ok(id('Track').textContent.includes('装填中断'));
+            if(swap){tap(weapon==='rifle'?'Digit1':'Digit2');step(11)}
+            assert.equal(story.status().ammo,0);
+            break
+          }
+        }
+        if(part===4&&s.loadCue===1&&t%1<.04){
+          tap('Escape');const frozen=step(30);assert.equal(frozen.reload,s.reload);
+          story.actions.resume()
+        }
+      }
+      assert.deepEqual(cues,Array.from({length:Math.min(4,part+1)},(_,i)=>i));
+      if(part===4){
+        const end=story.status();
+        // The range replenishes reserve after each load. Fieldcheck tests the actual cost.
+        assert.equal(end.stock,stock);assert.equal(end.ammo,1);assert.equal(end.reload,0);
+        assert.deepEqual([...steps],['倒药','送弹','通条压实','添引药']);
+        console.log(weapon,'各步中断不耗弹，停步完整装填',t.toFixed(2),'秒，4 步各触发 1 次声音')
+      }
+    }
+  }
+}

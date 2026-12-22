@@ -173,16 +173,29 @@ function fitPlayer(T,head,kind){
     if(pinned.has(i)||nb[i].size<3)continue;
     const b=Array.from(nb[i]);neighbors.push([i,...b])
    }
+   // Collapse the fixed neighbourhoods once. UVs and XYZ use the same
+   // stencil, but XYZ is evaluated on every blink, several thousand times.
    const ids=new Uint16Array(steps);
+   const rings=new Uint16Array(neighbors.flatMap(row=>[row.length-1,...row]));
    const refine=(src,D,dst,relax)=>{
     dst.set(src);
-    let m=n*D;for(let q=0;q<ids.length;q+=4)for(let k=0;k<D;k++)
-      dst[m++]=(src[ids[q]*D+k]+src[ids[q+1]*D+k])*.375+(src[ids[q+2]*D+k]+src[ids[q+3]*D+k])*.125;
-    for(const row of neighbors){
-     let a=row[0]*D;for(let k=0;k<D;k++){
-       let sum=0;for(let i=1;i<row.length;i++)sum+=src[row[i]*D+k];
-       dst[a+k]+=relax*(sum/(row.length-1)-src[a+k])
-     }
+    let m=n*D;
+    for(let q=0;q<ids.length;q+=4){
+      const a=ids[q]*D,b=ids[q+1]*D,c=ids[q+2]*D,d=ids[q+3]*D;
+      dst[m++]=(src[a]+src[b])*.375+(src[c]+src[d])*.125;
+      dst[m++]=(src[a+1]+src[b+1])*.375+(src[c+1]+src[d+1])*.125;
+      if(D===3)dst[m++]=(src[a+2]+src[b+2])*.375+(src[c+2]+src[d+2])*.125
+    }
+    for(let q=0;q<rings.length;){
+      const count=rings[q++],a=rings[q++]*D,end=q+count;
+      let x=0,y=0,z=0;
+      for(;q<end;q++){
+        const b=rings[q]*D;
+        x+=src[b];y+=src[b+1];if(D===3)z+=src[b+2]
+      }
+      dst[a]+=relax*(x/count-src[a]);
+      dst[a+1]+=relax*(y/count-src[a+1]);
+      if(D===3)dst[a+2]+=relax*(z/count-src[a+2])
     }
     return dst
    }
@@ -191,6 +204,28 @@ function fitPlayer(T,head,kind){
  const L1=split(poly,meta.length),L2=split(L1.out,L1.length);
  const faceMesh=new T.BufferGeometry();faceMesh.setIndex(L2.out.flat());
  set(faceMesh,'position',L2.x);set(faceMesh,'uv',L2.eval(L1.eval(coords,2,new Float32Array(L1.length*2),.3),2,new Float32Array(L2.length*2),.27),2);
+ // Keep the original area-weighted normals and accumulation order. These
+ // buffers have a fixed, indexed topology and contain only packed float3s.
+ const tri=faceMesh.index.array,norm=new Float32Array(L2.x.length);
+ set(faceMesh,'normal',norm);
+ function refreshFace(){
+   const p=L2.x;
+   norm.fill(0);
+   for(let j=0;j<tri.length;j+=3){
+     const a=tri[j]*3,b=tri[j+1]*3,c=tri[j+2]*3;
+     const ux=p[c]-p[b],uy=p[c+1]-p[b+1],uz=p[c+2]-p[b+2];
+     const vx=p[a]-p[b],vy=p[a+1]-p[b+1],vz=p[a+2]-p[b+2];
+     const x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;
+     norm[a]+=x;norm[a+1]+=y;norm[a+2]+=z;
+     norm[b]+=x;norm[b+1]+=y;norm[b+2]+=z;
+     norm[c]+=x;norm[c+1]+=y;norm[c+2]+=z
+   }
+   for(let j=0;j<norm.length;j+=3){
+     const x=norm[j],y=norm[j+1],z=norm[j+2],w=1/(sqrt(x*x+y*y+z*z)||1);
+     norm[j]=x*w;norm[j+1]=y*w;norm[j+2]=z*w
+   }
+   faceMesh.attributes.normal.needsUpdate=faceMesh.attributes.position.needsUpdate=true
+ }
  const derm=mk(faceMesh,mat,'面部 · 形变网格');derm.castShadow=derm.receiveShadow=true;
  // Both pinnae share the head transform, with a sealed rear surface and a
  // rolled outer margin. Units are millimetres. U runs towards the nape,
@@ -446,27 +481,28 @@ function fitPlayer(T,head,kind){
  }
  const gaps=[cut(0),cut(1),cut(2)];
  const teeth=[];
- 
+ // Muscle influences depend on the rest pose only.
+ const muscle=base.map(([x,y,z])=>{
+   const g=(x,y,w,h)=>exp(-x*x/(w*w)-y*y/(h*h)),r=abs(x);
+   return {x,y,z,side:Math.sign(x),cheeks:g(r-42,y+10,22,20),brow:g(r-16,y-36,15,17),
+     corner:g(r-25,y+60,13,12),lip:g(x,y+58,26,12),chin:g(x,y+90,44,20),
+     subOrbital:g(r-35,y-8,18,9),nose:g(r-13,y+24,9,11),browTail:g(r-43,y-34,18,13),
+     orb:g(r-29,y-30,22,12),cornerLower:g(r-23,y+69,11,11),jaw:g(x,y+82,40,23),
+     bridge:g(x,y+23,16,9),septum:g(x,y+44,13,9)}
+ });
+
  function act({blink=0,open=0,joy=0,worry=0,look=0,up=0,wide=0,tear=0,heat=0,t=0,grief=0,purse=0,tight=0,flutter=0,asym=0,press=0,sniff=0,draw=0}={}){
-  const g=(x,y,w,h)=>exp(-x*x/(w*w)-y*y/(h*h));
   connect();wet.value.set(heat,tear,joy,grief);closing.value=blink;
   for(let i=0;i<N;i++){
-    let [x,y,z]=base[i],side=Math.sign(x),r=abs(x);
-    let cheeks=g(r-42,y+10,22,20),brow=g(r-16,y-36,15,17);
-    let corner=g(r-25,y+60,13,12),lip=g(x,y+58,26,12);
-    let chin=g(x,y+90,44,20);
-    let raise=joy*(1+side*.018)+side*asym;
-    const subOrbital=g(r-35,y-8,18,9),nose=g(r-13,y+24,9,11);
-    const browTail=g(r-43,y-34,18,13), orb=g(r-29,y-30,22,12);
-    const cornerLower=g(r-23,y+69,11,11);
-    const jaw=g(x,y+82,40,23);
+    const {x,y,z,side,cheeks,brow,corner,lip,chin,subOrbital,nose,browTail,orb,cornerLower,jaw,bridge,septum}=muscle[i];
+    const raise=joy*(1+side*.018)+side*asym;
     let j=pt[i];
     j[0]=x*(1.-max(0,y-31)*.0016)+side*(raise*(3.72*corner+cheeks*1.91)-worry*brow*2.6-2.2*purse*lip);
     j[1]=y+brow*(worry*7.16+wide*1.4)+raise*((6.61+.71*side)*corner+cheeks*3.56+lip*1.04)-1.4*grief*corner+grief*.26*lip*sin(t*24.67)-chin*open*6.5;
     j[2]=z-max(0,y-37)*.4+(5.85*raise+1.44*worry)*cheeks+lip*(2.81*purse-raise*.9)+1.66*corner*joy-2.34*open*chin;
-    if(y<2&&y>-32)j[1]+=.54*grief*g(x,y+23,16,9);
+    if(y<2&&y>-32)j[1]+=.54*grief*bridge;
     j[0]+=side*(sniff*1.16*nose+draw*corner*2.17+subOrbital*(.19+tight*.548))+chin*.61*flutter;
-    j[1]+=sniff*.985*nose+.59*sniff*g(x,y+44,13,9)
+    j[1]+=sniff*.985*nose+.59*sniff*septum
        +.69*subOrbital*tight-.78*cheeks*press
        +(.74*wide-1.5*tight)*orb+(.93*wide-worry*1.37)*browTail
        -(1.61*press+.86*grief)*cornerLower+1.54*flutter*lip
@@ -507,7 +543,7 @@ function fitPlayer(T,head,kind){
    let p=pt[i];loc[3*i]=p[0]*.001;loc[3*i+1]=p[1]*.001;loc[3*i+2]=p[2]*.001
   }
   L1.eval(loc,3,L1.x,.295);L2.eval(L1.x,3,L2.x,.304);
-  faceMesh.computeVertexNormals();faceMesh.attributes.position.needsUpdate=true
+  refreshFace()
  }
  act();const sculpt={group,act,pt,oldface,lid};head.userData.sculpt=sculpt;return sculpt
 }

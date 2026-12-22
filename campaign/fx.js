@@ -1,4 +1,4 @@
-function makeEscortFX(T,root,nav) {
+function makeEscortFX(T,root,nav,options={}) {
   // Stone-inlaid markers follow the actual path under the horse, including bridges and stairs.
   const arrow=new T.Shape();
   arrow.moveTo(-.38,.19);arrow.lineTo(0,-.14);arrow.lineTo(.38,.19);arrow.lineTo(.38,.03);arrow.lineTo(0,-.33);arrow.lineTo(-.38,.03);arrow.closePath();
@@ -34,10 +34,12 @@ function makeEscortFX(T,root,nav) {
       remain-=d;x=X;z=Z;
     }
     for(;n<trail.length;n++)trail[n].visible=false;
-    for(let i=0;i<plumes.length;i++){
+    const limit=options.vis===0?18:plumes.length;
+    for(let i=limit;i<plumes.length;i++)plumes[i].visible=false;
+    for(let i=0;i<limit;i++){
       const m=plumes[i],[X,Z]=sites[i%sites.length],phase=(time*.053+(i*.618033))%1;
-      const d=Math.hypot(X-p.x,Z-p.z);
-      if(!(m.visible=d<280&&d>8))continue;
+      const d=(X-p.x)**2+(Z-p.z)**2;
+      if(!(m.visible=d<280*280&&d>8*8))continue;
       let h=5+phase*37;
       m.position.set(X-10*phase*phase+Math.sin(i*13+time*.31)*phase*4,h,Z+4*phase*Math.cos(i));
       m.scale.setScalar(12+phase*18);m.material.opacity=.59*Math.sin(phase*Math.PI);m.material.rotation+=dt*.052;

@@ -100,7 +100,34 @@ function makeWayside(T,props,nav,path,streets){
     drum(brass,X,1.026,Z,.039,.132,.066,8);
     ball(shine,X,1.074,Z,.031,.033,.031);
     loop(brass,X,1.161,Z,.095,.008);
+    // A medicine tassel hung from the bamboo handle. A rider can see
+    // the split silk over high grass even on the lower side of the road.
+    drum(wood,-.349,1.38,-.153,.019,.029,1.80,9);
+    for(const y of [.54,.62,1.07,1.57,2.026,2.209])
+      drum(y===.54||y>2.1?brass:edge,-.349,y,-.153,.032,.032,.032,10);
+    ball(shine,-.349,2.28,-.153,.036,.046,.036);
+    piece(new T.CylinderGeometry(.019,.021,.694,9),brass,-.17,2.208,-.153,PI/2);
     bake('包铜红漆箱 · 八棱提灯');
+    const halo=thresholdHalo(T,root);
+    halo.position.set(X,.79,Z);halo.scale.setScalar(1.61);
+    const sky=0x58c8ef,lapis=0x268bcc,silk=0x124c8a,thread=0xfbdd98;
+    // Narrow alternating braids, with gold binding and two weighted ends.
+    for(let i=0;i<14;i++){
+      const x=(i-6.5)*.027,z=.048*sin(i*.73);
+      const c=[lapis,sky,lapis,silk,lapis,lapis,sky][i%7];
+      box(c,x,-.28,z,.029,.54,.041);
+      for(const y of [-.059,-.092,-.465])box(i%3?thread:shine,x,y,z,.028,.015,.044);
+      const l=.216+.037*sin(i*4.2);
+      drum(i%2?sky:c,x,-.54-l*.5,z,.011,.016,l,6)
+    }
+    for(const s of [-1,1]){
+      loop(shine,s*.133,-.01,-.005,.034,.006,PI/2);
+      ball(thread,s*.133,-.54,-.066,.028,.039,.025);
+      drum(sky,s*.133,-.702,-.066,.013,.027,.269,8)
+    }
+    const silkMat=new T.MeshBasicMaterial({vertexColors:true});
+    const tassel=bake('蓝穗 · 金线束口',silkMat);
+    tassel.position.set(-.092,2.208,-.153);
     // The folded paper and oilskin parcel leave the chest on pickup.
     ball(indigo,-.116,.604,-.022,.18,.091,.14);
     for(const s of [-1,1])ball(blue,-.119+s*.036,.689,-.017,.044,.043,.045);
@@ -120,7 +147,7 @@ function makeWayside(T,props,nav,path,streets){
       drum(i%2?indigo:blue,.017*sin(a),-.208,.017*cos(a),.005,.009,.146+.011*sin(i),5)
     }
     const cord=bake('蓝穗');cord.position.set(.348,.544,.247);
-    return {letter,light,cord}
+    return {letter,light,cord,tassel,halo}
   }
 
   function place(task,start,p){
@@ -140,6 +167,7 @@ function makeWayside(T,props,nav,path,streets){
       return hypot(x-s.x-s.dx*d,z-s.z-s.dz*d)<5.7
     });
     const side=task.id%2?-1:1;
+    let ledge;
     for(const pct of [.5,.42,.58,.34,.66,.27,.73,.22,.78,.19,.39,.32,.47,.62,.24,.52,.29,.69,.44,.36,.57,.8]){
       const at=total*pct,s=spans.find(a=>a.at+a.len>=at);
       const ax=s.x+s.dx*(at-s.at),az=s.z+s.dz*(at-s.at),ay=nav.floor(ax,az);
@@ -158,10 +186,15 @@ function makeWayside(T,props,nav,path,streets){
         if(!flat)continue;
         const eye=point(ax,ay+1.46,az),light=point(x,y+.84,z),gap=eye.distanceTo(light);
         if(nav.cameraReach(eye,light)<gap-.33||streets.reach(eye,light)<gap-.01)continue;
-        return {x,z,y,yaw:atan2(ax-x,az-z)}
+        // Looking straight down at the box from the top of a bank is
+        // not enough. Prefer a level shoulder visible on the approach.
+        const spot={x,z,y,yaw:atan2(ax-x,az-z)};
+        const slope=abs(y-ay);
+        if(slope<.85)return spot;
+        if(!ledge||slope<ledge.slope)ledge={spot,slope}
       }
     }
-    return null
+    return ledge?.spot??null
   }
   function reset(task,startI,p){
     root.visible=false;item=null;seen=false;nextLook=0;
@@ -171,24 +204,42 @@ function makeWayside(T,props,nav,path,streets){
     if(!q)return;
     if(!model)model=build();
     root.position.set(q.x,q.y,q.z);root.rotation.y=q.yaw;
-    root.visible=model.letter.visible=true;model.light.material.color.set(0xffffff);
-    item={x:q.x,y:q.y+1.55,z:q.z,title:slip[0],line:slip[1]}
+    root.visible=model.letter.visible=model.halo.visible=model.tassel.visible=true;
+    model.light.material.color.set(0xffffff);
+    item={x:q.x,y:q.y+2.49,z:q.z,title:slip[0],line:slip[1]}
   }
   function tick(dt,clock,p){
     if(!item)return;
     const d=hypot(p.x-item.x,p.z-item.z);
     if(d>=28){seen=false;return}
     model.cord.rotation.z=.10*sin(clock*2.18)+.04*sin(clock*3.74);
-    model.light.material.color.setScalar(.94+.05*sin(clock*7)+.035*sin(clock*16));
+    model.tassel.rotation.x=.06+.17*sin(clock*2.69)+.11*sin(clock*4.86);
+    model.tassel.rotation.z=.07*sin(clock*2.21);
+    const glow=.94+.05*sin(clock*7)+.035*sin(clock*16);
+    model.light.material.color.setScalar(glow);
+    model.halo.material.opacity=glow*.72;
     if(clock>=nextLook||d<2.55){
-      const a=point(p.x,p.y+1.5,p.z),b=point(item.x,item.y-.58,item.z),gap=a.distanceTo(b);
+      const a=point(p.x,p.y+1.5,p.z),b=point(item.x,item.y-.59,item.z),gap=a.distanceTo(b);
       seen=nav.cameraReach(a,b)>=gap-.34&&streets.reach(a,b)>=gap-.01;
       nextLook=clock+.14
     }
     if(!seen||d>=2.5||abs(p.y-root.position.y)>.81||!nav.line(p.x,p.z,item.x,item.z,.27,p.y))return;
     const {title,line}=item;
-    item=null;seen=false;model.letter.visible=false;model.light.material.color.set(0x544843);
+    item=null;seen=false;model.letter.visible=model.halo.visible=model.tassel.visible=false;model.light.material.color.set(0x544843);
     return {title,line}
   }
-  return {reset,tick,get clue(){return seen&&item?{x:item.x,y:item.y,z:item.z,title:item.title}:null}}
+  // In third person the camera can be behind a tree even if the rider
+  // can see the box. Check the actual view before offering a detour.
+  const lamp=point(0,0,0);
+  function clue(cam){
+    if(!seen||!item)return null;
+    const {x,y,z,title}=item;
+    lamp.set(x,y-.59,z);
+    const d=cam.position.distanceTo(lamp);
+    if(d>24||nav.cameraReach(cam.position,lamp)<d-.26||streets.reach(cam.position,lamp)<d-.08)return null;
+    lamp.project(cam);
+    if(lamp.z< -1||lamp.z>1||abs(lamp.x)>.95||abs(lamp.y)>.84)return null;
+    return {x,y,z,title,side:lamp.x<-.14?'左边':lamp.x>.14?'右边':'前边'}
+  }
+  return {reset,tick,clue}
 }

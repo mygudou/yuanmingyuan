@@ -3,6 +3,47 @@ function makeStorySound() {
   let ac, mix, noise, hall, muted = false, ended = false;
   let pulse = 0, next = 0, stress = 0, foot = 0, lastFoot = -1;
   const rnd = Math.random, range = (v,l,h) => Math.max(l,Math.min(h,v));
+  // A short-lived source may be behind the listener. One panner per
+  // sound (not one per overtone) also keeps voices in a volley inexpensive.
+  let direction=null,ear=null,nextRing=0,headache=true;
+  function place(x,z){
+    if(!ac.createPanner||!Number.isFinite(z)||z===0)return null;
+    try{
+      const p=ac.createPanner();
+      p.panningModel='HRTF';p.rolloffFactor=0;
+      if(p.positionX&&p.positionZ){
+        p.positionX.value=x;p.positionZ.value=z
+      }else p.setPosition(x,0,z);
+      p.connect(mix);return p
+    }catch{return null}
+  }
+  function ears(signal){
+    ear=null;nextRing=0;
+    if(!ac.createChannelSplitter||!ac.createChannelMerger)return signal;
+    const split=ac.createChannelSplitter(2),merge=ac.createChannelMerger(2);
+    signal.channelCount=2;signal.channelCountMode='explicit';
+    const left=ac.createBiquadFilter();left.type='lowpass';left.frequency.value=19000;
+    signal.connect(split);split.connect(left,0);left.connect(merge,0,0);split.connect(merge,1,1);
+    ear=left.frequency;
+    return merge
+  }
+  const ringingGains=new Set();
+  function ring(force=false){
+    if(!ac||!headache||muted||ended||ac.state!=='running')return;
+    const t=ac.currentTime;
+    if(!force&&t<nextRing)return;
+    nextRing=t+69;
+    if(ear){
+      ear.cancelScheduledValues(t);
+      ear.setTargetAtTime(1060,t,.052);
+      ear.setTargetAtTime(19000,t+1.1,.79)
+    }
+    for(const note of [tone(t+.04,2286,2178,3.2,.009,-.75,.14),hiss(t,423,1.82,.021,-.82,.72,.13)]){
+      if(!note)continue;
+      ringingGains.add(note.gain);
+      note.s.onended=()=>ringingGains.delete(note.gain)
+    }
+  }
   const live=[];
   function reserve(t,d) {
     const now=ac.currentTime;
@@ -30,6 +71,7 @@ function makeStorySound() {
         comp.attack.value = .003;
         comp.release.value = .17;
         mix.gain.value = .84;
+        const stereo=ears(mix);
         if(ac.createWaveShaper) {
           // Leave the ordinary mix alone. Only soften coincident transient peaks.
           const guard=ac.createWaveShaper(), shape=new Float32Array(1025);
@@ -38,8 +80,8 @@ function makeStorySound() {
             shape[i]=a<.68 ? x : Math.sign(x)*(.68+.23*Math.tanh((a-.68)/.23));
           }
           guard.curve=shape;
-          mix.connect(comp).connect(guard).connect(ac.destination);
-        } else mix.connect(comp).connect(ac.destination);
+          stereo.connect(comp).connect(guard).connect(ac.destination);
+        } else stereo.connect(comp).connect(ac.destination);
         // A quiet band-limited reflection on pitched instruments.
         hall = ac.createDelay(.5);
         hall.delayTime.value = .227;
@@ -68,10 +110,18 @@ function makeStorySound() {
     if (muted) ac.suspend().catch(()=>{});
     else ac.resume().catch(()=>{});
   }
+  let speaker=null;
+  function whisper(m){
+    if(!m){speaker?.end();speaker=null;return}
+    if(!ac||muted)return;
+    speaker??=makeGardenWhisper(ac,noise,mix);
+    speaker.update(m)
+  }
   function stop() {
     if (!ac) return;
+    whisper(null);
     const old = ac;
-    live.length=0;
+    live.length=0;ringingGains.clear();
     fieldMusic.reset();battle.reset();
     guns.reset();
     // A short fade removes the click if a cannon tail is still sounding.
@@ -79,7 +129,7 @@ function makeStorySound() {
       mix.gain.setTargetAtTime(0,old.currentTime,.006);
       setTimeout(()=>old.close().catch(()=>{}),55);
     } else if (old.state !== 'closed') old.close().catch(()=>{});
-    ac = mix = hall = noise = null;
+    ac = mix = hall = noise = ear = direction = null;
     muted = false;
   }
 
@@ -90,6 +140,7 @@ function makeStorySound() {
     a.linearRampToValueAtTime(level,t+attack);
     a.exponentialRampToValueAtTime(.00003,t+dur);
     let out = g;
+    if (direction){g.connect(direction);return g}
     if (x && ac.createStereoPanner) {
       out = ac.createStereoPanner();
       out.pan.value = range(x,-1,1);
@@ -99,14 +150,50 @@ function makeStorySound() {
     if (wet) out.connect(hall);
     return g;
   }
+  // One continuous squeal over a lower, rough throat sound. Keep phase
+  // through the short descending pulses, including in the distant reply.
+  let mare=null;
+  function whinny(t,x,far,k,level=1){
+    if(!reserve(t,1.78))return;
+    if(!mare||mare.sampleRate!==ac.sampleRate){
+      const sr=ac.sampleRate,clip=ac.createBuffer(1,Math.ceil(sr*1.76),sr);
+      const data=clip.getChannelData(0),{sin,cos,PI,max,min,exp}=Math;
+      let high=0,low=0,friction=0;
+      const ramp=(t,a,b)=>min(1,max(0,(t-a)/(b-a)));
+      for(let i=0;i<data.length;i++){
+        const u=i/sr,fall=ramp(u,.27,1.51),f=2*PI*(5.6-.83*u)*u;
+        const push=.5+.5*cos(f+.49);
+        const pitch=544+664*sin(1.57*ramp(u,.014,.28))-fall*(774+68*push)+19*sin(u*47);
+        const throat=163+116*ramp(u,0,.27)-fall*(142+30*push)+6*sin(127*u);
+        high+=2*PI*pitch/sr;low+=2*PI*throat/sr;
+        friction+=(rnd()-.5-friction)*.26;
+        const whistle=sin(high+.47*sin(low)+.141*sin(high*2))+.22*sin(2*high+.53*sin(low));
+        const voice=sin(low)+.61*sin(low*2)+.43*sin(low*3)+.32*sin(low*6)+.11*sin(low*7);
+        const pulse=1-.73*push*ramp(u,.21,.49);
+        const hiss=friction*(.9+1.47*exp(-u*14));
+        const tone=whistle*.45*ramp(u,0,.118)*(1-ramp(u,.47,1.33))+voice*.29;
+        data[i]=(tone*pulse+hiss)*ramp(u,0,.058)*(1-ramp(u,1.02,1.74))*.62
+      }
+      mare=clip
+    }
+    const src=ac.createBufferSource();src.buffer=mare;
+    src.playbackRate.value=k*(far?1.04:.97);
+    const amount=(far?.126:.153)*level;
+    const g=voice(t,2.23,amount,x,.043,true);
+    g.gain.cancelScheduledValues(t+.12);
+    g.gain.setValueAtTime(amount,t+.12);
+    g.gain.exponentialRampToValueAtTime(.049*level,t+1.77);
+    const b=ac.createBiquadFilter();b.type='lowpass';b.frequency.value=far?2490:5500;
+    src.connect(b).connect(g);src.start(t);src.stop(t+1.94)
+  }
   function tone(t,f,end,d,v,x=0,attack=.003,wet=false) {
     if (!reserve(t,d)) return;
     const s = ac.createOscillator();
     s.frequency.setValueAtTime(f,t);
     if (f !== end) s.frequency.exponentialRampToValueAtTime(end,t+Math.min(d*.56,.24));
-    s.connect(voice(t,d,v,x,attack,wet));
+    const g=voice(t,d,v,x,attack,wet);s.connect(g);
     s.start(t);
-    s.stop(t+d+.01);
+    s.stop(t+d+.01);return {s,gain:g.gain}
   }
   function hiss(t,f,d,v,x=0,q=.9,attack=.003) {
     if (!reserve(t,d)) return;
@@ -115,9 +202,35 @@ function makeStorySound() {
     b.type = 'bandpass';
     b.frequency.value = f;
     b.Q.value = q;
-    s.connect(b).connect(voice(t,d,v,x,attack));
+    const g=voice(t,d,v,x,attack);s.connect(b).connect(g);
     s.start(t,rnd()*.32);
-    s.stop(t+d+.01);
+    s.stop(t+d+.01);return {s,gain:g.gain}
+  }
+  // Field calls need a held air column. The old pair of short sine
+  // decays sounded like the notification on an inventory item.
+  function fieldCall(t,side,k,back=0){
+    const base=(back>.55?196:back<-.55?261:side>0?233:294)*(1+(k-1)*.21);
+    const end=base*(back>.55?.987:1.008);
+    for(const [n,v] of [[1,.068],[2,.064],[3,.036],[4,.015],[5,.008],[6,.004]]){
+      const voice=tone(t,base*n*.925,end*n,.64,v,side,.029,true);
+      if(!voice)break;
+      const pitch=voice.s.frequency,g=voice.gain;
+      pitch.cancelScheduledValues(t);
+      pitch.setValueAtTime(.922*base*n,t);
+      pitch.exponentialRampToValueAtTime(base*n,t+.062);
+      pitch.exponentialRampToValueAtTime(end*n,t+.27);
+      pitch.exponentialRampToValueAtTime(end*n*.988,t+.423);
+      pitch.exponentialRampToValueAtTime(end*n*.942,t+.636);
+      g.cancelScheduledValues(t);
+      g.setValueAtTime(.00003,t);
+      g.linearRampToValueAtTime(v,t+.043+n*.003);
+      g.linearRampToValueAtTime(v*.78,t+.138);
+      g.linearRampToValueAtTime(v*(n<3?.89:.61),t+.332);
+      g.exponentialRampToValueAtTime(v*.28,t+.437);
+      g.exponentialRampToValueAtTime(.00004,t+.606)
+    }
+    hiss(t,2056,.101,.031,side,1.09,.021);
+    hiss(t+.331,873,.236,.014,side,.84,.067)
   }
   function drum(t,v,x=0,high=false) {
     const f = high ? 107 : 72;
@@ -164,11 +277,186 @@ function makeStorySound() {
   // duration (seconds), down or high. Prior two-argument calls still work.
   function play(name,pan=0,info={}) {
     if (!ac || muted) return;
+    if(name==='sting'){ring(true);return}
+    if(name==='hoof'){hoof(.98);return}
+    direction=place(range(pan,-1,1),info?.back);
+    try{emit(name,pan,info)}finally{direction=null}
+  }
+  function emit(name,pan,info){
     const t = ac.currentTime, x = range(pan,-1,1), k = .95+rnd()*.1;
     if(name==='lose'||name==='win'||name==='coda')fieldMusic.reset();
+    else if(name==='bell'||name==='gong')fieldMusic.duck(t,2.11);
     else if(name==='shot'||name==='hurt'||name==='pistol'||name==='pass')fieldMusic.duck(t);
     if (battle.play(name,t,x,k,info||{})) return;
     switch (name) {
+      // Kept close to the listener. There is no body making these
+      // sounds farther down the road for either side to hear.
+      case 'lap':
+        hiss(t,402,.85,.031,x,.47,.34);
+        hiss(t+.48,785,1.33,.017,x,.98,.44);
+        tone(t+1.04,439,642,.114,.009,x,.026);break;
+      case 'mindRule':
+        hiss(t,1120,.32,.028,x,.39,.06);tone(t+.11,245,141,.34,.017,x,.04);break;
+      case 'mindHorse':
+        hiss(t,485,.37,.031,x,.54,.14);hiss(t+.26,391,.42,.026,x,.76,.1);break;
+      case 'mindPain':
+        for(const delay of [0,.39])tone(t+delay,86,54,.19,.035,x,.026);break;
+      case 'boot':case 'scrape':case 'cock':{
+        const v=1/(1+.103*(info.distance||0));
+        if(name==='boot'){
+          tone(t,127*k,68,.095,.065*v,x);
+          hiss(t+.016,523,.082,.094*v,x);
+          tone(t+.061,776*k,368,.083,.024*v,x,.002,true)
+        }else if(name==='scrape'){
+          hiss(t,402,.23,.123*v,x,.82,.025);
+          hiss(t+.073,1320,.18,.105*v,x,.78,.032);
+          tone(t+.189,141*k,66,.13,.11*v,x,.006);
+          hiss(t+.193,746,.09,.095*v,x)
+        }else{
+          // Two short metal catches before the volley, at the lock.
+          tone(t,848*k,531,.074,.074*v,x);
+          hiss(t,2187,.064,.126*v,x,1.45);
+          tone(t+.099,1533*k,1277,.107,.075*v,x,.002,true);
+          hiss(t+.095,3676,.053,.13*v,x,1.8)
+        }
+        break
+      }
+      case 'liftCord':
+        // Rope scraping the hook. No metallic alarm for a clean crossing.
+        hiss(t,531,.32,.052,x,.92,.024);
+        tone(t+.023,317*k,193*k,.162,.031,x,.018);
+        hiss(t+.126,984,.127,.041,x,.52,.036);
+        break;
+      case 'bellString':
+        // Three adjacent little cups and a single clapper bouncing back.
+        // The great bell used elsewhere has a much longer, lower decay.
+        for(const [delay,frequency,gain] of [[0,913,1],[.038,1125,.78],[.103,847,.86],[.271,1125,.43]]){
+          const f=frequency*k,v=.057*gain,at=t+delay;
+          hiss(at,2580,.032,v*.69,x,1.18,.001);
+          tone(at,f*1.011,f,.98,v,x,.002,true);
+          tone(at,2.617*f,2.609*f,.54,v*.45,x,.002,true);
+          tone(at,4.191*f,4.17*f,.19,v*.21,x,.001,true)
+        }
+        break;
+      case 'linen': {
+        const pull=info.tuck;
+        hiss(t,pull?611:848,pull?.241:.382,.064,x,.72,.036);
+        hiss(t+.079,pull?1291:1761,.213,.048,x*.3,.89,.074);
+        if(pull)hiss(t+.188,315,.133,.11,-.21,1.45,.012);
+        break
+      }
+      case 'rustle':
+        hiss(t,790,.21,.037,x,.5,.06);hiss(t+.124,1540,.31,.031,x,.66,.1);break;
+      case 'flutter':
+        for(let i=0;i<7;i++)hiss(t+i*.084,613+170*i,.127,(info.soft?.028:.06)*(1-i*.087),x*i/7,.92,.017);
+        if(info.whistle)tone(t+.1,851,1177,.69,.019,x,.1,true);
+        break;
+      case 'bark':
+        if(!info.soft)for(const at of [t,t+.28]){
+          tone(at,310,108,.126,.05,x,.005,true);hiss(at,621,.14,.082,x,1.16,.012)
+        }else hiss(t,420,.38,.027,x);
+        break;
+      case 'bronze':case 'clasp': {
+        const v=1/(1+.096*(info.distance||0));
+        if(name==='bronze'){
+          hiss(t,1181,.041,.037*v,x);
+          for(const [hz,len,amp] of [[247,.94,.051],[611,.64,.027],[944,.39,.015]])
+            tone(t,hz*k,hz*k*.994,len,amp*v,x,.002,true)
+        }else{
+          tone(t,165,84,.103,.102*v,x);
+          hiss(t,432,.178,.085*v,x);
+          tone(t+.063,424,285,.163,.038*v,x)
+        }
+        break
+      }
+      case 'teabreak':{
+        // Across the wall. First the foot meets stone, then the lip,
+        // followed by lighter shards skating apart on the slabs.
+        hiss(t,634,.147,.176,x,.77,.001);tone(t,269,146,.072,.07,x);
+        hiss(t+.023,2863,.17,.136,x,1.12,.001);
+        hiss(t+.038,1411,.143,.129,x,.73,.001);
+        for(const [at,hz,v,length] of [[.006,1317,.067,.39],[.01,3256,.034,.235],[.041,1792,.05,.218],
+            [.065,2770,.041,.31],[.107,1929,.035,.278],[.126,3571,.026,.25],[.251,1286,.039,.164],
+            [.397,2254,.019,.21],[.462,1541,.012,.128],[.57,2113,.011,.172]]){
+          const f=hz*k;
+          tone(t+at,f,f*.991,length,v*.71,x,.001,true);
+          hiss(t+at,829+f*.58,.094,v*2.14,x,.94,.001);
+        }
+        break
+      }
+      case 'cough':
+        for(const d of [0,.32]){
+          tone(t+d,178,59,.19,.057,x,.012);
+          hiss(t+d,648,.21,.114,x,.74,.009);hiss(t+d+.042,1390,.16,.058,x,1.1,.03)
+        }
+        hiss(t+.73,392,.53,.043,x,.57,.15);break;
+      case 'command':
+        tone(t,247,138,.186,.052,x);tone(t+.114,198,72,.257,.036,x);
+        hiss(t,741,.18,.099,x,.74,.007);hiss(t+.08,1230,.27,.058,x,.66,.033);break;
+      case 'knuckle':{
+        // The smaller hand, one brick farther away, is lighter and higher.
+        const pitch=x>0?395:267;
+        tone(t,pitch*k,pitch*.55*k,.079,.063,x,.002);
+        tone(t+.003,pitch*2.48,pitch*1.6,.058,.026,x,.001);
+        hiss(t,1294,.054,.085,x,1.51,.001);
+        hiss(t+.016,511,.17,.034,x,.86,.005);
+        hiss(t+.046,965,.34,.011,-x,.64,.015);break
+      }
+      case 'rip':
+        hiss(t,719*k,.541,.067,x,.77,.127);
+        hiss(t+.047,1560*k,.442,.039,x,.69,.132);
+        for(let i=0;i<9;i++){
+          const knot=t+.023+i*.033+.012*Math.sin(i*4.47);
+          hiss(knot,(2130+810*Math.sin(i*2.36))*k,.068,.05-i*.002,x,.58,.005)
+        }
+        break;
+      case 'leather':
+        hiss(t,786*k,.174,.066,x,1.25,.047);
+        tone(t+.048,328*k,242*k,.115,.023,x,.014);
+        hiss(t+.09,1369*k,.159,.032,x,.95,.044);break;
+      case 'breath':
+        hiss(t,674,.92,.05,x,.52,.26);hiss(t+.72,483,.66,.039,x,.59,.15);break;
+      case 'plank':{
+        const volume=1-.64*Math.abs(x);
+        hiss(t,372*k,.132,.178*volume,x,.57,.003);
+        hiss(t+.012,1936*k,.064,.073*volume,x,1.27,.002);
+        tone(t+.015,106*k,87*k,.212,.136*volume,x,.006);
+        tone(t+.028,173*k,162*k,.166,.05*volume,x,.002,true);
+        hiss(t+.082,582*k,.245,.077*volume,-x,.84,.014);
+        break
+      }
+      case 'drip':
+        tone(t+.29,569*k,816*k,.047,.022,x,.004);
+        tone(t+.322,1097*k,620*k,.11,.01,x,.007);break;
+      case 'tagPocket':
+        // A small block of wood brushes the lining and knocks the belt.
+        hiss(t,544,.39,.064,x,.63,.071);hiss(t+.24,977,.218,.042,x,.87,.049);
+        for(const [d,a] of [[.29,1],[.375,.51]]){
+          hiss(t+d,744,.064,.079*a,x,.78,.002);
+          tone(t+d,231*k,139,.072,.052*a,x);
+          tone(t+d,711*k,627,.042,.021*a,x)
+        }
+        break;
+      case 'tagFalls':
+        hiss(t,722,.259,.137,x,.89,.004);hiss(t+.048,2118,.401,.068,x,.72,.01);
+        hiss(t+.15,1279,.684,.067,x,.64,.041);
+        tone(t+.011,223,79,.107,.062,x,.002);
+        for(let i=0;i<12;i++){
+          const d=.02+.0058*i*i+.057*Math.abs(Math.sin(i*7.13)),hz=332+174*(i%5)+137*Math.cos(i);
+          tone(t+d,hz,1.36*hz,.023+.006*(i%4),.014/(1+i*.25),x+.144*Math.sin(57*i),.004);
+          hiss(t+d,2130,.082,.049/(1+i*.1),x,.91,.001)
+        }
+        break;
+      case 'splash':
+        hiss(t,1270,.38,.088,x,.5,.01);
+        tone(t,157,62,.15,.054,x,.005);
+        for(let j=0;j<5;j++)tone(t+.11+j*.037,480+j*83,804+j*86,.107,.015,x,.011);
+        break;
+      case 'snort':
+        hiss(t,385,.32,.062,x,.78,.052);hiss(t+.15,520,.27,.035,x,.54,.069);
+        tone(t,128,71,.28,.022,x,.06);break;
+      case 'neigh':
+        whinny(t,x,info.across,k,info.fright?.72/(1+.059*info.distance):1);break;
       case 'whistle':
         tone(t,1050,1620,.18,.034,x,.018,true);
         tone(t+.145,1620,1190,.31,.031,x,.022,true);
@@ -209,7 +497,22 @@ function makeStorySound() {
     if (next<now) next=now+.005;
     while (next<now+.095) next+=battle.score(pulse++,next,stress);
   }
-  return {unlock,play,hoof,tick,pause,stop,chapter:battle.chapter,battle:fieldMusic.update};
+  return {unlock,play,hoof,tick,pause,stop,whisper,chapter:battle.chapter,hush:fieldMusic.reset,
+    ringing(value){
+      headache=!!value;
+      if(headache||!ac)return;
+      const t=ac.currentTime;
+      if(ear){ear.cancelScheduledValues(t);ear.setTargetAtTime(19000,t,.05)}
+      // A setting changed while paused should mute the suspended tone too.
+      for(const gain of ringingGains){
+        if(gain.cancelAndHoldAtTime)gain.cancelAndHoldAtTime(t);
+        else gain.cancelScheduledValues(t);
+        gain.setTargetAtTime(0,t,.004)
+      }
+      ringingGains.clear()
+    },
+    battle(dt,scene){if(scene.danger>.94||scene.hp<32&&scene.combat)ring();fieldMusic.update(dt,scene)}
+  };
 
   // 《逆行》. One common eighth-note clock, so the foot column, cavalry,
   // and the quiet answer to a volley can exchange places in the same phrase.
@@ -439,8 +742,8 @@ function makeStorySound() {
       }
       advanceBeat();
     }
-    function duck(t){
-      if(level)duckTo=Math.max(duckTo,t+.128);
+    function duck(t,span=.128){
+      if(level)duckTo=Math.max(duckTo,t+span);
     }
     function update(dt,scene){
       if(!ac||muted||ended||ac.state!=='running')return;
@@ -455,7 +758,7 @@ function makeStorySound() {
       heat+=(target-heat)*(1-Math.exp(-seconds*(target>heat?3.9:.63)));
       tempo+=((charge?99:stealth?60:scene.ride?82:73)+heat*52-tempo)*(1-Math.exp(-seconds*1.94));
       const low=scene.hp<36;
-      const focus=(scene.dialogue?.68:1)*(low?.71:1)*(now<duckTo?.58:1);
+      const focus=(scene.listening?.12:scene.dialogue?.68:1)*(low?.71:1)*(now<duckTo?.58:1);
       if(!last||focus!==last.focus)level.gain.setTargetAtTime(focus,now,now<duckTo?.012:.16);
       if(heat>.22||scene.combat)quietAt=now;
       // Two rising clacks belong to a live threat. No false warnings on the
@@ -498,22 +801,21 @@ function makeStorySound() {
   function makeGunRoom() {
     const hz=24000, cache=new Map(), active=new Set();
     const decay=(n,d)=>Math.exp(-n/(d*hz));
-    let loading=null, cycle=null, previousVolley=-1;
-    const interruptLoad=new Set(['swing','block','ready','reload','shot','pistol','win','lose','coda','signal','cancelReload']);
+    let loading=null,previousVolley=-1;
+    const interruptLoad=new Set(['wrap','swing','block','ready','reload','shot','pistol','win','lose','coda','signal','cancelReload']);
     function prime(){
       // Build the most common report when the story bus opens. Other
       // banks are much cheaper once this generator is hot.
-      report(false,0);reflection(false,'lane');cue('cycle');
+      report(false,0);reflection(false,'lane');handling(0,false);
     }
     function reset(){
-      cache.clear(); active.clear(); loading=cycle=null;previousVolley=-1;
+      cache.clear(); active.clear(); loading=null;previousVolley=-1;
     }
     function cancel(rec,t){
       if(!rec || !active.delete(rec))return;
       rec.amp.gain.setTargetAtTime(.00001,t,.003);
       rec.source.stop(t+.023);
       if(rec===loading)loading=null;
-      if(rec===cycle)cycle=null;
     }
     // The random streams below are local. Rendering a texture cannot change
     // the campaign random stream or alter the placement of opponents.
@@ -561,6 +863,90 @@ function makeStorySound() {
               Math.min(1,(a.length-1-i)/170);
       }
       cache.set(key,clip);return clip;
+    }
+    // One intake and a slower flutter on the outbreath. The door takes
+    // off the highs. Keep the same sound under the line about Zaohong.
+    function horseBreath(t,x,muffled,k){
+      const clip=design('鼻息',1.785,({grain,bipolar,a})=>{
+        grain(0,.55,159,1672,.69,.09,.22);
+        grain(.094,.423,621,3395,.26,.216,.37);
+        grain(.485,1.3,91,833,1.23,.064,.81);
+        grain(.574,.98,493,2235,.53,.152,.95);
+        let fold=0,throat=0,air=0,change=0;
+        for(let j=0;j<a.length;j++){
+          const age=j/hz,u=range((age-.48)/1.305,0,1);
+          change+=.003*(bipolar()-change);
+          fold+=6.283*(23-13*u+change*42)/hz;
+          throat+=6.283*(112-32*u+Math.sin(fold)*3.6+change*19)/hz;
+          const draw=age<.49?Math.sin(age/.49*Math.PI)**1.76:0;
+          const puff=Math.sin(Math.PI*u**.66)**1.43;
+          const mouth=Math.sin(fold)+.28*Math.sin(fold*2-.51);
+          const strength=Math.min(1,u*5.32);
+          const flutter=.87+strength*(.393*mouth+.14*Math.sin(fold*2.94));
+          air+=.058*(a[j]-air);
+          const rumble=.047*Math.sin(throat)+.062*Math.sin(2*throat+.3)+.042*Math.sin(3*throat);
+          a[j]=a[j]*.78*draw+((a[j]+.41*air)*flutter+rumble*(.41+mouth*.48))*puff
+        }
+      });
+      playBuffer(clip,t,muffled?.371:.398,x,k*(muffled?.952:1),muffled?986:2492)
+    }
+    // Cross-fade short swaths of rubbing wood as the hand advances.
+    // Let the last one die quickly so a stop mid-stroke is audible.
+    function gateSlide(t,x,k){
+      const clip=design('闩木',.453,({grain,a,bipolar})=>{
+        grain(0,.45,143,786,.871,.06,.67);
+        grain(.021,.36,682,2752,.388,.094,.83);
+        let v=0,angle=0;
+        for(let j=0;j<a.length;j++){
+          const u=j/a.length;
+          v+=.007*(bipolar()-v);
+          angle+=6.283*(173+v*233+28*Math.sin(u*7))/hz;
+          const stick=.76+range(v*3.31,-.41,.7);
+          a[j]=(a[j]+.044*Math.sin(angle)+.031*Math.sin(angle*2.013))*stick*Math.sin(Math.PI*u)**1.36
+        }
+      });
+      playBuffer(clip,t,.352,x,k*(1.14-.664*Math.abs(x)),2151,-.09)
+    }
+    // Tumbling links on stone, the timber giving under a shoulder and
+    // the shorter scrape of iron being pulled through the firing slit.
+    function gateSound(name,t,x,k){
+      const strain=name==='woodStrain',short=name==='chainCatch',rods=name==='ramrods';
+      const clip=design(name,strain?1.04:short?.81:rods?.69:1.848,({grain,wood,bipolar})=>{
+        if(strain){
+          wood(.018,.37,145,56,.23);grain(.013,.41,90,682,.68,.021);
+          let at=.078;
+          // Stick and slip under the load. Pitch changes with friction.
+          for(let j=0;j<57;j++){
+            at+=.006+.016*(.5+.5*Math.cos(j*.116))*(1+.21*bipolar());
+            const v=.44+.25*bipolar(),hz=164+23*bipolar()+31*Math.sin(j*.152);
+            wood(at,.052,hz*1.53,hz,v*.16);
+            grain(at,.052,210,1018,.39*v,.0016);
+            grain(at,.022,573,3646,.23*v)
+          }
+          return
+        }
+        if(short){
+          wood(0,.652,139,47,.473);grain(0,.39,78,824,.85);grain(.07,.288,392,1845,.261)
+        }else{
+          grain(0,rods?.37:1.39,rods?962:129,rods?6180:1457,.368,.061,3.2);
+          if(!rods)grain(.336,1.28,612,2239,.327,.14,3.32)
+        }
+        const times=short?[0,.034,.084,.178,.312,.351]:rods?[0,.013,.07,.111,.116,.16,.193,.261,.28,.328,.377,.425]:
+          [0,.074,.204,.275,.401,.524,.552,.624,.716,.809,.886,1.032,1.105,1.132,1.198,1.218,1.3,1.452];
+        for(const at of times){
+          const w=.55+.34*bipolar(),ratio=(rods?1.616:1)+.104*bipolar();
+          grain(at,.026,671,8685,.692*w,.00033);
+          grain(at+.003,.076,363,3679,.537*w);
+          grain(at+.011,.148,1592,6249,.39*w,.0067);
+          if(!rods)wood(at+.002,.067,297,152,.24*w);
+          for(const [freq,gain] of [[1367,.125],[2651,.213],[3332,.19],[4287,.15],[5319,.078]]){
+            const pitch=freq*ratio*(1+.035*bipolar());
+            wood(at+.002,.131+.071*bipolar(),pitch*1.009,pitch,w*gain);
+            wood(at+.012,.059,pitch*.951,pitch*.929,w*gain*.46)
+          }
+        }
+      });
+      playBuffer(clip,t,short?.518:strain?.48:rods?.277:.314,x,k,0,0,true)
     }
     function report(short,variant){
       return design((short?'pistol':'long')+variant,short?.44:.71,({grain,wood,tick})=>{
@@ -622,47 +1008,43 @@ function makeStorySound() {
       }
       cache.set(key,clip);return clip;
     }
-    function handling(short){
-      return design(short?'caps':'packet',short?2.65:2.32,({grain,tick,wood})=>{
-        const d=short?2.65:2.32, r=short?1.16:.89;
-        grain(.04,.53,131,1160,.24,.09);
-        tick(d*.132,r,.56);tick(d*.167,r*1.088,.69);
-        grain(d*.177,.342,1468,4170,.074,.077);
-        grain(d*.24,.312,718,4270,.097,.096);
-        grain(d*.271,.221,202,1905,.157,.07);
-        // Bursts of friction give the paper and sleeve some texture.
-        for(let i=0;i<12;i++){
-          const at=d*(.19+.0112*i+.004*Math.sin(i*7.9));
-          grain(at,.04,1038,4150,.12+.031*Math.sin(i*2.2),.003);
-        }
-        if(short){
-          for(let i=0;i<5;i++){
-            const t=d*(.31+.071*i+.007*Math.sin(i*1.79));
-            tick(t,1.07+.051*(i%2),.49);tick(t+.036,1.66,.21);
-            grain(t+.008,.123,387,1955,.17,.019);
+    // Each gesture is cued by the simulation. Never stretch a single
+    // recording over pauses, changes of stance or the first slow shot.
+    function handling(stage,capped){
+      const key=['paper-and-powder','lead','ramrod',capped?'cap':'primer'][stage];
+      return design(key,[.92,.66,.84,.64][stage],({grain,tick,wood})=>{
+        if(stage===0){
+          grain(0,.127,415,3764,.38,.006);
+          grain(.067,.171,910,5330,.25,.018);
+          for(let i=0;i<19;i++){
+            const at=.15+.032*i+.009*Math.sin(i*7.9);
+            grain(at,.114,1440,6140,.106+.045*Math.sin(i*2.2),.003,3.4)
           }
-        } else {
-          tick(.91,1.17,.57);
-          grain(.937,.424,280,1002,.366,.133);
-          grain(.978,.336,734,2265,.159,.091);
-          wood(1.172,.144,389,191,.088);
-          tick(1.163,.83,.55);tick(1.214,1.38,.29);
-          grain(1.182,.283,88,611,.397,.029);
+        }else if(stage===1){
+          grain(.001,.209,131,1140,.25,.023);
+          wood(.16,.091,687,295,.157);tick(.164,.76,.95);
+          grain(.203,.29,207,1690,.31,.028);
+          wood(.376,.151,331,171,.091)
+        }else if(stage===2){
+          tick(.001,1.19,.64);grain(.017,.59,104,943,.49,.065,3.2);
+          grain(.11,.46,674,3510,.18,.102,2.7);
+          wood(.48,.232,275,92,.31);tick(.488,.72,.85);
+          grain(.55,.251,117,982,.29,.028)
+        }else if(capped){
+          tick(.03,1.47,.68);grain(.079,.179,1114,3330,.17,.017);
+          tick(.214,1.19,.98);tick(.293,1.62,.73);wood(.302,.117,611,274,.13)
+        }else{
+          grain(.012,.248,1440,4680,.2,.034,3.4);
+          grain(.19,.249,999,3231,.13,.027);
+          tick(.333,.82,.73);grain(.347,.211,312,1183,.25,.014)
         }
-        grain(d*.59,.51,97,1084,.28,.077);
-        grain(d*.625,.314,897,2884,.138,.061);
-        grain(d*.66,.29,317,808,.238,.064);
-        wood(d*.699,.158,328,135,.122);
-        tick(d*.713,r,.796);tick(d*.765,r*1.36,.59);
-        grain(d*.801,.293,427,1821,.103,.051);
-        tick(d*.889,r*.917,.59);tick(d*.906,r,.37);
-      });
+      })
     }
     function cue(key){
       return design(key,.69,({grain,wood,tick,bipolar})=>{
         switch(key){
-          case 'cycle':
-            tick(.008,.88,.69);tick(.051,1.19,.44);grain(.016,.15,101,1075,.25,.012);break;
+          case 'wrap':
+            grain(.001,.369,183,1365,.41,.015);grain(.091,.23,871,3793,.21,.018);break;
           case 'empty':
             tick(0,.76,.87);tick(.023,.94,.7);wood(.002,.067,340,291,.053);break;
           case 'ready':
@@ -717,30 +1099,259 @@ function makeStorySound() {
       source.onended=()=>{
         active.delete(rec);
         if(loading===rec)loading=null;
-        if(cycle===rec)cycle=null;
       };
       let feed=source;
       if(low>0){
         const b=ac.createBiquadFilter();b.type='lowpass';b.frequency.value=low;b.Q.value=-2;
         feed=feed.connect(b);
       }
-      if((x||move)&&ac.createStereoPanner){
+      if(!direction&&(x||move)&&ac.createStereoPanner){
         const p=ac.createStereoPanner();
         p.pan.setValueAtTime(range(x,-1,1),t);
         if(move)p.pan.linearRampToValueAtTime(range(x+move,-1,1),t+.095);
         feed=feed.connect(p);
       }
-      feed.connect(amp).connect(mix);source.start(t);
+      feed.connect(amp).connect(direction||mix);source.start(t);
       return rec;
     }
     let variation=0;
     function play(name,t,x,k,info){
       const enemy=name==='enemy', short=name==='pistol'||info.weapon==='pistol';
       const d=Number.isFinite(info.distance)?range(info.distance,0,120):enemy?20:11;
-      if((loading||cycle)&&interruptLoad.has(name)){
-        cancel(loading,t);cancel(cycle,t);
-      }
+      if(loading&&interruptLoad.has(name))cancel(loading,t);
       switch(name){
+        case 'horseBreath':case 'beyondDoor':
+          horseBreath(t,x,name==='beyondDoor',k);break;
+        case 'gateSlide':gateSlide(t,x,k);break;
+        case 'gateStop':{
+          const clip=design(name,.625,({grain,tick,wood})=>{
+            wood(0,.38,187,123,.58);wood(.004,.241,278,265,.172);
+            grain(0,.21,85,907,.914,.003);grain(.002,.07,739,3718,.591);
+            tick(.002,.77,.48);tick(.089,.42,.581);
+            wood(.093,.24,501,464,.121);grain(.087,.14,67,588,.555,.005)
+          });
+          playBuffer(clip,t,.35,x,k,3654);break
+        }
+        case 'following':{
+          const tread=design(name,.44,({grain,wood})=>{
+            grain(.01,.19,153,755,.46,.004);wood(.013,.18,153,81,.198);
+            grain(.063,.166,503,2370,.36,.003);
+            wood(.098,.22,197,114,.226);grain(.091,.183,94,451,.46,.005)
+          });
+          const near=1-range(info.back||0,0,1);
+          playBuffer(tread,t,.16+.33*near,x,k,521+near*838);break
+        }
+        case 'chainDrag':case 'woodStrain':case 'chainCatch':case 'ramrods':
+          gateSound(name,t,x,k);break;
+        case 'lid':{
+          const clink=design(name,.482,({grain,wood})=>{
+            grain(.001,.063,508,5291,.42,.0021);grain(.059,.07,933,5970,.173,.003);
+            wood(.002,.078,304,187,.243);
+            for(const [f,v] of [[1041,.143],[1967,.192],[3083,.142],[5146,.092]]){
+              wood(.002,.218,f*1.005,f,v);wood(.063,.261,f*1.027,f*1.021,v*.437)
+            }
+          });
+          playBuffer(clink,t,.259,x,k);break
+        }
+        case 'slap':{
+          // The palm hits once. Short room reflections, off to the left.
+          const palm=design(name,.579,({grain,wood})=>{
+            for(const [delay,level] of [[.001,1],[.069,.177],[.093,.117],[.168,.058]]){
+              grain(delay,.049,710,8985,.97*level,.0003);
+              grain(delay+.004,.102,384,2664,.873*level,.0015);
+              grain(delay+.01,.19,322,1446,.391*level,.009);
+              wood(delay,.072,422,168,.486*level);
+              wood(delay+.002,.092,212,117,.34*level)
+            }
+          });
+          playBuffer(palm,t,.717,x,k,0,.32,true);break
+        }
+        case 'porcelain':{
+          // A broken foot-ring drags on the tiles. A dull scrape comes
+          // before the rim hits, then two successively shorter wobbles.
+          const glaze=design(name,.91,({grain,wood,bipolar})=>{
+            grain(.001,.25,383,4359,.39,.043,3.85);
+            grain(.045,.2,204,1372,.68,.086,3);
+            for(let j=0;j<12;j++){
+              const at=.024+j*.013+.003*bipolar();
+              grain(at,.046,884,6018,.17+.072*bipolar(),.0018)
+            }
+            for(const [at,v,scale] of [[.132,1,1],[.158,.39,1.23],[.298,.53,1],[.393,.264,1],[.441,.136,1.13]]){
+              grain(at,.052,287,7318,.77*v,.0004);grain(at+.003,.086,224,991,.61*v);
+              wood(at,.116,339,216,.171*v);
+              for(const [pitch,gain,d] of [[1151,.091,.24],[2399,.191,.354],[3236,.117,.239],[5150,.075,.156],[6409,.058,.125]]){
+                const hz=pitch*scale;
+                wood(at,d,hz*1.008,hz,gain*v)
+              }
+            }
+          });
+          playBuffer(glaze,t,.47,x,k,0,-.041*x,true);break
+        }
+        case 'ratchet':{
+          const lock=design(name,.275,({grain,tick,wood})=>{
+            grain(.001,.141,311,3795,.46,.003);
+            wood(.02,.204,225,164,.379);wood(.021,.156,357,343,.158);
+            tick(.051,.658,.496)
+          });
+          playBuffer(lock,t,.328,x,k);break
+        }
+        case 'sluice':case 'outflow':{
+          const gate=name==='sluice';
+          const rush=design(name,4.94,({grain,tick,wood,bipolar})=>{
+            if(gate){
+              grain(.014,.274,188,2513,.92,.003);
+              wood(0,.43,185,81,.73);wood(.004,.316,133,104,.368);
+              tick(.016,.563,.792);tick(.093,.697,.842);tick(.231,.512,.37)
+            }else{
+              grain(.021,.318,296,2567,.927,.002);
+              wood(.021,.82,631,582,.321);wood(.027,1.14,1363,1357,.179);
+              // Don't let the nearby gun completely mask the last hiss.
+              grain(.541,1.8,1766,7314,.51,.129,4);
+              grain(1.31,1.95,815,6712,.36,.292,4)
+            }
+            // A broad rush in the trough, then little pockets of air
+            // breaking at the lip as the pressure drops.
+            grain(.144,4.15,42,876,.59,.218,3.6);
+            for(let i=0;i<18;i++){
+              const u=i/18,t=.255+u*3.41,v=(1-u*u)*(.736+.223*bipolar());
+              grain(t,.921,73+u*481,2321+717*bipolar(),.69*v,.114,3.9);
+              grain(t+.156,.461,832,4729,.376*v,.043,3.3)
+            }
+            for(let j=0;j<221;j++){
+              const at=.413+3.979*(1+bipolar())*.5,vol=(1-.196*at)*(.49+.29*bipolar());
+              const p=423+214*(1+bipolar())**2;
+              wood(at,.038+.013*bipolar(),p,p*1.617,.149*vol);
+              grain(at+.009,.215,544,3910,.426*vol,.007)
+            }
+          });
+          playBuffer(rush,t,gate?.394:.536,x,k,0,gate?-.22:.14);break
+        }
+        case 'wick':case 'breakLamp':{
+          const fall=name==='breakLamp';
+          const lamp=design(name,1.13,({grain,tick,wood})=>{
+            if(fall){
+              grain(.014,.22,335,4237,.72,.003);
+              for(const [at,level] of [[.528,1],[.693,.61],[.821,.324]]){
+                wood(at,.21,211,133,.57*level);
+                grain(at,.092,204,3108,.584*level,.001);
+                tick(at+.018,.924,level*.52)
+              }
+            }else{
+              grain(0,.083,425,4321,.65,.004);
+              grain(.015,.368,683,6273,.317,.016);
+              grain(.027,.242,128,1120,.456,.004);
+              wood(.204,.124,389,204,.31);tick(.23,.87,.19)
+            }
+          });
+          playBuffer(lamp,t,fall?.52:.334,x,k);break
+        }
+        case 'powder':{
+          // A clay shell taps the ground, then hisses into a low rush.
+          const burst=design('smokePot',2.74,({grain,tick,wood,bipolar})=>{
+            grain(0,.21,281,2431,.315,.045);
+            tick(.088,.72,.59);wood(.094,.185,279,146,.24);
+            grain(.111,.288,53,803,.971,.006);
+            grain(.132,.62,143,3221,.287,.069);
+            grain(.168,1.96,82,1032,.495,.183,3.52);
+            grain(.207,2.46,300,2391,.13,.33,4.1);
+            for(let j=0;j<16;j++)grain(.179+j*.076,.08,261,3510,.047*(1+bipolar()))
+          });
+          playBuffer(burst,t,.425,x,k);break
+        }
+        // Beneath the bridge the low board and the short hollow reed
+        // answer together. A weaker, duller return reaches the other bank.
+        case 'bamboo':case 'reed':{
+          const pole=design('bamboo',.56,({grain,wood})=>{
+            grain(0,.035,542,5700,.67,.00019);
+            grain(.002,.122,184,1522,.71,.00065);
+            grain(.008,.36,62,460,.72,.009);
+            for(const [f,d,v] of [[186,.32,.302],[369,.137,.157],[493,.224,.19],
+                [802,.112,.123],[1281,.079,.117],[1746,.07,.081],[2682,.042,.066]]){
+              wood(.0008,d,f*1.04,f,v)
+            }
+            grain(.043,.091,359,1688,.287,.002);
+            wood(.046,.14,540,492,.084);
+            grain(.079,.473,139,958,.335,.035)
+          });
+          const vol=name==='reed'?.089:.57-.155*Math.abs(x);
+          playBuffer(pole,t,vol,x*.86,k,5290-2210*Math.abs(x),0,true);
+          playBuffer(pole,t+.084,vol*.235,-x*.46,k*.993,1460);
+          playBuffer(pole,t+.16,vol*.087,x*.28,k*.978,884);
+          break
+        }
+        case 'wash':{
+          const lap=design('wash',.89,({grain,wood,bipolar})=>{
+            grain(0,.87,190,1190,.59,.24,3.4);
+            grain(.06,.636,1516,5007,.107,.18,3.9);
+            for(let i=0;i<16;i++){
+              const at=.091+.45*Math.abs(bipolar()),f=660+291*bipolar();
+              grain(at,.162,73,1060,.16,.014);
+              wood(at,.059,f,1.92*f,.019)
+            }
+          });
+          playBuffer(lap,t,.087+rnd()*.104,x,.71+rnd()*.44);
+          break
+        }
+        case 'setBox':{
+          const load=design(name,.95,({grain,wood,tick})=>{
+            for(const [at,v] of [[0,1],[.048,.78]]){
+              grain(at,.109,67,563,.86*v,.002);
+              wood(at,.293,109,87,.58*v);wood(at,.137,242,239,.27*v)
+            }
+            for(const [at,v] of [[.115,1],[.337,.53],[.576,.16]]){
+              tick(at,.93,.41*v);
+              wood(at,.392,1158,1157,.154*v);wood(at,.31,1649,1644,.061*v)
+            }
+          });
+          playBuffer(load,t,.58,x,k);break
+        }
+        case 'hinge':case 'nippers':case 'douse':{
+          const bite=design(name,.67,({grain,wood,tick,bipolar})=>{
+            if(name==='douse'){
+              grain(0,.195,226,1912,.76);
+              grain(.016,.59,2092,7152,.42,.056);
+              grain(.063,.589,121,951,.59,.082);
+              for(let i=0;i<15;i++){
+                const at=.03+i*.018,f=781+460*bipolar();
+                wood(at,.038,f,f*1.57,.043);grain(at,.064,911,3712,.169)
+              }
+            }else if(name==='hinge'){
+              grain(0,.22,617,5126,.37,.028);
+              tick(.142,1.35,.37);
+              wood(.05,.16,1314,1471,.038)
+            }else{
+              grain(0,.09,814,5273,.82,.001);
+              grain(.008,.144,470,1633,.54,.003);
+              tick(.021,.91,1.49);
+              wood(.021,.27,368,351,.177);
+              wood(.022,.31,1462,1459,.115);
+              wood(.024,.213,2443,2437,.077);
+              tick(.072,.8,.53)
+            }
+          });
+          playBuffer(bite,t,.55,x,k);
+          break
+        }
+        // Two edges of an iron shoe on stone. Across the lake the same
+        // rhythm loses the bright ring. No echo is scheduled on the bus.
+        case 'shoe':case 'shoeFar': {
+          const far=name==='shoeFar';
+          const clack=design(far?'otherBank':'nearBank',.46,({grain,wood,tick})=>{
+             for(const [at,v] of [[0,1],[.104,.6]]){
+               grain(at,.024,281,4410,1.15*v,.0003);
+               grain(at+.002,.096,90,980,.96*v);
+               grain(at+.003,.19,68,420,1.16*v,.006);
+               wood(at+.001,.142,161,114,.44*v);
+               wood(at+.002,.086,291,251,.17*v);
+               wood(at+.003,.197,526,481,.11*v);
+               tick(at+.003,1.29,.87*v)
+             }
+             grain(.108,.334,139,943,.24,.028);
+             for(const at of [.143,.195,.208,.234])grain(at,.064,231,2341,.112)
+          });
+          playBuffer(clack,t,far?.387:.55,x,k,far?2410:0);
+          break
+        }
         case 'enemy':case 'shot':case 'pistol': {
           const space=info.space==='open'||info.space==='water'?info.space:'lane';
           const wet=reflection(short,space), dry=report(short,(variation++)%3);
@@ -753,18 +1364,16 @@ function makeStorySound() {
           if(enemy)previousVolley=t;
           playBuffer(dry,start,level,x,k,air,0,!enemy);
           playBuffer(wet,start,level*(enemy?.91:.86),x*.24,k,enemy?air*.72:0);
-          if(!enemy){
-            const time=short?.19:.337;
-            cycle=playBuffer(cue('cycle'),start+time,short?.37:.54,.14,k);
-          }
+          if(!enemy)playBuffer(wet,start+(space==='water'?.39:.23),level*.34,-x*.32,k*.81,2600);
           break;
         }
         case 'reload': {
-          const clip=handling(short);
-          const factor=Number.isFinite(info.duration)?clip.duration/range(info.duration,.54,5):1;
-          loading=playBuffer(clip,t,.83,-.14,factor,0,0,true);
+          const clip=handling(info.stage??0,info.capped);
+          loading=playBuffer(clip,t,.81,info.helper?-.29:-.14,short?1.06:1,0,0,true);
           break;
         }
+        case 'wrap':loading=playBuffer(cue(name),t,.6,x,1,0,0,true);break;
+        case 'cancelReload':return true;
         case 'empty':case 'ready':playBuffer(cue(name),t,.72,x||.12,k);break;
         case 'pass': {
           const side=x<0?-1:1;
@@ -791,9 +1400,9 @@ function makeStorySound() {
     let chapterIndex = 0, steps = 0, fire = null, coda = null;
     const last = new Map(), rnd = Math.random;
     const cooldown = {
-      bell:1.85, pass:.102, pistol:.115, step:.115, swing:.115, block:.115, impact:.09,
+      bell:1.85, gong:.48, pass:.102, pistol:.115, step:.115, swing:.115, block:.115, impact:.09,
       dodge:.175, stone:.105, flame:3.75, shot:.09, enemy:.057, hit:.062, empty:.25,
-      hurt:.14, reload:.22, ready:.12, signal:.34, escort:.7, win:1.7, lose:1.65
+      hurt:.14, ready:.12, signal:.34, escort:.7, win:1.7, lose:1.65
     };
     function chapter(n) {
       chapterIndex=range(n|0,0,23);
@@ -803,6 +1412,16 @@ function makeStorySound() {
       fire=null;
       steps=0;
       last.clear();
+    }
+    function gong(t,x,k){
+      // Thin hammered plate: sharp strike, rising rim and an offset beat.
+      // The strike follows the bullet. Its body blooms behind the report.
+      hiss(t,2410,.28,.114,x,1.12,.003);
+      for(const [f,d,v] of [[291,4.17,.122],[296,3.37,.062],[487,2.83,.057],[605,1.25,.026],
+        [792,1.58,.052],[1169,1.17,.029],[1591,.95,.024],[2207,.57,.016]]){
+        tone(t,f*k*.882,f*k,d,v,x,.032,true)
+      }
+      tone(t+.26,284*k,297*k,2.43,.061,-x*.3,.064,true)
     }
     function bell(t,x,amp=1) {
       // Slow beating between the two lowest modes, then the short bronze overtones.
@@ -963,20 +1582,26 @@ function makeStorySound() {
     function play(name,t,x,k,info) {
       if(name==='coda'){guns.play(name,t,x,k,info);elegy(t);return true;}
       if(name==='signal' && coda){interrupt(t);last.delete('signal');}
-      if(coda && name!=='flame')return true;
+      if(coda && name!=='flame' && name!=='beyondDoor')return true;
       const interval=cooldown[name],slot=name==='enemy'&&x<0?'enemyLeft':name;
       if(interval && t-(last.get(slot)??-12)<interval)return true;
       if(interval)last.set(slot,t);
       if(guns.play(name,t,x,k,info))return true;
       switch(name) {
-        case 'horn':
-          tone(t,293*k,294*k,.39,.088,x,.024,true);tone(t,588*k,587*k,.31,.029,x,.016,true);
-          tone(t+.22,440*k,438*k,.32,.067,x,.013,true);break;
-        case 'bell':bell(t,x);break;
+        case 'horn':fieldCall(t,x,k,info.back);break;
+        case 'bell':bell(t+(info.windup||0),x,info.crack?.77:1.39);
+          if(info.crack){hiss(t+(info.windup||0),1630,.42,.116,x);tone(t+(info.windup||0),544,480,.54,.063,x)}
+          break;
+        case 'gong':gong(t+.124,x,k);break;
+        case 'tooth':
+          tone(t,990,538,.082,.044,x,.001);tone(t+.12,732,423,.054,.032,x,.001);
+          hiss(t+.31,1460,.34,.028,x);break;
         case 'oar':
-          hiss(t,730,.66,.074,x,.54,.092);
+          hiss(t,730,.66,.114,x,.54,.062);
           hiss(t+.094,1770,.43,.037,x*.82,.62,.035);
-          tone(t+.022,224,66,.31,.044,x);break;
+          tone(t+.022,224,66,.31,.068,x);
+          tone(t+.14,107,68,.37,.024,-.35*x);
+          hiss(t+.37,763,.52,.047,x*.79,1.14,.09);break;
         case 'step': {
           const side=range(x+(steps++%2?.1:-.1),-1,1);
           tone(t,142*k,82*k,.101,.049,side,.006);

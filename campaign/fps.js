@@ -1,6 +1,61 @@
+// Both cameras use the same strip of linen. The last few centimetres
+// leave the sleeve tangentially and stay attached to the moving spool.
+function riderLinen(T,parent,own){
+ const edge=68,tail=14,N=edge+tail,points=[],color=[],faces=[];
+ const axis=new T.Vector3(),up=axis.clone(),across=axis.clone(),radial=axis.clone();
+ const centre=axis.clone(),start=axis.clone(),end=axis.clone(),cur=axis.clone();
+ for(let i=0;i<=N;i++)for(let j=0;j<5;j++){
+   points.push(0,0,0);
+   const rim=j===0||j===4;
+   color.push(...(rim?[.394,.229,.116]:j===2?[.84,.766,.603]:[.734,.62,.397]));
+   if(i&&j){const a=i*5+j;faces.push(a-6,a-5,a,a,a-1,a-6)}
+ }
+ const geo=own(new T.BufferGeometry()),coord=new T.Float32BufferAttribute(points,3);
+ coord.setUsage(T.DynamicDrawUsage);geo.setAttribute('position',coord);
+ geo.setAttribute('color',new T.Float32BufferAttribute(color,3));geo.setIndex(faces);
+ const linen=new T.Mesh(geo,own(new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.93})));
+ linen.visible=false;linen.name='顺子 · 缠在袖口的布条';linen.frustumCulled=false;parent.add(linen);
+ const {sin,cos,PI}=Math;
+ const smooth=f=>(f=Math.max(0,Math.min(1,f)),f*f*(3-2*f));
+ function wrap(wrist,elbow,work,radius){
+   linen.visible=work>.045;
+   axis.subVectors(wrist,elbow).normalize();
+   across.set(0,1,0).cross(axis).normalize();
+   up.crossVectors(axis,across);
+   const turn=smooth((work-.076)/.745),tuck=smooth((work-.83)/.158);
+   const width=.031*smooth(work*10);
+   // Roll the wrist under a short pull. The spool stays on the near
+   // side of the sleeve instead of taking the hand through the elbow.
+   const a=-2.58-.835*cos(turn*PI*4.03);
+   centre.copy(wrist).addScaledVector(axis,-.072-.052*turn);
+   end.copy(centre).addScaledVector(across,sin(a)*radius).addScaledVector(up,cos(a)*radius);
+   const reach=.138+.01*(1-turn)+.039*sin(tuck*PI)-.075*tuck;
+   end.addScaledVector(across,reach*cos(a)).addScaledVector(up,-reach*sin(a));
+   for(let i=0;i<=N;i++){
+     if(i<=edge){
+       const u=turn*i/edge,angle=a+(u-turn)*PI*4.03;
+       radial.copy(up).multiplyScalar(cos(angle)).addScaledVector(across,sin(angle));
+       cur.copy(wrist).addScaledVector(axis,-.072-.052*u).addScaledVector(radial,radius+.009*u+.0018*sin(38*u));
+       if(i===edge)start.copy(cur)
+     }else{
+       const u=(i-edge)/tail;
+       cur.lerpVectors(start,end,u);
+       cur.y-=.023*sin(PI*u)*(1-tuck)
+     }
+     for(let j=0;j<5;j++){
+       const d=width*(j===0?-1:j===1?-.89:j===2?0:j===3?.89:1);
+       const r=j===2?.002:.0005;
+       coord.setXYZ(5*i+j,cur.x+axis.x*d+radial.x*r,cur.y+axis.y*d+radial.y*r,cur.z+axis.z*d+radial.z*r)
+     }
+   }
+   coord.needsUpdate=true;geo.computeVertexNormals();return end
+ }
+ return {wrap,hide(){linen.visible=false}}
+}
+
 // Camera-space view models for 最后一骑. Local -Z points down the sight line.
 // Only the depth buffer is cleared, preserving the garden's post-processed colour.
-function makeEscortFPS(T){
+function makeEscortFPS(T,field,options={}){
   const {sin,cos,abs,sqrt,PI,min,max,pow}=Math,tau=2*PI;
   const V=(...a)=>new T.Vector3(...a),Y=V(0,1,0),mix=(x,y,t)=>x+(y-x)*t;
   const saturate=x=>min(1,max(0,x)),smooth=x=>(x=saturate(x),x*x*(3-2*x));
@@ -507,12 +562,13 @@ function makeEscortFPS(T){
     profile(sleeve,darkGold,[[.323,0,.063,.066],[.327,0,.061,.065]],56,.018);
     sleeve.scale.x=.745;sleeve.scale.y=.767;
 
-    const elbow=V(),axis=V(),wrist=V(),anchor=V();
-    const out=V(),turn=new T.Quaternion(),contact=V(),ring=V();
+    const elbow=V(),axis=V(),wrist=V();
+    const out=V(),contact=V(),ring=V();
     const fetching=new T.Euler(0,0,0,"ZYX");
-    function update(gun,load,bob,release){
+    const pinch=V(),reachTurn=new T.Quaternion();
+    function update(gun,load,bob,release,beg,slim,improved){
       const {pistol,c}=gun;
-      let grip=.83;
+      let grip=.83,handling=0;
       if(side>0){
         wrist.set(pistol?.054:.056,pistol?-.141:-.111,-c+(pistol?.09:.084));
         root.rotation.set(-PI*.5-.21,PI+(pistol?.245:.195),pistol?-.411:-.29,"ZYX");
@@ -523,46 +579,153 @@ function makeEscortFPS(T){
         wrist.set(pistol?-.354:-.035,pistol?-.53:-.084,pistol?-.24:-.462);
         root.rotation.set(-1.145,PI+.027,1.342,"ZYX");
         grip=pistol?.84:.692;
-        if(release>0){
-          const reach=range(load,.045,.17),raise=range(load,.203,.393),approach=range(load,.381,.503);
-          const seat=range(load,.5,.595),leave=range(load,.557,.682),shut=range(load,.684,.777);
-          const extract=range(load,.792,.861),returning=range(load,.85,.982);
-          // A cartridge held between thumb and fingers is a moving target
-          // for the wrist. At seating the targeting rule reverses, freeing
-          // the fingers while the cartridge stays inside the breech.
-          const pressure=windowed(load,.51,.558,.57,.608);
-          const pack=windowed(load,.28,.33,.57,.66);
-          const offer=windowed(load,.218,.311,.41,.503);
-          const pitch=-.068*(1-raise)+.36*offer-.248*leave-.23*shut;
-          const yaw=PI-.846*offer-.61*(1-raise);
-          const roll=1.135+.148*(1-raise)-.095*offer-.096*seat+.036*pressure-.152*leave+.24*shut;
-          turn.setFromEuler(fetching.set(pitch,yaw,roll,"ZYX"));
-          contact.set(-.151,-.424,-c+.047);
-          contact.lerp(out.set(-.156,.041,-c-.019),raise);
-          contact.x-=.107*windowed(load,.216,.281,.293,.365);
-          contact.lerp(out.set(0,.043,-c),approach);
-          contact.y-=.056*seat;
-          paper.position.copy(contact);paper.quaternion.copy(turn);
-          if(seat>0)paper.quaternion.slerp(fitted,seat);
-          paper.visible=load>.18&&load<.78;
-          ring.set(-.036,-.063,.028).applyQuaternion(turn);
-          anchor.subVectors(contact,ring);
-          anchor.y+=.063*leave;
-          anchor.x+=.026*leave-.04*shut;
-          anchor.y-=.043*shut;
-          anchor.z-=.032*leave-.008*shut;
-          anchor.lerp(out.set(-.102,-.052,-c-.076),extract);
-          const active=reach*(1-returning);
-          wrist.lerp(anchor,active);root.quaternion.slerp(turn,active);
-          grip=mix(grip,.43+.516*pack-.114*leave,active);
-        }else paper.visible=false
+        // Contact is in the same local space as the gun. The left wrist
+        // reaches the loose end of a tool, never the end inside the bore.
+        const pour=windowed(load,.074,.121,.193,.239);
+        const ball=windowed(load,.257,.326,.431,.49);
+        const ram=windowed(load,.493,.556,.713,.76);
+        const prime=windowed(load,.746,.819,.917,.976);
+        const tip=-gun.end,open=-.037;
+        const insert=range(load,.335,.42),push=windowed(load,.557,.644,.658,.732);
+        contact.set(-.12,-.112,-c-.04);
+        paper.visible=pour>.18;
+        if(paper.visible){
+          paper.rotation.set(.09,.35+.39*pour-.19*range(load,.127,.184),.12);
+          paper.position.set(-.054+.03*pour,open+.008,tip-.104);
+          contact.lerp(paper.position,pour);paper.position.copy(contact)
+        }
+        grains.visible=load>.122&&load<.195;
+        if(grains.visible)for(let i=0;i<grains.children.length;i++){
+          const g=grains.children[i],u=((load-.122)*49+i*.318)%1;
+          g.position.set((i%3-1)*.003,open+.002*cos(i*3.2),tip-.064+.064*u*u)
+        }
+        lead.visible=ball>.08&&insert<1;
+        lead.position.set(-.042*(1-ball),open,tip-.078+.084*insert);
+        if(ball>0){contact.lerp(lead.position,ball);lead.position.copy(contact)}
+        rod.visible=ram>.04;
+        const length=pistol?.319:.744;
+        rod.scale.z=length/.55;
+        rod.position.set(-.06*(1-ram),open,tip-.039+length*.94*push);
+        rod.rotation.y=(1-ram)*.28;
+        if(ram>0){
+          out.set(rod.position.x,open,tip-.19+.15*push);
+          contact.lerp(out,ram);
+          rod.position.add(contact).sub(out)
+        }
+        const drop=windowed(load,.817,.865,.89,.939);
+        capTool.visible=!!improved&&prime>.07;measure.visible=!improved&&prime>.07;
+        if(prime>0){
+          const tool=improved?capTool:measure;
+          tool.position.set(-.021+.043*drop,.051-.055*drop,-c-.034);
+          tool.rotation.z=-.63+.51*drop;
+          contact.lerp(tool.position,prime);tool.position.copy(contact)
+        }
+        handling=windowed(load,.028,.109,.91,.989);
+        pinch.copy(contact).applyQuaternion(weaponMount.quaternion).add(weaponMount.position);
+        const fit=improved?prime:0;
+        pinch.x-=.103+.006*pour-.035*ball-.009*ram-.003*push*ram+.009*fit;
+        pinch.y-=.027+.01*prime+.024*ball+.008*fit;
+        pinch.z+=.049-.021*(ball+fit);
+        reachTurn.setFromEuler(fetching.set(-.39+.15*ram,PI-.11,1.65+.095*pour-.16*prime,"ZYX"));
+        grip=mix(grip,.57+.214*ram-.13*prime,handling);
       }
       root.position.copy(wrist).applyQuaternion(weaponMount.quaternion).add(weaponMount.position);
       root.quaternion.premultiply(weaponMount.quaternion);
+      if(handling){root.position.lerp(pinch,handling);root.quaternion.slerp(reachTurn,handling)}
       hand.morphTargetInfluences[4]=grip;
       elbow.set(side*(side>0?.352:.393),-.392+bob,side>0?.065:-.138);
       if(side<0&&pistol)elbow.z=.035;
       if(side<0){elbow.x-=.144*release;elbow.y+=.225*windowed(load,.209,.397,.772,.943);elbow.z+=.091*release;}
+      if(beg?.job==='iron'){
+        const tool=nippers.frame;
+        nippers.grasp(root,side);
+        root.position.applyQuaternion(tool.quaternion).add(tool.position);
+        root.quaternion.premultiply(tool.quaternion);
+        hand.morphTargetInfluences[4]=.84+.088*beg.pressure;
+        elbow.set(side*(.39-.115*slim),-.356,-.062)
+      }else if(beg?.job==='bind'){
+        const {work}=beg,k=range(work,.002,.169),low=.236*(1-k)+.049*range(work,.92,1);
+        if(side<0){
+          root.position.set(.09-.027*slim,-.012-low+.055*slim,-.566-.149*slim);
+          root.rotation.set(-.59,PI-.02,1.437,'ZYX');
+          ring.subVectors(root.position,elbow).normalize();
+          root.quaternion.premultiply(reachTurn.setFromAxisAngle(ring,.714*cos(range(work,.076,.821)*tau*2.015)-.173));
+          hand.morphTargetInfluences[4]=.287+.534*range(work,.739,.926);
+          elbow.set(-.362+.09*slim,-.189-low+.069*slim,-.322-.095*slim);
+          if(!winding)winding=riderLinen(T,actor,use);
+          spool.copy(winding.wrap(root.position,elbow,work,.058))
+        }else{
+          elbow.set(.382-.067*slim,-.307-low,-.147);
+          const wind=range(work,.076,.821)*tau*2.015;
+          root.rotation.set(-.86+.397*sin(wind),PI-.55,-.874+.187*cos(wind),'ZYX');
+          root.position.copy(spool).sub(ring.set(.057,-.071,.005).applyQuaternion(root.quaternion));
+          hand.morphTargetInfluences[4]=.787
+        }
+      }else if(beg?.job==='reins'){
+        root.rotation.set(-1.53,PI-side*1.17,side*.42,'ZYX');
+        root.position.set(-.031*side,.079,-.002).applyQuaternion(root.quaternion).add(side<0?beg.left:beg.right);
+        hand.morphTargetInfluences[4]=.94;
+        elbow.set(side*(.462-.237*slim),-.401-.092*slim,-.042)
+      }else if(beg?.job==='guard'){
+        const shift=beg.side*(.109-.079*slim);
+        root.position.set(side*.041+shift,-.111-.06*slim-.027*beg.strain,-.391-.1*slim);
+        root.rotation.set(.86,.63*side,-1.45*side,'ZYX');
+        hand.morphTargetInfluences[4]=.51+.2*beg.strain;
+        elbow.set(side*(.436-.09*slim),-.326,-.115)
+      }else if(beg?.job==='bell'){
+        const {reach,work}=beg;
+        const turn=range(work,.21,.82)*10.94,tail=range(work,.81,.98);
+        const pull=side>0?sin(turn)*.049*(1-tail):0;
+        const depth=side>0?cos(turn)*.046*(1-tail):0;
+        const drop=(side>0?.094:.05)*tail+(side>0?.054:.007);
+        const x=side*(side<0?.043:.126)-side*(side<0?0:.061)*slim+pull*(1-.33*slim);
+        root.position.set(x,(side<0?-.008:-.034)-drop-.245*(1-reach)+(side>0?.061*sin(turn+1.2):0),-.56-.159*slim+.176*(1-reach)+depth);
+        root.rotation.set(-1.41+.28*tail,PI+side*.31,-side*(1.34-.346*tail),'ZYX');
+        root.rotateX((side>0?-.72:-.55)*reach);
+        root.rotateY(-side*.87*reach);
+        hand.morphTargetInfluences[4]=.57+.21*tail;
+        elbow.set(side*(.37-.13*slim),-.36,-.083)
+      }else if(beg?.job==='shelf'){
+        const {reach,work,camera}=beg;
+        const span=.548+.045*slim;
+        // The weapon lens and the field lens differ. Place each hand
+        // on its own ferrule, not at an assumed distance down the road.
+        contact.copy(side<0?beg.left:beg.right).project(camera);
+        const yScale=Math.tan(eye.fov*PI/360)*span;
+        const hold=range(work,.128,.29),t=range(reach,.44,1);
+        root.position.set(side*.159,-.315,-span+.09);
+        pinch.set(contact.x*yScale*eye.aspect+.044*side,contact.y*yScale-.041,-span);
+        root.position.lerp(pinch,t);
+        root.rotation.set(-1.18+.236*hold,PI+.118*side,-side*1.314,'ZYX');
+        hand.morphTargetInfluences[4]=.291+.36*hold;
+        elbow.set(side*(.342-.097*slim),-.391+.037*hold,-.03)
+      }else if(beg?.job){
+        const {reach,job,work}=beg,cart=job==='cart';
+        const lift=reach*(cart?.146:.056)+work*.025;
+        root.position.set(side*((cart?.205:.144)-.048*slim),-.287+lift+.018*side*(cart?0:1-work)+bob,-.414-.11*reach-.034*work-.04*slim);
+        root.rotation.set(cart?-2.32:-1.27,PI+.113*side,-side*(cart?.36:1.23),'ZYX');
+        if(cart){
+          root.rotateY(side*2.16);
+          root.position.x+=.128*work;
+          root.position.y+=.045-side*.026
+        }
+        hand.morphTargetInfluences[4]=cart?.054:.36;
+        elbow.set(side*(.43-.14*slim),-.32+.047*reach,-.051)
+      }else if(beg){
+        const {knee,dip}=beg;
+        root.position.set(side*(.095+.063*dip)*(1-.035*slim),-.224+.067*knee+.053*dip,-.489-.082*dip-.039*slim);
+        root.rotation.set(-1.24+.43*dip,PI+.14*side,-side*(1.24-.24*dip),'ZYX');
+        hand.morphTargetInfluences[4]=.22-.19*dip;
+        elbow.set(side*(.41-.17*slim),-.327+.085*dip,-.07);
+        if(beg.sign&&side>0){
+          const t=min(1,beg.age*4),low=beg.sign===3;
+          root.position.x+=t*(low?.13:.042);root.position.y+=t*(low?.077:.108);
+          root.position.z-=t*(low?.063:.188);
+          root.rotateY(t*(low?-1.26:.27));
+          root.rotateX(t*(low?-.36:-.84));
+          root.rotateZ(t*(low?-1.13:beg.sign===1?1.21:0))
+        }
+      }
       axis.subVectors(root.position,elbow);
       const reach=max(.343,axis.length()+.045);
       sleeve.quaternion.setFromUnitVectors(downBarrel,axis.normalize());
@@ -571,11 +734,235 @@ function makeEscortFPS(T){
       align.setFromUnitVectors(Y,ring.copy(axis).negate().applyQuaternion(tangent));
       sleeve.position.copy(root.position).addScaledVector(axis,-reach);
     }
-    return {root,update};
+    return {root,sleeve,update};
+  }
+  // The courtyard uses the saddle's actual two straps. Bring their last
+  // cross sections up to the grips before drawing the garden. The cuffs
+  // are rendered later through the (slightly narrower) weapon lens.
+  const palmJob={job:'reins',left:V(),right:V()},tail=V(),delta=V();
+  function gather(horse,cam,t){
+    const slim=1-range(cam.aspect,.55,1.46);
+    const depth=.557+.064*slim;
+    const view=Math.tan((54+slim*16)*PI/360)*depth;
+    const span=.201-.091*slim,mid=-.046+.034*slim;
+    const pulse=options.bob===0?0:.004*sin(3.2*t);
+    const width=cam.projectionMatrix.elements[0],height=cam.projectionMatrix.elements[5];
+    let visible=false;
+    for(const name of ['御马 · 活缰','缰绳']){
+      const o=horse.body.getObjectByName(name),p=o?.geometry?.attributes.position;
+      if(!o?.visible||p?.count!==228)continue;
+      visible=true;
+      for(const side of [-1,1]){
+        const base=side>0?0:114;
+        const grip=side<0?palmJob.left:palmJob.right;
+        grip.set(mid+span*side,-.162-.061*slim+.009*side+pulse,-depth);
+        const z=.73;
+        delta.set(z*grip.x/(width*view*cam.aspect),z*grip.y/(height*view),-z);
+        o.worldToLocal(cam.localToWorld(delta));
+        for(let i=0;i<6;i++)delta.addScaledVector(tail.fromBufferAttribute(p,base+108+i),-1/6);
+        for(let j=1;j<=18;j++){
+          const v=range(j,2,18);
+          for(let i=0;i<6;i++){
+            const k=base+6*j+i;
+            tail.fromBufferAttribute(p,k).addScaledVector(delta,v);
+            p.setXYZ(k,tail.x,tail.y,tail.z)
+          }
+        }
+      }
+      p.needsUpdate=true;o.geometry.computeVertexNormals()
+    }
+    return visible?palmJob:null
+  }
+  let reinLoop;
+  function drape(beg){
+    if(beg?.job!=='reins'){
+      if(reinLoop)reinLoop.visible=false;
+      return
+    }
+    if(!reinLoop){
+      reinLoop=group(actor,'两手之间的余缰');
+      const line=[];
+      for(const d of [-1,1]){
+        const points=[[.218,0,0],[.208,.044,.002],[.192,.057,.004],[.169,.047,.009],
+          [.145,.004,.022],[.099,-.085,.033]];
+        for(const [x,y,z] of d<0?points:points.reverse())line.push([d*x,y+.009*d,z]);
+        pin(reinLoop,brass,[.167*d,.044+.009*d,.009],[.162*d,.037+.009*d,.012],.011)
+      }
+      line.splice(line.length/2,0,[0,-.151,.051]);
+      wire(reinLoop,leather,line,.0082);
+      bake(reinLoop)
+    }
+    reinLoop.visible=true;
+    reinLoop.position.lerpVectors(beg.left,beg.right,.5);
+    reinLoop.scale.x=(beg.right.x-beg.left.x)/.436
   }
   const downBarrel=V(0,0,-1);
-  const left=arm(-1),right=arm(1);
-  const fitted=new T.Quaternion().setFromAxisAngle(Y,PI);
+  const left=arm(-1),right=arm(1),spool=V();
+  let winding,nippers;
+  function takeIron(beg,slim,bob){
+    if(beg?.job!=='iron'){
+      if(nippers)nippers.frame.visible=false;
+      return
+    }
+    if(!nippers)nippers=makeGardenNippers(T,actor,use);
+    const k=beg.age,pull=range(k,0,.41),low=range(k,.856,1.253);
+    const tool=nippers.frame;tool.visible=true;
+    beg.pressure=.48+.412*range(k,.386,.583)-.313*range(k,.723,.864);
+    nippers.pose(beg.pressure);
+    tool.position.set(.048*(1-pull)+.036*low,.003+bob-.319*(1-pull)-.444*low-.032*slim,
+       -.462-.245*(1-pull)-.04*slim+.027*low);
+    tool.rotation.set(.96+.162*pull-.491*low,.32*(1-pull),-.26+.317*pull-.31*low,'ZXY')
+  }
+  const coin=group(right.root,'指间的碎银');
+  bead(coin,silver,0,0,0,.017,.012,.023);
+  bead(coin,silver,.004,.004,.01,.013,.009,.014);
+  bake(coin);
+  const dressing=group(right.root,'掌中的棉布');
+  const linen=mat(0xe6d9b7,.93),stitch=mat(0x866c46,.85);
+  pin(dressing,linen,[-.038,0,0],[.038,0,0],.036,.035,28);
+  for(const x of [-1,1]){
+    // Spiral on the cut edge, with a loose end tucked under the thread.
+    const edge=[];
+    for(let i=0;i<=46;i++){
+      const phase=i*.424,r=.004+i*.00066;
+      edge.push([x*.0384,r*cos(phase),r*sin(phase)])
+    }
+    wire(dressing,stitch,edge,.00116);
+    pin(dressing,pearl,[.038*x,0,0],[.039*x,0,0],.006,.006)
+  }
+  box(dressing,linen,0,-.021,.031,.073,.047,.004,.195);
+  pin(dressing,cloth,[-.011,0,0],[.01,0,0],.037,.038,24);
+  bead(dressing,stitch,.002,.019,.033,.009,.009,.008);
+  bake(dressing);
+  // The loose edge stays on the moving spool. Its other end lies on
+  // the tongue framed by the garden camera during this gesture.
+  function linenStrip(){
+    const verts=[],indices=[],tint=[],last=14;
+    for(let i=0;i<=last;i++){
+      for(let j=0;j<4;j++){
+        verts.push(0,0,0);
+        tint.push(...(j===0||j===3?[.36,.19,.081]:[.86,.75,.51]));
+        if(i&&j){const k=i*4+j;indices.push(k-5,k-4,k,k,k-1,k-5)}
+      }
+    }
+    const geo=new T.BufferGeometry(),attr=new T.Float32BufferAttribute(verts,3);
+    attr.setUsage(T.DynamicDrawUsage);
+    geo.setAttribute('position',attr);geo.setAttribute('color',new T.Float32BufferAttribute(tint,3));geo.setIndex(indices);
+    const strip=mesh(actor,geo,use(new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})));
+    strip.frustumCulled=false;
+    const end=V();
+    return (action,slim)=>{
+      strip.visible=action?.job==='bell'&&action.work>.21&&action.work<.855;
+      if(!strip.visible)return;
+      const {work}=action,pull=range(work,.21,.32)*(1-range(work,.76,.855));
+      end.copy(dressing.position).applyQuaternion(right.root.quaternion).add(right.root.position);
+      const drop=(.096-.072*pull)*(1-.16*slim),from=.027+.011*sin(12.52*work);
+      for(let i=0;i<=last;i++){
+        const a=i/last,c=sin(PI*a),tilt=cos(4*a+6*work);
+        const x=mix(from,end.x,a),y=mix(.063-.072*work,end.y,a)-drop*c;
+        const z=mix(-.651-.115*slim,end.z,a)+c*.037;
+        for(let j=0;j<4;j++){
+          const d=(j===0?-1:j===1?-.79:j===2?.79:1)*pull*.019;
+          attr.setXYZ(4*i+j,x+.18*d*tilt,y+d,z+.58*d*tilt)
+        }
+      }
+      attr.needsUpdate=true
+    }
+  }
+  let windLinen;
+  // A second pair of articulated hands wraps in from the edge of the
+  // frame. Sleeves run to the elbow behind the viewer's shoulder.
+  // Borrow the sheet that was just caught. Its geometry and print still
+  // belong to the encounter and must not enter the view-model disposal list.
+  let heldPage=null,reading=0;
+  function foldPage(sheet,side,age,slim){
+    if(!heldPage||heldPage.geometry!==sheet.geometry){
+      heldPage?.removeFromParent();
+      heldPage=sheet.clone();actor.add(heldPage)
+    }
+    const pull=range(age,0,.31),away=range(age,.68,1.15);
+    heldPage.visible=true;
+    heldPage.position.set(side*(.128+.215*(1-pull)-away*.10)*(1-.39*slim),-.084+.034*pull-.28*away-.05*slim,-.536-.35*(1-pull)+.201*away);
+    heldPage.rotation.set(-.22-.35*away,side*(-.49+.36*pull),side*(.31-.66*away+.18*sin(age*8)),'YXZ');
+    heldPage.scale.setScalar(.315-.069*slim)
+  }
+  const brocade=use(new T.MeshStandardMaterial({color:0xa87426,roughness:.79}));
+  function guestHand(side){
+    const palm=group(actor,side<0?'咸丰 · 左手':'咸丰 · 右手'),q=new T.Quaternion();
+    const fingers=new T.Mesh(BDA(side<0?1:0),handFinish(q));palm.add(fingers);
+    const silk=group(actor,'绣金袖口');
+    profile(silk,brocade,[[0,0,.101],[.11,0,.098],[.24,0,.073],[.28,0,.069],[.29,0,.062]],32,.018);
+    profile(silk,darkGold,[[.239,0,.073],[.248,0,.075],[.257,0,.072]],32);
+    profile(silk,pearl,[[.288,0,.059],[.309,0,.043],[.32,0,.035]],32);
+    const axis=V(),elbow=V(),inv=new T.Quaternion();
+    function pose(state,ride,load,slim,S,pick){
+      palm.visible=silk.visible=!!state&&(ride||state.armSide===side&&(state.support||state.corner));
+      if(!palm.visible)return;
+      const a=state,k=a.clasp,reach=+(a.reaching&&side<0),point=max(0,side*a.point)*(1-S);
+      const x=side*(.162-.062*k+.122*a.slack+.037*reach+.066*point-.087*load);
+      const y=-.242+.052*k-.078*a.slack+.146*point+.172*reach+.12*load+a.cough*.22-.055*S;
+      palm.position.set(x*(1-.28*slim)+a.tremor,y*(1+.31*slim),-.415-.125*point-.118*load);
+      palm.rotation.set(-1.27+.49*point-.28*reach,PI+side*(1.11-.79*point),-side*.93,'ZYX');
+      fingers.morphTargetInfluences[4]=max(.08,.38+.5*k-.72*point-.23*load);
+      if(ride&&a.guard){
+        // Hold the opposite wrist across the saddle. The other arm
+        // stays wrapped around the rider, below the camera.
+        if(side===(a.side||1)){palm.visible=silk.visible=false;return}
+        const shift=a.side*(.109-.079*slim);
+        palm.position.set(side*.078+shift,-.174-.06*slim-.027*a.strain,-.512-.1*slim);
+        palm.rotation.set(1.849,-side*1.101,side*2.627,'ZYX');
+        fingers.morphTargetInfluences[4]=.54+.34*k
+      }
+      if(ride&&a.sliding&&side<0){
+        const reach=min(1,a.sliding/.47);
+        palm.position.set(-.152+.062*slim,-.183+.116*reach-.05*slim,-.448-.044*slim);
+        palm.rotation.set(-1.69+.67*reach,PI-.68,.67,'ZYX');
+        fingers.morphTargetInfluences[4]=.14+.12*(1-reach)
+      }
+      if(pick?.side===side){
+        const age=pick.age,t=windowed(age,0,.15,.84,1.2);
+        const close=range(age,.11,.27);
+        palm.position.lerp(axis.set(side*(.194-.037*close)*(1-.4*slim),-.13-.043*slim-.22*range(age,.68,1.13),-.473),t);
+        palm.rotation.set(-1.27+.66*t,PI+side*(1.11-.78*t),-side*.93,'ZYX');
+        fingers.morphTargetInfluences[4]=mix(fingers.morphTargetInfluences[4],.13+.38*close,t)
+      }
+      if(ride&&side>0&&load){
+        axis.set(.086,-.106,-pistol.end+.15).applyQuaternion(weaponMount.quaternion).add(weaponMount.position);
+        palm.position.lerp(axis,load)
+      }
+      if(ride&&side<0&&load&&!a.sliding){
+        palm.position.lerp(left.root.position,load);
+        palm.quaternion.slerp(left.root.quaternion,load);
+        fingers.morphTargetInfluences[4]=mix(fingers.morphTargetInfluences[4],left.root.children[0].morphTargetInfluences[4],load)
+      }
+      elbow.set(side*.43,-.28+.061*point,.018);
+      axis.subVectors(palm.position,elbow);
+      const distance=axis.length();silk.quaternion.setFromUnitVectors(downBarrel,axis.normalize());
+      silk.scale.set(.84,.84,distance/.317);silk.position.copy(elbow);
+      q.setFromUnitVectors(Y,axis.negate().applyQuaternion(inv.copy(palm.quaternion).invert()))
+    }
+    return pose
+  }
+  const passengerHands=[guestHand(-1),guestHand(1)];
+  const loadingTip=V(),loadOrigin=V();
+  const lead=group(weaponMount,"铅丸");
+  bead(lead,blued,0,0,0,.0118);
+  bead(lead,silver,0,.004,.003,.009);
+  const grains=group(weaponMount,"散药");
+  for(let i=0;i<9;i++)bead(grains,black,0,0,0,.00163);
+  const capTool=group(weaponMount,"火帽");
+  pin(capTool,brass,[0,0,0],[0,.017,0],.0072,.0082);
+  pin(capTool,gold,[0,.016,0],[0,.019,0],.009);
+  bake(capTool);
+  const measure=group(weaponMount,"药匙");
+  bead(measure,darkGold,0,0,0,.016,.006,.012);
+  bead(measure,black,0,.004,0,.011,.003,.009);
+  pin(measure,brass,[-.01,0,0],[-.065,0,0],.0036);
+  bake(measure);
+  const rod=group(weaponMount,"通条");
+  pin(rod,iron,[0,0,0],[0,0,-.54],.0036);
+  pin(rod,brass,[0,0,-.52],[0,0,-.55],.007);
+  bake(rod);rod.visible=false;
   const paper=group(weaponMount,"纸包药子");
   pin(paper,pearl,[0,0,-.043],[0,0,.045],.0108,.0103);
   pin(paper,brass,[0,0,.034],[0,0,.046],.011,.0102);
@@ -638,7 +1025,46 @@ function makeEscortFPS(T){
     let obj=new T.Sprite(m);parent.add(obj);return obj;
   }
   const fireball=sprite(weaponMount,blaze,true),primer=sprite(weaponMount,blaze,true);
-  const smoke=Array.from({length:7},()=>sprite(scene,fog,false));
+  // Inertial clouds belong to the garden, not to the viewer's eyes.
+  // Two rapid, single-shot discharges can overlap when changing weapons.
+  const clouds=[],haze=group(field||scene,'铳口 · 白烟');
+  let serial=0;
+  function discharge(from,to,short,at){
+    haze.visible=true;
+    const slot=serial++%2;
+    const c=clouds[slot]??={from:V(),axis:V(),side:V(),
+      lobes:Array.from({length:6},()=>sprite(haze,fog,false))};
+    c.at=at;c.from.copy(from);c.axis.subVectors(to,from).normalize();
+    c.side.crossVectors(c.axis,Y).normalize();
+    c.gust=sin(serial*2.399963);c.size=short?.77:1;
+    for(const b of c.lobes)b.visible=false
+  }
+  function clearSmoke(){
+    for(const c of clouds){
+      c.at=null;for(const b of c.lobes)b.visible=false
+    }
+  }
+  function driftSmoke(now){
+    for(const c of clouds){
+      if(c.at==null)continue;
+      const age=now-c.at,{size,gust}=c;
+      for(let i=0;i<c.lobes.length;i++){
+        const puff=c.lobes[i],t=age-.013*i,life=1.58-.017*i;
+        puff.visible=t>=0&&t<life;
+        if(!puff.visible)continue;
+        const jet=1-Math.exp(-t*13),a=i*2.24+gust*.34;
+        puff.position.copy(c.from).addScaledVector(c.axis,jet*size*(.5+(5-i)*.093));
+        puff.position.addScaledVector(c.side,jet*size*(.155*cos(a)+.071*sin(a*2.67)));
+        puff.position.x-=(.13-.096*gust)*t;
+        puff.position.y+=jet*size*(.035+.077*sin(a))+t*(.1+.064*cos(a*1.41));
+        const radius=size*(.118+sqrt(t)*(.86+.17*cos(a))+.191*jet);
+        puff.scale.set(radius*(1.19+.224*sin(a)),radius,1);puff.material.rotation=a+t*(1.43*cos(a)-.18);
+        puff.material.opacity=.76*(.84+.16*cos(a*3.65))*windowed(t,.001,.053,.67,life);
+        puff.material.color.setRGB(.94,.984,1)
+      }
+      if(age>=1.58)c.at=null
+    }
+  }
   const emberGeo=use(new T.BufferGeometry()),sparkCount=16;
   const emberPos=new T.Float32BufferAttribute(new Float32Array(sparkCount*9),3);
   const emberTint=new T.Float32BufferAttribute(new Float32Array(sparkCount*9),3);
@@ -647,10 +1073,10 @@ function makeEscortFPS(T){
     vertexColors:true,toneMapped:false,side:T.DoubleSide}));
   emberMat.forceSinglePass=true;
   const ember=mesh(scene,emberGeo,emberMat);ember.frustumCulled=false;
-  const plume=V(),vent=V();
+  const plume=V();
   let lastFire=0,plumeTime=10,previous,draw=1,spin=0;
   function particles(gun,age,newShot,aim){
-    const k=1-range(age,.012,.074),size=gun.pistol?.733:1;
+    const k=options.flash===0?0:1-range(age,.012,.074),size=gun.pistol?.733:1;
     if(newShot)spin=(spin+2.39996323)%tau;
     fireball.visible=k>.005;fireball.material.opacity=k;
     fireball.position.set(0,-.037,-gun.end-.057);fireball.material.rotation=spin+age*9;
@@ -660,10 +1086,8 @@ function makeEscortFPS(T){
     flash.position.set(.012,.035,-gun.end+.189);flash.intensity=.892*k*size;
     if(newShot){
       plume.copy(fireball.position).applyQuaternion(weaponMount.quaternion).add(weaponMount.position);
-      vent.copy(primer.position).applyQuaternion(weaponMount.quaternion).add(weaponMount.position)
     }
-    const gust=sin(spin),drift=.128*gust-.124;
-    ember.visible=age<.225;
+    ember.visible=options.flash!==0&&age<.225;
     if(ember.visible){
       for(let i=0;i<sparkCount;i++){
         const n=i*3,theta=spin+i*2.39996,dx=cos(theta),dy=sin(theta);
@@ -678,27 +1102,10 @@ function makeEscortFPS(T){
       }
       emberPos.needsUpdate=emberTint.needsUpdate=true
     }
-    for(let i=0;i<smoke.length;i++){
-      const puff=smoke[i],primer=i===6,t=age-(primer?.003:.013*i);
-      const life=primer?.46:.752-.021*i;
-      puff.visible=t>=0&&t<life;
-      if(!puff.visible)continue;
-      const jet=1-Math.exp(-t*(primer?6:13)),a=i*2.24+gust*.34;
-      puff.position.copy(primer?vent:plume);
-      puff.position.x+=primer?jet*.086+t*.009:jet*size*(.178*cos(a)+.079*sin(a*2.67))+drift*t;
-      puff.position.y+=primer?.17*t+.035*jet:jet*size*(.095+.073*sin(a))+t*(.35+.16*cos(a*1.41));
-      puff.position.z-=primer?.046*jet:jet*size*(.35+(5-i)*.085);
-      const radius=(primer?.176*size:size)*(.118+sqrt(t)*(.551+.091*cos(a))+.204*jet);
-      puff.scale.set(radius*(1.19+.224*sin(a)),radius,1);puff.material.rotation=a+t*(1.43*cos(a)-.18);
-      // Fade the dense central lobe quickly so the first hit stays readable.
-      const thickness=primer?.285:(.395-.162*aim)*(.78+.22*cos(a*3.65));
-      puff.material.opacity=thickness*windowed(t,.001,.034,.08,life)*(1-.57*range(t,.065,.261));
-      const glow=primer?0:k*.45;
-      puff.material.color.setRGB(.94+glow,.984-glow*.46,1-glow)
-    }
   }
-  function render(renderer,{dt=.016,time=0,move=0,ride=false,duck=0,weapon="rifle",aim=0,pitch=0,fire=0,reload=0,dodge=0,bash=0,parry=0,elapsedShot,confirm=0}={}){
+  function render(renderer,{dt=.016,time=0,move=0,ride=false,duck=0,weapon="rifle",aim=0,pitch=0,fire=0,reload=0,dodge=0,bash=0,parry=0,elapsedShot,confirm=0,improved=false,escort=null,beg=null,holster=false,folio=null,watching=false,wall=null}={}){
     const gun=weapon==="pistol"?pistol:rifle;
+    if(gun.pistol)improved=false;
     if(previous&&previous!==gun)draw=0;
     previous=gun;draw=min(1,draw+dt*4.45);
     pistol.root.visible=gun===pistol;rifle.root.visible=gun===rifle;
@@ -707,11 +1114,11 @@ function makeEscortFPS(T){
     const load=windowed(reload,0,.19,.8,1),ready=1-load;
     const S=smooth(aim)*ready,free=1-S,walk=sin(time*(ride?9.1:7.8)),k=move*(ride?1.23:1);
     eye.fov=54+slim*16+3*S;eye.updateProjectionMatrix();
-    const sway=(.0044*sin(time*1.98)+.016*k*walk)*(1-S);
-    const bob=(.003*sin(time*1.79)+.012*k*cos(time*(ride?9.1:15.6)))*(1-S);
-    const rise=1-smooth(draw);
+    const sway=options.bob===0?0:(.0044*sin(time*1.98)+.016*k*walk)*(1-S);
+    const bob=options.bob===0?0:(.003*sin(time*1.79)+.012*k*cos(time*(ride?9.1:15.6)))*(1-S);
+    const rise=1-smooth(wall==null?draw:wall);
     // A coarse render step may skip the entire muzzle flash. Show its
-    // peak once, then resume with game time. Switching discards old smoke.
+    // peak once, then resume with game time. Smoke persists outdoors.
     const newShot=elapsedShot!=null?elapsedShot<plumeTime-.001:fire>lastFire+.03;
     plumeTime=elapsedShot??(newShot?0:plumeTime+dt);lastFire=fire;
     const age=newShot&&plumeTime<.147?min(.024,plumeTime):plumeTime;
@@ -753,19 +1160,92 @@ function makeEscortFPS(T){
       weaponMount.position.x+=.053*fold;weaponMount.position.y-=.093*fold;
       weaponMount.rotation.x-=.18*fold;weaponMount.rotation.z-=.38*fold
     }
+    // Pivot around the mouth of the barrel. Simply sliding a level
+    // stock toward the player puts the camera through the gun.
+    const muzzle=windowed(reload,.012,.115,.708,.816);
+    if(muzzle>0){
+      weaponMount.rotation.x=mix(weaponMount.rotation.x,1.06+.029*reseat,muzzle);
+      weaponMount.rotation.y=mix(weaponMount.rotation.y,1.04-.065*slim+.036*carry,muzzle);
+      weaponMount.rotation.z=mix(weaponMount.rotation.z,-.18,muzzle);
+      loadingTip.set(0,-.037,-gun.end).applyQuaternion(weaponMount.quaternion);
+      loadOrigin.set(.036+.018*carry+.01*reseat+sway,-.051-.025*reseat+bob,-.549-.113*slim-.019*carry);
+      weaponMount.position.lerp(loadOrigin.sub(loadingTip),muzzle)
+    }
     weaponMount.rotation.z+=.376*block+.245*wind-.204*swing;
     gun.lever.rotation.x=.739-.952*(1-range(age,gun.pistol?.071:.139,gun.pistol?.229:.378))
       +.09*recock+.108*windowed(age,.008,.02,.024,.056)-.561*windowed(reload,.55,.71,.78,.9);
-    gun.cap.rotation.z=-1.41*windowed(reload,.118,.284,.622,.797);
+    gun.cap.rotation.z=-1.41*windowed(reload,.725,.805,.895,.95);
     gun.trigger.rotation.x=.39*(1-range(age,.071,.19));
 
-    left.update(gun,reload,bob,load);right.update(gun,reload,bob,load);
+    // At the south wall he holds the muzzle up and clear of the
+    // men passing him. There is no target to hit in this scene.
+    if(wall!=null){
+      weaponMount.position.y+=.054;weaponMount.rotation.y-=.364-.15*slim;
+      weaponMount.rotation.x+=gun.pistol?.38:.31;
+    }
+    // While reading a flag, look over the breech. Release the sight
+    // before shooting. The aim ray and the ordinary firing stance stay put.
+    reading+=((watching?1:0)-reading)*(1-Math.exp(-dt*17));
+    if(S>0)weaponMount.position.y-=.048*S*reading;
+    const binding=beg?.job==='bind';
+    if(!binding)winding?.hide();
+    takeIron(beg,slim,bob);
+    drape(beg);
+    left.update(gun,reload,bob,load,beg,slim,improved);right.update(gun,reload,bob,load,beg,slim,improved);
+    weaponMount.visible=!holster;
+    coin.visible=beg?.sign===1&&!beg.band&&beg.age<1.14;
+    const knot=beg?.job==='bell'&&beg.work<.84;
+    dressing.visible=binding&&beg.work<.962||knot||beg?.sign===1&&beg.band&&beg.age<.79;
+    if(dressing.visible){
+      const width=binding?1-.88*range(beg.work,.16,.946):knot?1-.61*range(beg.work,.28,.83):1;
+      dressing.position.set(.057,-.071,.005);
+      dressing.scale.set(binding?.93:1,width,width);
+      dressing.rotation.z=binding?.99:0
+    }
+    if(knot&&!windLinen)windLinen=linenStrip();
+    if(windLinen)windLinen(beg,slim);
+    if(coin.visible)coin.position.set(.044,-.059,.007);
+    const brace=beg?.job==='guard'?(beg.side||1):0;
+    right.root.visible=right.sleeve.visible=brace>=0&&(!!beg||!holster);
+    left.root.visible=left.sleeve.visible=brace<=0&&(!!beg||!holster&&!(ride&&escort&&reload>0));
+    if(heldPage)heldPage.visible=false;
+    const pick=escort&&ride&&folio&&time-folio.at<1.2&&S<.12&&!load&&!escort.guard?{age:time-folio.at,side:folio.side}:null;
+    if(pick)foldPage(folio.sheet,pick.side,pick.age,slim);
+    else if(heldPage){heldPage.removeFromParent();heldPage=null}
+    // While Shunzi has both arms raised the passenger is still
+    // holding his belt, below the lower edge of this close view.
+    for(const grip of passengerHands)grip(binding||beg?.job==='reins'?null:escort,ride,load,slim,S,pick);
     particles(gun,age,newShot,S);
     const clear=renderer.autoClear;
     try{
       renderer.autoClear=false;renderer.clearDepth();renderer.render(scene,eye);
     }finally{renderer.autoClear=clear}
   }
-  function dispose(){for(let resource of objects)resource.dispose();objects.clear();scene.clear()}
-  return {render,dispose};
+  function dispose(){haze.removeFromParent();for(let resource of objects)resource.dispose();objects.clear();scene.clear()}
+  return {render,gather,dispose,clearSmoke,discharge,driftSmoke};
+}
+
+// The two wrist targets and the roll use the same local axes as the
+// coat. Leave the arm rig in its normal state on interruption.
+function makeWoundedArm(T,actor,linen){
+ const data=actor.g.userData,wrist=new T.Vector3(),elbow=wrist.clone(),roll=wrist.clone();
+ let fold=0;
+ function dressing(i,arm,pole){
+   const left=i>0;
+   const target=left?wrist:roll;
+   arm.wrist.lerp(target,fold);
+   pole.set(.76*i,-.59,-.49)
+ }
+ function draw(time,pose){
+   const action=time/3;fold=Math.min(1,action*8);
+   const pull=Math.sin(Math.max(0,action-.78)*Math.PI/.22);
+   wrist.set(-.018,1.118+.066*pull,.30);
+   elbow.set(.34,.999,.134);
+   roll.copy(linen.wrap(wrist,elbow,action,.091));
+   roll.y+=.045;roll.x-=.073;
+   const old=data.storyHold;
+   data.storyHold=dressing;
+   try{pose()}finally{data.storyHold=old}
+ }
+ return {draw,hide:linen.hide}
 }

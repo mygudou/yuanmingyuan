@@ -5,23 +5,33 @@ const {journey}=require('./route.cjs');
 // 按每米一次采样，统计距离旧路线不超过六米、且正反方向相反的路程。
 // 跨过转角时用前后各一米求平均朝向，忽略急转弯本身。每米最多记一次。
 // 用于检测关卡路线的退化，不代表玩家在战斗中实际走过的距离。
-function backtracking({route,traveled,chapters}){
- const points=[],grid=new Map(),radius=6;
+function backtracking({route,traveled,chapters,spans=[],survey=traveled}){
+ const points=[],grid=new Map(),radius=6,skipped=new Set();
+ for(const {from,to,meters} of spans){
+   assert(Math.abs(survey[to]-survey[from]-meters)<1e-6);
+   for(let j=from+1;j<=to;j++){
+     assert(!skipped.has(j));skipped.add(j)
+   }
+ }
+ let segment=0;
  const sections=Array.from(chapters,({name,i},n)=>({
    name,end:traveled[i],meters:traveled[i]-(n?traveled[chapters[n-1].i]:0),reverse:0
  }));
  for(let i=1;i<route.length;i++){
    const [x,z]=route[i-1],[u,v]=route[i],a=traveled[i-1],b=traveled[i];
+   assert.ok(Math.abs(survey[i]-survey[i-1]-Math.hypot(u-x,v-z))<1e-6,'园路测量不连续 '+i);
+   if(skipped.has(i)){assert.equal(a,b);segment++;continue}
    assert.ok(b>a&&Math.abs(b-a-Math.hypot(u-x,v-z))<1e-6,'路线距离不连续 '+i);
    for(let m=Math.ceil(a);m<b;m++){
      const t=(m-a)/(b-a);
-     points.push({x:x+(u-x)*t,z:z+(v-z)*t,m})
+     points.push({x:x+(u-x)*t,z:z+(v-z)*t,m,segment})
    }
  }
  let chapter=0;
  for(const p of points){
    while(p.m>=sections[chapter].end)chapter++;
-   const prev=points[p.m-1]||p,next=points[p.m+1]||p;
+   const prev=points[p.m-1]?.segment===p.segment?points[p.m-1]:p,next=points[p.m+1]?.segment===p.segment?points[p.m+1]:p;
+   if(prev===next)continue;
    p.dx=(next.x-prev.x)/(next.m-prev.m);
    p.dz=(next.z-prev.z)/(next.m-prev.m);
    const x=Math.floor(p.x/radius),z=Math.floor(p.z/radius);
@@ -44,6 +54,12 @@ if(require.main===module){
  const story=journey(),{route,events,traveled,meters}=story;
  const at=id=>events.find(e=>e.id===id).i;
  const sections=backtracking(story);
+ if(story.spans){
+   const filmed=story.spans.reduce((n,e)=>n+e.meters,0);
+   assert(Math.abs(story.full-meters-filmed)<1e-6);
+   assert(meters>=12000&&meters<=14000);
+   console.log('园路实测',Math.round(story.full),'米，过渡镜头',story.spans.length,'段',Math.round(filmed),'米')
+ }
  const reverse=sections.reduce((m,s)=>m+s.reverse,0);
  if(process.argv.includes('--all'))for(const s of sections)console.log(s.name,Math.round(s.meters),s.reverse);
  // 第一章的桥头马桩与第十章靠岸点是实体场景锚点。原先的折返曾把人引回前院和西岸。

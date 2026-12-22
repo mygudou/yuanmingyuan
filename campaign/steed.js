@@ -8,6 +8,7 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
  const home={x:0,y:0,z:0,dir:0};
  const route=[[0,0],[0,0]],guide=makeGardenGuide(nav,streets,route);
  const trail=[];
+ let givingWay=null,holdSide=0;
  let phase='absent',tie=null,travel=null,speed=0,hoof=0,still=0,wait=0,stuck=0,calm=0;
  const free=(x,z,y)=>nav.clear(x,z,y,.4)&&streets.free(x,z,.38);
  function line(a,b){
@@ -27,7 +28,7 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
  }
  function clear(){
    if(travel)rider.g.userData.pillion=null;
-   guide.reset();trail.length=0;travel=null;speed=still=wait=stuck=calm=hoof=0;
+   guide.reset();trail.length=0;travel=givingWay=null;holdSide=0;speed=still=wait=stuck=calm=hoof=0;
  }
  function set(q,state){
    clear();Object.assign(home,{x:q.x,y:q.y,z:q.z,dir:q.dir});phase=state
@@ -46,7 +47,7 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
  }
  function restore(p,state){
    clear();phase=state;if(tie)tie.root.visible=false;
-   if(state==='follow')park(p,[1.75,-1.8,-2.8],state);
+   if(state==='follow')park(p,[-1.84,-2.52,1.75],state);
    else set(p,state)
  }
  function tether(task){
@@ -64,9 +65,10 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
    wait=.46
  }
  function own(){phase='follow';wait=1.8}
- function call(){
+ function call(hesitation=0){
    if(phase!=='coming')sound.play('whistle');
-   phase='coming';wait=0;calm=0
+   if(hesitation<0){wait=2.65;return false}
+   givingWay=null;phase='coming';wait=hesitation;calm=0;return true
  }
  function release(p,path,i){
    // Follow the actual bank until the player boards. The crossing is the
@@ -76,27 +78,40 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
  }
  function near(p){return !travel&&(phase==='follow'||phase==='coming')&&dist(home,p)<=2.86&&line(home,p)}
  function status(p){
-   return {phase,visible:horse.g.visible&&horse.g.parent.visible,owned:!['absent','tethered'].includes(phase),
-     x:home.x,y:home.y,z:home.z,distance:dist(home,p),canMount:near(p)}
+   return {phase,yielding:!!givingWay,visible:horse.g.visible&&horse.g.parent.visible,owned:!['absent','tethered'].includes(phase),
+     x:home.x,y:home.y,z:home.z,distance:dist(home,p),waitingForCall:phase==='coming'&&wait>0,canMount:near(p)}
  }
  const hitch=()=>phase==='leaving'||phase==='away';
- function sideSpot(p,mount){
+ function sideSpot(p,mount,pair=false){
    const side=(p.x-home.x)*cos(home.dir)+(p.z-home.z)*sin(home.dir)>0?-1:1;
    for(const h of [side,-side])for(const z of [-.14,.26,-.58]){
      const edge=local(home,h*.77,z),end=local(home,h*1.28,z);
      if(!line(home,edge)||mount&&!line(p,edge))continue;
-     return {side:h,edge,end:mount?{...p}:line(edge,end)?end:edge}
+     if(pair){
+       // Both the palms ahead and the second man's feet behind need room.
+       if(!line(edge,local(home,h*.79,z+.89))||!line(edge,local(home,h*1.014,z-.53)))continue
+     }
+     return {side:h,edge,z,end:mount?{...p}:line(edge,end)?end:edge}
    }
    return null
  }
- function start(p,mount,done){
+ function alongside(p){
+   const a=sideSpot(p,true,true)||sideSpot(p,true);
+   if(!a)return null;
+   speed=0;givingWay=null;wait=.75;
+   // On a cut to the horse's side, both men take their places on the
+   // same clear flank. No second walk from the calling position.
+   a.end=a.edge;
+   return a
+ }
+ function start(p,mount,done,pair){
    if(travel||mount&&!near(p))return false;
    if(!mount)set(p,'mounted');
-   const approach=sideSpot(p,mount);
+   const approach=pair||sideSpot(p,mount);
    if(!approach)return false;
    const walk=dist(approach.end,approach.edge);
    clear();phase=mount?'mounting':'dismounting';
-   travel={...approach,elapsed:0,walk:walk/3.65,span:1.22+walk/3.65,mount,done,dir:p.dir,step:0};
+   travel={...approach,elapsed:0,walk:walk/3.65,span:1.22+walk/3.65,mount,done,dir:pair?home.dir:p.dir,step:0};
    p.speed=0;sound.play('ready');
    animate(0,p);return true
  }
@@ -174,20 +189,83 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
    // Keep one selected side of the horse for the whole shot.
    if(!a.angle){
      let score=-1;
-     for(const [x,z] of [[4.25,2.36],[4.66,-1.64],[3.32,3.54],[2.52,-4.3],[-4.3,2.3]]){
-       const q=local(home,x*sign,z),room=nav.cameraReach(target,new T.Vector3(q.x,y+.74,q.z)),v=min(4.65,room)-(x<0?1.3:0);
+     for(const [x,z] of [[4.25,2.36],[4.69,.28],[4.66,-1.64],[3.32,3.54],[2.52,-4.3],[-4.3,2.3]]){
+       const q=local(home,x*sign,z),room=storyMountRoom(nav,target,new T.Vector3(q.x,y+.74,q.z)),v=min(4.65,room)-(x<0?1.3:0);
        if(v>score){score=v;a.angle=[x,z]}
        if(score>4.53)break
      }
    }
    const [x,z]=a.angle,q=local(home,x*sign,z-.43*a.swing);
    const eye=new T.Vector3(q.x,home.y+2.03-.28*a.lift,q.z);
-   const len=eye.distanceTo(target),r=max(.36,min(len,nav.cameraReach(target,eye)-.075));
+   const len=eye.distanceTo(target),r=max(.36,min(len,storyMountRoom(nav,target,eye)-.075));
    const lens=min(87,(cam.aspect<1?59:43)+max(0,4.4-r)*11);
    cam.position.copy(target).lerp(eye,r/len);cam.lookAt(target);
    cam.userData.lens=cam.fov=lens;cam.updateProjectionMatrix();cam.updateMatrixWorld(true)
  }
- function follow(dt,p,leaping,quiet){
+ // Leave a lane for the rider, including when he doubles back or
+ // raises the gun across the trail. Step only onto connected, tested
+ // ground. Never jump the horse to the opposite side of a closed gate.
+ function yieldLane(dt,p,gap,view){
+   if(!view||view.busy||phase!=='follow'||gap>8){
+     givingWay=null;return false
+   }
+   holdSide=max(0,holdSide-dt);
+   if(!givingWay){
+     const moving=p.speed>.34&&gap<3.2;
+     const looking=gap<5.5,crowded=gap<.92;
+     if(!moving&&!view.aim&&!looking||holdSide>0&&!view.aim)return false;
+     const dir=view.aim||looking&&!moving?view.yaw:p.dir;
+     const fx=sin(dir),fz=-cos(dir),rx=-fz,rz=fx;
+     const dx=home.x-p.x,dz=home.z-p.z;
+     // The chase camera looks over the right shoulder. Moving
+     // right from the centre can take the horse into that line.
+     const offset=view.aim||!moving?view.shoulder||0:0;
+     const front=dx*fx+dz*fz,side=dx*rx+dz*rz-offset;
+     const spare=abs(sin(home.dir-dir));
+     if(!crowded&&(front<-.13||abs(side)>(view.aim?.59:moving?.82:.47)+spare*(view.aim?1.12:.71)))return false;
+     const sign=side<-.04?-1:1;
+     // Keep whichever end is already nearest the walker. Turning
+     // through a half-circle would sweep the head across the sight.
+     const parallel=cos(home.dir-dir)<0?dir+PI:dir;
+     const width=view.aim?1.45:moving?1.36:1.22;
+     // On a narrow bridge, take one backward diagonal step first.
+     search:for(const h of abs(side)>.24?[sign]:[sign,-sign]){
+       for(const widthAt of [width,1.05,.78])for(const back of [0,-.55,.46,-1.12,-1.72]){
+         const shift=widthAt*h-side;
+         if(abs(shift)<.1||abs(shift)>2.85||widthAt<=abs(side)+.07)continue;
+         const x=home.x+rx*shift+fx*back,z=home.z+rz*shift+fz*back;
+         const q={x,z,y:nav.floor(x,z,home.y),dir:parallel};
+         const away=dist(p,q);
+         if(away<1.12||gap<=2.86&&(away>2.84||!line(p,q))||!line(home,q))continue;
+         givingWay=q;guide.reset();stuck=0;break search
+       }
+     }
+     // If a player backs right into the saddle on a bridge, both
+     // shoulders may be walled off. Leave the centre line by backing
+     // along a clear stretch instead. Never cross through the player.
+     if(!givingWay&&crowded){
+       for(const sign of (front>0?[1,-1]:[-1,1])){
+         if(sign*front<-.18)continue;
+         const x=p.x+sign*fx*1.84,z=p.z+sign*fz*1.84;
+         const q={x,z,y:nav.floor(x,z,home.y),dir:parallel};
+         if(!line(p,q)||!line(home,q))continue;
+         givingWay=q;guide.reset();stuck=0;break
+       }
+     }
+     if(!givingWay&&abs(side)>.47&&view.aim)
+        home.dir=turn(home.dir,parallel,1-exp(-dt*8.4))
+   }
+   if(!givingWay)return false;
+   const goal=givingWay,d=dist(home,goal);
+   if(d<.038){givingWay=null;holdSide=.53;still=0;speed=0;return true}
+   const stride=min(d,dt*min(5.15,1.73+d*4.7));
+   const next={x:mix(home.x,goal.x,stride/d),z:mix(home.z,goal.z,stride/d)};
+   next.y=nav.floor(next.x,next.z,home.y);
+   if(!line(home,next)){givingWay=null;still=0;return false}
+   home.dir=turn(home.dir,goal.dir,1-exp(-dt*8.4));
+   Object.assign(home,next);speed=stride/dt;return true
+ }
+ function follow(dt,p,leaping,quiet,lead=false,pace=1,view=null){
    if(tie?.root.visible&&phase!=='tethered'&&dist(tie.root.position,p)>52)tie.root.visible=false;
    if(phase==='mounted'){Object.assign(home,{x:p.x,y:p.y,z:p.z,dir:p.dir});return}
    const called=phase==='coming',leaving=phase==='leaving';
@@ -197,6 +275,7 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
    if(!leaving&&!leaping&&(!trail.length||dist(p,trail.at(-1))>.53)){
      trail.push({x:p.x,y:p.y,z:p.z});if(trail.length>120)trail.shift()
    }
+   if(!lead&&!leaping&&!called&&!leaving&&yieldLane(dt,p,gap,view))return;
    if(wait>0||leaping&&!trail.length)return;
    if(!leaving&&still<=0){
      still=.21;calm=!leaping&&gap<12&&line(home,p)?1:0;
@@ -207,7 +286,10 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
    if(!trail.length){speed=0;return}
    const dest=trail[0];
    if(called&&calm&&gap<2.25){phase='follow';speed=0;wait=.45;return}
-   const stop=leaving||trail.length>1&&!calm?0:called?1.95:quiet?5.2:3.22;
+   // A nearby rider can be on the other side of a screen or a low wall.
+   // Only keep the usual stand-off after the approach is actually clear.
+   const blocked=!calm&&(trail.length>1||gap<12);
+   const stop=leaving||blocked?0:called||lead?1.95:quiet?5.2:3.22;
    const d=dist(home,dest);
    if(d<stop+.08){speed=0;return}
    // Normally the horse can use the footsteps directly. Pathfind only at
@@ -223,7 +305,7 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
    }
    const want=atan2(x-home.x,home.z-z),l=hypot(x-home.x,z-home.z);
    home.dir=turn(home.dir,want,1-exp(-dt*8));
-   const goal=min(leaving?8.9:called?8.4:7.1,(d-stop)*2.86+.26);
+   const goal=min(leaving?8.9:(called?8.4:7.1)*max(.73,pace),(d-stop)*2.86+.26);
    speed=mix(speed,goal,1-exp(-dt*6.4));
    const step=min(l,max(0,d-stop),speed*dt)*(abs(sin((want-home.dir)*.5))>.63?.18:1);
    const next={x:home.x+step*sin(want),z:home.z-step*cos(want)};
@@ -242,6 +324,28 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
    Object.assign(home,next);stuck=0;
    if((hoof+=step)>.98){hoof%=.98;if(gap<14)sound.hoof(min(.66,2.4/max(1,gap)))}
  }
+ // Keep a shoulder camera out of the saddle, girth and legs while
+ // Shunzi is on foot. Leave the horse in place and shorten only the
+ // line behind the walker. The terrain/roof test still has priority.
+ function cameraLimit(pivot,ray,distance){
+   if(phase==='absent'||phase==='away'||phase==='mounted'||dist(home,pivot)>distance+1.97)return distance;
+   const x=sin(home.dir),z=-cos(home.dir),dx=home.x-pivot.x,dz=home.z-pivot.z;
+   const v=ray.x*ray.x+ray.z*ray.z;
+   if(v<.001)return distance;
+   for(let i=-2;i<=3;i++){
+     const along=i*.353,rx=dx+x*along,rz=dz+z*along;
+     const t=(rx*ray.x+rz*ray.z)/v;
+     if(t<0||t>distance+.83)continue;
+     const r=i===3?.397:i?.525:.596;
+     const chord=r*r-(rx-t*ray.x)**2-(rz-t*ray.z)**2;
+     if(chord<=0)continue;
+     const near=t-Math.sqrt(chord/v);
+     const y=pivot.y+near*ray.y-home.y;
+     if(y>(i>=2?2.15:1.83)||i===3&&y<.82)continue;
+     distance=min(distance,max(.06,near-.113))
+   }
+   return distance
+ }
  function draw(dt,time){
    if(phase==='absent'||phase==='away')return;
    const q=home;
@@ -249,7 +353,7 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
    horse.pose(dt,speed,time,{ride:false,rest:phase==='follow'&&!wait&&speed<.1&&!(tie?.root.visible&&dist(q,tie.root.position)<3),floor:(x,z)=>max(-.14,min(.16,local(q,x,z).y-q.y))});
    if(tie?.root.visible)tie.pose(dt,phase==='tethered')
  }
- return {restore,tether,own,call,release,onShore,status,near,start,animate,follow,draw,view,
+ return {restore,tether,own,call,release,alongside,onShore,status,near,start,animate,follow,draw,view,cameraLimit,
    get phase(){return phase},get motion(){return travel},get horse(){return home},get away(){return hitch()}};
 }
 

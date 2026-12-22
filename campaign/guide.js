@@ -1,7 +1,7 @@
 // Route directions in world metres. Rejoin the surveyed path without snapping the player's position.
 function makeGardenGuide(nav,streets,path) {
  const {min,max,hypot,atan2,abs,sin,cos,round,ceil}=Math;
- let step=-1,via=[],lastX=Infinity,lastZ=Infinity,age=0,search=null,failed=false,lastRetry=0;
+ let step=-1,via=[],lastX=Infinity,lastZ=Infinity,age=0,search=null,failed=false,lastRetry=0,chosen=null;
  const length=(p,q)=>hypot(q[0]-p[0],q[1]-p[1]);
  const turn=(p,q)=>atan2(q[0]-p[0],p[1]-q[1]);
  const norm=a=>atan2(sin(a),cos(a));
@@ -9,6 +9,12 @@ function makeGardenGuide(nav,streets,path) {
  function clear(a,b,y,tight=false){
    // Verify the same collision radius and step height as movement, including temporary barricades.
    const dx=b[0]-a[0],dz=b[1]-a[1],n=max(1,ceil(hypot(dx,dz)/(tight?.095:.205)));
+   // Near a corner even the first 9.5 cm sample can be beyond
+   // the jamb. Test the start of the step at walking speed too.
+   if(tight&&n>1)for(let i=1;i<5;i++){
+     const x=a[0]+dx*i/(n*5),z=a[1]+dz*i/(n*5);
+     if(!nav.clear(x,z,y,.4)||!streets.free(x,z,.38))return false
+   }
    for(let i=1;i<=n;i++){
      const x=a[0]+dx*i/n,z=a[1]+dz*i/n;
      if(!nav.clear(x,z,y,.4)||!streets.free(x,z,.38))return false;
@@ -20,7 +26,7 @@ function makeGardenGuide(nav,streets,path) {
    const dx=b[0]-a[0],dz=b[1]-a[1],t=clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dz)/(dx*dx+dz*dz||1),0,1);
    return [a[0]+dx*t,a[1]+dz*t]
  }
- function reset(){step=-1;via=[];age=lastRetry=0;search=null;failed=false;lastX=lastZ=Infinity}
+ function reset(){chosen=null;step=-1;via=[];age=lastRetry=0;search=null;failed=false;lastX=lastZ=Infinity}
  // A player can leave through a side gate or run past a corner while fighting.
  // Look at the measured road ahead, not just the distance to the missed pin.
  // Only a local bend may be cut. A longer rejoin still requires the player to
@@ -100,12 +106,44 @@ function makeGardenGuide(nav,streets,path) {
      return null
    }}
  }
- function update(p,i,limit,dt,blocked,air){
+ function update(p,i,limit,dt,blocked,air,door=null){
    if(i!==step){reset();step=i}
    if(air)return i;
    const here=[p.x,p.z],gap=hypot(p.x-lastX,p.z-lastZ);
    age+=dt;lastRetry+=dt;
-   while(via.length&&length(here,via[0])<.085)via.shift();
+   // Keep a chosen entrance until the inside step. If a shoulder
+   // touches the jamb, sidestep first, without sending the player out
+   // to the road on the other side of the wall.
+   if(door){
+     if(chosen===door&&gap<.1&&blocked<.12&&age<.22&&length(here,via[0])>.14)return i;
+     const lane=door.approach,centre=[door.x,p.z];
+     let entry=null;
+     for(let k=lane.length-1;k>=0;k--){
+       const mark=lane[k];
+       if(mark[1]>=p.z-.04||length(here,mark)<.1||!clear(here,mark,p.y,true))continue;
+       const leg=length(here,mark);
+       if(leg>4&&!clear(here,[p.x+4*(mark[0]-p.x)/leg,p.z+4*(mark[1]-p.z)/leg],p.y,true))continue;
+       if(k<lane.length-1&&!clear(mark,lane[k+1],nav.floor(...mark,p.y),true))continue;
+       entry=lane.slice(k);break
+     }
+     if(!entry&&length(here,centre)>.06&&clear(here,centre,p.y,true)){
+       const k=lane.findIndex(q=>q[1]<p.z-.15);
+       if(k>=0&&clear(centre,lane[k],nav.floor(...centre,p.y),true))
+         entry=[centre,...lane.slice(k)]
+     }
+     if(entry){
+       via=entry;chosen=door;search=null;failed=false;
+       lastX=p.x;lastZ=p.z;age=0;return i
+     }
+   }
+   if(chosen){chosen=null;via=[];lastX=Infinity}
+   // A short sideways step may be the only clear turn past a jamb.
+   // Keep it until the exit is walkable from the actual shoulder position.
+   while(via.length){
+     const d=length(here,via[0]);
+     if(d>=.085||d>.001&&!clear(here,via[1]||path[i],p.y,true))break;
+     via.shift()
+   }
    if(search&&length(here,search.from)>.56){search=null;lastX=Infinity}
    if(search){
       const answer=search.next();
@@ -142,12 +180,27 @@ function makeGardenGuide(nav,streets,path) {
      via=[];
    }
    if(!tight&&off<.1&&gap<1&&length(here,goal)>1)return i;
-   if(clear(here,goal,p.y,tight)){via=[];return i}
+   const jamb=off<1.2&&length(here,goal)<9;
+   if(clear(here,goal,p.y,tight||jamb)){via=[];return i}
    via=[];
    let cross=projection(here,base,goal);
    // Gate jambs can catch a shoulder only a few centimetres off the surveyed
    // line. Aim a short stride ahead on that line before trying a grid detour.
    const left=length(cross,goal);
+   // Prefer a reachable point along the exit to one directly at our
+   // feet. Check both halves, including the far jamb and any barricade.
+   if(off<1.48&&left>.38){
+     // Avoid a purely sideways nudge across a doorway. A small but
+     // walkable diagonal carries a normal stride into the opening
+     // instead of past the far side of it.
+     for(const lead of [1.48,.93,.56,.29]){
+       if(lead>=left-.04)continue;
+       const ahead=[cross[0]+lead*(goal[0]-cross[0])/left,cross[1]+lead*(goal[1]-cross[1])/left];
+       if(clear(here,ahead,p.y,true)&&clear(ahead,goal,nav.floor(...ahead),true)){
+         via=[ahead];return i
+       }
+     }
+   }
    if(off<=.2&&left>.3){
      cross=[cross[0]+.3*(goal[0]-cross[0])/left,cross[1]+.3*(goal[1]-cross[1])/left]
    }
@@ -157,21 +210,60 @@ function makeGardenGuide(nav,streets,path) {
    search=planner(here,base,goal,p.y,tight);return i
  }
  function points(i,end){return [...(step===i?via:[]),...path.slice(i,end+1)]}
- function info(p,yaw,i,task,foes,stopped,cruise){
+ // One short look along the ground. Accept only the next traversable
+ // segment, including any detour around a column. Never turn the camera.
+ function readGround(p,yaw,i,task,signs){
+   if(failed)return '脚下没路了。往回退两步。';
+   if(search)return '慢些，看看哪儿能过去。';
+   const here=[p.x,p.z],around=step===i&&via.length>0;
+   const next=around?via[0]:path[i],d=length(here,next);
+   if(d<.001)return '就在脚边。低头看看。';
+   const reach=min(1,4/d);
+   const tip=[here[0]+(next[0]-here[0])*reach,here[1]+(next[1]-here[1])*reach];
+   if(!clear(here,tip,p.y,true))return '前头过不去。往后退半步。';
+   let name='';
+   if(!around){
+     const dx=next[0]-p.x,dz=next[1]-p.z;
+     let nearest=13;
+     for(const sign of signs){
+       if(sign.i!==i)continue;
+       const x=sign.at[0]-p.x,z=sign.at[1]-p.z,r=hypot(x,z);
+       // A sidestep can put a footprint on the far side of a wall.
+       if(r<.48||r>=nearest||x*dx+z*dz<.99*r*d)continue;
+       if(!clear(here,sign.at,p.y,true))continue;
+       name=sign.kind;nearest=r
+     }
+   }
+   const a=norm(turn(here,next)-yaw),angle=abs(a),side=a<0?'左':'右';
+   const way=angle>2.72?'回过身':angle>1.93?side+'后方':angle>1.1?'往'+side:
+     angle>.43?side+'前方':angle>.115?'偏'+side+'一点':'正前方';
+   const gate=chosen&&(abs(next[1]-p.z)<.05?'挪到小门中间就停。':'从小门正中进院。');
+   const hint=around?(gate||'先绕过这一处。'):name?(task.arc===0?'逆着':'顺着')+name+'走。':
+     i===task.i&&d<4?'找找'+task.name+'。':'再往前走几步。';
+   return way+'　'+hint
+ }
+ function info(p,yaw,i,task,foes){
     let v=[p.x,p.z],distance=0,arrow=0,previous=null,first=null,corner=null;
     const trail=points(i,task.i);
     for(const q of trail){
-      const d=length(v,q);if(d<.06)continue;
+      const d=length(v,q);if(d<.06&&!(q===via[0]&&d>.001))continue;
       const bearing=turn(v,q);
       if(previous===null){arrow=norm(bearing-yaw);first=bearing}
-      else if(!corner&&abs(norm(bearing-first))>.57)corner={dist:distance,angle:norm(bearing-first)};
+      // A shallow turn through a gate is easy to miss from the saddle.
+      else if(!corner&&abs(norm(bearing-first))>(distance<=13?.39:.57))corner={dist:distance,angle:norm(bearing-first)};
       previous=bearing;distance+=d;v=q;
     }
     const sign=a=>abs(a)>2.54?'回转':a<0?'左转':'右转';
     const range=d=>max(1,round(d))+' 米';
     let cue=distance<3.2?'到达目标':abs(arrow)>.65?sign(arrow):corner&&corner.dist<30?range(corner.dist)+'后'+sign(corner.angle):corner?'直行 '+range(corner.dist):'直行';
-    if(search)cue='正在找路';else if(failed)cue='前路受阻 · 换个位置';else if(stopped)cue='交火中 · 循路暂停';
-    return {trail,arrow,distance,cue,cruise,detour:!!via.length,waiting:!!search||failed,contacts:foes.filter(e=>e.hp>0&&e.clear&&e.alarm&&e.dist<48).map(e=>[e.x,e.z])}
+    if(search)cue='正在找路';else if(failed)cue='前路受阻 · 换个位置';
+    const bend=!search&&!failed&&corner&&corner.dist<=15?
+      (corner.dist<.73?'半步后':range(corner.dist)+'后')+sign(corner.angle):'';
+    return {trail,arrow,distance,cue,bend,detour:!!via.length,waiting:!!search||failed,contacts:foes.filter(e=>e.hp>0&&e.clear&&e.alarm&&e.dist<48).map(e=>[e.x,e.z])}
  }
- return {reset,update,info,points,get waiting(){return !!search||failed},target(i){return step===i&&via.length?via[0]:path[i]}}
+ function beyond(i,limit){
+   if(step===i&&via.length)return via[1]||path[i];
+   return i<limit?path[i+1]:null
+ }
+ return {reset,update,info,points,readGround,beyond,get waiting(){return !!search||failed},target(i){return step===i&&via.length?via[0]:path[i]}}
 }

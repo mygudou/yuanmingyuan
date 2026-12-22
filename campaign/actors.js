@@ -277,6 +277,11 @@ function makeStoryActors(T,scene,glbData,config={}){
       thigh.rotation.z+=side*(.096*flex+.072*reaction.twist);
       thigh.position.y+=max(0,side*step*cos(phase))*.075+.055*cover;
       hand.set(side>0?.046*load:0,-.056+(side>0?.084*load:0),side<0?.277:.503-.204*load).applyQuaternion(rifle.quaternion).add(rifle.position);
+      if(reaction.work?.hands){
+        reaction.work.hands(side,hand);
+        reaction.work.contact(side,hand)
+      }
+      if(reaction.plead)hand.set(side*.286,1.28+.13*reaction.plead,.49*reaction.plead);
       d.subVectors(hand,shoulder);
       const h=sqrt(max(.001,.294**2-d.lengthSq()*.25));
       d.normalize();pole.set(side*.72,-.93,-.32);
@@ -317,7 +322,7 @@ function makeStoryActors(T,scene,glbData,config={}){
     const reaction={flinch:0,buckle:0,twist:0,fall:0,land:0,side:sign};
     let grounded=false;
     function pose({time=0,move=0,fire=0,down=0,pitch=0,reload=0,cover=0,strafe=0,bash=0,stun=0,
-      trauma=10,handed=sign,high=false,close=false}={}){
+      trauma=10,handed=sign,high=false,close=false,wounded=false,plead=0,work}={}){
       // A short local recoil, a buckling step, then an accelerating fall.
       // The same curve drives both the militia rig and the skinned uniforms.
       const flinch=ramp(trauma,0,.066)*(1-ramp(trauma,.075,close?.38:.29));
@@ -326,7 +331,7 @@ function makeStoryActors(T,scene,glbData,config={}){
       const u=min(1,max(0,(down-(high?.079:.14))/(high?.722:.655)));
       const fall=u*u*(1.62-.62*u);
       const land=ramp(down,.793,.866)*(1-ramp(down,.866,.998));
-      Object.assign(reaction,{flinch,buckle,twist,fall,land,side:handed});
+      Object.assign(reaction,{flinch,buckle,twist,fall,land,side:handed,plead,work});
       const phase=(time-(down>0?trauma:0))*9.15+index*3.76;
       const kneel=kneePhase(reload)*(1-fall);
       cover*=1-kneel;cover*=1-fall;
@@ -353,6 +358,12 @@ function makeStoryActors(T,scene,glbData,config={}){
         handed*(.081*fall+.137*buckle+.041*flinch),"YXZ");
       pivot.position.set(-handed*(.075*buckle+.043*twist+.14*fall),
         (imported?.231:.249)*fall+.024*land,-.049*twist-.071*buckle-.14*fall);
+      if(wounded&&down>=1){
+         const pull=(.5+.5*sin(time*4.2))*(1-ramp(trauma,5,6.35));
+         pivot.rotation.x+=.17+.108*pull;
+         pivot.rotation.z+=handed*(.09+.084*pull);
+         pivot.position.y+=.028*pull
+      }
       // Compensate for the planted boot's arc. The two models have different stances.
       const ground=imported?.025+.025*cos(phase*2)-.011*sin(phase*2)-.040*sin(phase)-.004*cos(phase)-.008*sin(phase*3)
                            :-.009+.020*cos(phase*2)-.005*sin(phase*2)-.005*cos(phase*4);
@@ -370,7 +381,7 @@ function makeStoryActors(T,scene,glbData,config={}){
       body.rotation.y+=sign*(.17*draw-.12*thrust);
       if(imported){imported.pose(phase,run,kick,fall,pitch,kneel,cover,step,load,draw,thrust,stun,reaction);return}
       head.position.set(-.031,1.552+nod,.039);
-      head.rotation.set(.07-pitch*.55+.052*fire+.17*fall+.36*load+.208*cover,.031*sin(phase*.23),.065);
+      head.rotation.set(.07-pitch*.55+(work?.gaze||0)+.052*fire+.17*fall+.36*load+.208*cover,(work?.yaw||0)+.031*sin(phase*.23),.065);
       barrel.position.set(-.131,1.412+nod-.14*run-.21*fall,.069-.057*kick);
       barrel.rotation.set(-pitch+.25*run-.124*kick+.29*fall+nod,.031+.37*run+sign*.72*fall,.015*run);
       barrel.position.y-=.181*kneel+.129*cover;
@@ -384,6 +395,7 @@ function makeStoryActors(T,scene,glbData,config={}){
       barrel.position.y-=.16*buckle+.08*twist;
       barrel.rotation.x+=.44*buckle-.165*flinch;
       barrel.rotation.z+=handed*(.32*twist+.29*fall);
+      work?.(barrel);
       left(phase,run,barrel,fall,kneel,cover,step,load,reaction);
       right(phase,run,barrel,fall,kneel,cover,step,load,reaction);
     }
@@ -528,14 +540,14 @@ function makeStoryActors(T,scene,glbData,config={}){
       for(let s of [-1,1])cord(0xc49a67,[[s*.113,0,.083],[s*.119,-.003,.022],[s*.094,-.018,-.076],[0,-.045,-.107]],.006);
     });
     let last=0,phase=0;
-    function pose({move=0,ride=false,time=0,down=0,mount=ride?1:0}={}){
+    function pose({move=0,ride=false,time=0,down=0,mount=ride?1:0,look}={}){
       const dt=min(.09,max(.001,time-last));last=time;phase=(phase+dt*1.47*move)%1;
       // The root travels from ground to saddle during pickup. The original
       // mounted rig lifts the shoulders by another 10 cm on its first frame.
       mount=min(1,max(0,mount));
       g.position.y=-.88*mount-(ride?.1:0);
       g.rotation.x=down*1.27;
-      native.pose({time,dt,phase,speed:ride?0:move*2.27,seated:ride,ride,look:ride?.09:.18*sin(time*.72),lower:.074});
+      native.pose({time,dt,phase,speed:ride?0:move*2.27,seated:ride,ride,look:look??(ride?.09:.18*sin(time*.72)),lower:.074});
     }
     dismantle.push(()=>native.dispose());pose();return {root,pose};
   }
@@ -580,6 +592,9 @@ function makeStoryActors(T,scene,glbData,config={}){
     let obj=fx.obj;
     Object.assign(fx,{age:0,velocity,life,size,alpha,length,gravity});
     obj.position.copy(point);obj.material.color.setHex(col);obj.material.opacity=alpha;
+    // Keep the pool identical. Three allocates UUIDs on creation, so
+    // skipping an allocation could change later combat random draws.
+    if(type==='flare'||type==='spark')obj.material.visible=config.options?.flash!==0;
     obj.visible=true;obj.scale.set(size,size,length||1);
     if(obj.isMesh)obj.quaternion.setFromUnitVectors(forward,velocity.clone().normalize());
     else obj.material.rotation=random(0,TAU);
@@ -590,11 +605,11 @@ function makeStoryActors(T,scene,glbData,config={}){
       spawn("smoke",point,velocity,random(.47,1.26),random(.23,.47),warm?0xbc9e7c:i%2?0xe3e0d8:0xa19f99,.62);
     }
   }
-  function shot(from,to,friendly,eyeView=false){
+  function shot(from,to,friendly,eyeView=false,ownCloud=false){
     const delta=V().subVectors(to,from),range=delta.length();if(range<1e-4)return;
     const dir=delta.normalize(),color=friendly?0xffd48c:0xff844b;
     if(eyeView){
-      // The view model already renders combustion, smoke and the primer.
+      // The weapon supplies its flash, primer and a separate world plume.
       // Duplicating that plume a few inches from the eye hid the whole scene.
       if(range>2){
         const travel=min(.117,max(.048,range/200)),length=min(range*.14,1.6);
@@ -608,7 +623,7 @@ function makeStoryActors(T,scene,glbData,config={}){
     const travel=min(.19,max(.072,range/140)),length=min(range*.46,5.3);
     spawn("spark",from.clone().addScaledVector(dir,.5*length),dir.clone().multiplyScalar((range-length)/travel),
       travel,.016,color,.87,length);
-    dust(from,dir,friendly?6:4);
+    if(!ownCloud)dust(from,dir,friendly?6:4);
   }
   function hit(position,close=false,side=1,high=false){
     // Flecks of lint and the sharp puff of dust knocked out of a uniform.
@@ -629,6 +644,7 @@ function makeStoryActors(T,scene,glbData,config={}){
     for(let type in pool)for(let fx of pool[type]){
       const {obj,velocity,life,size,alpha,length,gravity}=fx;
       if(!obj.visible)continue;
+      if(type==='flare'||type==='spark')obj.material.visible=config.options?.flash!==0;
       const age=fx.age+=dt;
       if(age>=life){obj.visible=false;continue}
       const k=age/life;
@@ -653,5 +669,5 @@ function makeStoryActors(T,scene,glbData,config={}){
     for(let object of own)object.dispose();
     own.clear();shapes.clear();
   }
-  return {soldier,emperor,gun,shot,hit,tick,dispose,get tripoReady(){return tripoReady}};
+  return {soldier,emperor,gun,shot,hit,tick,effects,dispose,get tripoReady(){return tripoReady}};
 }

@@ -1,0 +1,68 @@
+// Rules use simulation seconds. Only the last step spends a round, so a
+// parry, a change of weapon or a checkpoint cannot duplicate ammunition.
+const GardenMusket=Object.freeze({
+ // The loose round is already wrapped in the coat. Other portions
+ // belong to named stores, including the eight locked chests. Receipt
+ // occurs on reaching the store itself, even if its lock was shot earlier.
+ packets:Object.freeze({2:2,524:1,25:1,47:1,56:1,569:1,80:2,87:1,108:1,
+   613:1,113:1,131:1,646:1,157:1,166:1,684:1,692:1,200:1,204:1,
+   217:1,223:1,228:1,744:1,246:1,253:1,266:2,771:2,276:2}),
+ duration:(type,improved)=>type==='pistol'?6:improved?7.4:8.6,
+ // Cues follow the grip closing on each object, not wall time.
+ cue:progress=>progress<.101?-1:progress<.321?0:progress<.557?1:progress<.818?2:3,
+ stage(progress,type,improved){
+   return ['倒药','送弹','通条压实',improved&&type==='rifle'?'上火帽':'添引药'][Math.min(3,Math.floor(progress*4))]
+ },
+ advance:(left,dt,still)=>Math.max(0,left-dt*(still?1.15:1)),
+ assists:(distance,radians,options)=>options.difficulty!==2&&!!options.assist&&distance<=30&&Math.abs(radians)<=Math.PI/60,
+ ration:chapter=>[0,6,9,15,16,18,20,21,22,23].includes(chapter)?3:2,
+ loose(chapter,index,leg,events){
+   let n=this.ration(chapter);
+   for(let i=index;i<events.length&&events[i].arc===chapter;i++){
+     const e=events[i];
+     if(e.entry&&(i!==index||leg))n-=this.packets[e.entry.id]||0;
+     n-=this.packets[e.id]||0
+   }
+   return n
+ },
+ wounded:(hp,difficulty,shot)=>Math.max(0,hp-(shot?difficulty===0?32:49:23)),
+ downed:hp=>hp>0&&hp<=5,
+ // Current supplies for a wound, checkpoint supplies for a fresh attempt.
+ aid({rear,safe,ride,cloth,shieldRest,smokeWait,busy}){
+   if(rear){
+     if(safe<70&&cloth)return '主子伤了。到僻静处'+(ride?'下马，':'停步，')+'按住 Y 替他包扎。';
+     return '背后有枪。按住 L 护住，别把后背留在路中间。'
+   }
+   if(ride){
+     const move=shieldRest>0?'先离开火线。':'按 C 伏低。';
+     return move+(cloth?'躲稳再下马包扎。':'布用尽了，贴墙走。')
+   }
+   if(!cloth)return smokeWait>0?'布用尽了，往墙后躲。':'布用尽了。G 放烟，趁烟走。';
+   return busy?'腿软了。先退到隐蔽处。':'躲好，收枪停步，按住 E 包扎。'
+ },
+ // Use the same eight bearings for the gun, the sound and the retry.
+ direction(angle){
+   const x=Math.sin(angle),z=Math.cos(angle),side=x<0?'左':'右';
+   return Math.abs(x)<.38?(z<0?'身后':'前头'):
+     Math.abs(z)<.38?side+'边':side+(z<0?'后':'前')
+ },
+ retry({name,shot,angle,royal,ride,pack,smoke=0,inside=false}){
+   if(royal)return '主子背后中了枪。按住 L 护住，往有遮挡的地方走。';
+   const where=GardenMusket.direction(angle);
+   const head='顺子倒在了'+name+'。';
+   if(!shot)return head+'人到了跟前。面向他，按住右键格挡。';
+   const hit='最后一枪从'+where+'来。';
+   if(ride)return head+hit+'看准来枪，按 C 伏低。';
+   // The checkpoint knows what gear will be available on the retry.
+   // Only the last instant of this attempt knows where the smoke was.
+   if(smoke>8.81)return head+hit+'烟还没散开。先横移，别等枪响才扔。';
+   if(smoke>0)return head+hit+(inside?'烟挡不住飞来的弹子。趁烟浓，横着换个位置。':'烟在别处。让烟隔在你和枪口之间。');
+   if(pack.hp<70&&pack.cloth)return head+hit+'先找遮挡，停步按住 E 包扎。';
+   return head+hit+(pack.smokeWait>0?'贴墙蹲行，等他回头再过。':'G 放烟，趁烟换一条路。')
+ },
+ recover:(hp,quiet,difficulty,dt)=>difficulty===0&&hp>0&&quiet>8?Math.min(100,hp+dt*2):hp,
+ bind(elapsed,dt,allowed){
+   const t=allowed?elapsed+dt:0;
+   return {elapsed:t,done:t>=3-1e-8};
+ }
+});

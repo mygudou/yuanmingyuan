@@ -25,29 +25,34 @@ function makeStoryUI(actions, config = {}) {
 
   root.hidden = true;
   root.innerHTML = `
+    <canvas id="stDay" width="1" height="1" aria-hidden="true" hidden></canvas>
+    <canvas id="stRuins" width="1" height="1" aria-hidden="true" hidden></canvas>
     <section id="stScene" role="dialog" aria-modal="true" aria-labelledby="stHeading" data-story-control>
       <div id="stPaper">
         <div id="stBrand">圆明三园</div><div id="stEra"><span id="stYear"></span><span id="stType">架空历史</span></div>
         <h2 id="stHeading"><span id="stTitle"></span></h2>
         <div id="stSub"></div>
         <p id="stSynopsis"></p>
+        <article id="stFolio" aria-label="御马厩随行簿" hidden></article>
         <div id="stOrder"><span id="stOrderLabel"></span><b id="stOrderText"></b></div>
         <p id="stSaveNote" hidden></p>
-        <div id="stResult"><div>击退 <b id="stScore"></b> 人</div><div>用时 <b id="stFinalTime"></b></div></div>
+        <button id="stStorageWarning" type="button" hidden></button>
+        <div id="stResult"><div>用时 <b id="stFinalTime"></b></div></div>
         <div id="stTips">
           <div id="stKeys">
-            <span><kbd>WASD</kbd> 移动</span><span><kbd>E</kbd> 交互</span><span><kbd>Q</kbd> 自动循路</span>
+            <span><kbd>WASD</kbd> 移动</span><span><kbd>E</kbd> 交互</span><span><kbd>Q</kbd> <span id="stReinWord">按住松缰</span></span>
             <span><kbd>左键</kbd> 射击</span><span><kbd>右键</kbd> 瞄准</span><span><kbd>空格</kbd> 跳跃</span>
           </div>
-          <div id="stFingers">左手移动，右手转向，暂停看舆图和操作。<br>点「引路」自动走，再点停止。</div>
+          <div id="stFingers">左手移动，右手转向，暂停看舆图和操作。<br><span id="stReinHint">骑马走熟路时可按住「松缰」，遇险自己掌缰。</span></div>
         </div>
         <div id="stActions">
           <button type="button" id="stMain">${flag}<span></span></button>
           <button type="button" id="stFresh">新战役</button>
+          <button type="button" id="stWalk" hidden>游园</button>
           <button type="button" id="stDrill">${aimIcon}演武场</button>
           <button type="button" id="stBack">战役首页</button>
         </div>
-        <button type="button" id="stOpen">${book}<span>舆图与札记</span></button>
+        <button type="button" id="stOpen">${book}<span>舆图与手记</span></button>
         <section id="stReels" aria-label="剧情重演">
           <div>剧情重演</div>
           <nav>
@@ -84,10 +89,11 @@ function makeStoryUI(actions, config = {}) {
         <div id="stTabs" role="group" aria-label="查看战役详情">
           <button type="button" data-leaf="progress">行程</button>
           <button type="button" data-leaf="clues">线索</button>
-          <button type="button" data-leaf="history">札记</button>
+          <button type="button" data-leaf="history">手记</button>
           <button type="button" data-leaf="controls">操作</button>
           <button type="button" data-leaf="options">设置</button>
         </div>
+        <button id="stAtlasWarning" type="button" hidden></button>
         <div id="stPages" tabindex="0">
           <section id="stPage" aria-live="polite"></section>
           <section id="stControlTable" hidden></section>
@@ -101,17 +107,32 @@ function makeStoryUI(actions, config = {}) {
         </div>
       </div>
     </section>
+    <div id="stFlight">
+      <button type="button" id="stTransitPause" data-story-control>暂停</button>
+      <button type="button" id="stCutShort" data-story-control>跳过</button>
+    </div>
     <section id="stPlay" aria-label="三园战役">
+      <button type="button" id="stFree" hidden data-story-control></button>
       <div id="stFlash" aria-hidden="true"></div>
       <div id="stStatus">
         <div id="stGuide">${compass}<canvas id="stLocal" width="252" height="252" aria-label="前方朝上，金线表示任务路线，红点表示已发现的敌军"></canvas>
-          <div><div id="stStep"><span id="stAct"></span><span id="stProgress"></span><span id="stDist"></span></div><div id="stGoal" aria-live="polite"></div><div id="stAllies"></div><div id="stBearing"><i id="stVector">↑</i><span id="stCue"></span><small id="stMoving"></small></div></div>
+          <div><div id="stStep"><span id="stAct"></span><span id="stProgress"></span><span id="stDist"></span>
+          <button id="stReadRoad" type="button" title="点按看风向，长按转向前路"  data-story-control aria-controls="stTrail" aria-pressed="false" hidden>辨路<kbd>K</kbd></button><span id="stTimer" hidden></span></div><div id="stGoal" aria-live="polite"></div><div id="stTrail" role="status" hidden></div><div id="stNoise" role="status" hidden></div><div id="stAllies"></div><div id="stBearing"><i id="stVector">↑</i><span id="stCue"></span><small id="stMoving"></small></div></div>
         </div>
-        <div id="stCounts"><div><span id="stTimer" hidden></span><span id="stTime"></span><span><i id="stCountUnit">击退</i> <b id="stKills"></b></span><span><i id="stLeftUnit">余敌</i> <b id="stLeft"></b></span></div>
+        <div id="stCounts"><div><span id="stTime"></span><span id="stRangeScore" hidden>得环 <b id="stRings"></b></span><span id="stRangeLeft" hidden>余靶 <b id="stTargets"></b></span></div>
         <button id="stView" type="button" data-story-control>视角</button>
         <button id="stPause" type="button" aria-label="暂停" title="暂停 · Esc" data-story-control>${pauseIcon}</button></div>
       </div>
       <button id="stSmoke" type="button" data-story-control aria-label="施放烟幕">烟幕</button>
+      <div id="stToken" data-story-control aria-label="拖动腰牌，也可按住向下"></div>
+      <div id="stPalm" data-story-control aria-label="按住画面，扶人或闩门"></div>
+      <div id="stThought" role="status" aria-live="polite" hidden><i id="stKind"></i><span id="stMind"></span></div>
+      <div id="stMoment" hidden><div id="stVerse" aria-live="polite"></div><div id="stGesture"></div><div id="stTimebar"><i></i></div></div>
+      <div id="stWhisper" data-story-control hidden>
+        <div id="stAsk" role="status" aria-live="polite"></div>
+        <div id="stReplies" role="group" aria-labelledby="stAsk"></div>
+      </div>
+      <div id="stHand" data-story-control aria-label="可用动作"></div>
       <div id="stToast" role="status"></div>
       <canvas id="stReticle" width="216" height="216" aria-hidden="true" hidden></canvas>
       <div id="stCallout" aria-hidden="true"></div>
@@ -124,24 +145,25 @@ function makeStoryUI(actions, config = {}) {
           <div id="stBar"><div></div></div></div>
         </div>
         <div id="stAssist">
-          <span id="stRouteKeys"><kbd>Q</kbd> 引路　<kbd>空格</kbd> 跳跃　<span id="stHorseKey"><kbd>X</kbd> <span id="stHorseVerb">上马</span>　</span><kbd>V</kbd> 视角</span>
-          <span id="stCombatKeys" hidden><kbd>F</kbd> 锁定　<kbd>R</kbd> 装填　<kbd>1 / 2</kbd> 换枪</span>
+          <span id="stRouteKeys"><span id="stWalkKeys"><kbd id="stStepKey">WASD</kbd> <span id="stStepVerb">行走</span>　<kbd>空格</kbd> 跳跃　</span><span id="stHorseKey"><kbd>X</kbd> <span id="stHorseVerb">上马</span>　</span><kbd>V</kbd> 视角</span>
+          <span id="stCombatKeys" hidden><kbd>F</kbd> 屏息　<kbd>R</kbd> 装填　<kbd>1 / 2</kbd> 换枪</span>
           <span id="stBrawlKeys" hidden><kbd>右键</kbd> 格挡　<kbd>B</kbd> 枪托　<kbd>Z</kbd> 闪避</span>
           　<kbd>Esc</kbd> 舆图
         </div>
-        <div id="stAmmo"><div class="stCaption"><span id="stLoad"></span><b id="stRounds"></b><span id="stMax"></span><span id="stReserve"></span></div><div id="stPips"></div></div>
+        <div id="stAmmo"><div class="stCaption"><span id="stLoad"></span><b id="stRounds"></b><span id="stMax">/ 1</span><span id="stReserve"></span></div><div id="stPips"><i id="stChamber"></i></div></div>
       </div>
       <div id="stTouch" data-story-control>
         <div id="stStick" aria-label="移动摇杆">
           ${svg('100 100',path('M44 15l6-5 6 5M44 85l6 5 6-5M15 44l-5 6 5 6M85 44l5 6-5 6'))}
           <div></div>
         </div>
-        ${gamepad('Auto',flag,'引路')}${gamepad('Mount',horse,'下马')}
+        ${gamepad('Auto',flag,'松缰')}${gamepad('Mount',horse,'下马')}
         ${gamepad('Leap',svg('24 24',path('M4 20h16M12 16V3m-6 6 6-6 6 6')),'跳跃')}${gamepad('Dodge',dodge,'闪避')}${gamepad('Duck',crouch,'蹲伏')}
         ${gamepad('Shoot',aimIcon,'射击')}${gamepad('Reload',refill,'装填')}
         <button id="stButt" type="button" hidden>枪托</button>
-        ${gamepad('Focus',focusIcon,'锁定')}${gamepad('Aim',sights,'瞄准')}
+        ${gamepad('Focus',focusIcon,'屏息')}${gamepad('Aim',sights,'瞄准')}
         ${gamepad('Switch',switchIcon,'换枪')}
+        <button id="stGuard" type="button" hidden>护住</button>
       </div>
     </section>`;
 
@@ -150,9 +172,76 @@ function makeStoryUI(actions, config = {}) {
 body #hud,body #map,body #panel,body #paused,body #converse,body #mount118-tip,body #toast{display:none!important}
 #storyUI{--ui:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;--f:"YuanText","YuanSong","Songti SC","STSong","SimSun","Noto Serif CJK SC",serif;--kai:"YuanInscription","YuanKai","Kaiti SC","STKaiti","KaiTi",var(--f)}
 #storyUI *{box-sizing:border-box}
+#stDay,#stRuins{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
 :where(#storyUI) button{cursor:pointer;display:inline-flex;gap:8px;justify-content:center;align-items:center;color:inherit;padding:10px 17px;border:1px solid transparent;transition:background .16s,color .16s;border-radius:5px;background:none;font:inherit}
 :where(#storyUI) svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linejoin:round;stroke-linecap:round}
 :where(#storyUI) :is(h2,h3,p){margin:0}
+#storyUI[data-scene="1"] #stPlay > :not(#stMoment,#stHand,#stStatus,#stThought,#stFree){display:none!important}
+#storyUI[data-scene="1"] #stStatus :is(#stGuide,#stView,#stCounts>div){display:none!important}
+#storyUI[data-scene="1"] #stCounts{margin-left:auto}
+#storyUI[data-scene="1"] #stPlay{background:linear-gradient(to top,#0b100fa8,transparent 32%)}
+#storyUI[data-hearing="1"] #stPlay{background:radial-gradient(ellipse at center,#172023e8,#050607 85%);transition:background .25s}
+#stToken{display:none;position:absolute;inset:10% 10% 20%;touch-action:none;pointer-events:auto;cursor:grab}
+#storyUI.touch[data-token="1"] #stPlay>#stToken{display:block!important}
+#stPalm{display:none;position:absolute;inset:0;pointer-events:auto;touch-action:none;z-index:70}
+#storyUI[data-quiet="1"] #stPlay>#stPalm{display:block!important}
+#storyUI[data-quiet="1"] #stPlay{opacity:0;background:none}
+#storyUI[data-still="1"] #stGesture{opacity:.12;transition:opacity 1.4s}
+#storyUI.touch[data-still="1"] #stGesture{opacity:0}
+#storyUI.touch[data-still="1"] #stHand:not(:focus-within):not(:active){opacity:.65}
+#stThought{position:absolute;top:max(10%,44px);left:50%;transform:translateX(-50%);width:max-content;max-width:88%;
+ font:500 clamp(15px,1.45vw,21px)/1.65 var(--f);letter-spacing:.06em;pointer-events:none;color:#fff3d7;
+ text-shadow:0 1px 3px #0d0905,0 2px 5px #0d0905;padding:3px 1.3em;background:linear-gradient(90deg,transparent,#221507b8 15% 86%,transparent)}
+#stThought i{font:inherit;color:#ffce8a;letter-spacing:.16em;padding-right:.72em;border-right:1px solid #efc88c88;margin-right:.74em}
+#stMoment{position:absolute;bottom:7%;left:50%;transform:translateX(-50%);text-align:center;max-width:min(90vw,760px);width:max-content;pointer-events:none;text-shadow:0 1px 3px #000,0 0 6px #000}
+#storyUI.touch #stMoment{bottom:max(16vh,78px)}
+#storyUI[data-scene="1"] #stHand{bottom:calc(2vh + env(safe-area-inset-bottom));top:auto;max-width:98vw;flex-wrap:nowrap;justify-content:center}
+#stVerse[data-whisper="1"]{white-space:pre-line;text-wrap:balance}
+#stVerse{font:500 clamp(17px,2.1vw,27px)/1.73 var(--f);letter-spacing:.08em;color:#fff3d5}
+#stGesture{font:400 clamp(14px,1.32vw,18px)/1.86 var(--ui);color:#ffe7b0;white-space:pre-line}
+#stTimebar{width:min(210px,40vw);margin:9px auto;height:2px;background:#e3ccb74a}
+#stTimebar i{display:block;width:100%;height:100%;transform-origin:left;background:#f3d19f}
+#stWhisper{position:absolute;text-align:center;left:50%;bottom:22%;width:max-content;max-width:92%;transform:translateX(-50%);white-space:pre-line;pointer-events:none;color:#ffe9be;font:500 clamp(15px,1.4vw,21px)/1.72 var(--story-font,serif);text-shadow:0 1px 3px #000,0 0 6px #000;background:linear-gradient(90deg,transparent,#1a140cc9 18%,#1a140cc9 82%,transparent);padding:5px 5vw}
+#storyUI #stWhisper{z-index:5;padding:5px 12px;white-space:normal;width:max-content;box-sizing:border-box;max-width:min(91vw,42em)}
+#stAsk{text-wrap:balance;margin:0 auto 5px}
+#stReplies{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+#storyUI #stReplies button{color:#fff3cd;background:#162521e6;font:inherit;line-height:1.36;
+ padding:.28em .72em;border:1px solid #d2b9859e;border-radius:5px;text-align:left;white-space:normal;
+ max-width:100%;text-wrap:pretty;cursor:pointer;touch-action:manipulation}
+#stReplies kbd{font:inherit;color:var(--gold);margin-right:.6em}
+#storyUI #stReplies button:is(:focus-visible,:active){outline:2px solid var(--gold);background:#315042}
+#storyUI.touch #stWhisper{bottom:clamp(230px,32vh,325px);max-width:min(94vw,38em)}
+#storyUI.touch #stReplies button{min-height:44px}
+#storyUI.touch #stReplies kbd{display:none}
+@media(orientation:portrait){
+ #storyUI #stWhisper{width:min(92vw,27em)}
+ #stReplies{flex-direction:column}
+ #storyUI #stReplies button{text-align:center}
+}
+@media(max-height:600px) and (orientation:landscape){
+ #storyUI.touch #stWhisper:not([hidden])+#stHand{top:auto;bottom:calc(1.8vh + env(safe-area-inset-bottom))}
+ #storyUI.touch #stWhisper{padding:2px;max-width:clamp(182px,calc(100vw - 414px),39em);bottom:max(18vh,calc(54px + env(safe-area-inset-bottom)))}
+ #storyUI.touch #stReplies button{padding:3px 8px;min-height:40px}
+}
+#stHand{position:absolute;display:none;bottom:calc(2.1vh + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);gap:6px;pointer-events:auto;z-index:9}
+#storyUI.touch #stHand{display:flex}
+#storyUI.touch.feeding #stHand{visibility:hidden}
+#storyUI #stHand button{padding:8px 13px;color:#fff3cc;background:#1d2b28e6;border:1px solid #d5bb88a6;border-radius:6px;min-height:40px;touch-action:none;white-space:nowrap}
+#storyUI.touch[data-split="1"] #stHand{width:min(77vw,810px);justify-content:space-between;pointer-events:none}
+#storyUI.touch[data-split="1"] #stHand button{pointer-events:auto;min-width:clamp(78px,22vw,122px);min-height:50px}
+#storyUI #stHand button.retiring{position:absolute;visibility:hidden}
+#storyUI.touch[data-listen="1"] #stHand{gap:clamp(12px,5vw,32px)}
+#storyUI.touch[data-listen="1"] #stHand button{min-width:clamp(56px,15vw,78px);min-height:46px}
+#storyUI #stHand button.pressed{background:#efd09b;color:#322720}
+@media(max-width:660px){#stHand{bottom:auto;top:21%;max-width:94vw;flex-wrap:wrap;justify-content:center;width:max-content}#storyUI #stHand button{font-size:13px;padding:7px 10px}}
+#stFlight{display:none}
+#storyUI.touch[data-mode="play"][data-flight="1"] #stFlight{display:flex;gap:10px;position:absolute;z-index:5;
+ top:max(14px,env(safe-area-inset-top));right:var(--edge)}
+#stFlight button{font-size:14px;background:#0a1a17aa;border-color:#d4b77d77;min-height:42px}
+#storyUI[data-flight="1"] #stPlay{visibility:hidden}
+#storyUI.watchingLake[data-mode="play"] :is(#stPlay>:not(#stStatus),#stStatus>*:not(#stCounts),#stCounts>*:not(#stPause)){visibility:hidden;pointer-events:none}
+#storyUI[data-flight="1"][data-mode=play]::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 15vh #251d1a80;pointer-events:none}
+#storyUI:not([data-mini="1"]) :is(#stLocal,#stBearing,#stGuide>svg){display:none!important}
 #storyUI[hidden],#storyUI [hidden]{display:none!important}
 #storyUI{--gold:#ffdc9d;--chalk:#fff6e1;--edge:clamp(18px,3.2vw,60px);--vEdge:clamp(20px,4.3vh,50px);position:fixed;inset:0;z-index:30;pointer-events:none;color:var(--chalk);font:15px/1.5 var(--ui);font-variant-numeric:tabular-nums;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 #storyUI :is(button,[data-story-control]){pointer-events:auto}
@@ -180,6 +269,8 @@ body #hud,body #map,body #panel,body #paused,body #converse,body #mount118-tip,b
 #stActions{gap:8px;margin-top:clamp(22px,4vh,42px)}
 #stActions button{font:clamp(15px,1.12vw,19px)/1.42 var(--f);letter-spacing:.09em;color:#fff3d4;padding:.8em 1.15em;min-height:44px;border-radius:4px}
 #stActions button:hover{background:#f0cc9529}
+#stActions:has(#stWalk:not([hidden])){flex-wrap:wrap}
+#stActions #stWalk{background:#264941;color:#ffefbf}
 #stActions #stMain{background:linear-gradient(108deg,#ab4831,#8b2e21);box-shadow:inset 0 0 0 3px #923322,inset 0 0 0 4px #eaba7459,0 5px 14px #00151342;border:1px solid #ecc88c;letter-spacing:.14em;padding-inline:1.45em;font-size:clamp(17px,1.4vw,23px);color:#fff1cc}
 #stActions #stMain:hover{filter:brightness(1.17)}
 #stMain svg{width:1.16em;height:1.16em}
@@ -230,6 +321,8 @@ body #hud,body #map,body #panel,body #paused,body #converse,body #mount118-tip,b
 /* Field view. Only the interactive parts capture input over the existing canvas. */
 body:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stPlay{position:absolute;inset:0;background:linear-gradient(180deg,#081918a3,#0b181938 11%,transparent 22%,transparent 75%,#05111099);text-shadow:0 1px 3px #031914,0 2px 8px #031310b3}
+#storyUI[data-cover=water] #stPlay::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse,#274d513a,#183e45ac 83%);box-shadow:inset 0 0 17vh #152928;pointer-events:none}
+#storyUI[data-cover=water].shortBreath #stPlay::before{background:radial-gradient(ellipse,#1e424374,#102122e8 78%)}
 #stFlash{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse closest-side,transparent 77%,#9a1d0e4d 115%,#c1341c91 175%)}
 #stStatus,#stMeters{position:absolute;display:flex;align-items:center;justify-content:space-between;left:calc(var(--edge) + env(safe-area-inset-left));right:calc(var(--edge) + env(safe-area-inset-right))}
 #stStatus{top:calc(var(--vEdge) + env(safe-area-inset-top));gap:12px}
@@ -253,10 +346,6 @@ body:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stPlay #stToast,#stTrack,#stPrompt,#stReticle{position:absolute;left:50%;transform:translate(-50%,-50%);text-align:center}
 #stPlay #stToast{top:26%;width:max-content;max-width:min(88vw,540px);font:clamp(17px,1.4vw,24px)/1.45 var(--kai);letter-spacing:.05em;text-wrap:balance;color:#ffebbe;background:linear-gradient(90deg,transparent,#0b1c18cc 14%,#0b1c18cc 86%,transparent);padding:6px min(9vw,58px)}
 #stToast:empty,#stTrack:empty{display:none}
-#storyUI #stTrack.timing{min-width:105px;padding:3px 6px 6px;color:#fff9e8;background:#121311b8;line-height:1.35}
-#stTrack.timing:after{content:'';position:absolute;inset:auto 0 0;height:4px;background:linear-gradient(to right,#a8a29755 52%,#ffcb57 52% 72%,#a8a29755 72%)}
-#stTrack.timing:before{content:'';position:absolute;left:var(--bolt);bottom:-1px;height:7px;width:2px;background:white;z-index:1}
-#storyUI #stTrack.sweet{background:#623a16ed;color:#ffe6a3}
 
 /* NDC +0.10 is the shared gun and camera sight line. */
 #storyUI #stReticle{top:45%;display:block;width:clamp(74px,10vmin,108px);height:clamp(74px,10vmin,108px);pointer-events:none}
@@ -264,6 +353,11 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stTrack{top:calc(45% + 40px);white-space:nowrap;color:#ffdd90;font-size:13px;letter-spacing:.09em;text-shadow:0 0 4px #031b16,1px 1px 3px #031b16}
 #stPrompt{top:66%;background:#112f29e8;color:var(--gold);border:1px solid #f4d79ac9;padding:12px 23px;font:18px/1.35 var(--f);letter-spacing:.065em;width:max-content;max-width:min(60vw,540px);white-space:normal!important;text-wrap:balance}
 #stPrompt:hover{background:#1e433b}
+/* Keep the touch target under a held finger. A mouse/keyboard player
+   does not need to look through the countdown to see their hands. */
+#storyUI:not(.touch) #stPlay #stPrompt.binding{top:32%;pointer-events:auto}
+@media(orientation:portrait){#storyUI.touch #stPlay #stPrompt.binding[aria-disabled=true]{top:47%}}
+
 #stMeters{bottom:calc(var(--vEdge) + env(safe-area-inset-bottom));align-items:flex-end}
 #stHealth{gap:11px;align-items:flex-end}
 #stHealth>svg{color:var(--gold);width:44px;height:44px;filter:drop-shadow(0 1px 4px #0c1e19a6)}
@@ -279,6 +373,9 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stAmmo .stCaption{justify-content:flex-end}
 #stMax{font-size:16px;letter-spacing:0}
 #stAmmo.loading #stLoad{color:#ffdc94}
+#stAmmo.loading #stPips{position:relative;overflow:hidden}
+#stAmmo.loading #stPips:after{content:'';position:absolute;inset:0;transform-origin:left;background:repeating-linear-gradient(90deg,#f7d39c 0 calc(25% - 2px),transparent calc(25% - 2px) 25%);clip-path:inset(0 var(--empty,100%) 0 0)}
+#storyUI #stTrack.loading{top:68%;font-family:var(--serif,serif);letter-spacing:.13em;color:#fff1c5}
 #stPips{display:flex;gap:4px}
 #stPips>i{flex:1;border-radius:2px;background:#fff9d33d;border:1px solid #ffebc52a}
 #stPips>i.ready{background:#ffdc93}
@@ -354,6 +451,10 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stOrder{margin:19px 0 0;padding:2px 0 2px 14px;border-left:2px solid #efbf77}
 #stOrderLabel{display:block;font:13px/1.4 var(--ui);color:var(--gold);letter-spacing:.12em;margin-bottom:.32em}
 #stOrderText{display:block;font:clamp(16px,1.3vw,21px)/1.55 var(--f);text-wrap:balance}
+#storyUI :is(#stStorageWarning,#stAtlasWarning){white-space:normal;text-align:left;font:14px/1.45 var(--ui);padding:8px 12px;
+ border-radius:4px;letter-spacing:.02em;cursor:pointer}
+#storyUI #stStorageWarning{margin-top:10px;color:#ffe1a1;background:#392011de;border:1px solid #c59a62}
+#storyUI #stAtlasWarning{margin:6px var(--pad) 0;color:#672d18;background:#f7dfb3;border:1px solid #9b6340}
 #stSaveNote{margin:13px 0 0;font:14px/1.5 var(--ui);color:#fae0b2;text-wrap:pretty}
 #stSaveNote:not([hidden])~#stActions{margin-top:15px}
 @media(max-height:540px){#stSaveNote{margin-top:6px;font-size:13px}#stSaveNote:not([hidden])~#stActions{margin-top:8px}}
@@ -538,11 +639,15 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stAuto{left:var(--l)}
 #stMount{left:calc(var(--l) + var(--tap) + var(--gap))}
 #stDodge,#stDuck{left:calc(var(--l) + var(--padSize) + var(--gap))}
-#stDodge,#stSwitch{bottom:var(--base)}
-#stFocus,#stDuck{bottom:calc(var(--base) + var(--tap) + var(--gap))}
+/* The left thumb steers through a jump. Put leap and catch next to
+   each other on the right, with breath by the resting left thumb. */
+#stDodge,#stSwitch,#stGuard{bottom:var(--base)}
+#stLeap,#stDuck{bottom:calc(var(--base) + var(--tap) + var(--gap))}
 #stAim{right:var(--r)}
 #stReload{right:calc(var(--r) + var(--tap) + var(--gap))}
-#stFocus,#stSwitch{right:calc(var(--r) + var(--padSize) + var(--gap))}
+#stLeap,#stGuard,#stSwitch{right:calc(var(--r) + var(--padSize) + var(--gap))}
+#stTouch #stGuard{background:#2c423ce6;border:1.5px solid var(--gold);font-weight:600}
+#stTouch #stGuard.urgent{color:#3e1f0c;background:#ffe6a1;box-shadow:0 0 0 3px #ba5829da,0 0 14px #ffd574}
 #storyUI #stTouch button.onHold,#storyUI #stTouch button.pressed{background:#f8dda7;color:#102a23;text-shadow:none}
 #storyUI #stTouch button:is(.onHold,.pressed) :is(svg,span){color:#102a23;opacity:1;text-shadow:none}
 #stPrompt[aria-disabled=true]{border:0;background:linear-gradient(90deg,transparent,#102b23bf 16%,#102b23bf 84%,transparent);color:#fff3d6;font:15px/1.5 var(--ui);text-shadow:inherit;cursor:inherit;pointer-events:none}
@@ -621,8 +726,14 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stProgress{font:500 13px/1.2 var(--ui);letter-spacing:.03em;color:var(--chalk);white-space:nowrap}
 #stAllies{font:14px/1.4 var(--ui);letter-spacing:.06em;color:#f6e3b8;margin-top:3px}
 #stReserve{font-size:13px;color:var(--gold);letter-spacing:.03em;margin-left:4px}
-#stTimer{color:var(--gold)}
-#stTimer.urgent{color:#ffad95}
+/* A burning fuse must survive the narrow layout which hides the play clock. */
+#stGuide #stStep:has(#stTimer:not([hidden])){flex-wrap:wrap;row-gap:3px}
+#stTimer{color:var(--gold);background:#1b251fb5;padding:3px 6px;border-radius:3px;white-space:nowrap;font:600 13px/1.25 var(--ui);font-variant-numeric:tabular-nums;letter-spacing:.015em}
+#stTimer.urgent{color:#ffe4ba;background:#762518eb}
+@media(max-width:640px),(max-height:470px){
+ #stTimer{font-size:12px}
+ #stGuide #stProgress:has(~#stTimer:not([hidden])){display:none}
+}
 @media(max-width:820px),(max-height:540px){
  #stBrand{font-size:20px;margin-bottom:4px}
  #stAllies,#stProgress,#stReserve{font-size:12px}
@@ -630,7 +741,6 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 }
 @media(max-width:640px){
  #stCounts>div{display:grid;grid-template-columns:auto auto;text-align:right;gap:2px 6px}
- #stTimer{grid-column:1/-1}
  #stStep{flex-wrap:wrap;row-gap:3px}
  #stGoal{font-size:15px}
  #stPlay #stToast{top:26%}
@@ -671,6 +781,15 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stHealth.critical #stHeart svg{color:#ff9277}
 #stGroups{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
 #stGroups button{border:1px solid #8d81502e;font:15px/1.35 var(--f);letter-spacing:.07em;padding-block:10px}
+#stPage .leaves{display:flex;gap:.35em;flex-wrap:wrap;margin:1em 0}
+#stPage .leaves button{flex:1 0 auto;font:15px/1.5 var(--f);color:var(--ink,#254234);border:1px solid #384f3936;padding:.44em .35em;border-radius:2px}
+#stPage .leaves button[aria-pressed=true]{background:#7c3021;border-color:#7c3021;color:#ffedca}
+#stPage .record{border-bottom:1px solid #5a4c3529;padding-bottom:.57em}
+#stPage .draft summary{font:15px/1.7 var(--f);cursor:pointer;color:#79402b;padding:.5em 0}
+#stPage .draft[open]{border-top:1px solid #74413122}
+#stPage .absence{position:relative;margin:12px 0;padding:8px 16px 10px;background:#fff4d663;border:1px solid #89652c52;box-shadow:inset 0 0 0 4px #f7ebca, inset 0 0 0 5px #90774a33}
+#stPage .absence h4{padding:0;font:21px/1.5 var(--f)}
+#stPage .absence p{margin:.46em 0}
 #stPage .history-title{padding-top:15px;margin-top:18px;border-top:1px solid #283d2c33}
 #stPage .source{border:0;margin-top:0;padding:0;font-size:15px}
 @media(max-width:940px),(max-height:560px){
@@ -692,6 +811,31 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #storyUI[data-mode=intro] #stPages[data-page=progress]>*{flex-shrink:0}
 #storyUI[data-mode=intro] #stPages[data-page=progress] #stGroups{order:-2;margin-top:0}
 #storyUI[data-mode=intro] #stPages[data-page=progress] #stLocations{order:-1;margin-bottom:18px}
+/* The slip stays on the original chapter page so a player can move on
+   without another confirmation. On short displays the whole page scrolls. */
+#storyUI:is([data-mode=cleared],[data-mode=won]) #stScene{align-items:flex-start}
+#storyUI .fieldSlip{color:#302516;font:500 clamp(14px,1.12vw,16px)/1.65 var(--f);text-shadow:none;
+  margin:clamp(10px,1.8vh,20px) 0 0;position:relative;display:grid;grid-template-columns:2.3em 1fr;
+  border:1px solid #c3a575;outline:1px solid #996c488c;outline-offset:-5px;text-align:left;
+  background:linear-gradient(112deg,#ded0a9,#f3e5c3 62%,#e1cda9);border-radius:2px;padding:10px 14px}
+#storyUI .fieldSlip b{font:500 1em/1.15 var(--kai);letter-spacing:.11em;color:#963d26;
+  align-self:stretch;writing-mode:vertical-rl;text-align:center;border-right:2px double #a9654d9c;padding-right:.35em;justify-self:start}
+#storyUI .fieldSlip span{display:grid;grid-template-columns:3.95em 1fr;align-items:baseline;min-width:0;border-bottom:1px solid #9b603269}
+#storyUI .fieldSlip strong{font-weight:500}
+#storyUI .fieldSlip span:last-child{border-bottom:none}
+#storyUI .fieldSlip i{font:500 .87em/1.6 var(--f);color:#7b3927;letter-spacing:.1em}
+#stPage .oldLeaf{border-left:1px solid #9d633f99;padding-left:12px}
+#stPage .oldLeaf summary{cursor:pointer}
+#stPage #stRecent{display:flex;justify-content:space-between;align-items:center;gap:1em;width:100%;font:17px/1.5 var(--f);letter-spacing:.07em;color:#7a3422;border-block:1px solid #81522a4a;padding:9px 3px}
+#stRecent::after{content:'翻看 ﹀';font:14px var(--ui)}
+#stRecent[aria-expanded=true]::after{content:'合上 ︿'}
+#stPage #stRecalled{padding:1px 12px 4px;border-left:2px solid #98693e79;background:#fef6da50}
+#stPage #stRecalled p{font:calc(16px * var(--rider-size,1))/1.65 var(--kai);color:#392f21}
+@media(max-height:560px) and (min-width:680px){
+ #storyUI:is([data-mode=cleared],[data-mode=won]) #stPaper{width:min(88vw,850px);display:grid;align-items:start;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);column-gap:5vw}
+ #storyUI:is([data-mode=cleared],[data-mode=won]) #stPaper>*{grid-column:1}
+ #storyUI #stPaper #stFolio{grid-column:2;grid-row:1/6;align-self:center}
+}
 @media(prefers-reduced-motion:reduce){#stPaper{animation:none}#stBar>div{transition:none}}
 `;
   css.textContent+=`#storyUI:not([data-mode=intro]) #stReels{display:none}
@@ -812,14 +956,14 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
 #stActions #stDrill{display:inline-flex;align-items:center;gap:.5em;color:#ffe4ad;border:1px solid #efc88d7d;background:#091c1bb3;padding-inline:.92em}
 #stActions #stDrill:hover{background:#694329a1}
 #stDrill svg{width:1.12em;height:1.12em}
-#stCounts i{font-style:normal}
 #storyUI.isRange :is(#stSmoke,#stAuto,#stStick,#stDodge,#stView,#stMount,#stAssist,#stJump,#stOpen){display:none!important}
-#stCallout{position:absolute;left:calc(50% + clamp(38px,4vw,64px));top:43.5%;pointer-events:none;font:600 clamp(13px,1.12vw,19px)/1.5 var(--f);letter-spacing:.12em;color:#fce3a9;white-space:pre;text-align:left;text-shadow:1px 1px 3px #211a0c,0 0 6px #251603;opacity:0}
-#stCallout b{color:#fff7e3;font-weight:600}
+#stCallout{position:absolute;left:calc(50% + clamp(38px,4vw,64px));top:43.5%;pointer-events:none;font:600 clamp(13px,1.12vw,19px)/1.5 var(--f);letter-spacing:.12em;color:#ffdb8b;white-space:pre;text-align:left;text-shadow:1px 1px 3px #211a0c,0 0 6px #251603;opacity:0}
 #storyUI #stAmmo.low #stRounds{color:#ff9871}
 #storyUI #stAmmo.low #stPips .ready{background:#ff9b63}
-#storyUI.onFuhai :is(#stAssist,#stView,#stAmmo,#stSmoke,#stLeap,#stMount,#stShoot,#stFocus,#stAim,#stButt,#stSwitch,#stDuck,#stReload,#stDodge,#stCounts>div>span:has(#stKills),#stCounts>div>span:has(#stLeft)){display:none!important}
+#storyUI.onFuhai :is(#stAssist,#stView,#stAmmo,#stSmoke,#stLeap,#stMount,#stShoot,#stFocus,#stAim,#stButt,#stSwitch,#stGuard,#stDuck,#stReload,#stDodge){display:none!important}
 #storyUI.onFuhai #stMeters{justify-content:flex-start}
+#storyUI.onFuhai:not(.touch) #stPlay #stPrompt[aria-disabled=true]{top:85%;padding:9px 26px}
+#storyUI.onFuhai #stPose{display:none}
 #storyUI.onFuhai.lakeFire #stPrompt{background:#572a17df;border-color:#eaa760;color:#ffe6b4}
 #storyUI.isRange #stAllies{color:#ffdd97}
 #storyUI.isRange #stResult{display:none}
@@ -835,10 +979,25 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
 #stGuide.routeOn #stStep{font-size:13px;line-height:1.23}
 #stGuide.routeOn #stGoal{font-size:clamp(17px,1.6vw,25px);letter-spacing:.025em;color:ivory;text-shadow:0 1px 5px #071817,0 0 9px #0c221a}
 #stGuide.routeOn #stAllies{display:none}
+#storyUI #stReadRoad{font:inherit;letter-spacing:.06em;color:var(--gold);border:1px solid #dfbd8270;border-radius:4px;
+ padding:3px 7px;min-height:25px;line-height:1;background:#142620c7;text-shadow:none;cursor:pointer}
+#stReadRoad kbd{font:inherit;margin-left:.48em;color:inherit}
+#storyUI.touch #stReadRoad{min-height:35px;min-width:44px}
+#storyUI.touch #stReadRoad kbd{display:none}
+#stTrail{font:500 clamp(14px,1.15vw,18px)/1.4 var(--f);letter-spacing:.06em;color:#ffdfa2;margin-top:4px;
+ max-width:min(59vw,34em);text-shadow:0 1px 3px #0a1110,0 0 7px #15130f}
+#stNoise{margin-top:4px;letter-spacing:.06em;color:#e1f6eb;text-shadow:0 1px 4px #071819;
+ font:500 calc(clamp(13px,1.07vw,17px) * var(--rider-size,1))/1.34 var(--f)}
+#stNoise:not([hidden])+#stAllies,#stTrail:not([hidden])~#stAllies{display:none}
+@media(max-width:610px){
+ #stGuide #stStep{flex-wrap:wrap;row-gap:2px}
+ #stTrail{font-size:13px;letter-spacing:.02em}
+ #stGuide #stProgress:has(~#stReadRoad:not([hidden])){display:none}
+}
 #stGuide #stCue{color:#ffe5a7}
-#stTouch #stLeap{left:calc(var(--l) + var(--padSize) + var(--gap));bottom:calc(var(--base) + var(--padSize) + var(--gap))}
+#stTouch #stFocus{left:calc(var(--l) + var(--padSize) + var(--gap));bottom:calc(var(--base) + var(--padSize) + var(--gap))}
 @media(max-height:520px) and (orientation:landscape) and (min-width:591px){
- #stTouch #stLeap{left:var(--l);bottom:calc(var(--base) + var(--padSize) + var(--gap))}
+ #stTouch #stFocus{left:var(--l);bottom:calc(var(--base) + var(--padSize) + var(--gap))}
 }
 @media(max-width:960px),(max-height:620px){
  #stLocal{width:86px}
@@ -861,12 +1020,84 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
 #storyUI:not(.touch) #stSmoke{margin-left:62px}
 #stKeys{grid-template-columns:repeat(3,max-content);column-gap:1.15em}
 @media(max-height:520px) and (orientation:landscape) and (min-width:591px){
- #stTouch #stLeap{left:calc(var(--l) + var(--tap) + var(--gap))}
+ #stTouch #stFocus{left:calc(var(--l) + var(--tap) + var(--gap))}
 }
 @media(max-height:520px) and (orientation:landscape) and (max-width:590px){
  #storyUI.touch #stSmoke{left:calc(var(--edge) + 135px + env(safe-area-inset-left));bottom:calc(142px + env(safe-area-inset-bottom))}
 }
 @media(max-width:680px){#stKeys{grid-template-columns:repeat(3,auto);column-gap:.35em}}
+#storyUI #stFree{position:absolute;top:calc(68px + env(safe-area-inset-top));right:var(--edge);z-index:12;
+ padding:7px 12px;min-height:38px;max-width:45vw;overflow-wrap:anywhere;white-space:normal;
+ font:500 14px/1.32 var(--ui);background:#152520e8;border:1px solid #dfbe85;color:var(--gold);border-radius:5px}
+#storyUI[data-scene="1"] #stFree{top:max(8px,env(safe-area-inset-top));right:auto;left:var(--edge)}
+#storyUI #stPlay :is(button,#stPrompt)[aria-pressed="true"]{background:#ffdda4;color:#14261d;border-color:#fff2d4;text-shadow:none;box-shadow:inset 0 -4px #a97031}
+#storyUI #stPrompt[aria-pressed="true"]{background:linear-gradient(90deg,#94c39c var(--done,0%),#ffe3b1 var(--done,0%))}
+body[data-rider-type="1"]{--rider-size:1.25}
+body[data-rider-type="2"]{--rider-size:1.52}
+body[data-rider-type] :is(#rideSub,#stWhisper,#stThought){font-size:calc(clamp(15px,1.52vw,22px) * var(--rider-size));line-height:1.46}
+body[data-rider-type] #stVerse{font-size:calc(clamp(17px,2.1vw,27px) * var(--rider-size));line-height:1.48}
+body[data-rider-type] #stGesture{font-size:calc(clamp(14px,1.32vw,18px) * var(--rider-size));line-height:1.5}
+body[data-rider-type] #gardenScene .reelText{font-size:calc(clamp(19px,3.6vh,42px) * var(--rider-size));max-width:91vw;white-space:normal}
+body[data-rider-type] #roll-call-cinema .lines{font-size:calc(clamp(17px,2.1vw,32px) * var(--rider-size));line-height:1.48}
+body[data-rider-type] #storyUI #stPrompt{font-size:calc(clamp(13px,1.32vw,17px) * var(--rider-size));white-space:normal;line-height:1.35}
+@media(max-height:520px){
+ #storyUI #stFree{top:calc(49px + env(safe-area-inset-top));font-size:12px;min-height:33px}
+ body[data-rider-type] :is(#stThought,#stVerse,#rideSub,#stWhisper){font-size:calc(13px * var(--rider-size));line-height:1.3}
+ body[data-rider-type] #storyUI :is(#stGesture,#stPrompt){font-size:calc(12px * var(--rider-size));line-height:1.3}
+ body[data-rider-type] #roll-call-cinema .lines{font-size:min(5.6vh,calc(16px * var(--rider-size)))}
+}
+@media(max-width:500px){
+ #storyUI #stFree{font-size:12px;padding:4px 7px;min-height:36px}
+ #storyUI.touch[data-scene="0"] #stFree{top:calc(93px + env(safe-area-inset-top))}
+ #storyUI #stHand{gap:4px;max-width:96vw}
+ #storyUI #stHand button{padding:6px 8px;min-width:42px}
+ #storyUI[data-scene="1"] #stHand{flex-wrap:wrap}
+ #storyUI.touch[data-scene="1"] #stMoment{bottom:max(15vh,calc(98px + env(safe-area-inset-bottom)))}
+ body[data-rider-type] #roll-call-cinema .lines{font-size:calc(16px * var(--rider-size))}
+}
+#storyUI #stWhisper:not([hidden])~#stPrompt[aria-disabled=true]{visibility:hidden}
+/* During a reply, carry/first aid joins the touch actions. Leave the
+   held prompt mounted so an existing pointer can still finish its press. */
+#storyUI:not(.touch) #stWhisper:not([hidden])~#stPrompt{top:85%;padding:6px 15px}
+#storyUI.touch #stWhisper:not([hidden])+#stHand:has(button[data-key=KeyE]:not([hidden]))~#stPrompt{visibility:hidden}
+#storyUI.touch #stWhisper:not([hidden])+#stHand button{min-width:43px;padding:6px 8px}
+@media(orientation:portrait){
+ #storyUI.touch #stWhisper{bottom:max(calc(213px + env(safe-area-inset-bottom)),min(32vh,325px))}
+ #storyUI.touch #stPlay #stPrompt{top:min(56%,calc(100% - 315px - env(safe-area-inset-bottom)))}
+}
+@media(orientation:portrait) and (max-width:660px),
+ (orientation:landscape) and (max-width:590px) and (max-height:520px){
+ #storyUI.touch #stSmoke{left:auto;right:calc(var(--edge) + env(safe-area-inset-right));top:calc(56px + env(safe-area-inset-top));bottom:auto;width:42px;min-height:40px}
+ #storyUI.touch[data-scene="0"] #stFree{top:calc(55px + env(safe-area-inset-top));right:calc(var(--edge) + 46px + env(safe-area-inset-right));padding:4px 6px}
+}
+@media(orientation:portrait) and (max-width:660px) and (max-height:735px){
+ #storyUI.touch #stPlay #stToast:empty~#stPrompt[aria-disabled=true]{
+  top:calc(21% + 48px);transform:translateX(-50%);padding:3px 8px;max-width:96vw;text-wrap:balance;line-height:1.25;letter-spacing:.01em
+ }
+}
+@media(orientation:portrait) and (max-height:682px){
+ /* Below 600px the generic raised interaction would conceal the ember. */
+ #storyUI.touch #stPlay:has(#stTimer:not([hidden])) #stPrompt[aria-disabled=false]{top:min(56%,calc(100% - 251px - env(safe-area-inset-bottom)))}
+}
+@media(orientation:landscape) and (max-width:590px) and (max-height:520px){
+ #storyUI.touch #stWhisper{max-width:calc(100vw - 320px)}
+}
+/* Keep the returned signal, etc. readable below the live action row. */
+@media(max-width:660px){
+ #storyUI.touch[data-scene="0"] #stPlay #stToast{
+   top:calc(21% + 48px);transform:translateX(-50%);max-width:96vw;
+   font-size:clamp(14px,3.95vw,17px);line-height:1.34;padding:4px 14px;
+ }
+}
+#storyUI.atHorse :is(#stSmoke,#stWalkKeys,#stReticle),#storyUI.atHorse #stTouch>:not(#stMount){display:none!important}
+#storyUI.atHorse #stPlay #stPrompt{top:87%;padding-block:7px}
+#storyUI.atHorse #stTouch #stMount{left:var(--l);bottom:var(--base)}
+@media(orientation:portrait){
+ #storyUI.atHorse.touch #stPlay #stPrompt{top:78%;min-height:50px;max-width:71vw}
+}
+@media(max-height:500px){#storyUI.atHorse:not(.touch) #stAssist{display:none!important}}
+body[data-rider-steady] #storyUI :is(#stPaper,#stStatus,#stToast,#stCallout,#stHand){animation:none;transition:none}
+body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
 `;
   document.head.append(css);
   for(const b of root.querySelectorAll('#stReels button'))b.onclick=()=>actions.replayShot(b.dataset.shot);
@@ -881,6 +1112,8 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
     if(seconds>=3600)return Math.floor(seconds/3600)+':'+timeCode(seconds%3600);
     return String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
   };
+  // Direct chapter replay can start on the road before moment(null).
+  root.dataset.scene='0';
   dataText('Year', era);
   const isTouch = matchMedia('(pointer:coarse)');
   const fingersDown = new Set();
@@ -889,9 +1122,10 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
     touch = !!touch;
     if ((!touch && (fingersDown.size || performance.now()<touchUntil)) || root.classList.contains('touch')===touch) return;
     resetPointers();
+    actions.useTouch?.(touch);
     root.classList.toggle('touch', touch);
     renderPrompt(lastPrompt,lastUse);
-    if (lastToast) dataText('Toast',touch?touchText(lastToast):lastToast);
+    if (lastToast) dataText('Toast',promptText(lastToast));
     if (!atlas.hidden && leaf==='controls') renderControlTable();
   }
   function isControl(e) {
@@ -901,27 +1135,47 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
     if (node?.closest?.('#stTouch')) return root.classList.contains('touch');
     return !!node?.closest?.('[data-story-control],button,#storyUI [role="button"]');
   }
-  let mode = 'idle', lastPrompt = '', lastToast = '', lastUse = false, timer, lastCapacity, lastAmmo;
+  let mode = 'idle', lastPrompt = '', lastToast = '', lastUse = false, timer, lastAmmo;
   const pulse = code => { actions.press(code,true); actions.press(code,false); };
   const holdKeys = new Set();
-  function hold(code, down) {
+  function hold(code, down, source) {
     if (holdKeys.has(code) === down) return;
     if (down) holdKeys.add(code);
     else holdKeys.delete(code);
-    actions.press(code,down);
+    actions.press(code,down,source);
+  }
+  function promptText(text){
+    return toggleText(root.classList.contains('touch')?touchText(text):text)
+  }
+  function toggleText(text){
+    if(!actions.toggle||!text)return text;
+    if(text.includes('闩')&&text.includes('道别'))return root.classList.contains('touch')
+      ?'点「道别」。再点画面抚马、扶人、合门。门合拢后，点一下松手，再点一下闩门。'
+      :'X 道别。点 E 抚马、扶人、合门。门合拢后点 E 松手，再点 E 闩门。';
+    return text.replace(/同时按住/g,'依次点').replace(/一指按住/g,'点').replace(/另一指长按/g,'再点')
+      .replace(/按住腰牌向下拖，或按住 S/g,'点 S')
+      .replace(/按住腰牌向下拖，也可长按「向下」/g,'点「向下」，也可拖动腰牌')
+      .replace(/按住|长按/g,'点按').replace(/松手停/g,'再点停')
+      .replace(/松开手/g,'再点松手').replace(/松开(?!手)/g,'再点一次')
+      .replace(/^松手，/,'再点松手，').replace(/别松手/g,'保持住')
   }
   const pad = el('Stick');
-  const pressButtons = {Auto:'KeyQ', Shoot:'Fire', Reload:'KeyR', Aim:'Aim', Focus:'KeyF', Leap:'Space', Dodge:'KeyZ', Mount:'KeyX', Duck:'ControlLeft', Butt:'KeyB'};
+  const pressButtons = {Auto:'KeyQ', Shoot:'Fire', Reload:'KeyR', Aim:'Aim', Focus:'KeyF', Leap:'Space', Guard:'KeyL', Dodge:'KeyZ', Mount:'KeyX', Duck:'ControlLeft', Butt:'KeyB'};
   let stickId = null, lookId = null, lastX, lastY;
+  let palmId=null;
   function resetPointers() {
-    stickId = lookId = interactionId = null;
+    palmId=null;
+    stickId = lookId = interactionId = roadFinger = null;
     pad.lastElementChild.style.transform = '';
     pad.classList.remove('pressed');
     for (const id of Object.keys(pressButtons)) {
       el(id).classList.remove('pressed');
       delete el(id).dataset.finger;
     }
-    for (const code of holdKeys) hold(code,false);
+    for(const b of handKeys.values()){delete b.dataset.pointer;b.classList.remove('pressed')}
+    for (const code of holdKeys) hold(code,false,'cancel');
+    actions.releaseTaps();
+    showHeld();
   }
   const bound = (value,min,max) => Math.max(min,Math.min(max,value));
   const chapterNo = index => bound(Math.floor(index||0),0,chapters.length-1);
@@ -952,7 +1206,55 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
       b.setAttribute('aria-label', locked ? b.querySelector('b').textContent + '，' + gate[1] : b.dataset.label);
     }
   }
+  // Read the last garden frame just once, before the browser discards
+  // the WebGL drawing buffer. A missing frame simply leaves the garden live.
+  // The chapter dissolve and the fixed final image have independent
+  // lifetimes. No fade, or request to reduce motion, affects the latter.
+  const still=el('Day'),finalView=el('Ruins');
+  let dissolve=null;
+  function lastView(surface,ruins=false){
+    const frame=ruins?finalView:still;
+    if(frame.width>1||!surface.width||!surface.height)return;
+    if(ruins?mode!=='idle':mode!=='cleared'||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    const scale=Math.min(1,1440/surface.width,960/surface.height);
+    frame.width=Math.max(1,Math.round(surface.width*scale));
+    frame.height=Math.max(1,Math.round(surface.height*scale));
+    try{
+      frame.getContext('2d').drawImage(surface,0,0,frame.width,frame.height);
+    }catch{releaseStill()}
+  }
+  function releaseStill(){
+    if(dissolve){dissolve.cancel();dissolve=null}
+    for(const frame of [still,finalView]){
+      frame.hidden=true;
+      if(frame.width>1)frame.width=frame.height=1
+    }
+  }
+  function storageNotice(){
+    const reason=actions.saveIssue();
+    const button=el('StorageWarning'),label=el('AtlasWarning');
+    button.hidden=!reason||mode==='score';
+    label.hidden=!reason||leaf==='options';
+    if(reason){
+      dataText('StorageWarning',reason+'　查看存档与导出 ›');
+      dataText('AtlasWarning','仅在本页　·　查看保存状态与导出 ›')
+    }
+  }
+  el('StorageWarning').onclick=el('AtlasWarning').onclick=()=>{
+    if(atlas.hidden)openAtlas();
+    leaf='options';displayPage();
+    if(details.hasSave)el('ExportSave').focus({preventScroll:true});
+    else pages.focus({preventScroll:true})
+  };
   function show(next, info = {}) {
+    if(next!=='play'){conversation(null);el('Noise').hidden=true;dataText('Noise','')}
+    if(mode==='idle'&&next==='won'&&finalView.width>1)finalView.hidden=false;
+    else if(mode==='cleared'&&next==='brief'&&still.width>1){
+      still.hidden=false;
+      const fade=dissolve=still.animate([{opacity:1},{opacity:0}],
+        {duration:1420,easing:'ease-in-out',fill:'forwards'});
+      fade.onfinish=()=>{if(dissolve===fade)releaseStill()}
+    }else releaseStill();
     mode = next;
     resetPointers();
     clearTimeout(timer);
@@ -962,10 +1264,11 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
     sight.hidden=true;
     lastStroke=''; strikeAt=-100; strike=0; lastTime=-100;
     root.dataset.mode = mode;root.classList.toggle('isRange',!!info.practice);
+    el('Folio').hidden=true;
     el('Drill').hidden=mode!=='intro';
-    el('Callout').style.opacity='0';
-    dataText('CountUnit',info.practice?'得环':'击退');
-    dataText('LeftUnit',info.practice?'余靶':'余敌');
+    el('Walk').hidden=!(info.unlocked&&(mode==='intro'||mode==='won'));
+    el('Callout').style.opacity='0';lastCall=null;el('Callout').textContent='';
+    el('RangeScore').hidden=el('RangeLeft').hidden=!info.practice;
     root.hidden = mode === 'idle';
     scene.hidden = mode === 'play' || mode === 'pause';
     el('Play').hidden = mode !== 'play';
@@ -976,7 +1279,7 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
       renderPrompt('',false);
       return;
     }
-    details = info;
+    details = info;storageNotice();
     const intro = mode==='intro', brief = mode==='brief', clear = mode==='cleared', won = mode==='won';
     best = chapterNo(info.best);
     const canContinue = !!info.hasSave || !!info.completedRun;
@@ -1009,10 +1312,10 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
     dataText('Sub',brief||clear?'卷'+c.sub:won?'三园行记 · 共'+chapters.length+'章':review?'全'+volumeCount+'卷 · 已通关':intro?(canContinue?'续自'+chapterTag(current)+' · '+chapters[current].name:'全'+volumeCount+'卷 · '+chapters.length+'章 · 突围战役'):'');
     dataText('Synopsis', intro
       ? (config.synopsis || enemy+'已闯入园中，圣驾不知去向。你是当值的小太监，须穿行三园，循线索找到'+royal+'，寻一条生路。')
-      : brief ? c.description
-      : clear ? c.clue
+      : brief ? c.brief[0]
+      : clear ? GardenMemory.passage(c,current,info.book)
       : won ? (config.ending || '回望三园，火光映红了夜空。风里只剩一缕余烬，落在你的袖口。')
-      : (info.reason || '你负伤倒下，前路又被截断了。'));
+      : promptText(info.reason || '你负伤倒下，前路又被截断了。'));
     // Keep a short date with the first sentence where the column is wide enough.
     if(intro){
       const summary=el('Synopsis');
@@ -1020,36 +1323,52 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
       if(lines.length>1 && lines[0].length<=5) lines.splice(0,2,lines[0]+lines[1]);
       summary.replaceChildren(...lines.map(text=>Object.assign(document.createElement('span'),{textContent:text})));
     }
+    if(clear||won){
+      const leaf=GardenMemory.leaf(info.book,config.events,current);
+      if(leaf)writeLeaf(el('Folio'),leaf,current)
+    }
     el('Order').hidden = !(brief || clear && chapters[current+1]);
-    dataText('OrderLabel',brief?'本章打法':'下一章');
-    dataText('OrderText',brief?(c.tactic||c.orders):clear&&chapters[current+1]?chapterTag(current+1)+' · '+chapters[current+1].name:'');
+    dataText('OrderLabel',brief?'眼下':'下一章');
+    dataText('OrderText',brief?c.brief[1]:clear&&chapters[current+1]?chapterTag(current+1)+' · '+chapters[current+1].name:'');
     const fresh = brief && info.fresh && canContinue;
-    const note = fresh?'出发后会备份原有进度，可在首页「设置」中找回。'
+    const note = intro||won?GARDEN_FICTION:fresh?'出发后会备份原有进度，可在首页「设置」中找回。'
       :brief && info.replay?'重玩章节不会覆盖战役进度。':'';
     el('SaveNote').hidden = !note;
     dataText('SaveNote',note);
     el('Tips').hidden = !intro;
+    dataText('ReinWord',actions.toggle?'点按松缰':'按住松缰');
+    dataText('ReinHint',actions.toggle?'点一下保持，再点一下松开。摇杆松手就停。':'骑马走熟路时可按住「松缰」，遇险自己掌缰。');
     el('Result').hidden = intro || brief;
-    dataText('Score',info.kills||0);
     dataText('FinalTime',timeCode(info.time));
     el('Fresh').hidden = !(intro && canContinue);
     el('Back').hidden = won || intro;
-    setButton('Open',intro?'章节 · 舆图 · 札记':'舆图 · 操作 · 札记');
+    setButton('Open',intro?'章节 · 舆图 · 手记':'舆图 · 操作 · 手记');
     setButton('Main',intro?(review?'重看尾声':canContinue?'继续战役':'新战役'):brief?(fresh?'从头出发':'出发'):clear?'下一章':won?'战役首页':'从存档点重试');
     const action = intro?(canContinue?'continue':'start'):(brief||clear)?'next':won?'quit':'retry';
     main.onclick = () => actions[action]();
     scene.scrollTop = 0;
     main.focus({preventScroll:true});
   }
+  el('Walk').onclick=()=>actions.tour();
   el('Drill').onclick = actions.practise;
   el('Fresh').onclick = () => actions.start();
   el('Back').onclick = el('Quit').onclick = () => actions.quit();
   el('Retry').onclick = () => actions.retry();
-  el('Pause').onclick = () => pulse('Escape');
+  el('TransitPause').onclick=el('Pause').onclick = () => pulse('Escape');
+  el('CutShort').onclick=()=>pulse('Space');
   el('Smoke').onclick=()=>pulse('KeyG');
+  trackPointer(el('ReadRoad'),e=>{
+    if(roadFinger!==null)return false;
+    roadFinger=e.pointerId;hold('KeyK',true)
+  },null,e=>{
+    if(roadFinger!==e.pointerId)return;
+    roadFinger=null;hold('KeyK',false,e.type==='pointerup'?'':'cancel')
+  });
+  el('ReadRoad').onclick=e=>{if(!e?.detail)pulse('KeyK')};
+  el('ReadRoad').title='轻按看风向，长按转头一次';
   el('View').onclick = () => pulse('KeyV');
-  el('Switch').onclick = () => pulse(weapon==='rifle'?'Digit2':'Digit1');
-  let interactionId=null;
+  el('Switch').onclick = () => pulse('SwapGun');
+  let interactionId=null,roadFinger=null;
   trackPointer(el('Prompt'),e=>{
     if (!lastUse||interactionId!==null) return false;
     interactionId=e.pointerId;
@@ -1057,7 +1376,7 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
   },null,e=>{
     if(interactionId!==e.pointerId) return;
     interactionId=null;
-    hold('KeyE',false);
+    hold('KeyE',false,e.type==='pointerup'?'':'cancel');
   });
   el('Prompt').onclick = event => {if(lastUse&&!event.detail) pulse('KeyE')};
   function renderPrompt(prompt,use) {
@@ -1068,31 +1387,38 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
     el('Prompt').setAttribute('aria-disabled',String(!lastUse));
     el('Prompt').tabIndex = lastUse?0:-1;
     const text = lastPrompt || (lastUse?'按 E 交互':'');
-    dataText('Prompt',root.classList.contains('touch')?touchText(text):text);
+    dataText('Prompt',promptText(text));
   }
   function touchText(text) {
     if(innerHeight<520&&innerWidth>innerHeight){
-      if(text.startsWith('点按 Q'))return '点按引路 · 跳跃越障';
-      if(text.startsWith('F 辅助'))return '锁定 · 按住射击';
       if(text.startsWith('按住右键'))return '长按格挡 · 枪托反击';
     }
     return text
+      .replace(/按住 H 低头应对/g,'长按「低头」应对').replace(/C 低头收枪/g,'点「蹲伏」收枪')
+      .replace(/J (?:向别处投瓷片|远掷瓷片|扔碎瓷)/g,'点「投瓷片」').replace(/N 让枣红嘶鸣/g,'点「马嘶」')
+      .replace(/X 到马侧/g,'点「上马」').replace(/再按 X/g,'再点「上马」')
+      .replace(/按住 L 护住/g,'长按「护住」')
       .replace(/(?:按住|长按)\s*[【\[]?\s*[Ee]\s*[】\]]?\s*/,'长按')
       .replace(/(?:按下|按)?\s*[【\[]?\s*[Ee]\s*[】\]]?\s*/,'轻触')
-      .replace(/(?:按住|长按)?\s*F\s*(?:辅助)?锁定/g,'长按「锁定」')
+      .replace(/(?:按住|长按)?\s*F\s*屏息/g,'长按「屏息」')
+      .replace(/按住 L (?:护紧|抓牢|反手抓紧|抓紧他)/g,'长按「护住」').replace(/A \/ D 转肩/g,'左右推摇杆转肩')
+      .replace(/按住 H (装死|藏身)/g,'长按「$1」').replace(/松 H/g,'松手')
+      .replace(/按住 Y 替他包扎/g,'长按「包扎」').replace(/按住 Y 喂水/g,'长按「喂水」').replace(/别松 Y/g,'别松手').replace(/Y (替他包扎|喂水)/g,'长按$1')
+      .replace(/按 R 重新装填/g,'再点装填').replace(/按 1 换用/g,'点「拾枪」换用')
+      .replace(/W 前行/g,'推摇杆前行').replace(/X 唤枣红/g,'点「唤马」叫枣红').replace(/X 停下/g,'点「停下」')
       .replace(/B 枪托或开枪/g,'点枪托或射击').replace(/按 C 伏低/g,'点伏低')
       .replace(/按住右键(?:格挡)?/g,'长按「格挡」')
       .replace(/(?:按\s*)?B\s*(?:枪托)?(反击|挥击)?/g,'点「枪托」$1')
-      .replace(/左键(?:射击|连射|开火)/g,'长按「射击」')
+      .replace(/左键(?:射击|开火)/g,'点「射击」')
       .replace(/右键举枪/g,'长按「瞄准」').replace(/按 2 试用短枪/g,'点「换枪」试用短枪')
-      .replace(/点按 Q 循路/g,'点「引路」').replace(/空格跳跃/g,'点「跳跃」').replace(/按住 W 或 Q 划船/g,'点引路划船')
-      .replace(/Shift 加速/g,'引路疾驰').replace(/排枪前按 C 伏低/g,'排枪前点伏低')
+      .replace(/按住 Q 松缰/g,'长按「松缰」').replace(/空格跳跃/g,'点「跳跃」').replace(/按住 W 或 Q 划船/g,'按住划船')
+      .replace(/Shift 加速/g,'推满摇杆加速').replace(/排枪前按 C 伏低/g,'排枪前点伏低')
       .replace(/G 放烟/g,'点烟幕').replace(/G 烟幕掩护/g,'点烟幕掩护').replace(/Shift 冲过封锁/g,'冲过封锁')
       .replace(/C 蹲行潜入/g,'点蹲伏潜入').replace(/C 伏低/g,'点伏低')
       .replace(/Ctrl\s*蹲伏/g,'点「蹲伏」')
       .replace(/X\s*(上马|下马|唤马)/g,'点「$1」')
-      .replace(/(?:按住|长按)\s*Q\s*/g,'长按「引路」')
-      .replace(/按\s*T\s*回到路标/g,'暂停后可在「操作」中回到路标');
+      .replace(/(?:按住|长按)\s*Q\s*/g,'长按「松缰」')
+      .replace(/(?:按\s*)?T\s*回到路标/g,'暂停后可在「操作」中回到路标');
   }
   for(const dialog of [scene,atlas]) dialog.addEventListener('keydown',event=>{
     if (event.key !== 'Tab') return;
@@ -1143,7 +1469,107 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
     parent.append(node);
     return node;
   }
+  function writeLeaf(node,data,arc){
+    node.replaceChildren();node.hidden=false;node.className='fieldSlip';
+    node.dataset.chapter=String(arc+1);node.dataset.lines=String(data.count);
+    put(node,'b','随行簿');
+    const rows=put(node,'div','');
+    node.dataset.met=data.met.map(m=>m.id+m.code).join(' ');
+    const seen=data.met.map(m=>['擦肩',m.who+'。'+m.line]);
+    for(const [title,line] of [['同路',data.carried],['记下',data.traceText],...seen,['亡者录',data.footnote]]){
+      const row=put(rows,'span','');put(row,'i',title);put(row,'strong',line)
+    }
+  }
+  let journal='memo';
+  function drawBook(){
+    const kit=details.book;
+    put(notes,'h3','顺子手记');
+    const row=put(notes,'div','','leaves');
+    for(const [id,label] of [['met','擦肩的人'],['dead','亡者录'],['lost','失物录'],['memo','顺子记得的事']]){
+      const leaf=put(row,'button',label);
+      leaf.type='button';leaf.setAttribute('aria-pressed',String(id===journal));
+      leaf.onclick=()=>{journal=id;displayPage();notes.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true})}
+    }
+    if(journal==='met'){
+      const entries=GardenEncounters.leaves(kit?.roadBook);
+      if(!entries.length)put(notes,'p','这一页还没落笔。','detail');
+      for(const {id,who,entry,code} of entries){
+        const line=put(notes,'article','','passer record');
+        const task=config.events.find(e=>e.id===id);
+        line.dataset.id=String(id);line.dataset.meeting=code;
+        put(line,'p',task.name+'　·　'+who,'detail');
+        put(line,'p',entry,'inked')
+      }
+      return
+    }
+    if(journal==='dead'){
+      const people=kit?.fallen||[];
+      put(notes,'p',people.length?'纸上写了 '+people.length+' 行。':'这一页还是空的。','detail');
+      if(people.length){
+        for(const line of GardenMemory.names(kit,config.events))put(notes,'p',line,'record inked');
+        put(notes,'p','顺子所见所闻　·　此页为剧情虚构','source')
+      }
+      if(people.some(n=>n&1))put(notes,'p','倒下时还有气的，后来怎样，没打听着。','source');
+      return
+    }
+    if(journal==='lost'){
+      put(notes,'p','园中旧物　·　今人考记','detail');
+      const seen=GARDEN_RELICS.filter(([n])=>n<=reached+1);
+      for(const [,name,place,was,is] of seen){
+        const card=put(notes,'article','','absence');
+        put(card,'p',place,'detail');put(card,'h4',name);
+        put(card,'p',was);put(card,'p','今日　'+is,'inked')
+      }
+      if(reached<16)put(notes,'p','前头的，还没记。','source');
+      return
+    }
+    const memories=[
+      '侧门　从门班背后绕了进去。昨儿他们还拦着我。',
+      '断旗　旗绳一断，再没人应正殿那一声号。',
+      '御药　没惊动西汀的哨兵。药签上的字，直指行殿后窗。',
+      '候船　枪口挪开一刻，掌船的终于敢把手伸上岸。',
+      '伏鞍　皇上死死攥着我的腰带，子弹从冠顶擦了过去。',
+      '料门　我守到他们退开。门里却是实心的。'
+    ].filter((s,i)=>details.found&(1<<i));
+    for(const line of memories)put(notes,'p',line,'inked');
+    if(!kit?.recall)put(notes,'p','靠近旧物，想起的事会记在这里。','detail');
+    for(let i=reached;i>=0;i--){
+      const c=chapters[i],close=i<=completed,near=GardenMemory.recalled(kit,i);
+      const note=GardenMemory.trace(kit,i+1);
+      if(!close&&!near&&!note)continue;
+      put(notes,'h4',chapterTag(i)+' · '+c.name,'history-title');
+      if(near){
+        const [id,object]=GARDEN_REMINDERS[i],spot=config.events.find(e=>e.id===id);
+        put(notes,'p',spot.name+'　／　'+object,'detail');
+        put(notes,'blockquote',c.history)
+      }
+      const leaf=close?GardenMemory.leaf(kit,config.events,i):null;
+      if(note&&!leaf)put(notes,'p',note,'inked');
+      if(leaf){
+        const line=put(notes,'details','','oldLeaf');
+        put(line,'summary','御马厩随行簿　·　'+chapterTag(i));
+        writeLeaf(put(line,'article',''),leaf,i);
+        if(leaf.relics.length)put(line,'p','失物录　'+leaf.relics.join('、'),'detail')
+      }
+      if(close){
+        const draft=put(notes,'details','','draft');
+        put(draft,'summary','翻看原章稿 · '+c.name);
+        for(const text of [c.description,c.orders,c.tactic,c.clue])if(text)put(draft,'p',text);
+        const prior=(config.events||[]).filter(e=>e.arc===i&&(e.instruction||e.gesture));
+        if(prior.length)put(draft,'h4','原有路条');
+        for(const e of prior){
+          put(draft,'p',e.name+'　'+e.caption+'　·　'+e.interact,'detail');
+          if(e.priorGuide)put(draft,'p',e.priorGuide,'detail')
+        }
+      }
+    }
+    put(notes,'h4','史事','history-title');
+    for(const [date,text] of GARDEN_HISTORY){
+      put(notes,'p',date,'detail');put(notes,'p',text)
+    }
+  }
   function displayPage() {
+    storageNotice();
     const c=chapters[selected];
     for (const tab of tabButtons) tab.setAttribute('aria-pressed',String(tab.dataset.leaf===leaf));
     el('Jump').hidden=mode!=='intro'||!actions.chapter||leaf!=='progress';
@@ -1188,57 +1614,52 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
       if (completed<0) {
         put(notes,'h3','尚无线索');
         put(notes,'p','完成当前目标后，沿途取得的线索会记在这里。');
-        put(notes,'p',chapters[current].orders,'inked');
-        if(chapters[current].tactic)put(notes,'p',chapters[current].tactic);
+        put(notes,'p',chapters[current].brief[1],'inked');
       } else {
         for(let i=completed;i>=0;i--) {
           const ch=chapters[i];
           put(notes,'h4',chapterTag(i)+' · '+ch.place);
-          put(notes,'blockquote',ch.clue);
+          put(notes,'blockquote',GardenMemory.passage(ch,i,details.book));
         }
       }
       return;
     }
+    if(leaf==='history'){drawBook();return}
     locations.hidden=false;
     el('Groups').hidden=chapters.length<=volumeSize;
-    if (leaf==='history') {
-      put(notes,'h4','卷中札记 · '+c.name);
-      put(notes,'p',c.history);
-      if(current===selected&&activeLeg()){
-        if(details.region) put(notes,'h4',details.region);
-        if(details.guide) put(notes,'p',details.guide);
-      }
-      const memory=[
-        '侧门　从门班背后绕了进去。昨儿他们还拦着我。',
-        '断旗　旗绳一断，再没人应正殿那一声号。',
-        '御药　没惊动西汀的哨兵。药签上的字，直指行殿后窗。',
-        '候船　枪口挪开一刻，掌船的终于敢把手伸上岸。',
-        '伏鞍　皇上死死攥着我的腰带，子弹从冠顶擦了过去。',
-        '料门　我守到他们退开。门里却是实心的。'
-      ].filter((s,i)=>details.found&(1<<i));
-      if(memory.length){put(notes,'h4','顺子手记');for(const s of memory)put(notes,'p',s)}
-      put(notes,'h4','独行');
-      put(notes,'p','沿着御驾失散的线索穿过三园。至福海，长按 W 或 Q 摇橹，用 A 和 D 调整方向。');
-      put(notes,'h4','史事','history-title');
-      put(notes,'p','本作架空了咸丰留园后的遭遇及遗言。史实中，咸丰于联军入园前离京赴热河，次年病逝于避暑山庄。1860 年 10 月，英法联军劫掠圆明园，随后英军大规模纵火。','source');
-    } else {
+    {
       put(notes,'h4',chapterTag(selected)+' · '+c.place);
       put(notes,'h3',c.name);
       const active=selected===current&&activeLeg();
-      put(notes,'p',active&&details.objective?details.objective:c.orders,'inked');
-      if(c.tactic)put(notes,'p',c.tactic);
+      put(notes,'p',active&&details.objective?details.objective:c.brief[1],'inked');
       if(active){
         const routeInfo=[details.region,details.loc&&'前往 '+details.loc,mode!=='intro'&&details.party&&'同行 '+details.party].filter(Boolean);
         if(routeInfo.length) put(notes,'p',routeInfo.join('　·　'),'detail');
+        if(mode==='pause')showRecent();
         if(details.guide)put(notes,'p',details.guide);
         if(mode==='pause'||mode==='lost'||mode==='intro'&&details.hasSave) {
-          const report=[details.progress&&'进度 '+details.progress,details.allies,Number.isFinite(details.time)&&'用时 '+timeCode(details.time),Number.isFinite(details.kills)&&'击退 '+details.kills+' 人'].filter(Boolean);
+          const report=[details.progress&&'进度 '+details.progress,details.allies,Number.isFinite(details.time)&&'用时 '+timeCode(details.time)].filter(Boolean);
           if(report.length) put(notes,'p',report.join('　·　'),'detail');
         }
       }
-      put(notes,'p',c.description);
+      put(notes,'p',c.brief[0]);
     }
     renderChapterList();
+  }
+  function showRecent(){
+    const words=actions.recentWords();
+    if(!words.length)return;
+    const toggle=put(notes,'button','方才的话');
+    const lines=put(notes,'section');
+    toggle.id='stRecent';toggle.type='button';
+    lines.id='stRecalled';lines.hidden=true;
+    toggle.setAttribute('aria-controls',lines.id);
+    toggle.setAttribute('aria-expanded','false');
+    for(const text of words)put(lines,'p',text);
+    toggle.onclick=()=>{
+      lines.hidden=!lines.hidden;
+      toggle.setAttribute('aria-expanded',String(!lines.hidden))
+    }
   }
   function renderChapterList() {
     locations.replaceChildren();
@@ -1287,19 +1708,51 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
     controls.replaceChildren();
     const touch=root.classList.contains('touch');
     const groups=touch ? [
-      ['移动',[['行进','拖动左侧摇杆'],['转向','在右侧空白处滑动'],['自动循路','点引路开关，长按松手停'],['越障','点按「跳跃」'],['唤马与骑乘','解缰后点唤马，靠近再点上马，骑乘中点下马'],['切换视角','点按右上角「视角」']]],
-      ['战斗',[['开火','按住「射击」'],['举枪瞄准','按住「瞄准」'],['辅助锁定','按住「锁定」'],['近身格挡','按住「格挡」'],['施放烟幕','点按「烟幕」'],['枪托近战','点按「枪托」'],['步枪与手枪','点按「换枪」'],['闪避与蹲伏','点按相应按键']]],
+      ['移动',[['行进','拖动左侧摇杆'],['转向','在右侧空白处滑动'],['老马识途','骑马在熟路长按松缰，松手停'],['越障','点按「跳跃」'],['唤马与骑乘','解缰后点唤马，靠近再点上马，骑乘中点下马'],['切换视角','点按右上角「视角」']]],
+      ['战斗',[['开火','点按「射击」'],['四步装填','点「装填」开始，再点中断'],['举枪瞄准','按住「瞄准」'],['屏息稳手','按住「屏息」'],['近身格挡','按住「格挡」'],['施放烟幕','点按「烟幕」'],['枪托近战','点按「枪托」'],['鸟枪与短铳','点按「换枪」'],['闪避与蹲伏','点按相应按键']]],
       ['查探',[['拾物与问话','靠近即可'],['检查线索','面向物件或轻触提示'],['处理机关','按提示长按'],['查看舆图','点按暂停']]]
     ]:[
-      ['移动',[['前后左右','W A S D'],['加速','Shift'],['自动循路','Q 开关，长按松手停'],['手动接管','W A S D'],['跳跃越障','空格'],['唤马与骑乘','解缰后按 X 唤马，靠近再按 X 上马，骑乘中按 X 下马'],['蹲伏与起身','C / Ctrl'],['闪避','Z']]],
-      ['战斗',[['射击','鼠标左键'],['举枪瞄准','按住右键'],['辅助锁定','按住 F'],['枪托近战','B / 鼠标中键'],['近身格挡','按住右键'],['步枪 / 手枪','1 / 2'],['装填','R'],['施放烟幕','G']]],
+      ['移动',[['前后左右','W A S D'],['加速','Shift'],['老马识途','骑马在熟路按住 Q，松手停'],['手动接管','W A S D'],['跳跃越障','空格'],['唤马与骑乘','解缰后按 X 唤马，靠近再按 X 上马，骑乘中按 X 下马'],['蹲伏与起身','C / Ctrl'],['闪避','Z']]],
+      ['战斗',[['射击','鼠标左键'],['举枪瞄准','按住右键'],['屏息稳手','按住 F'],['枪托近战','B / 鼠标中键'],['近身格挡','按住右键'],['鸟枪 / 短铳','1 / 2（马上只用短铳）'],['四步装填','R 开始，再按中断'],['施放烟幕','G']]],
       ['查探',[['拾物与问话','靠近即可'],['查看线索','面向物件或按 E'],['引线与机关','按提示长按 E'],['第一或第三人称','V'],['返回上一个路标','T'],['暂停与舆图','Esc']]]
     ];
-    if(!details.practice)groups.push(['突围与掩护', [['排枪预警','横移、蹲下或借烟幕断开瞄准'],['改换目标','转身瞄准，或松开锁定再按下'],['蓝穗灯','偏离金线靠近，补药、补烟，可绕过本章一队增援'],['护驾','连续开火会暴露行踪，疾驰或放烟甩开追兵'],['骑马伏低',touch?'点伏低避枪，期间不能开火':'C / Ctrl，伏低时不能开火'],['加快装填',touch?'指针进入金区时再点装填':'金区内再按 R'],['金色标记','打倒领队可以穿过余兵'],['冲过封锁','只需通过，不必全歼']]],['前哨', [['号灯','熄灯后收枪潜行'],['铜锣','鸣锣引出守兵'],['旗扣','及早落旗令后哨退走'],['铜锁','破锁取弹'],['近处处理',touch?'长按交互':'长按 E']]]);
+    if(!details.practice){
+      const choose=(key,btn)=>touch?btn:key;
+      groups.push(
+       ['辨路',[
+         ['看地上的印子',choose('按 K 看落叶，长按向前路看一眼','点「辨路」看落叶，长按看前路')],
+         ['绕障','慢行时长按辨路，近处拐角会收一步。转头、横移或加速可接手。']]],
+       ['避哨',[
+         ['掷碎瓷',choose('J，朝落点引开守兵','点「投瓷片」')],
+         ['让马出声',choose('枣红在附近时按 N','点「马嘶」')],
+         ['掩藏',choose('按住 H，倒地者身边装死，水边潜水九秒','长按「装死」或「潜水」，九秒内浮起')],
+         ['跪叩',choose('按住 H 再按住 C','一指按住「低头」，另一指长按「跪叩」')],
+         ['低头',choose('别处按住 H，1 递钱，2 指路，3 装哑','长按「低头」，再点要做的事')],
+         ['来枪','往旁边闪，伏低身子，或借烟藏身']]],
+       ['照料与护驾',[
+         ['包扎',choose('下马停步按住 E 三秒','下马停步长按包扎提示三秒')+'，用一条布恢复到七成'],
+         ['照顾枣红',choose('到它颈边，按住 E','到它颈边，长按提示')],
+         ['一起上马',choose('靠近按 X，按住 E 跪稳','点「上马」，长按跪稳提示')],
+         ['下马搀扶',choose('按住 E 和 W 慢行，松开停步','长按搀扶提示，推摇杆慢行')],
+         ['东湖门岸歇脚',choose('U','点「歇脚」')],
+         ['替他裹伤或喂水',choose('下马按住 Y','长按「包扎」或「喂水」')],
+         ['护住',choose('L 抓住他，A / D 转肩。腾不出手用枪，久按会勒慢马','长按「护住」，左右推摇杆转肩。护驾时收枪，久按会勒慢马')],
+         ['贴鞍伏低',choose('C / Ctrl','点「伏低」')+'，伏低时不能开火'],
+         ['应声',choose('1 / 2 回话，也可以不答','点想说的那句话，也可以不答')]]],
+       ['前哨与补给',[
+         ['过哨',choose('靠近，按住 E','靠近，长按交互提示')],
+         ['装药','鸟枪约 8.6 秒，线膛枪约 7.4 秒，短铳约 6 秒。装到一半停了，得从头来。'],
+         ['蓝穗灯','靠近取烟药，可绕过本章一队增援'],
+         ['号灯和铜锣','掐灭灯芯潜行，或鸣锣引开守兵'],
+         ['旗扣和铜锁','提前落旗截住后哨，撬开铜锁放行'],
+         ['福海',choose('W 或 Q 起桨，A / D 压舵。停桨按住 E 舀水','按「划船」起桨，用摇杆压舵。停桨长按「舀水」')]]]
+      )
+    }
     else groups.splice(2,1,['试射',[['目标','击落全部十五靶'],['正中靶心','每靶十环'],['计时','从第一枪开始'],['个人纪录','仅记录未用辅助的试射']]]);
+    if(actions.toggle)groups.unshift(['点按切换',[['持续动作','点一下保持，再点松手。可逐个点按几处。暂停会全部松开。']]]);
     for (const [title,lines] of groups) {
       put(controls,'h4',title);
-      for (const [text,key] of lines) put(put(controls,'p',text),'kbd',key);
+      for (const [text,key] of lines) put(put(controls,'p',text),'kbd',toggleText(key));
     }
     if(mode==='pause'){
       if(details.practice)return;
@@ -1452,12 +1905,12 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
       ctx.setLineDash([]);
     }
     trace(0,nearest,'#9dd9c5df',[]);
-    if(details.liveRoute?.length&&activeLeg()&&selected===current&&goal===details.taskIndex){
+    if(actions.showLine()&&details.liveRoute?.length&&activeLeg()&&selected===current&&goal===details.taskIndex){
       ctx.beginPath();ctx.moveTo(...mapPoint(...player));
       for(const n of details.liveRoute)ctx.lineTo(...mapPoint(...n));
       ctx.strokeStyle='#241808';ctx.lineWidth=4.4;ctx.stroke();
       ctx.strokeStyle='#ffdc78';ctx.lineWidth=2.6;ctx.stroke()
-    }else trace(nearest,goal,'#ffdf83',[6,5]);
+    }else if(actions.showLine())trace(nearest,goal,'#ffdf83',[6,5]);
     trace(goal,chapters[reached].i,'#ede6c29c',[2,6]);
     const [px,py]=mapPoint(...player);
     const small=w<540||h<320, r=small?10:14;
@@ -1541,9 +1994,111 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
     ctx.fillStyle='#a7f7ff';ctx.fill();ctx.strokeStyle='#f3ffff';ctx.lineWidth=1.5;ctx.stroke();
     ctx.restore();
   }
+  const handKeys=new Map();
+  function handControls(entries){
+    if(!root.classList.contains('touch'))return;
+    for(const [code,label] of entries)if(!handKeys.has(code)){
+      const b=document.createElement('button');b.type='button';b.dataset.storyControl='';b.dataset.key=code;b.textContent=label;
+      el('Hand').append(b);handKeys.set(code,b);
+      trackPointer(b,e=>{
+        if(b.dataset.pointer)return false;
+        b.dataset.pointer=String(e.pointerId);b.classList.add('pressed');hold(code,true)
+      },null,e=>{
+        if(b.dataset.pointer!==String(e.pointerId))return;
+        delete b.dataset.pointer;b.classList.remove('pressed');
+        if(b.classList.contains('retiring'))b.hidden=true;
+        hold(code,false,e.type==='pointerup'?'':'cancel')
+      })
+    }
+    for(const [key,b] of handKeys){
+      const index=entries.findIndex(([code])=>code===key),label=entries[index]?.[1];
+      if(label&&b.style.order!==String(index))b.style.order=String(index);
+      if(label&&b.textContent!==label)b.textContent=label;
+      // A retiring button still owns its finger until pointerup. It
+      // must not displace the next grip or survive the final caption.
+      b.classList.toggle('retiring',!label&&!!b.dataset.pointer);
+      b.hidden=!label&&!b.dataset.pointer
+    }
+  }
+  let heldStamp='';
+  el('Free').onclick=()=>{actions.releaseTaps();showHeld()};
+  function showHeld(m){
+    const on=actions.toggle;
+    if(!on&&!heldStamp)return;
+    const keys=on?actions.latched:[];
+    const mobile=root.classList.contains('touch');
+    const stamp=Number(mobile)+'/'+Number(!!m?.silent)+'/'+keys.join(',');
+    if(heldStamp===stamp)return;
+    heldStamp=on?stamp:'';
+    const mark=(node,code)=>{
+      if(keys.includes(code))node.setAttribute('aria-pressed','true');
+      else node.removeAttribute('aria-pressed')
+    };
+    for(const [id,code] of Object.entries(pressButtons))mark(el(id),code);
+    mark(el('Prompt'),'KeyE');
+    for(const [key,node] of handKeys)mark(node,key);
+    el('Free').hidden=!keys.length||!!m?.silent;
+    const labels=keys.map(k=>({Aim:'右键',ShiftLeft:'Shift',ShiftRight:'Shift',ControlLeft:'Ctrl',ControlRight:'Ctrl',
+      ArrowUp:'↑',ArrowDown:'↓',ArrowLeft:'←',ArrowRight:'→'})[k]||k.replace(/^Key/,''));
+    dataText('Free',mobile?'全部松开':labels.join(' + ')+'　松开')
+  }
+  function moment(m){
+    root.dataset.token=m?.kind==='token'&&['water','hesitate'].includes(m.phase)?'1':'0';
+    root.dataset.listen=m?.kind==='murmur'?'1':'0';
+    root.dataset.split=m?.keys.length===2&&['flank','folio','hem'].includes(m.kind)?'1':'0';
+    root.dataset.hearing=m?.dark?'1':'0';
+    if(m){conversation(null);el('Noise').hidden=true;dataText('Noise','')}
+    root.dataset.scene=m?'1':'0';root.dataset.quiet=m?.silent?'1':'0';
+    el('Moment').hidden=!m;
+    root.dataset.still=m?.kind==='bank'&&m.still?'1':'0';
+    el('Thought').hidden=!m?.mind;
+    if(m?.mind){
+      const [name,words]=m.mind.split('|');
+      dataText('Kind',name);dataText('Mind',words)
+    }
+    handControls(m?.keys||[]);showHeld(m);
+    if(!m)return;
+    // Let the spoken breaks survive large print on a narrow screen.
+    const compact=m.kind==='murmur'&&innerWidth<innerHeight;
+    el('Verse').dataset.whisper=compact?'1':'0';
+    dataText('Verse',compact?(m.done?m.line.replace('　','\n').replace('，','，\n'):m.line.replace('侍卫……西洋楼','侍卫……\n西洋楼')):m.line);
+    const reply=m.cuePhase==='question'&&m.kind==='yes';
+    const mobile=root.classList.contains('touch');
+    dataText('Gesture',toggleText(mobile?GardenMoments.touchHint(m):reply?m.keys.map(([,text],i)=>(i+1===m.select?'◆ ':'')+(i+1)+'　'+text).join('　　'):m.hint));
+    el('Timebar').hidden=!(m.progress>0)||m.kind==='porcelain'||m.kind==='unclench'||m.kind==='murmur'||m.kind==='porter'&&m.phase==='file';
+    if(m.progress)el('Timebar').firstElementChild.style.transform='scaleX('+m.progress+')'
+  }
+  let offeredLine=null;
+  function conversation(q){
+    q=q||null;
+    if(offeredLine===q)return;
+    offeredLine=q;
+    const panel=el('Whisper'),choices=el('Replies');
+    panel.hidden=!q;
+    choices.replaceChildren();
+    dataText('Ask',q?'咸丰　'+q.text:'');
+    if(!q)return;
+    for(const [index,line] of [q.a,q.b].entries()){
+      const button=document.createElement('button'),number=document.createElement('kbd'),words=document.createElement('span');
+      button.type='button';button.dataset.key='Digit'+(index+1);
+      button.setAttribute('aria-keyshortcuts',String(index+1));
+      number.textContent=String(index+1);words.textContent=line;
+      button.append(number,words);choices.append(button);
+      button.onclick=()=>{
+        if(offeredLine!==q||choices.children[index]!==button||panel.hidden)return;
+        if(actions.reply(q,index+1))conversation(null)
+      }
+    }
+  }
   function update(d) {
     if (mode !== 'play') return;
+    handControls(d.hand||[]);showHeld();
+    conversation(d.question);
+    root.dataset.mini=d.mini?'1':'0';root.dataset.cover=d.conceal||'';root.classList.toggle('shortBreath',d.breath>6);
     root.classList.toggle('onFuhai',!!d.boating);
+    root.classList.toggle('atHorse',!!d.stool);
+    root.classList.toggle('watchingLake',!!d.watchingLake);
+    root.classList.toggle('feeding',!!d.feeding);
     root.classList.toggle('lakeFire',!!d.waterFire);
     const hp = Math.max(0,Math.min(100,Math.ceil(d.hp)));
     if (el('HP').textContent !== String(hp)) {
@@ -1552,44 +2107,66 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
       el('Bar').firstElementChild.style.transform = 'scaleX('+hp/100+')';
     }
     dataText('Goal',d.objective);
-    dataText('Smoke',d.smoke>0?Math.ceil(d.smoke)+'秒':'烟幕');
-    el('Smoke').hidden=!root.classList.contains('touch')&&!d.left&&!d.smoke;
+    el('ReadRoad').hidden=d.reading==null;
+    const reading=!!d.reading;
+    if(reading===el('Trail').hidden){
+      el('Trail').hidden=!reading;
+      el('ReadRoad').setAttribute('aria-pressed',String(reading))
+    }
+    dataText('Trail',d.reading||'');
+    const noise=!reading&&d.noise||'';
+    el('Noise').hidden=!noise;
+    dataText('Noise',noise);
+    const smokeText=d.smoke>0?Math.ceil(d.smoke)+'秒':'烟幕';
+    if(el('Smoke').textContent!==smokeText){
+       dataText('Smoke',smokeText);
+       el('Smoke').setAttribute('aria-label',d.smoke>0?'烟药还需'+smokeText:'施放烟幕')
+    }
+    el('Smoke').hidden=!!d.practice||!!d.boating||!!d.guarding||!root.classList.contains('touch')&&!d.nearby&&!d.smoke;
     dataText('Act',d.practice?'演武场':chapterTag(d.chapter) + ' · ' + chapters[chapterNo(d.chapter)].name);
     dataText('Dist',Math.round(d.distance)+' 米');
-    el('Guide').classList.toggle('routeOn',!!d.road);
-    if(d.road){
+    el('Guide').classList.toggle('routeOn',!!d.road&&!!d.mini);
+    if(d.road&&d.mini){
       dial.paint(d);
       el('Vector').style.transform='rotate('+d.road.arrow.toFixed(3)+'rad)';
       dataText('Cue',d.use?'到达 · '+d.goal:d.road.cue);
-      dataText('Moving',d.escort?d.allies:d.road.waiting||d.use?'':d.road.detour?'绕行':d.auto?d.road.fast?(d.ride?'策马疾行':'快步赶路'):'循路中':d.goal);
+      dataText('Moving',d.escort?d.allies:d.road.waiting||d.use?'':d.road.detour?'绕行':d.auto?d.road.fast?(d.ride?'策马疾行':'快步赶路'):'沿熟路走':d.goal);
     }
-    setButton('Auto',d.auto?'停止':d.boating?'划船':'引路');
+    const reins=d.ride||d.access;
+    dataText('StepKey',reins?'Q':'WASD');
+    dataText('StepVerb',d.access?'安全路段代行':d.ride?'熟路松缰':'行走');
+    visibility('Auto',!!(d.boating||reins));
+    setButton('Auto',d.auto?(actions.toggle?'再点停':'松手停'):d.boating?'划船':d.access?'代行':'松缰');
     el('Auto').classList.toggle('onHold',!!d.auto);
     el('Arrow').style.transform = 'rotate('+(d.angle||0).toFixed(4)+'rad)';
     dataText('Time',timeCode(d.time));
-    dataText('Kills',d.kills);
-    dataText('LeftUnit',d.practice?'余靶':d.passage?'追兵':'余敌');dataText('Left',d.left);
-    const prompt = d.interaction || d.prompt || '';
+    if(d.practice){
+      dataText('Rings',d.practice.score);dataText('Targets',15-d.practice.total)
+    }
+    const prompt = d.catching?d.prompt:d.interaction || d.prompt || '';
     const use = !!(d.use || d.interaction);
     if (prompt!==lastPrompt || use!==lastUse) renderPrompt(prompt,use);
+    el('Prompt').classList.toggle('binding',!!d.binding&&interactionId===null);
     const progress = Math.round(bound(d.interactionProgress||0,0,1)*100)+'%';
     if(el('Prompt').style.getPropertyValue('--done')!==progress) el('Prompt').style.setProperty('--done',progress);
     dataText('Progress',d.progress);
     dataText('Allies',d.practice?('十五靶　·　靶心 '+d.practice.red+'　·　开火 '+d.practice.shots+(d.practice.used?'　辅助':'')):d.allies);
-    dataText('Reserve',d.reserve==null?'':'备弹 '+(d.reserve<0?'∞':d.reserve));
+    dataText('Reserve',d.reserve==null?'':'药子 '+(d.reserve<0?'∞':d.reserve)+(d.cloth!=null?' · 布 '+d.cloth:''));
     const timerActive = Number.isFinite(d.timer)&&d.timer>=0;
+    const busy=d.catching||d.guarding||d.mountKey==='候';
+    el('Assist').hidden=!!busy;
     const combat = d.focus||d.aim||d.ads>.05||d.reload>0||d.melee;
     visibility('Time',!timerActive);
     visibility('Timer',timerActive);
-    visibility('RouteKeys',!combat);
-    visibility('CombatKeys',combat&&!d.melee);
+    visibility('RouteKeys',!combat&&!d.conceal);
+    visibility('CombatKeys',combat&&!d.melee&&!d.conceal);
     visibility('BrawlKeys',!!d.melee);
     if(timerActive) {
       dataText('Timer','倒计时 '+timeCode(Math.ceil(d.timer)));
       el('Timer').classList.toggle('urgent',d.timer<=15);
     }
     weapon = d.weapon;
-    const weaponName = weapon==='pistol'?'手枪':'步枪';
+    const weaponName = weapon==='pistol'?'短铳':d.improved?'线膛枪':'鸟枪';
     dataText('Position',d.boating?'摇橹':d.ride?'骑乘':d.crouch?'蹲伏':'步行');
     el('Pose').classList.toggle('riding',!!d.ride);
     drawSight(d);
@@ -1602,40 +2179,36 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
       setButton('Mount',action);
       dataText('HorseVerb',action==='赶来'?'枣红赶来中':action)
     }
-    setButton('Duck',d.ride?(d.shield>0?'护住':d.shieldRest>0?Math.ceil(d.shieldRest)+'秒':'伏低'):d.crouch?'起身':'蹲伏');
-    visibility('Duck',!d.practice&&d.shieldRest!=null);
+    setButton('Duck',d.ride?(d.shield>0?'伏低中':d.shieldRest>0?Math.ceil(d.shieldRest)+'秒':'伏低'):d.crouch?'起身':'蹲伏');
+    visibility('Duck',!!d.practice||d.shieldRest!=null);
     el('Duck').classList.toggle('onHold',d.ride&&d.shield>0);
-    visibility('Butt',!!d.melee||!!d.prompt?.includes('枪托'));
+    // On horseback only the pistol is usable. On foot changing guns
+    // remains independent of the passenger's question.
+    visibility('Guard',!!d.ride&&!!d.escort);
+    el('Guard').classList.toggle('urgent',!!d.catching);
+    visibility('Switch',!d.ride&&!d.conceal&&!d.boating&&action!=='停下');
+    for(const id of ['Aim','Shoot','Reload','Focus'])visibility(id,!d.guarding);
+    visibility('Butt',!d.practice&&!d.boating&&!d.guarding&&(!d.ride||!!d.melee||!!d.prompt?.includes('枪托')));
     setButton('Aim',d.melee?'格挡':'瞄准');
     setButton('Dodge',d.dodge>0?Math.ceil(d.dodge)+'秒':'闪避');
     el('Focus').classList.toggle('onHold',!!d.focus);
     el('Aim').classList.toggle('onHold',!!d.parry || d.ads>.5);
 
 
-    const capacity = d.maxAmmo || 6;
-    if (capacity !== lastCapacity) {
-      lastCapacity = capacity;
-      el('Pips').innerHTML = '<i></i>'.repeat(capacity);
-      dataText('Max','/ '+capacity);
-      lastAmmo = -1;
-    }
-    if (d.ammo !== lastAmmo) {
-      lastAmmo = d.ammo;
-      dataText('Rounds',lastAmmo);
-      const pips = el('Pips').children;
-      for (let i=0; i<capacity; i++) pips[i].classList.toggle('ready', i<lastAmmo);
+    if(d.ammo!==lastAmmo){
+      lastAmmo=d.ammo;
+      dataText('Rounds',lastAmmo);el('Chamber').classList.toggle('ready',!!lastAmmo)
     }
     const reload = d.reload>0;
     el('Ammo').classList.toggle('loading',reload);
-    const sweet=d.fastReload&&d.reload>=.52&&d.reload<=.72;
-    dataText('Load',reload?'装填中':d.reloadWin?'快装':weaponName);
-    el('Track').classList.toggle('sweet',!!sweet);
-    el('Track').classList.toggle('timing',!!(reload&&d.fastReload));
-    if(reload&&d.fastReload)el('Track').style.setProperty('--bolt',Math.round(d.reload*100)+'%');
-    const waiting=reload?d.fastReload?(root.classList.contains('touch')?'装填':'R')+(sweet?'  立即快装':'  金区快装'):'装填　'+Math.ceil(d.reload*100)+'%':d.ammo===0?'弹尽　·　换枪':'';
+    dataText('Load',d.guarding?'收枪':reload?d.loadStep||'装填中':weaponName);
+    el('Track').classList.toggle('loading',reload);
+    if(reload)el('Pips').style.setProperty('--empty',Math.ceil(100-d.reload*100)+'%');
+    const waiting=d.boating||busy?'':reload?('一二三四'[Math.min(3,Math.floor(d.reload*4))]+' · '+d.loadStep):
+      d.loadStop?d.loadStop+' · 装填中断':d.ammo===0?d.reserve===0?'无药子':root.classList.contains('touch')?'点装填':'R 装填':'';
     const distance=(d.ads>.63&&d.aimRange>0&&!d.hiddenShot&&d.sightTime-d.sightShot>.24)?(d.aimDevice?d.aimDevice+'　':'')+Math.ceil(d.aimRange)+' 米':'';
-    dataText('Track',d.parry?'格挡中':waiting||distance||(d.focus||d.ads>.1||d.sightTime-d.sightShot<.42?'':''));
-    el('Ammo').classList.toggle('low',!reload&&d.ammo<=1);
+    dataText('Track',d.parry&&!d.loadStop?'格挡中':waiting||distance);
+    el('Ammo').classList.toggle('low',!reload&&!d.ammo);
     if(Number.isFinite(d.sightTime)){
       const gap=d.sightTime-strikeAt;
       if(lastCall&&gap>=0&&gap<.96&&!d.hiddenShot){
@@ -1647,7 +2220,7 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
   function toast(text) {
     clearTimeout(timer);
     lastToast=String(text||'');
-    dataText('Toast',root.classList.contains('touch')?touchText(lastToast):lastToast);
+    dataText('Toast',promptText(lastToast));
     timer = setTimeout(()=>{lastToast='';dataText('Toast','')},2800);
   }
 // Local, DPR-independent coordinates. The same function paints the review
@@ -1657,8 +2230,8 @@ function drawBoreSight(ctx, d) {
   function step(t){ t=sat(t); return t*t*(3-2*t); }
   const age=d.shotAge??10, pistol=d.weapon==='pistol';
   const lift = step(d.ads||0), run = sat(d.stride||0);
-  const strike = d.strike||0, death = strike===2, hs=d.strikeAge??10;
-  const hit = strike && hs>=0 ? step((hs+.002)/.035)*(1-step((hs-(death?.155:.094))/(death?.181:.119))) : 0;
+  const strike = d.strike||0, practiceHit = strike===2, hs=d.strikeAge??10;
+  const hit = strike && hs>=0 ? step((hs+.002)/.035)*(1-step((hs-(practiceHit?.155:.094))/(practiceHit?.181:.119))) : 0;
   const recoil=age<0?0:(.25+.75*step(age/.046))*(1-step((age-.055)/(pistol?.207:.348)));
   const load = d.reload>0;
   const busy = d.melee || d.parry;
@@ -1682,28 +2255,6 @@ function drawBoreSight(ctx, d) {
   ctx.save();
   const base=ctx.globalAlpha;
   ctx.lineCap='round';ctx.lineJoin='round';
-  if(lift>.47&&!load&&!busy){
-    ctx.globalAlpha=base*(1-hit*.79)*lift;
-    const gap2=34.5-(d.braced||0)*7.1;
-    for(let s of [-1,1]){
-       line(gap2*s,(gap2+6)*s,0,2.8,dark);
-       line(gap2*s,(gap2+6)*s,0,1.25,d.braced>.85?brass:light)
-    }
-  }
-  if (!load && !busy) {
-    ctx.globalAlpha=base*(1-hit*.74)*(.99-.095*lift);
-    four(()=>{
-      const tip=gap+long;
-      line(gap,tip,0,4.26-.53*lift,dark);
-      line(gap,tip,0,2.18-.28*lift,light);
-      line(tip-2.5,tip,0,2.15-.24*lift,d.aim?'#ffbe64':'#d7b989');
-      if(d.focus && !d.ads){
-        ctx.beginPath();ctx.arc(0,0,tip+4.9,-.082,.082);
-        ctx.strokeStyle=dark;ctx.lineWidth=3.1;ctx.stroke();
-        ctx.strokeStyle=brass;ctx.lineWidth=1.3;ctx.stroke();
-      }
-    });
-  }
   if(load){
     ctx.globalAlpha=base*(1-.7*hit);
     ctx.beginPath();ctx.arc(0,0,20,0,Math.PI*2);
@@ -1712,20 +2263,20 @@ function drawBoreSight(ctx, d) {
     ctx.strokeStyle=brass;ctx.lineWidth=1.98;ctx.stroke();
   }
   if(!busy||d.parry){
-    const radius=2.16-.62*lift;
+    const radius=1.48-.54*lift;
     ctx.globalAlpha=base*(1-.48*hit)*(load?.48:1);
     dot(radius+1.15,dark);dot(radius,d.aim?brass:light);
     if(d.aim)dot(.82,light);
   }
-  if(hit>0 && !d.baked){
+  if(hit>0 && !d.baked&&d.practice){
     ctx.globalAlpha=base*hit;
-    const shock=1-step(hs/.134), inner=(death?10.4:9.4)+shock*3.7;
-    const outer=(death?26.3:21.7)+shock*5.9;
+    const shock=1-step(hs/.134), inner=(practiceHit?10.4:9.4)+shock*3.7;
+    const outer=(practiceHit?26.3:21.7)+shock*5.9;
     ctx.rotate(Math.PI/4);
     four(()=>{
-      line(inner,outer,0,death?6.3:5.59,dark);
-      line(inner,outer,0,death?4.15:3.32,death?'#ff4b2d':light);
-      if(death)line(inner,inner+3.65,0,3.91,'#ffe0a5');
+      line(inner,outer,0,practiceHit?6.3:5.59,dark);
+      line(inner,outer,0,practiceHit?4.15:3.32,practiceHit?'#ff4b2d':light);
+      if(practiceHit)line(inner,inner+3.65,0,3.91,'#ffe0a5');
     });
   }
   ctx.restore();
@@ -1734,16 +2285,11 @@ function drawBoreSight(ctx, d) {
   const sight = el('Reticle'), pen = sight.getContext('2d');
   let lastStroke='', strikeAt=-100, strike=0, lastTime=-100, stride=0;
   let lastCall=null;
-  function hit(kill,when,info={}) {
-    const {device,close,high,dist,chain=0}=info;
-    const title=device||(close?(kill?'反击得手':'击退近敌'):kill?(high?'精准击倒':'击倒'):high?'精准命中':'命中');
-    const suffix=(!close&&!device&&dist>=5)?'　'+Math.round(dist)+' 米':'';
-    const combo=chain>=2?'　连击 ×'+chain:'';
+  // Only practice targets and inanimate devices can flash a label.
+  function objectHit(label,when,practice=false){
     lastCall=el('Callout');
-    lastCall.textContent=title+suffix+combo;
-    lastCall.style.color=kill||device?'#ffdb8b':'#fff5de';
-    strikeAt=when??lastTime;
-    strike=kill?2:1;
+    lastCall.textContent=label;
+    strikeAt=when;strike=practice?2:1
   }
   function drawSight(d) {
     if(!Number.isFinite(d.sightTime)||d.holstered){
@@ -1765,6 +2311,7 @@ function drawBoreSight(ctx, d) {
     if(sight.hidden)sight.hidden=false;
   }
   function hurt() {
+    if(config.options?.flash===0)return;
     el('Flash').animate([{opacity:.96},{opacity:0}],{duration:410,easing:'ease-out'});
   }
   setTouch(isTouch.matches || (navigator.maxTouchPoints > 0 && !matchMedia('(hover:hover)').matches));
@@ -1782,7 +2329,9 @@ function drawBoreSight(ctx, d) {
     node.addEventListener('pointerdown', e=>{
       if(e.pointerType==='mouse' && node.closest('#stTouch')) return;
       if (mode!=='play' || e.button!==0 || begin(e)===false) return;
-      node.setPointerCapture(e.pointerId);
+      // Touch already has implicit capture. Explicit capture can throw
+      // in the frame during which Chrome releases mouse pointer lock.
+      if(e.pointerType!=='touch'||!document.pointerLockElement)node.setPointerCapture(e.pointerId);
       e.preventDefault();
       e.stopPropagation();
     });
@@ -1796,12 +2345,29 @@ function drawBoreSight(ctx, d) {
     const x=(e.clientX-rect.left)/rect.width*2-1, y=(e.clientY-rect.top)/rect.height*2-1;
     const scale = rect.width*.31 / Math.max(1,Math.hypot(x,y));
     pad.lastElementChild.style.transform='translate('+x*scale+'px,'+y*scale+'px)';
-    hold('KeyW',y<-.19);
-    hold('KeyS',y>.21);
-    hold('KeyA',x<-.27);
-    hold('KeyD',x>.27);
-    hold('ShiftLeft',y<-.73);
+    hold('KeyW',y<-.19,'stick');
+    hold('KeyS',y>.21,'stick');
+    hold('KeyA',x<-.27,'stick');
+    hold('KeyD',x>.27,'stick');
+    hold('ShiftLeft',y<-.73,'stick');
   }
+  trackPointer(el('Token'),e=>{
+    if(lookId!==null)return false;
+    lookId=e.pointerId;lastY=e.clientY;hold('Fire',true)
+  },e=>{
+    if(lookId!==e.pointerId)return;
+    actions.look(0,(e.clientY-lastY)*Math.max(1,720/innerHeight));lastY=e.clientY
+  },e=>{
+    if(lookId!==e.pointerId)return;
+    lookId=null;hold('Fire',false)
+  });
+  trackPointer(el('Palm'),e=>{
+    if(palmId!==null)return false;
+    palmId=e.pointerId;hold('KeyE',true)
+  },null,e=>{
+    if(palmId!==e.pointerId)return;
+    palmId=null;hold('KeyE',false,e.type==='pointerup'?'':'cancel')
+  });
   trackPointer(pad,e=>{
     if (stickId!==null) return false;
     stickId=e.pointerId;
@@ -1818,14 +2384,14 @@ function drawBoreSight(ctx, d) {
     const node = el(id);
     trackPointer(node,e=>{
       if ('finger' in node.dataset) return false;
-      node.dataset.finger = e.pointerId;
+      node.dataset.finger = String(e.pointerId);
       node.classList.add('pressed');
       hold(code,true);
     },null,e=>{
       if (node.dataset.finger!==String(e.pointerId)) return;
       delete node.dataset.finger;
       node.classList.remove('pressed');
-      hold(code,false);
+      hold(code,false,e.type==='pointerup'?'':'cancel');
     });
   }
   trackPointer(el('Touch'),e=>{
@@ -1835,10 +2401,10 @@ function drawBoreSight(ctx, d) {
     lastY=e.clientY;
   },e=>{
     if (lookId!==e.pointerId) return;
-    actions.look(e.clientX-lastX,e.clientY-lastY);
+    actions.look(e.clientX-lastX,e.clientY-lastY,'touch');
     lastX=e.clientX;
     lastY=e.clientY;
   },e=>{if(lookId===e.pointerId)lookId=null;});
 
-  return {show,update,toast,hit,hurt,closeAtlas,isControl,setTouch,get touching(){return root.classList.contains('touch')}};
+  return {moment,lastView,get hasStill(){return !finalView.hidden},storageNotice,transition(on){root.dataset.flight=on?'1':'0';if(on){el('Noise').hidden=true;dataText('Noise','')}},show,update,toast,objectHit,hurt,closeAtlas,isControl,setTouch,get touching(){return root.classList.contains('touch')}};
 }

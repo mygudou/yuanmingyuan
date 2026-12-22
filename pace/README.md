@@ -1,54 +1,193 @@
-# 战役时长复测
+# 战役复测
 
-这里的计时来自自动输入在游戏引擎中产生的模拟时间。程序在独立用户目录打开本地 HTML，关闭画面刷新，对已发布的动作控制器反复发送按键并以 0.04 秒为步长更新。它使用游戏实际的导航碰撞、战斗、装填、命中、受伤、对话、骑马、划船及结局逻辑。失败时允许从游戏自带的进度点重新开始，统计中单列次数。
+本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
-脚本不会移动角色坐标、替换敌军生命、写入存档、跳过战斗或按目标时长补等待。切换章节时一律立即确认简报。片中演出按实际时间推进。模拟结果反映指定操作方式，不代表真人首玩、手感或设备帧率。
+## 复核本次记录
 
-## 使用
-
-在源码的 `pace/` 目录中运行。需要本地已有的 Node.js 和 Electron。下面用 `electron` 表示相应的本机可执行文件。
+只查已存结果，可以运行第一行。要从头玩完所有测试，运行第二行。两者都先核对离线游戏与源码，再做台本、存档、引路、绕行、唤马和越障检查。
 
 ```sh
-node route.cjs
-electron probe.cjs ../public/game.html tactical sortie
-node report.cjs sortie.json
+node pace/acceptance.cjs
+node pace/acceptance.cjs --replay
 ```
 
-第二个参数指定玩法，第三个参数是测试结果的文件名前缀，结果写到当前目录。
+从头复测还会逐章查第一分钟、辨路、路上遇人和问答，检查演武场、装填、宫门受伤、同伴站位、旧档、读写异常与游园。随后用三种策略、不同输入和步长完成九次全程与四种马匹试验。记录与日志写入临时目录，开始时打印路径。两种方式都检查记录的构建摘要和输入方式，逐章比对随行簿与该轮实际记录，再查片尾、手记和游园。不会覆盖已有记录，也不读取玩家所在浏览器的进度。
 
-- `tactical` 适用于当前的突围战役。按目标切换潜行、烟幕、快装、转向锁定、伏低骑行与近身反击，在前哨前后测试继续游戏。此模式读取可见敌人的位置和预警状态，模拟的反应与命中率不代表真人。交火计时仅包括脚本正在响应目标的帧，掩护、移动躲避、压舵及冲过火线可能归入移动时间。
-- 以下几种作为对照策略，未针对侧翼、断旗和骑马突围全面调整，可能无法通关。
-- `field` 先步行寻驾，接驾后同骑。Q 循路，接敌后停步，F 辅助，右键举枪，左键射击。近身用 B，互动用 E。连续两枪未中时继续前进寻找射界，无冲刺。
-- `fixed` 与 `field` 一样停步举枪，但不针对连续两枪未中进行变位。可用于复测墙后空耗问题。
-- `manual` 用摄像机投影换算屏幕误差，按实际准星修正鼠标位移。持续瞄不到目标时会短距离侧移，不按 F，信号机关靠近处理。这个模式验证非锁定射击可推进，瞄准精度仍是脚本的精度。
-- `ride` 只要允许就上马，不冲刺。其余操作同 `field`。
-- `sprint` 允许时上马并冲刺。
-- `assist` 不主动停步，边走边锁定。
-- `mixed` 按任务序号每三处切换一次短枪，下一处换回长枪。其余操作同 `field`。
-- `resume` 在前哨前后返回主菜单并继续战役，核对进度和击倒数。此模式仅检查进度恢复。
-
-`report.cjs` 核对任务顺序、24 章、首尾状态与分项计时。战役时钟只含保留的进度，游玩时长另算所有尝试，过场时长另列。装填与走路、交火可同时发生，统计时不重复相加。抵达后的字幕停顿已包含在操作时间内。章节菜单中另需阅读的文字按每秒 6.4 字估算，单列供参考。畅玩时长受路线、骑乘、瞄准、重试和阅读习惯影响。
-
-`route.cjs` 统计路线的折线长度。角色可以在可见的转角提前转弯，可以在目标附近互动，实际走过的距离通常短于折线总长。
-
-## 马匹与路线回归
-
-仍在 `pace/` 运行，先按战役说明重建 `public/game.html`。
+单查某一项时，可用下面的命令。
 
 ```sh
-node forward.cjs --all
-node guideflow.cjs
-node horsepath.cjs
+python3 tools/check_offline.py pace/redesign/*.json
+node pace/report.cjs pace/redesign/tactical.json pace/redesign/stealth.json pace/redesign/escort.json
+node pace/report.cjs pace/redesign/portrait.json pace/redesign/rehearsal.json pace/redesign/rate.json
+node pace/report.cjs pace/redesign/input-tactical.json pace/redesign/input-stealth.json pace/redesign/input-escort.json
+node pace/report.cjs pace/steed.json
+```
+
+第一条核对体积、署名、剧本、内嵌资源与记录的 SHA-256。换过包时可省略记录参数单查包。最后一条读改造前的随行版。
+
+| 标准难度 · 40 毫秒一步 | 操作加过场 | 遇到 / 同场峰值 | 开枪 / 击倒 | 划船 | 重逢可操作 | 静默 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 战术 tactical | 1:40:23 | 195 / 6 | 19 / 19 | 147.08 秒 | 29.52 秒 | 31.36 秒 |
+| 潜行 stealth | 1:40:03 | 194 / 6 | 0 / 0 | 149.68 秒 | 29.52 秒 | 31.36 秒 |
+| 护驾 escort | 1:34:28 | 194 / 6 | 0 / 0 | 149.68 秒 | 24.96 秒 | 31.36 秒 |
+
+三次均到达 won，24 章、211 个任务点、33 处前哨、66 次返回首页后继续。零死亡重试、零回路标。战术与潜行主要步行寻驾，护驾输入尽早骑马。三次在第十五章重逢时的持续输入均为 16.8 秒。章节菜单立刻确认。以上来自相同步长的标准三线。模拟时间含演出，不含阅读、思考与通关后的游园。估算额外阅读时间时，以每秒 6.4 个字单列。装填可与移动同时发生。真人首玩速度与设备帧率需要另测。
+
+## 无显示环境下从头复跑
+
+用本机 Node.js 即可。输出参数是文件名前缀，程序会写入对应的 `.partial.json` 和 `.json`。示例写到临时目录，避免覆盖已有记录。
+
+```sh
+COMPANY=1 RESTORE_ALL=1 PROFILE=1 node pace/offline.cjs tactical /tmp/ym-tactical
+COMPANY=1 RESTORE_ALL=1 PROFILE=1 node pace/offline.cjs stealth /tmp/ym-stealth
+COMPANY=1 RESTORE_ALL=1 PROFILE=1 node pace/offline.cjs escort /tmp/ym-escort
+HANDSET=1 TOUCH=1 PORTRAIT=1 TOGGLE=1 node pace/offline.cjs tactical /tmp/ym-portrait
+INPUTS=1 node pace/offline.cjs tactical /tmp/ym-inputs
+LEVEL=2 node pace/offline.cjs stealth /tmp/ym-hard
+REHEARSAL=1 DT=.078 node pace/offline.cjs escort /tmp/ym-rehearsal
+SEED=91617 DT=.016 node pace/offline.cjs stealth /tmp/ym-rate
+node pace/report.cjs /tmp/ym-tactical.json /tmp/ym-stealth.json /tmp/ym-escort.json
+```
+
+- `offline.cjs` 从交付文件载入 Three.js、园林建筑、地表、原生天光、18,357 格导航和战役控制器。用内存存储、简化的页面元素和空绘制接口代替浏览器。省去园林环境逐帧更新、像素输出、音频设备及页面排版。只有受信任的本地构建适合运行。
+- 两种执行环境共用 `pilot.js`。脚本读取控制器状态与路线，投影瞄准，发送按键和视角位移，用 `advance(dt)` 推进。不会改角色坐标、敌人生命或关卡进度。随机流在场景初始化后固定。读到目标位置和来枪预警的速度超过人手。掉帧测试更改模拟步长，不测显卡。
+- 战术在有射界时选射，其余时间潜行和引开哨兵。潜行不扣扳机，还试跪叩、装死与屏息。护驾练习照料枣红、喂水、搀扶、跳沟滑落重上马、东湖门岸歇脚和应答。开场让鸟枪落地，再俯身捡起，核对药子和枪声。另测抢掠者停手、铜钟和箱扣处的落点。十一处路遇分别练收枪、停留与经过，记录对方的反应及听到的话。三种策略在前哨前后都通过暂停、退出、继续检查装备和进度。另保留 field、fixed、manual、mixed、ride、sprint、assist、resume、passage 等对照输入。
+- `RESTORE_ALL=1` 通关后逐份导入本轮在内存里实际写下的存档，从设置面板预览、确认并继续，检查场景、随身状态和进入后的第一帧。章末与下一章简报两次保存的补给必须相符。结局存档应接到尾声。这组检查不计入通关耗时和性能采样。
+- `PROFILE=1` 记录逻辑更新耗时的中位数和分位数，单位毫秒。`TOUCH=1` 使 24 章独有动作走触屏指针事件，包括船桨、双指、拖牌、无字段。护驾中还会按住实际的照料提示。其余行走仍用控制器。`REHEARSAL=1` 在关键处停手或故意做错，再尝试完成。同一回合后还会核验实际写出的进度、手记、史实片尾、无战斗游园与照片效果。
+- `INPUTS=1` 给页面装上内存事件监听器，读单文件里的键盘转交脚本，走游戏的窗口键鼠回调。每次推进后执行 `story.after()`，定期核对视角与投影矩阵。按章检查最后一帧的捕获与释放调用，另加 `REDUCE=1` 模拟系统减弱动态时直接保留实景。使用 `LEVEL=0`、`LEVEL=1`、`LEVEL=2` 可在新战役开始前通过设置按钮选择低、标准、险境。战术、潜行、护驾都可以这样复测。
+- 可选的 `LENS_DIR=/tmp/ym-lens LENS_MATCH='^(10|15|20|21|23|24|coda)-' LENS_DELAY=.9` 放在命令前，按镜头位置载入近处地形，用软件投影检查几何遮挡和取景。输出忽略网页布局、贴图、着色器和灯光。用 `LENS_MATCH='^care-'` 取景可查看抚颈、喂豆、蒙眼和拔刺的手势。再加 `REHEARSAL=1`，还会中断并重试，另在东石桥捧水饮马。默认使用基础马模型，另加 `HORSE_SKIN=1` 模拟贴图就绪，改用详细骨骼模型，仍只呈现几何。用浏览器检查画面时，后台需手动调用 `window.expansion.render(true)` 后截图。
+
+## 低配与每步耗时
+
+用同一台机器依次执行以下几行，前两次计时不要并行，也不要同时取景。模拟里不生成屏幕像素。控制器、园林模型、载入包和自动输入都会占用进程内存。记录的是 `advance` 函数的执行时间，不含实际显示、页面排版或声音设备。
+
+```sh
+d=$(mktemp -d)
+PROFILE=1 node pace/offline.cjs tactical "$d/auto"
+LOW=1 PROFILE=1 node pace/offline.cjs tactical "$d/low"
+node pace/report.cjs "$d/auto.json" "$d/low.json"
+node pace/quality.cjs "$d/auto.json" "$d/low.json"
+node pace/offline.cjs displaycheck
+LOW=1 node pace/offline.cjs displaycheck
+```
+
+`profile` 按场景和整程列中位数、P95、P99、最大值和超过 1/60 秒的次数。另存最慢八步的章号与任务编号，进程内存每 600 次更新及遇到慢帧时采样。可加 `TIMING_GC=1`，把 Node 改为 `node --expose-gc`，在全部计时结束后另测回收后的内存。时钟包括通关后的游园测试。质量对照忽略统计开销、系统时间与换章飘烟，逐项比较其余结果。独立的 `displaycheck` 核对序幕和重逢回放的纹理、几何复用、阴影及景深绘制次数。镜头、灯具分开。
+
+## 点按、减弱晃动与触屏
+
+单用 `TOUCH=1` 检查手部动作。加 `HANDSET=1` 时，路上也改经触屏的摇杆、转向区、按钮和菜单，记录按下与松开次数、滑动、同时用指峰值和未找到的按钮。默认横屏，可加 `PORTRAIT=1`。整线用 `TOGGLE=1` 测点按保持，再按放开。键鼠端用 `TOGGLE=1 INPUTS=1`。加 `QUIET_VIEW=1` 从设置菜单关掉晃动、枪火闪光与耳鸣，切到特大字幕。用同一输入和种子复核伤势、枪数与手记。
+
+运行 `node pace/offline.cjs comfortcheck` 验证暂停、取消指针、重新按住、拾枪、蹲下、闪避、两种视角、三档字号、稳镜与枪火灯。用 `node pace/sound.cjs` 另查耳鸣及声音采样。脚本只检查事件处理和状态，不验证真机触点命中、排版、显示亮度或听感。
+
+## 装填、屏息与白烟
+
+每章选一处路标，经面板读入步行和骑乘进度，转身朝枣红原先站的位置举枪、在鞍上向下瞄，检查瞄线与同伴模型是否相交。用 `node pace/offline.cjs companycheck`，可加 `STAND=1` 站立，`THIRD=1` 切到身后，`HORSE_SKIN=1` 选贴图加载后的模型，`LENS_DIR` 留下取景。整线以 `COMPANY=1` 随实际输入记录同伴、准星、主动马嘶和守兵听到的声音。同一段必须先按下马嘶，只有松手、按别的键或在前一段按过都不算。也可和窗口键鼠、触屏合用。下例每秒推进 60 或 30 次逻辑，不测设备的显示帧率。
+
+```sh
+COMPANY=1 INPUTS=1 REDUCE=1 SEED=91617 DT=.016666666666666666 node pace/offline.cjs tactical /tmp/ym-key60
+COMPANY=1 PORTRAIT=1 TOUCH=1 HANDSET=1 TOGGLE=1 SOUND_TEXT=1 QUIET_VIEW=1 LOW=1 SEED=91617 DT=.03333333333333333 node pace/offline.cjs stealth /tmp/ym-phone30
+node pace/report.cjs /tmp/ym-key60.json /tmp/ym-phone30.json
+```
+
+`LENS_DIR=$(mktemp -d) node pace/offline.cjs loadcheck` 另取 64 帧，核对普通长枪、线膛枪、短铳和双骑装填，查看纸包、铅丸、通条以及火帽或药匙。将环境变量设为指定目录可查看图片与 `loading.json`。前半从同包源码单独建立第二副手和枪模，检查物件可见像素和手指到物件简化外形的距离。后半在真正的演武场按键，测两次 250 帧视角偏差、换枪转头后白烟余时、各步中断和停步装填。声音另由 `node pace/sound.cjs` 检查生成的采样和各处回声。实机仍需看光照、材质与混音。
+
+## 三档对照
+
+分别在本机临时目录运行。每条记录先独立检查行程、药子和操作，再核对九次是不是同一个构建、随机种子与步长。单看通关时间会漏掉伤势与补给。
+
+```sh
+d=$(mktemp -d)
+for level in 0 1 2; do
+  mkdir -p "$d/$level"
+  for route in tactical stealth escort; do
+    LEVEL=$level node pace/offline.cjs "$route" "$d/$level/$route"
+    node pace/report.cjs "$d/$level/$route.json"
+  done
+done
+node pace/balance.cjs "$d/0" "$d/1" "$d/2"
+```
+
+另可用 `EXPOSED=1 LEVEL=2 node pace/offline.cjs tactical "$d/exposed"` 刻意站在明处，不伏低、不扔瓷片、不让马嘶、不包扎、不开烟幕。仍会走到门口停步，执行必要的章节动作。该试验可能连败，达到重试上限会停下，保留经过和最后位置。不要混入九次正常通关。低档把命令中的 `LEVEL=2` 换成 `LEVEL=0`，特别核对堤上锣亭前哨到主目标的交接。缓慢恢复中的生命也应与读档后逐位相同。
+
+## 专项检查
+
+```sh
+python3 campaign/rebuild.py --check
+node campaign/verify.cjs
+node pace/route.cjs
+node pace/forward.cjs --all
+node pace/guideflow.cjs
+node pace/horsepath.cjs
+node pace/guide.cjs
+node pace/jump.cjs
+node pace/offline.cjs inputcheck
+node pace/offline.cjs loadcheck
+node pace/offline.cjs companycheck
+node pace/offline.cjs reincheck
+node pace/offline.cjs bearingcheck
+PORTRAIT=1 node pace/offline.cjs talkcheck
+node pace/offline.cjs comfortcheck
+node pace/offline.cjs opencheck
+node pace/offline.cjs roadcheck
+node pace/offline.cjs tourcheck
+node pace/offline.cjs fieldcheck
+node pace/offline.cjs savecheck
+node pace/offline.cjs archivecheck
+ARCHIVE_CASE=bad node pace/offline.cjs archivecheck
+ARCHIVE_CASE=denied node pace/offline.cjs archivecheck
+node pace/offline.cjs horse-foot /tmp/ym-foot
+node pace/offline.cjs horse-mounted /tmp/ym-mounted
+node pace/offline.cjs horse-portrait /tmp/ym-mounted-portrait
+node pace/offline.cjs horse-ferry /tmp/ym-ferry
+```
+
+`route.cjs` 把 85 段镜头转场与需亲自控制的路程分开。按可玩折线约 12,295 米，反向重走约 746 米。实际人物会提前转弯、绕障和靠近交互，所以步、骑读数之和不等于路线总长。`forward.cjs` 每米采样一次，跳过不足 10.8 米的相邻路段。与早先路段相距不超过 6 米且方向点积小于 −0.6 时计为反走。
+
+`archivecheck` 在隔离的内存里模拟写满、恢复写入和另一页先改进度。另两例从损坏记录或拒绝读取的状态启动。检查的是暂停后导出按钮生成的文件内容，不触碰浏览器内的玩家存档，也不模拟系统下载确认。
+
+从十六至二十四章的旧路标读入，`talkcheck` 用问话下的原句按钮检验十八次应答和过期触控，另测三档字号的沉默时限、藏身、照料与暂停。暂停翻看「方才的话」时查问答次序、未选的回答和重进。宫门及特大字幕另查拾枪当时的心声，声音字幕整线另查末章隐字。
+
+用 `SOUND_TEXT=1` 测静音下的声音字幕。战术、潜行或护驾跑完全程时记录动静与八向，检查暂停、演出、换章与无字段落应收起。与 `LENS_DIR` 一起用时也按响动各留一张现场图。交付复测在键鼠潜行路线启用，必须实际显示马嘶。护驾路线上马早，有时只在一处让枣红出声。若马嘶被钟声、转身靴响等盖过，则逐处查原字幕、守兵听到马鸣的人数变化和下一帧字幕。没有这三项依据就报错。
+
+每章选一处长路，转身，部分先横移离开路中。用 `bearingcheck` 验证只按「辨路」的字句可以回到正路，`TOUCH=1` 改试按钮，`LENS_DIR` 留下取景。
+
+`inputcheck` 在演武场通过键盘和鼠标消息完成十五靶、切出与切回、重开和存档隔离。`reincheck` 从后湖东桥和万方安和导入，分别用按住和点按验证松缰、转向、暂停、主动代行和潜行接管。`fieldcheck` 测宫门拾枪时的暂停与松手、主动暴露、提前增援、交火拒绝代行、昏倒、死亡、重试和包扎。`savecheck` 通过设置界面测试旧档预览、取消、备份、读取及损坏数据拒绝，再把模拟的第 2、3、4 版存档逐份送进场景。共测 1,093 组旧位置和三份通关档。马匹四种输入测解缰、上下马、跳跃、唤回、竖屏、恢复和渡湖会合。
+
+## 章首实走
+
+在仓库根目录运行 `node pace/offline.cjs opencheck`。脚本以旧档解锁重玩，从每章简报的继续键开始计时，保留过路镜头。分别蹲行或马上伏低、投出瓷片并等它落下、鸣枪。过福海时第一种做法改成起桨后松手。过了动物、离出发点至少 12 米且人仍活着才算成功。三种反应要不同，只有鸣枪能耗掉一发。另从新战役重做三次，计入完整序幕与拾枪。全量复跑也包含这项。
+
+设 `LENS_DIR=/tmp/garden-start` 会在途中按位移多次取景，以深度缓冲里仍能看到的动物像素检查遮挡，写出图片和 `first.json`。这项不检查纹理、光照或网页遮挡。调单章时可加 `STARTS=3,10,16`，此时跳过新战役，摘要只算指定章。
+
+## 连续走了多久
+
+`report.cjs` 每章的 `quietSec` 来自 `pilot.js` 的逐帧记录。计入步行、骑马、划船三类时间，包括其间观察和犹豫。单纯跨越路点、换任务、划同一桨程、重复提示、装填都不清零。画面里出现可处理的实地机关、路人、抢掠者、同伴求助或岸炮等机会，或已进入交火、交互、章内演出、到达段落时截断。同一机会在同一任务只记首次。分章列出最长空段的起止任务、前哨及路点，三类时间相加须与整线匹配。超过 60 秒的复跑报错。老记录没有逐帧采样时不推算。脚本反映测试路线，绕远、折返或停在原处都可能改变实际时长。
+
+## 擦肩的人
+
+`node pace/offline.cjs roadcheck` 从存档面板逐个进入 11 个路口，先对准路人，等到看清反应再开一枪，核对耗药、亡者录和暂停后的「擦肩的人」。设 `SADDLE=1` 复查能骑马的路段。另用 `LENS_DIR=/tmp/garden-people LENS_MATCH='^road-' node pace/offline.cjs escort` 从日常行进视角和侧面检查。整线结尾再次打开手记，核对每一处的编号及反应，与通关档逐一比对。第 5 版没有这一页的旧进度保留原物品与伤势，不补填路人。
+
+## 游园与画面
+
+`node pace/offline.cjs tourcheck` 通过首页选景按钮走六段三十景，验证停留、隐字和恢复、照片开关、切景、回目录及退出。用 `LENS_DIR=$(mktemp -d)` 前缀可取两组几何图，每组 30 张。游园启用前先在内存中设置已通关标志，全程不接触浏览器存档。
+
+## 有 Electron 时复测
+
+已安装 Electron 的环境可用以下命令。测试使用临时用户目录，打开本地文件。没有 Electron 时仍可运行上面的独立检查。
+
+```sh
+cd pace
+electron probe.cjs ../public/game.html tactical browser-tactical
+electron probe.cjs ../public/game.html stealth browser-stealth
+electron probe.cjs ../public/game.html escort browser-escort
+node report.cjs browser-tactical.json browser-stealth.json browser-escort.json
 electron horse.cjs ../public/game.html foot
+electron horse.cjs ../public/game.html mounted
 electron horse.cjs ../public/game.html portrait
 electron horse.cjs ../public/game.html ferry
 ```
 
-`forward.cjs` 按每米一次采样。当前位置与较早路段相距不超过 6 米、行进方向向量的点积小于 −0.6 时计入反向重走，忽略不足 10.8 米的相邻路程。主线由 26,960 米缩短到 20,437 米，估算反向重走由 5,500 米降到 1,528 米。西岛出桥和终章突围仍有回程。
-
-`guideflow.cjs` 检查偏离路线后的接续、避障和小地图。`horsepath.cjs` 检查不同帧率下唤马绕障。`horse.cjs` 用游戏输入检查东石桥解缰、镜头、手动上下马、骑乘跳跃和恢复进度。`foot` 验证步行状态，`portrait` 用竖屏检查马的可见性，`ferry` 继续走到过福海并会合。
-
-随行版 `a9b07962e6a8d029` 的自动通关记录保存在 `steed.json`。执行 `node report.cjs steed.json` 可复核 24 章、211 个目标、33 个前哨及 66 次恢复进度。本次寻驾时步行，接驾后同骑，全程没有重试或返回路标。
+以下均为历史版本，只用于对照。命令在 `pace/` 目录中运行。旧操作与路线数字不适用于当前游戏。
 
 ## 旧版分章玩法实测
 

@@ -9,8 +9,10 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 <p align="center"><strong>在一座连通的圆明园里，逆着溃兵走。</strong></p>
 <p align="center">单人第一人称战役　·　六卷二十四章　·　浏览器运行　·　支持离线</p>
 <p align="center">
-  <a href="https://mygudou.github.io/yuanmingyuan/"><strong>▶ 在线试玩</strong></a>　／　<a href="https://github.com/mygudou/yuanmingyuan/releases/latest/download/Yuanmingyuan-1860.zip"><strong>下载离线版（92 MB）</strong></a>　／　<a href="docs/PLAY.md">操作指南</a>　／　<a href="campaign/README.md">分章攻略（含剧透）</a>
+  <a href="https://mygudou.github.io/yuanmingyuan/"><strong>▶ 在线试玩</strong></a>　／　<a href="https://github.com/mygudou/yuanmingyuan/releases/latest/download/Yuanmingyuan-1860.zip"><strong>下载离线版</strong></a>　／　<a href="docs/PLAY.md">操作指南</a>　／　<a href="campaign/README.md">分章攻略（含剧透）</a>
 </p>
+
+> 在线试玩和离线包均为 [v2.0.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v2.0.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
 
 咸丰十年，英法联军入园。你是御马厩当差的小太监顺子，十九岁。
 
@@ -20,7 +22,7 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 
 ## 一匹马，一条穿过三园的路
 
-圆明园、长春园、绮春园的宫门、夹道和水岸连在同一张地图上。沿任务走，主线约 20 公里。你也可以随时停下引路，从侧门绕进院子，沿河堤找桥，或顺着水声摸到西洋楼。
+圆明园、长春园、绮春园的宫门、夹道和水岸连在同一张地图上。能亲自走、骑、划过的主线约 12.3 公里。过门先看看地上的杖印，绕到水边找倒影。遇上路口那条狗，可以蹲下慢慢过，或把瓷片掷到一旁，听它朝哪儿去。骑上熟路，松开缰绳，让枣红认路。耳朵一向后贴，就得由你接手。
 
 <img src="docs/images/haiyantang.jpg" width="100%" alt="长春园西洋楼海晏堂，喷泉后方是石阶与立面">
 
@@ -29,17 +31,27 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 | 宫门前的一枪 | 东石桥的一声哨 |
 | --- | --- |
 | ![举枪瞄准水岸的号旗](docs/images/gunfight.jpg) | ![顺子在东石桥踩镫上马](docs/images/mount.jpg) |
-| 增援快到了。瞄准旗扣打断军令，或者放烟穿过射界，贴着墙切进枪阵侧面。 | 先解缰，再踩镫。你下马沿墙摸进去，枣红会跟来。隔得远了，吹一声哨，等它绕过路障来找你。 |
+| 鸟枪只有一发。开枪会把人引来。你也可以把碎瓷掷到墙外，等哨兵转头，穿过侧门。 | 先解缰，再踩镫。你下马沿墙摸进去，枣红会跟来。隔得远了，吹一声哨，等它绕过路障来找你。 |
 
 ## 有些时候，得忍住不开枪
 
 - **第五章 · 白马少一钉**　满坡都是蹄印。顺子认得那匹白马，左前掌少了一颗铜钉。换线踏中两处朱砂蹄印，就能从楼后直穿过去。
-- **第十章 · 无弦**　渡福海时，盯住岸边的枪口，往相反方向压舵。避过三轮岸枪，上岸后水榭前就能少打一场硬仗。
-- **第十八章 · 南墙**　举枪看清旗上的金纹，手指先别扣下去。等换岗的空隙，带着身后的人过门。
+- **第十章 · 无弦**　渡福海时，起桨、回桨，听见岸枪就压舵。船里进了水。有什么掉进了船板缝，捡不捡，得先决定要不要停桨。
+- **第十八章 · 南墙**　看清旗上的金纹，手指先别扣下去。等换岗的空隙，带着身后的人过门。
 
 <img src="docs/images/fuhai.jpg" width="100%" alt="摇橹横渡福海，岸枪在船旁击起水柱">
 
-<sub>画面取自游戏引擎和开发期间的实机游玩，部分界面与当前版本略有差异。</sub>
+<sub>画面取自较早的实机版本，枪械、渡湖和界面已经改动。</sub>
+
+## 后面还有一个人
+
+没有上马凳。你得跪稳，等他踩上你的背。两人共骑，听见哪边有枪响，就把肩膀转向哪边。他问话时，你可以应一声，也可以不答。
+
+到了东湖门岸，可以停下来饮马。挨着他坐一会儿，递一只手过去，或回想福海上的那条船。什么时候起身，由你决定。
+
+每章末尾，御马厩随行簿写下谁还在身边、谁倒在了路上。手记里还有一栏「擦肩的人」。躲在箱子后头的，伸手讨饶的，端枪时你只看见一截袖子。
+
+通关后点「游园」，六段三十景，能在没有枪声的园子里慢慢看。拖动画面环顾四周。按 P 看棕褐色的「1860 照片」，按 H 收起题字，停在喜欢的一景。
 
 ## 第一次进园
 
@@ -48,12 +60,19 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 | 动作 | 键鼠 |
 | --- | --- |
 | 行走、加速、越障 | <kbd>WASD</kbd>　<kbd>Shift</kbd>　<kbd>空格</kbd> |
-| 循路、交互、舆图 | <kbd>Q</kbd>　<kbd>E</kbd>　<kbd>Esc</kbd> |
-| 举枪、射击、辅助瞄准 | 右键　左键　按住 <kbd>F</kbd> |
-| 装填、烟幕、蹲伏 | <kbd>R</kbd>　<kbd>G</kbd>　<kbd>C</kbd> |
-| 唤马或上下马、切换视角 | <kbd>X</kbd>　<kbd>V</kbd> |
+| 辨路、收起提示 | <kbd>K</kbd> 或点「辨路」 |
+| 翻舆图、查看物件、下马停步包扎 | <kbd>Esc</kbd> 或 <kbd>M</kbd>　按提示用 <kbd>E</kbd>　按住 <kbd>E</kbd> 三秒 |
+| 掷碎瓷、放烟、藏身 | <kbd>J</kbd>　<kbd>G</kbd>　按住 <kbd>H</kbd> |
+| 举枪、屏息、射击、装填或中断 | 右键　按住 <kbd>F</kbd>　左键　<kbd>R</kbd> |
+| 唤马或上下马、熟路松缰、伏低 | <kbd>X</kbd>　按住 <kbd>Q</kbd>　<kbd>C</kbd> |
+| 让身边的枣红出声、在岸边歇脚 | <kbd>N</kbd>　东湖门岸按 <kbd>U</kbd> |
+| 跪稳或搀扶、护住、转肩 | 按住 <kbd>E</kbd>　按住 <kbd>L</kbd>　护住时按 <kbd>A</kbd> 或 <kbd>D</kbd> |
 
-每个阶段结束会自动存档。网页版与离线版的进度分开保存。换设备或版本前，先到舆图的「设置」里导出存档，之后可以再读入。
+新战役回到宫门时，按住 E 捡起溃兵丢下的鸟枪。全程可以一枪不开。标准难度不会自动回血。迷路时按 K，让顺子认一认脚边的路。还可以翻舆图，也可以在设置中打开引路金线、小地图或安全路段自动行进。交火和潜行时要自己走。
+
+键盘和触屏都可以把「持续动作」改成「点按切换」，点一下保持，再点一次松手。开「声音字幕」能看见附近响动的来向，静音也能用。字幕字号、镜头晃动、闪光、耳鸣和顺子的心里话都能调。设备吃力时，把「画面精度」调为「低配 · 流畅」。更多键鼠与触屏用法见[操作指南](docs/PLAY.md)。
+
+赶路时漏听了话，可暂停到「行程」翻看「方才的话」。完成任务阶段后自动存档。暂停或回战役首页，打开「设置」可导出最近路标。若看到「仅在本页」，务必在关页前导出。第 5 版能读第 2 至 4 版，保留进度，按新规则分配弹药和同伴状态。
 
 <div align="center">
   <a href="https://mygudou.github.io/yuanmingyuan/"><img src="docs/images/cover.jpg" width="100%" alt="圆明三园 · 最后一骑。都说皇上去了热河。可他的马，怎么还拴在桥头？"></a>
@@ -61,7 +80,7 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 
 ## 从源码开始
 
-玩[离线版](https://github.com/mygudou/yuanmingyuan/releases/latest/download/Yuanmingyuan-1860.zip)只要解压并双击 `game.html`。如果你下载的是仓库源码，在项目根目录用 Python 3 构建，无需安装依赖。
+在项目根目录用 Python 3 构建本版，无需安装依赖。
 
 ```sh
 python3 campaign/rebuild.py
@@ -75,8 +94,10 @@ python3 campaign/rebuild.py
 | 想改什么 | 从这里看起 |
 | --- | --- |
 | 园林及其 105 份外置资源 | [园林构建说明](garden/README.md) |
-| 章节、路线与前哨 | [剧情台本](campaign/chronicle.js) · [战役编排](campaign/director.js) · [园路](campaign/outposts.js) |
+| 章节、路线与前哨 | [剧情台本](campaign/chronicle.js) · [战役编排](campaign/director.js) · [前哨](campaign/outposts.js) |
+| 章首、路遇与抢掠 | [路口](campaign/openings.js) · [行人](campaign/encounters.js) · [抢掠动作](campaign/raiders.js) |
 | 枪械与骑乘 | [第一人称枪械](campaign/fps.js) · [枣红](campaign/steed.js) · [双人上马](campaign/mounting.js) |
+| 逐章动作与护驾 | [场景动作](campaign/moments.js) · [划船](campaign/crossing.js) · [护驾](campaign/escort.js) · [手记](campaign/memory.js) |
 | 验证玩法与通关 | [自动操作和测试记录](pace/README.md) |
 
 修改源码后重新构建。以下检查使用 Python 3 和 Node.js。
@@ -84,16 +105,20 @@ python3 campaign/rebuild.py
 ```sh
 python3 campaign/rebuild.py --check
 node campaign/verify.cjs
-node pace/forward.cjs
+node pace/forward.cjs --all
+node pace/guideflow.cjs
 node pace/horsepath.cjs
+node pace/guide.cjs
+node pace/jump.cjs
+python3 tools/check_offline.py
 ```
 
-运行 `python3 tools/release.py` 可以刷新网页资源清单并生成离线压缩包。网页按需载入同一批资源，核对完整游戏的 SHA-256 后才开始运行。离线版和网页版共用战役代码。
+按包核对 13 份交付记录用 `node pace/acceptance.cjs`。重建后若摘要变了，加 `--replay` 在临时目录重新跑，见[复测说明](pace/README.md)。
 
 </details>
 
 ## 创作说明
 
-本作取材于 1860 年英法联军入侵圆明园的历史背景。顺子寻驾、咸丰留园以及相关对白均为虚构。园林场景为游戏中的数字复原。故事含战争、死亡和自尽情节。
+本作取材于 1860 年英法联军入侵圆明园的历史背景。顺子寻驾、咸丰留园以及相关对白均为虚构。园林场景为游戏中的数字复原。故事含战争、死亡和自尽情节。时间线、流散文物与待考数字见[资料说明](docs/redesign/SOURCES.md)。
 
 园林使用 Three.js 渲染。步行动作参考 CMU 动作捕捉数据，部分人物与纹样使用 Tripo、ImageGen 辅助制作。第三方素材的署名及许可见[园林模板末尾](garden/garden.html.in)、[面部网格说明](campaign/NOTICE.txt)、[Apache 2.0](campaign/LICENSE-mediapipe.txt) 和[字体许可](campaign/typography/OFL.txt)。这些许可各自适用于相应组件。

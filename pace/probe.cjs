@@ -4,8 +4,8 @@
 const {BrowserWindow,app}=require('electron');
 const path=require('node:path'),fs=require('node:fs'),crypto=require('node:crypto');
 const file=path.resolve(process.argv[2]||path.join(__dirname,fs.existsSync(path.join(__dirname,'../public/game.html'))?'../public/game.html':'../yuanmingyuan/public/game.html'));
-const mode=process.argv[3]||'field',name=process.argv[4]||'test';
-if(!/^(field|assist|sprint|ride|manual|resume|mixed|fixed|tactical|passage)$/.test(mode)||!/^[A-Za-z0-9_-]+$/.test(name))throw Error('invalid parameters');
+const mode=process.argv[3]||'tactical',name=process.argv[4]||'test';
+if(!/^(field|assist|sprint|ride|manual|resume|mixed|fixed|tactical|stealth|escort|passage)$/.test(mode)||!/^[A-Za-z0-9_-]+$/.test(name))throw Error('invalid parameters');
 const hash=crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const temp=fs.mkdtempSync(path.join(path.resolve('.'),'profile-'));
 

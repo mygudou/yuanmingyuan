@@ -1,0 +1,132 @@
+'use strict';
+// Audit the saved plays, or make a separate set using only the local bundle.
+// The original recordings, the built game and the player's saves are read-only.
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {execFileSync}=require('node:child_process');
+const root=path.resolve(__dirname,'..');
+const replay=process.argv[2]==='--replay';
+assert(process.argv.length===(replay?3:2),'node pace/acceptance.cjs [--replay]');
+const directory=replay?fs.mkdtempSync(path.join(os.tmpdir(),'yuanmingyuan-replay-')):path.join(__dirname,'redesign');
+console.log(replay?'本次复测写到':'核对目录',directory);
+const base={...process.env};
+for(const name of ['SOUND_TEXT','ARCHIVE_CASE','TIMING_GC','LOW','TOGGLE','QUIET_VIEW','HANDSET','COMPANY','THIRD','STAND','SADDLE','STARTS','LEVEL','RESTORE_ALL','PROFILE','PORTRAIT','HORSE_SKIN','DT','INPUTS','REDUCE','EXPOSED','BANK_SECONDS','NO_INNER','SEED','REHEARSAL','TOUCH','UNTIL','LENS_DIR','LENS_DELAY','LENS_MATCH'])delete base[name];
+function run(file,args,flags={}){
+ try{
+   return execFileSync(file,args,{cwd:root,env:{...base,...flags},encoding:'utf8',stdio:['ignore','pipe','pipe']})
+ }catch(err){
+   process.stderr.write((err.stdout||'').slice(-1400)+(err.stderr||'').slice(-1800));
+   throw new Error([file,...args].join(' ')+' 失败')
+ }
+}
+const node=(script,...args)=>run(process.execPath,[script,...args]);
+const routes=['tactical','stealth','escort'];
+const campaigns=[
+ ...routes.map(m=>[m,m,{PROFILE:'1',RESTORE_ALL:'1',COMPANY:'1'}]),
+ ...routes.map(m=>['input-'+m,m,{INPUTS:'1',...(m==='stealth'?{SOUND_TEXT:'1'}:{})}]),
+ ['portrait','tactical',{TOUCH:'1',PORTRAIT:'1',HANDSET:'1',TOGGLE:'1'}],
+ ['rehearsal','escort',{DT:'.078',REHEARSAL:'1'}],
+ ['rate','stealth',{DT:'.016',SEED:'91617'}]
+];
+const horses=['foot','mounted','portrait','ferry'].map(k=>['horse-'+k,'horse-'+k,{}]);
+const records=[...campaigns,...horses];
+const filename=name=>path.join(directory,name+'.json');
+const game=run('python3',['campaign/rebuild.py','--check']).trim();
+console.log(game);
+for(const [file,...args] of [['campaign/verify.cjs'],['pace/forward.cjs','--all'],['pace/guideflow.cjs'],['pace/horsepath.cjs'],['pace/guide.cjs'],['pace/jump.cjs']]){
+ const report=node(file,...args).trim();
+ console.log(file,report.split('\n').filter(s=>/检查通过　24|存档读取|不回血|福海可操作/.test(s)).join('\n')||report.split('\n').at(-1))
+}
+if(replay){
+ console.log(node('pace/offline.cjs','displaycheck').trim());
+ console.log(run(process.execPath,['pace/offline.cjs','displaycheck'],{LOW:'1'}).trim());
+ for(const mode of ['opencheck','roadcheck','inputcheck','loadcheck','comfortcheck','companycheck','talkcheck','bearingcheck','guardcheck','reincheck','fieldcheck','savecheck','archivecheck','tourcheck'])console.log(node('pace/offline.cjs',mode).trim());
+ for(const [name,mode,flags] of records){
+   console.log('复跑',name);
+   const summary=run(process.execPath,['pace/offline.cjs',mode,path.join(directory,name)],flags);
+   fs.writeFileSync(path.join(directory,name+'.log'),summary)
+ }
+ // Only completed recordings are part of the deliverable. Partial updates
+ // are left alongside these local logs to help diagnose a failed run.
+}
+console.log(run('python3',['tools/check_offline.py',...records.map(([name])=>filename(name))]).trim());
+const read=k=>JSON.parse(fs.readFileSync(filename(k),'utf8'));
+const rows=[];
+// A wayside stop has two save stages. A filmed road section may precede
+// either stage or any other objective. These used to coincide in count.
+// journey() builds its arrays in a separate VM. Run flatMap on a local
+// array so strict comparisons with JSON records also share Array.prototype.
+const itinerary=Array.from(require('./route.cjs').journey().events);
+const stations=itinerary.flatMap((e,i)=>e.entry?[[i,1],[i,0]]:[]);
+const crossings=itinerary.flatMap((e,i)=>[
+ ...(e.entry?.crossing?[[i,1]]:[]),...(e.crossing?[[i,0]]:[])
+]);
+assert.equal(stations.length,66);assert.equal(crossings.length,85);
+for(const [name,mode,opts] of campaigns){
+ const r=read(name),{settings:s,end,stats,post,surface}=r;
+ if(opts.SOUND_TEXT)assert.ok(r.hearing?.frames>0&&r.hearing.counts['马嘶']>0,'键鼠潜行未显示马嘶字幕');
+ assert.equal(s.mode,mode);
+ assert.equal(s.runtime,'node-garden');assert.equal(s.difficulty??1,1);
+ assert.equal(s.dt,Number(opts.DT||.04));assert.equal(s.random,Number(opts.SEED||8321));
+ assert.equal(!!r.touch,!!opts.TOUCH);assert.equal(!!r.inputs,!!opts.INPUTS);
+ assert.equal(!!r.touch?.road,!!opts.HANDSET);assert.equal(!!s.toggle,!!opts.TOGGLE);
+ assert.equal(!!r.trial,!!opts.REHEARSAL);assert.equal(!!r.profile,!!opts.PROFILE);
+ assert.equal(!!r.company,!!opts.COMPANY);
+ assert.equal(!!s.low,!!opts.LOW);
+ if(opts.PROFILE){
+   const {all,logicMs,memoryMiB}=r.profile;
+   assert.equal(all.samples,Object.values(logicMs).reduce((n,b)=>n+b.samples,0));
+   assert.ok(all.samples>=end.ticks&&all.p99>=all.p95&&all.p95>=all.median);
+   // Compressed or paged-out heap memory need not still be resident.
+   assert.ok(memoryMiB.peak.rss>0&&memoryMiB.peak.heapUsed>0)
+ }
+ assert.equal(!!r.restored,!!opts.RESTORE_ALL);
+ assert.deepEqual([surface.width,surface.height],opts.PORTRAIT?[390,844]:[1152,704]);
+ assert.ok(r.opening&&r.grooming&&r.looters&&r.strangers&&r.plea&&r.bank);
+ assert.equal(end.chapter,24);assert.equal(end.recall,0xffffff);
+ assert.equal(r.deaths.length,0);assert.equal(r.returns.length,0);
+ assert.equal(r.folios.length,24);assert.equal(r.saves.unique,245);
+ // In portrait the field of view changes where shots are possible.
+ // Compare each chapter against this play's own cumulative counters.
+ assert.equal(r.chapters.length,23);
+ const chapters=[...r.chapters,end];
+ assert.deepEqual(r.folios,chapters.map((e,i)=>e.kills-(chapters[i-1]?.kills||0)),name);
+ assert.deepEqual([post.stops,post.seconds,post.cards,post.journal,post.register,post.slotUnchanged],
+                  [30,1800,17,24,end.register,true]);
+ if(opts.REHEARSAL)assert(r.trial.grip>.4&&r.trial.lowered===0&&r.trial.finishedAt===100);
+ assert.equal(r.skies.length,24);
+ assert.deepEqual(r.resumes,stations,name+' 恢复进度顺序有误');
+ assert.equal(end.totalRounds,60);
+ assert.deepEqual(r.events.filter(e=>e.filmed).map(e=>[e.index,e.leg]),crossings,name+' 过路镜头与交接点不符');
+ if(opts.INPUTS||opts.TOUCH){
+   // Key/mouse delivery and pointer delivery can take different numbers
+   // of frames. They must tell the same story as the matching controller.
+   const other=read(mode);
+   assert.equal(end.moments,other.end.moments,name);
+   assert.equal(end.royal.answers,other.end.royal.answers,name);
+   if(opts.INPUTS)assert.deepEqual(r.folios,other.folios,name);
+   assert.deepEqual(r.epilogue.echoes,other.epilogue.echoes,name)
+ }
+ const details=node('pace/report.cjs',filename(name));
+ if(replay)fs.writeFileSync(path.join(directory,name+'.txt'),details);
+ rows.push({记录:name,步数:end.ticks,士兵:end.appeared,峰值:end.peakMen,开枪:end.shots,击倒:end.kills,最低生命:end.lowHP,
+   福海:+stats.rowing.toFixed(2),重逢:+stats.reunion.toFixed(2),总秒数:+(end.play+end.cinema).toFixed(2)})
+}
+const baseRuns=routes.map(read);
+for(const index of [9,14,19,22]){
+ const outcomes=new Set(baseRuns.map(r=>r.end.moments[index]));
+ assert.equal(outcomes.size,index===22?3:2,'未覆盖第 '+(index+1)+' 章的不同选择')
+}
+assert.equal(new Set(baseRuns.map(r=>r.epilogue.echoes.at(-1)[1])).size,3);
+assert.equal(new Set(baseRuns.map(r=>r.epilogue.echoes.find(v=>v[0]==='门外')[1])).size,2);
+console.log('每章记下的人数与本轮实数一致。键鼠和触屏复现了各自的选择与片尾。福海、伸手和腰牌分别两种结果，宫门三种回答。');
+console.table(rows);
+for(const [name] of horses){
+ const r=read(name);
+ assert.equal(name,'horse-'+r.scenario);
+ assert.ok(r.post&&r.seen&&r.released&&r.resumed&&r.recalls>=1&&r.maxDelta<1);
+ assert.equal(r.cycles,r.scenario==='foot'?2:3);
+ if(r.scenario==='ferry')assert.ok(r.shoreInput&&r.sent&&r.boated&&r.landed);
+ if(r.scenario==='portrait')assert.deepEqual([r.surface.width,r.surface.height],[390,844])
+}
+console.log('同一游戏包，9 次完整通关和 4 次马匹专项通过。');

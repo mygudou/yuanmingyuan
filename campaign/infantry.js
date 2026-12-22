@@ -276,8 +276,8 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
       neck.position.z+=.028;
       branch(4,3);
       head.position.x-=.009*(1-run);
-      head.rotation.set(.079+.052*run-.86*pitch+.39*load+.117*cover+.046*kick-.19*flinch+.21*buckle-.225*stun+.26*fall-.129*land,
-        .025*sin(phase*.23)-.05*draw-.17*load+hitSide*(.24*twist+.14*fall),
+      head.rotation.set(.079+(reaction?.work?.gaze||0)+.052*run-.86*pitch+.39*load+.117*cover+.046*kick-.19*flinch+.21*buckle-.225*stun+.26*fall-.129*land,
+        (reaction?.work?.yaw||0)+.025*sin(phase*.23)-.05*draw-.17*load+hitSide*(.24*twist+.14*fall),
         .178-.134*run-.105*kneel+hitSide*(.22*flinch+.18*fall),'YXZ');
       // Butt seated at the right collarbone, gun clear of face and belt during reload.
       const gunY=chest.position.y+.079+.043*sight-.18*run-.105*cover-.113*kneel-.039*load-.023*buckle-.125*fall;
@@ -287,6 +287,7 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
       barrel.rotation.set(muzzlePitch-.32*flinch+.46*buckle+.43*fall,
         .018+.43*run-.126*draw+.42*kneel-.136*thrust+side*.79*fall+hitSide*.24*twist,
         -.046-.25*run-.56*load-.23*draw+.13*stun+hitSide*(.31*flinch-.53*fall),'YXZ');
+      reaction?.work?.(barrel);
       // IK contacts: front hand cradles the fore-end; trigger hand works the lock.
       for(let i=0;i<2;i++){
         const n=i?8:5;
@@ -310,7 +311,25 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
           h.quaternion.slerp(roll,free);
           bend.lerp(loose.set(flank*.57,.07,-.74),free);
         }
+        if(reaction?.plead){
+          // He has already let the musket fall. On his back, local +Z
+          // lifts the palms away from the ground and into the light.
+          const f=i?-1:1,w=reaction.plead;
+          wrist.set(.302*f,1.24+.135*w,.11+.372*w);
+          bend.set(f*.69,-.47,-.31);
+          roll.setFromEuler(dropEuler.set(.35+w*.58,-f*.62,.28*f));
+          h.quaternion.copy(roll)
+        }
+        const job=reaction?.work;
+        if(job?.hands){
+          const side=i?-1:1;
+          job.hands(side,wrist);
+          bend.set(.73*side,-.91,-.29);
+          h.quaternion.copy(origHand[i]);
+          h.rotateX(.33);h.rotateZ(-side*.93)
+        }
         solve(n,wrist,bend);
+        if(job?.contact)job.contact(i?-1:1,h.position);
       }
       if(free>0){
         barrel.position.lerp(loose.set(hitSide*.363,.963,-.189),free);

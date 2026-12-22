@@ -1,10 +1,33 @@
 // 185 · 大水法临时行殿。复用原角色的足部、手腕和上身约束。
 // 殿内 +Z 出门，+X 在观者右手；柱与门扇留在原接驾点两侧。
-function createThrone(T,layer,nav,king,path){
+// The prologue, the memory of the cup and the reunion furnish the same
+// room. Only immutable meshes, maps and materials are shared. Each scene
+// receives its own transforms, shadows, lights and cast.
+function makeHallFittings(T,options){
+  let model,work;
+  function advance(){
+    if(!model){
+      model=new T.Group();
+      work=buildThroneHall(T,model,options.vis===0)
+    }
+    if(work&&work.next().done)work=null;
+    return !work
+  }
+  function furnish(hall,lights=hall){
+    // The prologue needs the entire room before its first frame.
+    while(!advance()){}
+    for(const item of model.children)(item.isLight?lights:hall).add(item.clone())
+  }
+  furnish.advance=advance;return furnish
+}
+function createThrone(T,layer,nav,king,path,furnish,local=false){
   const {min,max,sin,cos,PI,atan2,hypot}=Math,vec=(...a)=>new T.Vector3(...a);
   const mix=(a,b,u)=>a+(b-a)*u;
   const smooth=(u,a=0,b=1)=>{u=min(1,max(0,(u-a)/(b-a)));return u*u*(3-2*u)};
   const hall=new T.Group();hall.name='大水法 · 临时行殿';hall.visible=false;layer.add(hall);
+  // In play the two lamps live in a separate pass. The audience and
+  // prologue have their own lighting and retain the original fixture tree.
+  const lamps=local?new T.Group():hall;
   const root=king.root,body=root.children[0],data=body.userData;
   const stepX=1.05,stepZ=.86,safeX=.807,safeZ=-.866;
   const temp=vec(),eye=vec(),at=vec(),down=vec(0,-1,0),q=new T.Quaternion();
@@ -99,6 +122,20 @@ function createThrone(T,layer,nav,king,path){
     const f=support.tools?.[i]?.mesh?.morphTargetInfluences;
     if(f){f[4]=0;f[3]=mix(.46,.018,v)}
   };
+  function furnishOnce(){
+    if(!built){furnish(hall,lamps);expression=throneExpression(T,head);built=true}
+  }
+  // Set out the empty court incrementally. The shared cast only acts
+  // after the hand touches the cup, including a fast arrival or a reload.
+  let assembly=null;
+  function seatNext(){
+    if(extras)return true;
+    if(!built){if(furnish.advance())furnishOnce();return false}
+    assembly??=throneCourt(T,hall);
+    const step=assembly.next();
+    if(step.done){extras=step.value;assembly=null}
+    return !!extras
+  }
   function update(task,taken,clock,interact,p){
     live=task?.obj==='royal'&&!taken;
     hall.visible=live;
@@ -107,14 +144,16 @@ function createThrone(T,layer,nav,king,path){
       flashback=explicit=autoStart=null;expression?.(null);
       return
     }
-    if(!built){buildThroneHall(T,hall);expression=throneExpression(T,head);built=true}
+    furnishOnce();
     if(taskRef!==task){
       taskRef=task;autoStart=null;
       const prev=path[task.i-1]||[task.x,task.z+1];
       facing=atan2(prev[0]-task.x,prev[1]-task.z);c=cos(facing);s=sin(facing);
       hall.position.set(task.x-c*stepX-s*stepZ,nav.floor(task.x,task.z),task.z+s*stepX-c*stepZ);
-      hall.rotation.y=facing;hall.updateMatrixWorld(true)
+      hall.rotation.y=facing;hall.updateMatrixWorld(true);
+      if(local){lamps.position.copy(hall.position);lamps.rotation.copy(hall.rotation)}
     }
+    if(task.performed)cower=shielding=0;
     time=clock;action=interact||0;
     bearing=atan2(p.x-task.x,p.z-task.z)
   }
@@ -125,7 +164,7 @@ function createThrone(T,layer,nav,king,path){
       if(live)pose();return
     }
     if(!live)return;
-    if(!extras)extras=throneCourt(T,hall);
+    while(!seatNext()){}
     flashback=min(1,max(0,u));pose()
   }
   function react(u){explicit=u==null?null:min(1,max(0,u))}
@@ -202,7 +241,7 @@ function createThrone(T,layer,nav,king,path){
     cam.userData.lens=cam.fov;cam.updateProjectionMatrix();cam.updateMatrixWorld(true);
     return true
   }
-  return {update,pose,view,react,court,hall,get extras(){return extras},get active(){return live}}
+  return {update,pose,view,react,court,seatNext,hall,lamps,get extras(){return extras},get active(){return live}}
 }
 // 原模型有独立开口、嘴圆、提颊、眨眼和抬眉形变。这里只驱动这一个实例。
 function throneExpression(T,head){
@@ -663,10 +702,10 @@ function regaliaFinish(T,head){
   const chain=new T.Mesh(g,m);chain.name='珍珠领扣';chain.castShadow=chain.receiveShadow=true;collar.add(chain);sphere.dispose()
 }
 
-function throneCourt(T,hall){
+function* throneCourt(T,hall){
   const {sin,cos,PI,min,max}=Math,V=(...a)=>new T.Vector3(...a);
   const smooth=(x,a,b)=>{x=min(1,max(0,(x-a)/(b-a)));return x*x*(3-2*x)};
-  const group=new T.Group();group.name='回忆 · 御前班列';hall.add(group);
+  const group=new T.Group();group.name='回忆 · 御前班列';group.visible=false;hall.add(group);
   const officers=[],temp=V(),aim=V(),pose=(unit,t)=>unit.pose({time:t,dt:.026,phase:0,speed:0});
   const palm=new T.Quaternion(),down=V(0,-1,0);
   const shade=hall.children.find(item=>item.isMesh&&item.material?.isMeshBasicMaterial)?.material;
@@ -695,11 +734,11 @@ function throneCourt(T,hall){
         hand.quaternion.copy(palm);hand.rotateY(s*(.72+row.cross*.22));
         const f=support.tools?.[i]?.mesh?.morphTargetInfluences;if(f)f[4]=.602+.132*s*row.cross
       };
-      officers.push(row)
+      officers.push(row);yield
     }
   }
-  const hero=actor('player',.042,1.896,PI,25,12,2);
-  const guard=actor('duty',-.38,1.40,1.018,46,2934,2);
+  const hero=actor('player',.042,1.896,PI,25,12,2);yield;
+  const guard=actor('duty',-.38,1.40,1.018,46,2934,2);yield;
   const actShun=shootShun(T,hero);
   let hit=0,brace=0;
   hero.g.userData.storyFoot=(sign,leg,pole)=>{
@@ -765,7 +804,7 @@ function throneCourt(T,hall){
 }
 // 金漆雕龙宝座、围屏和帷殿。静态构件按材质烘成批次，纹样只绘制一次。
 
-function buildThroneHall(T,hall){
+function* buildThroneHall(T,hall,light){
   const {sin,cos,PI,abs,max,min}=Math,tau=2*PI,V=(...a)=>new T.Vector3(...a);
   const gold=0xe3a357,mid=0x975021,glint=0xf7cd82,root=0x70370f,shadow=0x431807;
   const red=0x671d13,lacquer=0x952c1d,teal=0x123c3b,green=0x1b615a,ink=0x17120f;
@@ -813,9 +852,20 @@ function buildThroneHall(T,hall){
       mesh.castShadow=true;mesh.receiveShadow=true;hall.add(mesh)
     })
   }
-  function textile(w,h,draw){
-    const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
-    const ctx=canvas.getContext('2d');draw(ctx,w,h);
+  // Keep long brush strokes in order even when the player arrives on
+  // horseback or re-enters midway through the first chapter.
+  function finishDrawing(steps){
+    for(;;){const part=steps.next();if(part.done)return part.value}
+  }
+  function textile(...args){return finishDrawing(weave(...args))}
+  function* weave(w,h,draw){
+    // Keep every sample of the carved dragon: it also drives the relief.
+    const ratio=light&&w*h>240000&&!(w===1280&&h===1280)?.5:1;
+    const canvas=document.createElement('canvas');canvas.width=w*ratio;canvas.height=h*ratio;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    ctx.scale(ratio,ratio);
+    const work=draw(ctx,w,h);
+    if(work?.next)yield* work;
     const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
     return map
   }
@@ -867,11 +917,29 @@ function buildThroneHall(T,hall){
   function carve(canvas,depth=.0017){
     const mat=new T.MeshStandardMaterial({map:canvas,bumpMap:canvas,bumpScale:depth});gild(mat);return mat
   }
-  function aging(g,w,h,f=1){
-    const b=g.getImageData(0,0,w,h),a=b.data;
-    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-      const i=(y*w+x)*4,t=1+f*((rn()-.5)*.17+.029*sin(y*.84)+.023*sin(.51*x)+.032*sin(.13*x+.17*y)+.062*sin(.036*x+.73*sin(.042*y))*sin(.021*y));
-      for(let j=0;j<3;j++)a[i+j]*=t
+  function aging(...args){finishDrawing(grain(...args))}
+  function* grain(g,w,h,f=1){
+    // Evaluate sin(x+y) by rows. Keep grain order and the same colour
+    // transform without five transcendental operations for each pixel.
+    const step=w/g.canvas.width;
+    w=g.canvas.width;h=g.canvas.height;
+    const b=g.getImageData(0,0,w,h),a=b.data,thread=new Float64Array(5*w);
+    for(let i=0;i<w;i++){
+      const x=i*step;
+      thread[i]=.023*sin(.51*x);
+      thread[i+w]=sin(.13*x);thread[i+2*w]=cos(.13*x);
+      thread[i+3*w]=sin(.036*x);thread[i+4*w]=cos(.036*x)
+    }
+    let offset=0;
+    for(let j=0;j<h;j++){
+      if(j%112===0)yield;
+      const y=j*step,base=.029*sin(y*.84),bend=.73*sin(.042*y),cross=.062*sin(.021*y);
+      const a1=.032*cos(.17*y),a2=.032*sin(.17*y),b1=cross*cos(bend),b2=cross*sin(bend);
+      for(let x=0;x<w;x++,offset+=4){
+        const line=a1*thread[x+w]+a2*thread[x+2*w],weft=b1*thread[x+3*w]+b2*thread[x+4*w];
+        const t=1+f*((rn()-.5)*.17+base+thread[x]+line+weft);
+        a[offset]*=t;a[offset+1]*=t;a[offset+2]*=t
+      }
     }
     g.putImageData(b,0,0)
   }
@@ -893,7 +961,7 @@ function buildThroneHall(T,hall){
     }
     g.restore()
   }
-  const rug=textile(2560,1840,(g,w,h)=>{
+  const rug=yield* weave(2560,1840,function*(g,w,h){
     const f=g.createRadialGradient(w*.46,h*.58,180,w*.53,h*.42,1540);
     f.addColorStop(0,'#761a1b');f.addColorStop(.39,'#5c1818');f.addColorStop(.81,'#270f11');f.addColorStop(1,'#140a07');
     g.fillStyle=f;g.fillRect(0,0,w,h);
@@ -939,10 +1007,11 @@ function buildThroneHall(T,hall){
       g.fillStyle=j%2?'#d0a67318':'#13080b2f';g.fillRect(x,y,1+rn()*9,2)
     }
     g.fillStyle='#15060542';g.fillRect(0,0,w,h);
-    aging(g,w,h,2)
+    yield* grain(g,w,h,2)
   });
+  yield;
   cube(1,0x30201e,0,-.052,0,6.94,.128,4.96);
-  panel(rug,0,.016,0,6.66,4.78,-PI/2,0,{bumpMap:rug,bumpScale:.003,roughness:1});
+  panel(rug,0,.016,0,6.66,4.78,-PI/2,0,{bumpMap:rug,bumpScale:.003,roughness:1}).name='行殿 · 朱毯';
   // 围屏上方露出的一线阴刻棂花。
   const lintel=textile(1024,512,(g,w,h)=>{
     g.fillStyle=grad(g,0,0,0,h,'#100d0a','#411309','#170907');g.fillRect(0,0,w,h);
@@ -964,7 +1033,8 @@ function buildThroneHall(T,hall){
     for(const s of [-1,1])cube(0,root,x+s*.04,3.34,0,.01,.023,4.71)
   }
   // 七扇青绿山水屏，连景分绘；石青、松石、赭石之间留出雾气。
-  const screen=textile(3584,1536,(g,w,h)=>{
+  yield;
+  const screen=yield* weave(3584,1536,function*(g,w,h){
     g.fillStyle=grad(g,0,0,0,h,'#092125','#183a3c','#55645a','#a0926b','#253f3b','#051719');g.fillRect(0,0,w,h);
     g.lineWidth=1.3;
     for(let i=0;i<360;i++){
@@ -973,6 +1043,7 @@ function buildThroneHall(T,hall){
       cloud(g,x,y,1+rn()*1.5);
     }
     for(let i=0;i<8;i++){
+      yield;
       let x=0,y0=390+i*137,gnd=[];
       const peaks=[0,1,2,3,4,5].map(()=>[rn()*w,70+rn()*270,70+140*rn()]);
       for(;x<=w+8;x+=2){
@@ -987,6 +1058,7 @@ function buildThroneHall(T,hall){
       g.strokeStyle='#c6a865b0';g.lineWidth=1.65;g.stroke();
       g.save();g.clip();
       for(let j=0;j<1800;j++){
+        if(j%600===0)yield;
         const x=rn()*w,y=gnd[x/2|0]+rn()*240-24,l=10+rn()*91,a=rn()*40-20;
         g.beginPath();g.moveTo(x,y);g.bezierCurveTo(x-a*.4,y+10,x+a+6,y+l*.7,x+a,y+l);
         g.lineWidth=.7+1.9*rn();g.strokeStyle=j%3?'#e8c88835':'#050b112f';g.stroke()
@@ -1016,14 +1088,16 @@ function buildThroneHall(T,hall){
       const f=g.createRadialGradient(256,600,26,256,603,900);f.addColorStop(0,'#00000004');f.addColorStop(1,'#0d0707cc');g.fillStyle=f;g.fillRect(0,0,512,h);
       g.restore()
     }
-    aging(g,w,h,.69)
+    yield* grain(g,w,h,.69)
   });
+  yield;
   const topDecor=textile(800,184,(g,w,h)=>{
     g.fillStyle=grad(g,0,0,0,h,'#170b09','#632c10','#1d0f08');g.fillRect(0,0,w,h);
     for(let i=0;i<5;i++){curl(g,80+i*160,92,1.5,i%2?PI:0)}
     border(g,w,h,4,21,'#c58c46');aging(g,w,h)
   });
   for(let i=-3;i<=3;i++){
+    yield;
     const x=.764*i,y=2.79-.053*i*i;
     cube(1,0x351313,x,y/2,-1.846,.77,y,.13);
     const piece=screen.clone();piece.repeat.set(1/7,1);piece.offset.set((i+3)/7,0);piece.needsUpdate=true;
@@ -1142,6 +1216,7 @@ function buildThroneHall(T,hall){
     }
     g.restore()
   }
+  yield;
   const barMap=textile(1536,208,(g,w,h)=>{
     g.fillStyle=grad(g,0,0,0,h,'#201006','#6d3515','#3f1a09','#612807','#160903');g.fillRect(0,0,w,h);
     for(let j=-1;j<4;j++){
@@ -1234,6 +1309,7 @@ function buildThroneHall(T,hall){
     panel(keyline,.743*s,.565,.051,.88,.036,0,PI/2*s)
   }
   // 朱红暗花织锦坐褥
+  yield;
   const silk=textile(1024,512,(g,w,h)=>{
     g.fillStyle=grad(g,0,0,0,h,'#2f0d07','#541610','#842d16','#bc5926');g.fillRect(0,0,w,h);
     g.globalAlpha=.47;
@@ -1245,6 +1321,7 @@ function buildThroneHall(T,hall){
   panel(scat,0,.671,.087,1.201,.724,-PI/2);panel(scat,0,.635,.457,1.21,.071);
   for(const y of [.606,.664])rod(0,mid,[-.605,y,.458],[.605,y,.458],.006);
   // 冠帽之下留出正中雕龙板，与两厢相接，正面中心高1.137米
+  yield;
   const dragon=textile(1280,1280,(g,w,h)=>{
     if(window.yuanDragon&&window.yuanDragon.naturalWidth){g.drawImage(window.yuanDragon,0,0,w,h);return}
     g.fillStyle=grad(g,0,0,w,h,'#8f5b29','#32160b','#391b0a','#804718');g.fillRect(0,0,w,h);
@@ -1265,6 +1342,7 @@ function buildThroneHall(T,hall){
   const values=dragon.image.getContext("2d").getImageData(0,0,1280,1280).data;
   const points=relief.getAttribute("position");
   for(let r=0;r<=201;r++)for(let c=0;c<=201;c++){
+    if(!c&&r%61===0)yield;
     const x=Math.round(5+1269*c/201),y=Math.round(5+1269*r/201);
     let lum=0;
     for(let j=-4;j<=4;j+=2)for(let i=-4;i<=4;i+=2){
@@ -1286,6 +1364,7 @@ function buildThroneHall(T,hall){
     ribbon(keyline,0,1.133+s*.505,-.215,1.027,.026)
   }
   // 随形镶刻的抹角翼板，自压板前缘勾出阴阳线脚。
+  yield;
   const sideMap=textile(512,1280,(g,w,h)=>{
     g.drawImage(dragon.image,0,622,352,628,0,h/2,w,h/2);
     g.save();g.translate(w,0);g.scale(-1,1);g.drawImage(dragon.image,925,0,355,640,0,0,w,h/2);g.restore()
@@ -1318,6 +1397,7 @@ function buildThroneHall(T,hall){
       scroll(pp,t=>r*d*(1-.78*t),1,1,20,k)
     }
   }
+  yield;
   const crestMap=textile(1700,384,(g,w,h)=>{
     for(let i=0;i<2;i++){
       g.save();g.translate(i*w,0);g.scale(i?-1:1,1);
@@ -1337,6 +1417,7 @@ function buildThroneHall(T,hall){
   const cap=[[0,1.848],[.065,1.842],[.114,1.825],[.147,1.8],[.212,1.802],[.236,1.783],[.249,1.749],[.339,1.745],[.376,1.72],[.39,1.703],[.454,1.706],[.513,1.705],[.551,1.675],[.556,1.641]];
   plaque([...cap,...cap.slice(1).reverse().map(([x,y])=>[-x,y])],.091,[-.562,1.636,1.124,.22],crest,0,0,-.343);
   for(const s of [-1,1]){
+    yield;
     const mirrored=(p,z0)=>p.map(([x,y,z=z0])=>[s*x,y,z]);
     const leaf=[[.538,.622],[.538,1.647],[.585,1.601],[.593,1.543],[.628,1.5],[.642,1.459],[.678,1.434],[.744,1.43],[.757,1.401],[.737,1.354],[.739,.622]];
     plaque(leaf.map(([x,y])=>[x*s,y]),.097,[s*.54,.615,s*.22,1.026],facing,0,0,-.336);
@@ -1412,6 +1493,7 @@ function buildThroneHall(T,hall){
   ribbon(rolled,0,.116,.903,.96,.048);
   panel(scat,0,.189,.732,.96,.33,-PI/2);
   for(const x of [-.488,.488])panel(rolled,x,.116,.732,.332,.05,0,Math.sign(x)*.5*PI);
+  yield;
   const shade=textile(512,256,(g,w,h)=>{
     g.fillStyle=grad(g,0,0,0,h,'#100603f2','#130704aa','#10040348','#1b070900');g.fillRect(0,0,w,h);
     g.fillStyle=grad(g,0,0,w,0,'#110807d9','#1406030c','#14060302','#1406030c','#110807d9');g.fillRect(0,0,w,h)
@@ -1471,5 +1553,6 @@ function buildThroneHall(T,hall){
   const key=new T.PointLight(0xffe4c7,7.48,7.8,2),rim=new T.PointLight(0xffc893,3.4,5.1,2);
   key.position.set(1.703,2.104,1.167);rim.position.set(-1.42,2.311,-.802);
   key.name='帘外柔光';rim.name='灯火轮廓光';hall.add(key,rim);
+  yield;
   batch();boxGeo.dispose();ballGeo.dispose();cyl.dispose()
 }

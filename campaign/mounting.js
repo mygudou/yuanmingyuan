@@ -1,4 +1,42 @@
+// Both sets of reins are indexed, tightly packed strips. Compute the same
+// area-weighted normals directly in their existing attributes. Never patch
+// Three.js, shared tack, or a model with a different vertex layout.
+function fitMovingReins(root){
+  for(const name of ['缰绳','御马 · 活缰']){
+    const geo=root.getObjectByName(name)?.geometry;
+    if(!geo?.index||geo.attributes.position.itemSize!==3||geo.attributes.position.isInterleavedBufferAttribute)continue;
+    if(!geo.attributes.normal)geo.computeVertexNormals();
+    const {position,normal}=geo.attributes;
+    if(normal.itemSize!==3||normal.isInterleavedBufferAttribute||normal.count!==position.count)continue;
+    const indices=geo.index.array,v=position.array,n=normal.array;
+    geo.computeVertexNormals=function reinNormals(){
+      n.fill(0);
+      for(let i=0;i<indices.length;i+=3){
+        const a=indices[i]*3,b=indices[i+1]*3,c=indices[i+2]*3;
+        const u=v[c]-v[b],w=v[c+1]-v[b+1],s=v[c+2]-v[b+2];
+        const x=v[a]-v[b],y=v[a+1]-v[b+1],z=v[a+2]-v[b+2];
+        const nx=w*z-s*y,ny=s*x-u*z,nz=u*y-w*x;
+        n[a]+=nx;n[a+1]+=ny;n[a+2]+=nz;
+        n[b]+=nx;n[b+1]+=ny;n[b+2]+=nz;
+        n[c]+=nx;n[c+1]+=ny;n[c+2]+=nz
+      }
+      for(let i=0;i<n.length;i+=3){
+        const x=n[i],y=n[i+1],z=n[i+2],s=1/(Math.sqrt(x*x+y*y+z*z)||1);
+        n[i]=x*s;n[i+1]=y*s;n[i+2]=z*s
+      }
+      normal.needsUpdate=true
+    }
+  }
+}
+
 // 御马共骑。+Z 朝向马头。衣服和双臂均由原角色骨骼驱动。
+// The roof ray misses low walls and door frames. Check the same column
+// volume as the walking camera, including the middle of the approach.
+function storyMountRoom(nav,target,eye){
+  const back=target.clone().sub(eye),d=back.length();
+  return d>.001?nav.cameraLimit(target,back.normalize(),d):d
+}
+
 function createPillionMount(T,nav,horse,rider,passenger,sound){
   const {min,max,sin,cos,hypot,atan2,PI,abs,exp}=Math;
   const v=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
@@ -10,6 +48,10 @@ function createPillionMount(T,nav,horse,rider,passenger,sound){
   const body=passenger.root.children[0],data=body.userData,front=rider.g.userData;
   const positive=v(),result=v(),knee=v(),anchor=v(),eye=v(),point=v(),rot=new T.Quaternion();
   const S=.101,B=-.327,rideY=.027,period=5.25;
+  let mood=null;
+  // A supported elbow, a kneel and the ride use the same wrist solver.
+  // A partial pose must not leak undefined angles during the handover.
+  const restingHands={guard:false,side:0,point:0,clasp:.54,reload:0,tremor:0,slack:0,cough:0,strength:1};
   let path,side=1,len=0,walk=0,span=0,initial=0,last=0,walkMark=0,frame=null,contacts=null;
   const kit=new T.Group();kit.name='御马 · 双座鞍桥';horse.body.add(kit);kit.visible=false;
   const tan=new T.MeshStandardMaterial({color:0x6e3820,roughness:.79});
@@ -174,6 +216,7 @@ function createPillionMount(T,nav,horse,rider,passenger,sound){
     }
   }
   let pace=0,phase=0,cycle=0,velocity=0,inSaddle=false;
+  fitMovingReins(horse.g);
   const baseHorse=horse.pose;
   horse.pose=function(dt,speed,time,options){
     // 原马匹的足迹和落蹄相位保持原样。骑乘者随马背起伏产生反向缓冲。
@@ -217,7 +260,16 @@ function createPillionMount(T,nav,horse,rider,passenger,sound){
     const delta=eye.sub(anchor),distance=delta.length();
     const limit=nav.cameraReach(anchor,point.copy(delta).add(anchor));
     const actual=max(.45,min(distance,limit));
-    cam.position.copy(anchor).addScaledVector(delta,actual/distance);cam.lookAt(anchor);
+    cam.position.copy(anchor).addScaledVector(delta,actual/distance);
+    // The mounted pair can come off on a bank much steeper than the horse
+    // itself can stand on. cameraReach only includes walls, not the hillside.
+    for(let j=1;j<=8;j++){
+      const f=j/8;
+      point.copy(anchor).lerp(cam.position,f);
+      const y=nav.floor(point.x,point.z,p.y);
+      if(Number.isFinite(y)&&y+.32>point.y)cam.position.y+=(y+.32-point.y)/f
+    }
+    cam.lookAt(anchor);
     const lens=2*180/PI*Math.atan(Math.tan((42-4*u)*PI/360)/wide*min(1.56,distance/actual));
     cam.fov=lens;cam.userData.lens=lens;cam.updateProjectionMatrix();cam.updateMatrixWorld(true)
   }
@@ -255,8 +307,47 @@ function createPillionMount(T,nav,horse,rider,passenger,sound){
     if(driver)pole.lerp(result.set(side*.95,-.47,-.11),f.clasp);
     else pole.lerp(result.set(side*.791,-.513,-.27),f.clasp)
   }
+  // A single point on the saddle ties the loose wrist, the hand that
+  // catches it and the belt together, including while the horse shifts.
+  const wrist=v();
+  function brace(driver,arm,pole,belt){
+    const take=smooth(belt,.03,.37),draw=smooth(belt,.39,.86);
+    const jitter=(1-draw)*mood.tremor;
+    wrist.set(-.363+.115*draw+2*jitter,.055+.094*draw+jitter,.003+.057*draw);
+    if(driver){
+      wrist.x-=.073+.043*sin(take*PI);
+      wrist.y+=.065+.103*sin(take*PI)+.98;
+      wrist.z+=.093-S;
+      target(arm,wrist,take);
+      pole.lerp(result.set(-.56,.09,.92),take)
+    }else{
+      local(positive,wrist.x,wrist.y,wrist.z);
+      target(arm,positive,1);
+      pole.set(-.83,-.62,-.45)
+    }
+  }
+  function braceGrip(driver,hand,support,i,belt){
+    const take=smooth(belt,.03,.37),lock=smooth(belt,.26,.47);
+    const fingers=support.tools[i]?.mesh?.morphTargetInfluences;
+    if(fingers){
+      fingers.fill(0);fingers[4]=driver?.63*lock:.16+.65*smooth(belt,.42,.92)
+    }else hand.userData.grasp?.(lock>.5?2:0);
+    if(driver)positive.set(.164,-.714,-1);
+    else positive.set(.19,-.43+.397*lock,1);
+    hand.quaternion.slerp(contact.setFromUnitVectors(down,positive.normalize()),driver?take:1)
+  }
   front.storyHold=(s,arm,pole)=>{
-    if(!frame)return hold?.(s,arm,pole);
+    if(!frame){
+      hold?.(s,arm,pole);
+      if(mood?.belt!=null&&s===-1)return brace(true,arm,pole,mood.belt);
+      if(mood?.bridging&&mood.bend>0&&s===1){
+        arm.wrist.lerp(result.set(.182,1.579,-.238),Math.min(1,mood.bend));
+        pole.lerp(result.set(.77,-.46,-.68),Math.min(1,mood.bend))
+      }else if(mood?.guard&&s===-(Math.sign(mood.side)||-1)){
+        arm.wrist.lerp(result.set(.27*s,1.14,-.145),mood.weak?.94:.69)
+      }
+      return
+    }
     // 摘下一手的缰绳，不再把持枪动作带进扶人上马的镜头。
     const weight=hump(frame.t,-.671,.01,2.165,3.327);
     if(s===side){
@@ -265,6 +356,10 @@ function createPillionMount(T,nav,horse,rider,passenger,sound){
     }else arm.wrist.lerp(result.set(-.092*side,1.189,.333),weight)
   };
   front.storyGrip=(s,hand,support,i)=>{
+    if(!frame&&mood?.belt!=null&&s===-1)return braceGrip(true,hand,support,i,mood.belt);
+    if(!frame&&mood?.bridging&&mood.bend>0&&s===1){
+      positive.set(.131,-.42,-.858).normalize();hand.quaternion.slerp(contact.setFromUnitVectors(down,positive),Math.min(1,mood.bend));return
+    }
     if(!frame)return grip?.(s,hand,support,i);
     if(s===side&&frame.clasp)clasp(true,rider.g,hand,support,i,frame.clasp)
   };
@@ -279,7 +374,15 @@ function createPillionMount(T,nav,horse,rider,passenger,sound){
     if(!latch)return;
     const low=near?.225*(1-smooth(t,1.2,2.12)):0;
     const stirrup=f.seat-.649-low;
-    if(near){
+    if(f.step&&near){
+      const a=f.step,plant=smooth(t,.22,1.04),away=smooth(t,2.14,2.98);
+      const x=side*mix(mix(.892,.77,plant),.385,away);
+      const y=mix(mix(f.heel+.087,a.back+.087,plant)+.127*sin(PI*plant),f.seat-.649,away);
+      const z=mix(a.z-.427+.49*plant,-.27,away);
+      local(positive,x,y+.147*sin(PI*away),z);
+      leg.roll=mix(leg.roll,-.186*sin(PI*plant)-.072*away,latch);
+      leg.yaw=mix(leg.yaw,(.69*(1-away)+.22*away)*s,latch)
+    }else if(near){
       // 踩镫时先抬膝，靴尖从铜环后方穿入，脚掌固定在踏板上。
       const bend=smooth(t,.36,1.044),slip=smooth(t,.827,1.094);
       const x=side*(mix(.72,.385,bend)+.18*low),y=mix(f.heel+.087,stirrup,smooth(t,.36,.954))+.025*peak(t,.881,.135);
@@ -291,9 +394,9 @@ function createPillionMount(T,nav,horse,rider,passenger,sound){
     }else{
       // 右脚从地面蹬离，在马臀和后鞍桥上方划弧，之后再落入对侧马镫。
       const spring=smooth(t,1.241,2.679),swing=smooth(t,2.369,3.19),drop=smooth(t,2.917,3.536);
-      const x=side*(.587+.035*peak(t,1.826,.375)-.065*spring-.981*swing+.077*drop);
+      const x=side*((f.step?mix(1.132,.587,spring):.587)+.035*peak(t,1.826,.375)-.065*spring-.981*swing+.077*drop);
       const y=mix(f.heel+.087,f.seat+.081,spring)+.039*sin(PI*swing)-.73*drop-.112*peak(t,2.298,.241);
-      const z=-.556-.449*smooth(t,1.25,2.376)-.083*peak(t,2.626,.291)+.736*smooth(t,2.895,3.603);
+      const z=(f.step?mix(f.step.z-.604,-.556,spring):-.556)-.449*smooth(t,1.25,2.376)-.083*peak(t,2.626,.291)+.736*smooth(t,2.895,3.603);
       local(positive,x,y,z);
       leg.roll=mix(leg.roll,1.46*hump(t,1.173,1.916,2.898,3.532)-.076*drop,latch);
       leg.yaw=mix(leg.yaw,s*(.09+.236*sin(PI*swing)+.17*drop),latch)
@@ -315,19 +418,42 @@ function createPillionMount(T,nav,horse,rider,passenger,sound){
     pole.lerp(knee,latch)
   };
   data.storyHold=(s,arm,pole)=>{
-    const f=contacts;if(!f)return;
+    const f=contacts;
+    if(!f){
+      if(mood?.offered&&s===1)arm.wrist.lerp(result.set(.11,1.18,.56),.93*mood.offered);
+      if(mood?.support&&s===mood.armSide)arm.wrist.lerp(result.set(.38*s,1.39,.17),.92);
+      return
+    }
+    if(!frame&&mood?.belt!=null&&s===-1)return brace(false,arm,pole,mood.belt);
     const t=f.t,near=s===side,lock=smooth(t,near?1.981:-.274,near?2.723:.482);
     const slide=near?smooth(t,1.98,2.956):smooth(t,1.754,3.363);
     // 近手离开顺子的掌心后扶腰。远手从后鞍过渡到顺子腰带侧面。
     local(positive,mix(side*(near?.346:.233),s*.198,slide),
           f.seat+mix(near?.316:-.045,.214+.012*sin(phase*.54)+.023*s,slide)+(!near?.142*sin(PI*slide):0),
           mix(near?-.101:-.527,.112+.027*s+.031*pace,slide));
-    target(arm,positive,lock);
-    if(near&&frame)wristAt(false,arm,pole);
+    if(f.step){
+      // One palm on the cantle while the other reaches for the pommel.
+      const grab=hump(t,-.654,.547,2.79,3.69);
+      const hand=point;
+      const slide=smooth(t,1.22,2.49);
+      local(hand,side*(near?.223:.189),f.seat+(near?.096:.084),
+        near?mix(-.135,.19,slide):mix(-.528,-.017,slide));
+      positive.lerp(hand,grab);
+      target(arm,positive,max(lock,grab))
+    }else target(arm,positive,lock);
+    if(!frame&&mood){
+      const reaching=mood.reaching&&s===1,point=Math.max(0,-mood.point*s);
+      const w=sin(PI*mood.reload);
+      arm.wrist.x+=mood.tremor+.045*s*(1-mood.clasp)+.16*s*mood.slack;
+      arm.wrist.y+=mood.cough+.058*mood.clasp-.1*mood.slack;
+      if(point||w||reaching)arm.wrist.lerp(result.set(.28*s,1.49+.12*point,reaching?.27:.66),reaching?.92:Math.max(point,w)*.91)
+    }
+    if(near&&frame?.clasp)wristAt(false,arm,pole);
     pole.lerp(result.set(s*.926,-.539,-.57),slide)
   };
   data.storyGrip=(s,hand,support,i)=>{
     const f=contacts;if(!f)return;
+    if(!frame&&mood?.belt!=null&&s===-1)return braceGrip(false,hand,support,i,mood.belt);
     const d=f.t,near=s===side,w=smooth(d,near?2.118:-.138,near?2.81:.322);
     if(w){
       const finger=support.tools[i]?.mesh?.morphTargetInfluences;
@@ -478,6 +604,14 @@ function createPillionMount(T,nav,horse,rider,passenger,sound){
       look=mix(look,side*(1.21-.336*peak(t,2.407,.43)),turn);
       lower+=.604*hump(t,-.936,.278,1.082,2.206)+.162*peak(t,3.699,.295)
     }
+    if(!f&&mood?.guard){
+      d.twist-=(mood.bridging?.88:.47)*mood.side;
+      d.bank-=(mood.bridging?.497:.28)*mood.side
+    }
+    if(!f&&mood?.belt!=null){
+      const grasp=smooth(mood.belt,.013,.32);
+      d.twist-=.41*grasp;d.bank-=.144*grasp
+    }
     front.pillion=d;
     const out=riderPose.call(rider,{...o,look,lower});
     if(f){
@@ -492,9 +626,19 @@ function createPillionMount(T,nav,horse,rider,passenger,sound){
   const crown=passenger.root.getObjectByName('夏朝冠 · 朱纬金顶')?.parent;
   passenger.pose=function(o){
     contacts=frame||(o?.ride?seated:null);
+    // A close view on foot must not inherit the previous saddle fold
+    // of the robe or its leg constraints.
+    if(!contacts)data.pillion=null;
     if(!frame&&o?.ride&&inSaddle){
       place(passenger.root,B,horse.saddleY+rideY,0);
       data.pillion=follow(o.time||0);data.pillion.lean+=.41*(o.duck||0);data.pillion.lower+=.15*(o.duck||0)
+    }
+    if(!frame&&o?.ride&&inSaddle&&mood){
+      data.pillion.lean+=.18*(1-mood.strength)+mood.cough+(mood.weak?.24:0);
+      if(mood.reaching){data.pillion.bank+=.28;data.pillion.lean+=.21}
+      if(mood.bridging)data.pillion.bank+=.31*mood.side;
+      data.pillion.bank+=mood.tremor*4+.23*mood.slack;
+      data.pillion.lower+=.12*mood.slack
     }
     const out=passengerPose.call(passenger,o);
     if(frame)train(frame);
@@ -527,7 +671,7 @@ function createPillionMount(T,nav,horse,rider,passenger,sound){
   function pose(p,seat,time){
     const f=frame,t=f.t;
     f.seat=seat-p.y;
-    f.heel=height(p,.646*side,-.411);
+    if(!f.step)f.heel=height(p,.646*side,-.411);
     const ground=height(p,f.x,f.z);
     const riding=t>=.137;
     const y=mix(ground,f.seat-.88+rideY,f.raise)+f.crouch+f.boost;
@@ -540,6 +684,57 @@ function createPillionMount(T,nav,horse,rider,passenger,sound){
       lower:.184*hump(t,.077,.513,1.677,2.472)+.162*peak(t,3.729,.289)+.213*peak(t,2.516,.475)+d.lower*weight};
     passenger.pose({time,move:min(1.24,f.pace/2.27),ride:riding,mount:f.raise})
   }
-  return {begin,step,view,load,pose,reset,get span(){return span},get timing(){return frame},
+  // In the field Shunzi stays on the ground. Move the existing passenger
+  // rig over his back first, using the same saddle, coat and far leg as in
+  // the mounting rehearsal. The pose is a function of held progress, so a
+  // pause on the weight-bearing foot never steps through his shoulders.
+  const settleOnBack=u=>hump(u,.38,.49,.62,.76);
+  function kneel(cam,p,a,u,wide,steady){
+    const x=.54*a.side,z=a.z*.53,press=steady?0:settleOnBack(u);
+    const rise=smooth(u,.40,.72),y=.933+.458*rise-.081*press;
+    world(p,x,y,z,anchor);
+    if(!a.lens){
+      let best=0;
+      for(const [dx,dz] of [[3.82,1.29],[4.03,.18],[3.14,2.42],[3.9,-1.23],[3.1,-2.69],[2.34,3.12]]){
+        world(p,x+dx*a.side,1.53,z+dz,eye);
+        const score=min(4,storyMountRoom(nav,anchor,eye));
+        if(!a.lens||score>best){best=score;a.lens=[dx,dz]}
+        if(score>=3.87)break
+      }
+    }
+    const [dx,dz]=a.lens;
+    world(p,x+dx*a.side,1.49+.46*wide-.245*press,z+dz-.25*rise,eye);
+    const dist=eye.distanceTo(anchor),room=max(.39,min(dist,storyMountRoom(nav,anchor,eye)-.084));
+    cam.position.copy(anchor).lerp(eye,room/dist);
+    cam.lookAt(anchor);
+    const vfov=cam.aspect<1?max(54,42/max(.53,cam.aspect)):43+wide*6;
+    cam.userData.lens=cam.fov=min(92,vfov+max(0,3.94-room)*13);
+    cam.updateProjectionMatrix();cam.updateMatrixWorld(true)
+  }
+  function prop(p,a,u,appeal,pose){
+    const weight=settleOnBack(u);
+    const bend=hump(u,.013,.297,.813,1);
+    const h=appeal.brace(a.edge,PI-p.dir,bend,weight,pose);
+    a.back=a.edge.y-p.y+h;
+    for(const [at,name] of [[.159,'rustle'],[.294,'step'],[.409,'step'],[.485,'breath'],[.83,'rustle']]){
+      if((a.last||0)<at&&u>=at)sound.play(name,a.side*.23)
+    }
+    a.last=u
+  }
+  function footstool(p,a,u,time){
+    side=a.side;
+    const t=4.90*u-.95,shift=smooth(u,.341,.629),over=smooth(u,.524,.846);
+    const lift=smooth(u,.432,.704),weight=settleOnBack(u);
+    const z=mix(a.z-.53,B,smooth(u,.413,.751));
+    const x=side*(.972-.455*shift-.517*over);
+    select(true);
+    frame={t,x,z,side,step:a,heel:height(p,side*1.05,a.z-.53),
+      pivot:-side*(.742+.077*weight)*(1-over),
+      raise:lift,fold:smooth(t,.078,2.26),clasp:0,pace:0,pull:0,
+      crouch:-.039*weight,boost:.024*hump(t,1.31,2.28,2.82,3.724),
+      bend:.286*hump(u,.06,.346,.605,.784),boot:sole};
+    try{pose(p,p.y+horse.saddleY,time)}finally{frame=contacts=null}
+  }
+  return {begin,step,view,load,pose,kneel,prop,footstool,reset,respond(state){mood=state&&state.reload===undefined?{...restingHands,...state}:state},get span(){return span},get timing(){return frame},
     get riderShift(){return S},get passengerShift(){return B}}
 }

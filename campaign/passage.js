@@ -7,7 +7,7 @@ function makePassage(env,journey){
  function reset(task,i,p){
    current?.reset(null,[],p);
    const n=task.arc+1;
-   current=n>=4&&n<=8?water:n===9||n>=11&&n<=15?palace:n>=16&&n<=23?exit:n===24?battery:null;
+   current=task.id===166||n>=4&&n<=8?water:n===9||n>=11&&n<=15?palace:n>=16&&n<=23?exit:n===24?battery:null;
    start=i;end=task.i;offset=traveled[i];total=traveled[end]-offset;progress=0;
    if(current)current.reset(task,path.slice(start,end+1).map(([x,z],j)=>({x,z,m:traveled[j+start]-offset})),p)
  }
@@ -25,7 +25,7 @@ function makePassage(env,journey){
    ray.direction.set(0,.1,.5).unproject(cam).sub(ray.origin).normalize();
    return current.tick(dt,{...s,progress,total,aim:ray})
  }
- return {reset,locate,tick,get total(){return total},get remaining(){return total-progress},get active(){return !!current}}
+ return {reset,locate,tick,free:water.free,get haul(){return water.haul},get slide(){return water.slide},get visit(){return water.visit},courser:palace.courser,get total(){return total},get remaining(){return total-progress},get active(){return !!current}}
 }
 // Physical actions keep their commitment window. Everything with just a
 // single action is either collected in stride or triggered by one input.
@@ -53,7 +53,7 @@ const GARDEN_TACTICS=[
  '碧桐西廊的印记左右颠倒。绕到门背，看清真正的去向。',
  '过苏堤时数脚步。数到九就伏低，也可以抢先朝射孔开火。',
  '桥头的火捻分两道。打破蓝缸泼灭副捻，再抢到桥脚剪断主捻。',
- '贴着湖墙赶到渡口。等巡灯转开，或趁灯扫过时蹲伏藏身。',
+ '贴着湖墙赶到渡口。等提灯人走远，或从草地上绕开灯光。',
  '摇橹独渡福海。看清岸上枪线，左右压舵避开三轮连射，保住干药。',
  '赶过听涛北汀。过弯前收缰或伏身，别让那一碗药洒尽。',
  '北坡林中还有匹受惊的白马。下马蹲近，等它安静下来。',
@@ -63,7 +63,7 @@ const GARDEN_TACTICS=[
  '两个人共用一副鞍。看侧翼的号旗，等旗落下再伏低护驾。',
  '藏书散了一地。左右带马，接住两张有朱印的书页，找出夹廊。',
  '隔水辨南墙换岗的旗号。用瞄具看稳金纹，先别开枪。',
- '双重蹄声里藏着伏骑。在西堤勒马停稳，再沿来路退两步试探。',
+ '蹄声里夹着别的声响。在堤上勒马听听，过桥时再试探。',
  '腰牌硌着皇上。俯身收好自己的牌子，或借烟扔出捡来的旧牌引开追骑。',
  '桥面横着一道火捻。纵马接近，在亮起的火线上方跃过去。',
  '四路军号一齐传令。留在灯架外等第四声，灯灭就冲。',
@@ -146,7 +146,7 @@ function makeLastBattery({T,props,nav,sound}){
  return {reset,tick}
 }
 
-// One remembered decision per chapter. Apply the consequence when the
+// Consume the previous decision only when the
 // relevant site is entered (including retry), never to an unrelated patrol.
 function gardenConsequence(t,earned){
  if(!earned)return;
@@ -160,17 +160,18 @@ function gardenConsequence(t,earned){
   case 74: shadow();return '从反印指的背门潜入，不必惊动守兵。';
   case 86: t.holdFor=9;return '趁冷枪停了，掩护传事人九秒。';
   case 109: shadow();return '巡灯没有示警，贴水潜过斜桥。';
-  case 113: t.count=Math.min(3,t.count);return '避过三轮岸枪，干药能用，从后侧进水榭。';
+  case 113: t.count=Math.max(1,t.count-1);return '避过三轮岸枪，干药能用，从后侧进水榭。';
   case 135: t.holdFor=10;skip();return '药还在，守住马道十秒就走。';
   case 146: breakLine();return '白马引开骑兵，抢下空鞍直接走。';
+  case 154: t.helped=true;return '蹲查夹道断锁，再跟推车的人过堤。';
   case 159: skip();return '铜车堵了巷口，后队赶不过来。';
   case 172: shadow();skip();return '借水声藏住脚步，潜入养雀笼。';
-  case 185: t.count=Math.min(t.count,3);return '茶盘指向后窗，从侧面绕过正门枪阵。';
+  case 185: t.shadow=true;t.siegeMode="slip";return '茶盘指向后窗，从侧面绕过正门枪阵。';
   case 197: t.holdFor=9;return '躲过了侧翼，给枣红九秒喘息。';
   case 209: t.wet=true;t.cutAndRun=true;return '按书页背图抄入夹廊，剪捻后立即脱身。';
   case 221: t.holdFor=7;skip();return '换岗旗一落，守七秒就能催开门。';
-  case 229: shadow();return '试出了伏骑，贴着背阴处绕过桥头。';
-  case 244: t.count=Math.min(t.count,2);return '追骑跟着旧腰牌走了，趁空穿过西坡。';
+  case 229: shadow();return '听出岸上有动静，贴着背阴处绕过桥头。';
+  case 244: t.count=Math.max(1,t.count-1);return '追骑跟着旧腰牌走了，趁空穿过西坡。';
   case 251: t.wet=true;t.cutAndRun=true;return '已认得桥下主捻，割断便能撤走。';
   case 268: breakLine();return '军号还未接上，抢在传令兵前冲过东墙。';
   case 275: skip(2);t.cutAndRun=true;return '垂帘遮住了枪口，灭火就撤。';
@@ -190,12 +191,12 @@ const ROAD_STAKES=[
  '护住药碗，争取换马时间',
  '安抚白马，引走堵路追骑',
  '拦下掠铜车，堵住援军',
- '借水声掩护，潜入养雀笼',
+ '放水灭火，拦住养雀笼的援兵',
  '找到御前用过的茶盘',
  '护住皇上，甩开侧翼',
  '接住书页，找出夹廊捷径',
  '辨清换岗旗，抢过茜园门',
- '听出伏骑，躲过桥头搜查',
+ '听清另一边的动静',
  '收好腰牌，或引开追骑',
  '越过火捻，记下引线走向',
  '抢在回号前冲出合围',

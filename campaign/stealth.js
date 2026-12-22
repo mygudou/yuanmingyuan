@@ -1,0 +1,584 @@
+// A sound has a fixed place even after the listener or the player moves.
+// A servant keeping his head down is only conspicuous at close range.
+const GardenVigil=Object.freeze({
+ // Noise pressure is independent of the local hearing radius. Smoke
+ // breaks a sightline as it billows, but cannot take back a rifle report.
+ levels:[
+   {rifle:31,pistol:24,veil:14,escape:38,cloth:2,warning:1.17,mercy:1.15},
+   {rifle:38,pistol:31,veil:26,escape:29,cloth:4,warning:.81,mercy:.43},
+   {rifle:62,pistol:49,veil:39,escape:14,cloth:9,warning:.81,mercy:.43}
+ ],
+ shot(noise,weapon,level){return Math.min(100,noise+this.levels[level][weapon])},
+ pressure(noise,dt,level,combat,pace,quiet){
+   const rate=combat?.28:pace>5.6?.91:.56;
+   const change=level===2?(quiet&&!combat&&pace<1.8?1.7:.73):level===0?1.35:1;
+   return Math.max(0,noise-dt*rate*change)
+ },
+ hears:(kind,d)=>d<=({step:6,gun:120,hooves:38,china:24,horse:38}[kind]||0),
+ sees({role,d,angle,clear,light,exposed,difficulty,hidden=false,alert=false}){
+   if(!clear||hidden)return false;
+   const distracted=role==='looting'&&!alert;
+   const cone=alert?1.66:distracted?.52:1.11;
+   const reach=(alert?52:distracted?19:38)*(.62+.54*light)*[.8,1,1.1][difficulty];
+   const close=exposed?3.25:distracted?.65:difficulty===0?.72:1.15+light*.65;
+   if(d<=close)return true;
+   return exposed&&d<=reach&&Math.abs(angle)<cone;
+ },
+ // Don't spend a charge from the back of the courtyard. On the bridge,
+ // keep one cue from the instant of release until the rider leaves cover.
+ rush({inside,casting,wait,bridge,far,active,mobile}){
+   const run=mobile?'推满摇杆冲过去':'Shift 冲过封锁';
+   if(inside||casting)return '趁烟　·　'+run;
+   if(wait)return '留神来枪　·　'+run;
+   if(far&&!active)return bridge?'先找桥头的蓝布条':'留神来枪　·　'+run;
+   return (mobile?'见枪口抬起，点烟幕':'见枪口抬起，G 放烟')+'　·　'+run
+ },
+ conceal:({ride,water,fallen})=>ride?'':water?'water':fallen?'fallen':'bow',
+ mayYield({hp,clear,dist,angle,armed}){
+   return !!(hp>0&&clear&&dist<=14&&!armed&&(dist<2.4||Math.abs(angle)<1.32))
+ },
+ veil(){
+   let pose='',age=0,wind=0,kicked=false,answer='',kneel=0,pleaded=false;
+   const curve=(t,d=Math.max(0,Math.min(1,t)))=>d*d*(3-2*d);
+   function rise(){kneel=0;pleaded=false}
+   function start(kind){
+     if(!kind||kind==='water'&&wind>0)return false;
+     rise();pose=kind;age=0;kicked=false;answer='';return true
+   }
+   function stop(){rise();if(pose==='water')wind=Math.max(wind,age*.72);pose='';age=0;answer=''}
+   function tick(dt,moving,threatening,fold=false){
+     wind=Math.max(0,wind-dt);
+     if(!pose)return;
+     age+=dt;
+     if(threatening||moving&&pose!=='water'||pose==='water'&&age>=9){stop();return}
+     if(pose==='bow'){
+       kneel=fold&&(!answer||pleaded)?Math.min(1.68,kneel+dt):Math.max(0,kneel-2.82*dt);
+       if(kneel>=1.68&&!pleaded){pleaded=true;return true}
+     }
+   }
+   return {start,stop,tick,
+     get knee(){return curve(kneel/.57)},get dip(){return curve((kneel-.68)/.93)},
+     respond(how){if(pose==='bow')answer=how},
+     kick(){if(pose!=='fallen'||kicked)return false;kicked=true;return true},
+     get answer(){return answer},get pose(){return pose},get age(){return age},get wind(){return wind},
+     get hidden(){return !!pose&&age>.32}
+   }
+ }
+});
+
+// These posts are manned by the same soldiers who work, patrol, listen
+// and aim. All the evidence for an opening comes from their current poses.
+const GARDEN_POSTS=Object.freeze({
+ 31:{watch:'等他把画举到脸前',open:'画挡住了脸',take:'取黄绦',miss:'他听见衣裳响，回头了。'},
+ 43:{watch:'等他低头看鞋',open:'他在看鞋底',take:'敲钟',miss:'脚下一响，他转过来了。',
+   ask:'看他手上的小鞋',hands:['递钱','指水边','比身高']},
+ 60:{watch:'等两条白背带朝向你',open:'他背朝你了',take:'揭包纸',miss:'纸响了。他回过身来。',
+   ask:'他打听马在哪儿',hands:['递钱','指枣红','摊手'],inspect:'钉印'},
+ 134:{watch:'借马嘶问话',open:'马叫掩住了人声',take:'问老兵',miss:'靴声近了。他把话咽了回去。'},
+ 169:{watch:'等他低头裹手',open:'他顾不上枪了',take:'看蓝布',miss:'他攥紧了枪。先别碰布。',
+   ask:'他想裹手',hands:['给布','递钱'],inspect:'蓝布'}
+});
+
+function makeGardenPost(task){
+ const site=GARDEN_POSTS[task.id];
+ if(!site)return null;
+ const {cos,max,min,atan2}=Math;
+ const g={site,open:false,nearby:false,reach:false,parley:false,actor:null,opening:'',scare:0,
+   choice:0,reply:'',wait:0,misses:0,show:0,wrap:0,cycle:0,mask:0,echo:6,still:false};
+ function tick(dt,s){
+   const {p,clock,foes,d,near,work,bow,armed,ride}=s;
+   const e=foes.find(o=>o.hp&&!o.reserveMan);
+   g.actor=e;
+   // Only the original guard can talk about the item. If a pursuing
+   // patrol survives him, let the player break contact normally.
+   g.pursuitOnly=!e&&foes.some(o=>o.hp&&o.reserveMan);
+   if(!e){
+     g.nearby=g.reach=g.open=g.parley=g.still=false;
+     g.show=g.wrap=g.choice=0;return
+   }
+   g.scare=max(0,g.scare-dt);
+   const angle=atan2(p.x-e.x,p.z-e.z)-e.dir;
+   const away=cos(angle)<-.24&&e.dist>1.2;
+   const beyond=(!e.clear||e.dist>19)&&!e.alarm;
+   const focused=work?.working&&work.idx===e.idx;
+   const diverted=e.drawnTo>clock&&away;
+   const hidden=s.hidden||beyond||diverted||e.blocked>=1.8&&!focused||e.approach==='waiting';
+   g.nearby=d<14.7||near;
+   g.reach=near&&!ride&&!armed&&!s.busy&&!bow;
+   const patrol=task.id===60||task.id===169;
+   const calm=patrol&&!e.alarm&&!(e.alertUntil>clock)&&!e.stun&&!e.reload&&!e.bash&&!e.fire&&!e.pathIn?.length&&e.approach!=='waiting';
+   const ready=focused||calm;
+   g.parley=!!(site.hands&&g.nearby&&e.clear&&e.dist<=11.8&&ready&&!s.busy&&!ride&&!armed&&!g.scare);
+   g.show=min(1,max(0,g.show+dt*((bow&&g.parley||g.choice)&&!s.busy?2.3:-3.27)));
+   e.answering=g.choice?min(1,max(0,(g.wait-.31)*2.47)):0;
+   e.sign=g.choice;
+   g.no=max(0,(g.no||0)-dt);
+   e.exchange=g.show;
+   e.glance=g.show*max(-.97,min(.97,atan2(Math.sin(angle),cos(angle))))+(g.no ? .36*Math.sin(g.no*14):0);
+   let opportunity=focused&&work.swing>.75,masked=hidden;
+   if(task.id===60){
+     // A moving patrol can expose its white crossbelts long before reaching
+     // the end of the walk. He can still hear the paper at arm's length.
+     opportunity=cos(angle)<-.61&&e.dist>2.15&&calm;
+   }else if(task.id===169){
+     const treating=calm&&g.nearby&&!g.scare&&!diverted&&e.dist>1.54&&e.dist<14;
+     if(!treating||e.searchTime>clock)g.cycle=0;
+     else if(!g.show)g.cycle=(g.cycle+dt)%7.8;
+     g.wrap=max(0,min(1,(g.cycle-1.96)*1.87,(5.74-g.cycle)*1.5));
+     opportunity=g.wrap>.61&&calm&&!g.show
+   }else if(task.id===134){
+     // The old soldier fears being overheard, even through the smoke.
+     // If the rider's own horse is out of earshot, wait for the answer
+     // from across the water. Both cues have the same visual gesture.
+     masked=e.dist>23||e.approach==='waiting';
+     if(g.nearby&&!s.busy)g.echo-=dt;
+     if(g.echo<=0){s.call?.();g.whinny()}
+     g.mask=max(0,g.mask-dt);
+     opportunity=g.mask>0;
+     g.canCall=s.canCall
+   }
+   g.open=!!((masked||opportunity)&&!armed&&!e.alarm&&!g.scare);
+   g.opening=masked?(task.id===134?'巡兵走远了':'他看不见这边'):site.open;
+   g.still=calm&&(g.show>.02||g.wrap>0);
+   // Make the bargain visible before the man steps aside. Moving away
+   // or lowering the hands never repeats a payment or cancels his answer.
+   if(g.choice){
+     g.wait+=dt;
+     if(g.wait>=1.93)return 'accord'
+   }
+ }
+ function whinny(){g.mask=2.12;g.echo=7.8}
+ function offer(n,pack,hasHorse){
+   if(!g.parley||g.choice||!site.hands[n-1])return;
+   function no(msg){g.no=.88;return msg}
+   if(task.id===169){
+     if(n!==1){if(g.actor)g.actor.remembered='money';return no('他摇头，又把手腕伸了过来。')}
+     if(!pack.cloth)return no('已经没有干净布条了。');
+     pack.cloth--;g.reply='他缠上布，朝灯下点点头。'
+   }else if(n===1){
+     if(!pack.silver)return '囊里没有银子了';
+     pack.silver--;g.reply='他收下碎银，点了点头。'
+   }else if(task.id===60){
+     if(n===2&&!hasHorse)return no('马不在跟前，他不信。');
+     if(n===3)return no('他没看我手里，眼睛越过我找马。');
+     g.reply='枣红一叫，他就朝那头去了。'
+   }else if(n===2){
+     if(!task.wonTrial)return no('水边什么也看不出。他摇了摇头。');
+     g.reply='他顺着手指，望向那盏白穗灯。'
+   }else g.reply='他比我又往下量了一点。';
+   g.choice=n;g.wait=0;
+   return g.reply
+ }
+ function hint({ride,mobile,bow,answer,silver,cloth,duck,smokeWait}){
+   if(g.choice)return g.wait<1.61?'':g.reply;
+   if(!g.nearby)return '';
+   if(ride)return mobile?'先下马，别让蹄声惊动他':'X 下马　·　别让蹄声惊动他';
+   if(bow&&g.parley){
+     if(answer)return answer;
+     const choices=site.hands.map((v,i)=>(i+1)+' '+v+(v==='递钱'?'（余'+silver+'）':v==='给布'?'（余'+cloth+'）':'')).join('　');
+     return mobile?site.ask+'　·　点一个手势':choices
+   }
+   if(bow)return '';
+   if(g.scare)return site.miss;
+   if(g.reach&&g.open)return g.opening+'　·　'+(mobile?'点「行动」':'E ')+site.take;
+   const approach=g.reach?'':duck?'再靠近些　·　':mobile?'蹲着靠近　·　':'C 蹲着靠近　·　';
+   if(task.id===134)return approach+(g.canCall&&g.reach?(mobile?'点「马嘶」掩住问话声':'N 马嘶　·　趁响声问话'):'等水面传来马嘶，老兵会招手');
+   if(g.reach&&g.misses>1&&!smokeWait)return site.watch+(mobile?'　·　或放烟':'　·　或 G 放烟');
+   const ask=g.parley?(mobile?'　·　长按「示意」':'　·　按住 H 示意'):'';
+   return approach+site.watch+ask
+ }
+ // A single wrist job for talking, leaning over the hand and accepting
+ // fabric. Both the authored skeleton and fallback actor use these targets.
+ function posture(barrel){
+   posture.body=barrel.parent;
+   barrel.position.set(-.243,.794,-.288);
+   barrel.rotation.set(-1.34,.029,-.37,'YXZ');
+   const yes=g.actor.answering;
+   posture.gaze=g.wrap*.57*(1-g.show)-g.show*.18+yes*.27;
+   posture.yaw=g.actor.glance+yes*(g.choice===2?.37:-.18)
+ }
+ posture.hands=(side,w)=>{
+   const {answering:yes}=g.actor;
+   if(task.id===169)w.set(side*(.04+.15*g.show*(1-yes)),1.135+g.show*.134+.05*(g.no||0)-.08*yes+(side<0?.048:0),.39+.122*g.show-.114*yes+(side<0?-.051:0));
+   else w.set(.261*side,side>0?1.25-.137*yes:.957,side>0?.437:.158)
+ };
+ posture.contact=(side,wrist)=>{
+   if(side>0&&task.id===169&&g.choice===1&&g.wait>.69)g.dress?.(posture.body,wrist,min(1,(g.wait-.69)*3.3))
+ };
+ return Object.assign(g,{tick,offer,hint,posture,whinny})
+}
+
+// These are audible events, never enemy markers. Keep the bearing at
+// the instant of the sound, not a live fix on a man behind a closed door.
+function makeGardenEar(sound,options){
+ const rows={
+   boot:['靴声',11,1,.95],scrape:['靴底一转',17,3,1.6],cock:['枪机一响',24,4,.87],
+   enemy:['枪响',120,5,1.08],bronze:['钟声',42,2,1.5],clasp:['木箱响',24,2,1.32],
+   rustle:['纸响',13,1,1.1],neigh:['马嘶',38,2,1.27]
+ };
+ const {hypot,cos,sin,atan2,abs}=Math;
+ let line='',until=0,rank=0,last='',repeat=0,scraped=0;
+ function clear(){line=last='';until=rank=repeat=scraped=0}
+ function play(kind,source,p,yaw,now,info){
+   const [words,reach,priority,span]=rows[kind];
+   const x=source.x-p.x,z=source.z-p.z,d=hypot(x,z);
+   if(d>reach&&(kind==='scrape'||kind==='cock'||kind==='boot'))return;
+   if(kind==='scrape'){
+     if(now<scraped)return;
+     scraped=now+.48;
+     if(source.clear&&source.turnSound)source.remembered??=source.turnSound?.kind==='horse'?'neigh':'china'
+   }
+   const a=atan2(x,-z)-yaw,s=sin(a),front=cos(a);
+   sound.play(kind,(kind==='enemy'?.85:kind==='boot'?.88:1)*s,{...info,back:-front,distance:d});
+   if(!options.captions||d>reach||now<until&&priority<=rank||now<repeat&&kind===last)return;
+   const where=d<.68?'近处':GardenMusket.direction(a);
+   line=where+'　'+words;rank=priority;until=now+span;
+   last=kind;repeat=now+(kind==='boot'?3.1:span)
+ }
+ // A shard can land silently behind a wall. Wait for the sentry's body
+ // to turn or start moving toward the sound before playing the scuff.
+ function notice(e,kind,now){
+   if(kind==='china'||kind==='horse')e.turnSound={kind,dir:e.dir,x:e.x,z:e.z,until:now+1.42};
+   else if(kind==='gun')e.turnSound=null
+ }
+ function moved(e,p,yaw,now){
+   const start=e.turnSound;
+   if(!start)return;
+   if(!e.hp||e.alarm||now>start.until){e.turnSound=null;return}
+   if(cos(e.dir-start.dir)>.949&&hypot(e.x-start.x,e.z-start.z)<.18)return;
+   play('scrape',e,p,yaw,now);e.turnSound=null
+ }
+ return {play,clear,notice,moved,read:now=>options.captions&&now<until?line:''}
+}
+
+// Rotate around the hips rather than the boot soles. Targets below are
+// relative to the ground. Convert them back to the actor's leg and arm rigs.
+function makeAppeal(T,actor,veil){
+ const g=actor.g,data=g.userData,foot=data.storyFoot,hold=data.storyHold,grip=data.storyGrip;
+ const palm=new T.Quaternion(),down=new T.Vector3(0,-1,0);
+ const v=new T.Vector3();
+ const robe=storyTunic(g);
+ const cloth=robe?.attributes.position,rest=cloth?.array.slice();
+ let pitch=0,height=0,ahead=0,k=0,d=0,braced=false;
+ function axis(x,y,z){
+   const c=Math.cos(pitch),s=Math.sin(pitch);
+   return v.set(x,y*c+z*s,z*c-y*s)
+ }
+ const local=(x,y,z)=>axis(x,y-height,z-ahead);
+ data.storyFoot=(side,leg,pole)=>{
+   foot?.(side,leg,pole);
+   if(!braced&&veil.pose!=='bow')return;
+   // The IK pole is a direction, unlike the ankle contact above the toe.
+   leg.foot.copy(local(.154*side,.09+.13*k,-.046-.319*k));
+   pole.copy(axis(.067*side,-.86*k,1));
+   leg.roll=1.32*k-pitch;leg.yaw=.12*side
+ };
+ data.storyHold=(side,arm,pole)=>{
+   hold?.(side,arm,pole);
+   if(!braced&&veil.pose!=='bow')return;
+   if(braced)arm.wrist.copy(local(side*(.214+.043*d),.801-.747*d,.032+.503*d));
+   else arm.wrist.copy(local(side*(.14+.069*d),.66+.04*k-.595*d,.258+.58*d));
+   pole.copy(axis(.64*side,-.5+.52*d,-.68+.59*d))
+ };
+ data.storyGrip=(side,hand,support,i)=>{
+   grip?.(side,hand,support,i);
+   if(!braced)return;
+   const fingers=support.tools[i]?.mesh?.morphTargetInfluences;
+   if(fingers){fingers.fill(0);fingers[4]=.08}
+   const direction=axis(side*.067,-.263,.961).normalize();
+   hand.quaternion.slerp(palm.setFromUnitVectors(down,direction),d)
+ };
+ function drape(){
+   if(!cloth)return;
+   const h=height+.925*Math.cos(pitch),z=ahead+.925*Math.sin(pitch);
+   for(let i=0;i<cloth.count;i++){
+     const j=i*3,x=rest[j],y=rest[j+1],w=rest[j+2];
+     if(y>=1.002)continue;
+     const u=Math.min(1,(1.002-y)/.32),fold=u*u*(3-2*u);
+     const a=pitch*(1-fold),c=Math.cos(a),s=Math.sin(a);
+     const drop=h+(y-.925)*c-w*s;
+     const depth=z+(y-.925)*s+w*c+fold*(.06*k-.032*d);
+     // The trailing hem gathers on the paving instead of dipping below it.
+     const edge=Math.max(0,.078-drop);
+     local(x*(1+.11*fold*k),Math.max(.028,drop),depth-1.31*edge);
+     cloth.setXYZ(i,v.x,v.y,v.z)
+   }
+   cloth.needsUpdate=true;robe.computeVertexNormals()
+ }
+ function bend(p,angle){
+   k=veil.knee;d=veil.dip;
+   pitch=.48-.21*k+1.85*d;
+   height=.81-.264*k-.058*d-.925*Math.cos(pitch);
+   ahead=-.022*k+.04*d-.925*Math.sin(pitch);
+   pivot(p,angle)
+ }
+ function pivot(p,angle){
+   g.position.set(p.x+Math.sin(angle)*ahead,p.y+height,p.z+Math.cos(angle)*ahead);
+   g.rotation.set(pitch,angle,0,'YXZ')
+ }
+ // Hands planted and hips over the knees. Unlike a kowtow the back
+ // stays nearly level while the weight transfers to the horse.
+ function brace(p,angle,sink,weight,pose){
+   k=sink;d=sink;
+   pitch=1.455*k+.105*weight;
+   height=.925-.408*k-.065*weight-.925*Math.cos(pitch);
+   ahead=-.087*k-.925*Math.sin(pitch);
+   pivot(p,angle);
+   braced=true;
+   try{pose();drape()}finally{braced=false}
+   return height+1.129*Math.cos(pitch)+.131*Math.sin(pitch)
+ }
+ return {bend,drape,brace}
+}
+
+// Reuse the fragments. A throw is a visible arc to the first wall or the
+// ground ahead. Only the landing sound diverts a file, never the thrower.
+function makeDistraction(T,layer,nav,sound){
+ const shard=new T.Mesh(new T.TetrahedronGeometry(.075),new T.MeshLambertMaterial({color:0xd1e3db}));
+ shard.visible=false;layer.add(shard);
+ let from,to,time=0;
+ return {
+   get flying(){return shard.visible},
+   cast(p,yaw,eye,water){
+     (water||layer).add(shard);
+     from=new T.Vector3(p.x,eye-.18,p.z);to=from.clone();
+     for(let i=1;i<=27;i++){
+       const x=p.x+Math.sin(yaw)*i*.52,z=p.z-Math.cos(yaw)*i*.52;
+       if(!water&&!nav.line(p.x,p.z,x,z,.1,p.y))break;
+       to.set(x,water?p.y-.35:nav.floor(x,z)+.08,z)
+     }
+     shard.position.copy(from);time=0;shard.visible=true;
+   },
+   reset(){shard.visible=false},
+   tick(dt){
+     if(!shard.visible)return;
+     const f=Math.min(1,(time+=dt)/.79);
+     shard.position.lerpVectors(from,to,f);shard.position.y+=6*f*(1-f);shard.rotation.x+=dt*8;
+     if(f>=1){shard.visible=false;sound.play('stone',.4,{distance:12});return to}
+   }
+ }
+}
+
+// Two unarmed men already lie beside the path. A player who never shoots
+// can still hide here. Their bodies never count as squad members or shots.
+function makeFallenGuard(T,layer,nav,person,journey,streets,shadow){
+ const {sin,cos,abs,atan2,PI,hypot}=Math,{route:path,traveled}=journey;
+ const men=[],from=new T.Vector3(),to=new T.Vector3();
+ const pile=new T.Group();pile.name='弃刀的守门人';layer.add(pile);pile.visible=false;
+ // Search back along the actual approach. The final stretch at the
+ // doorway may be less than a metre long. A centre test there leaves
+ // the shoulders outside the door, or the feet hanging off the sill.
+ function beside(i,d){
+   const m=traveled[i]-d;
+   while(i>0&&traveled[i-1]>m)i--;
+   if(!i||traveled[i]===traveled[i-1])return;
+   const [x,z]=path[i],[a,b]=path[i-1],t=(traveled[i]-m)/(traveled[i]-traveled[i-1]);
+   return {x:x+t*(a-x),z:z+t*(b-z),yaw:atan2(a-x,b-z)}
+ }
+ function rest(x,z,y,yaw,side){
+   const dx=sin(yaw),dz=cos(yaw),u=x+side*.397*dz,v=z-side*.397*dx;
+   const h=nav.floor(u,v,y);
+   if(!Number.isFinite(h)||abs(h-y)>.08)return;
+   for(let n=-4;n<=4;n++){
+     const a=u+dx*n*.245,b=v+dz*n*.245;
+     if(!nav.clear(a,b,h,.367)||!streets.free(a,b,.36))return;
+     for(const r of [-.287,0,.287])
+       if(!(abs(nav.floor(a+dz*r,b-dx*r,h)-h)<.046))return
+   }
+   return h
+ }
+ function set(task,leg){
+   pile.visible=false;
+   if(leg||![0,30,62,89,154,214].includes(task.id))return;
+   for(const d of [8,6,10,5,12,9,7,14,4,16,18,20,22,24,26,28]){
+     const a=beside(task.i,d);
+     if(!a)continue;
+     const h=nav.floor(a.x,a.z);
+     for(const off of [1.34,-1.34,.93,-.93,1.85,-1.85]){
+       const x=a.x+cos(a.yaw)*off,z=a.z-sin(a.yaw)*off,y=nav.floor(x,z,h);
+       if(!nav.line(a.x,a.z,x,z,.23,h))continue;
+       for(const delta of [.11,1.39,-.63]){
+         const yaw=a.yaw+delta;
+         const left=rest(x,z,y,yaw,-1);
+         if(left==null)continue;
+         const right=rest(x,z,y,yaw,1);
+         if(right==null)continue;
+         pile.position.set(x,y,z);pile.rotation.y=yaw;
+         for(const i of [0,1]){
+           if(!men[i]){
+             const man=person(311+i,{role:'duty',job:'empty',level:1});
+             // Relax the arms and let the heels fall apart. Freeze the
+             // existing rig at this pose, including the fingers and hair.
+             const sign=i?1:-1;
+             man.g.userData.storyFoot=(s,leg,pole)=>{
+               leg.foot.set(s*.154,.102+.052*(s===sign),-.079);
+               leg.yaw=.51*s;leg.roll=-.13;pole.set(.43*s,0,1)
+             };
+             man.g.userData.storyHold=(s,arm,pole)=>{
+               if(s===sign)arm.wrist.set(s*.085,1.043,.142);
+               else arm.wrist.set(s*.306,.891,-.089);
+               pole.set(.53*s,-.37,-.22)
+             };
+             man.pose({time:i+1,dt:.016,phase:.13+i*.4,speed:0,turn:0,look:.75*sign});
+             pile.add(man.g);
+             const shade=shadow(pile,sign*.397,0,1.04,2.53);
+             men.push({g:man.g,shade})
+           }
+           const {g,shade}=men[i],sign=i?1:-1,ground=(i?right:left)-y;
+           shade.position.y=ground+.014;
+           g.position.set(sign*.397,ground+.181,-sign*.914);
+           g.rotation.set(-PI/2-.021,PI*i+.051,0,'YXZ');g.rotateY(sign*.064)
+         }
+         pile.visible=true;return
+       }
+     }
+   }
+ }
+ // Only a body the player can actually reach affords cover.
+ function near(p){
+   if(!pile.visible)return false;
+   const {x,y,z}=pile.position;
+   const d=hypot(p.x-x,p.z-z);
+   if(d>=2.3||abs(p.y-y)>.66||!nav.line(p.x,p.z,x,z,.14,p.y))return false;
+   return streets.reach(from.set(p.x,p.y+.21,p.z),to.set(x,y+.21,z),d)>=d
+ }
+ // Find a place for shoulders, boots and (after the reunion) a second
+ // person. Only the visual pose shifts. The player's position, movement
+ // and any shot already fired stay in the original line of travel.
+ function lie(p,arm,horse){
+   const start=PI-p.dir,co=cos(pile.rotation.y),si=sin(pile.rotation.y);
+   let best=null;
+   function check(x,z,yaw,weight){
+     const dx=sin(yaw),dz=cos(yaw);
+     const h=nav.floor(x,z,p.y);
+     if(abs(h-p.y)>.47||!nav.line(p.x,p.z,x,z,.16,p.y))return;
+     const head=nav.floor(x-.81*dx,z-.81*dz,h),boot=nav.floor(x+.81*dx,z+.81*dz,h);
+     const tilt=(head-boot)/1.62;
+     if(!(abs(tilt)<.29))return;
+     let raise=0;
+     for(let i=-3;i<=3;i++){
+       const t=i*.261,ax=x+dx*t,az=z+dz*t;
+       if(!nav.clear(ax,az,h,.293)||!streets.free(ax,az,.29))return;
+       if(pile.visible){
+         const u=abs(co*(ax-pile.position.x)-si*(az-pile.position.z));
+         const v=abs(si*(ax-pile.position.x)+co*(az-pile.position.z));
+         if(u<1.048&&v<1.217)weight+=5*(1.28-Math.max(u,v*.84))
+       }
+       if(horse&&hypot(ax-horse.x,az-horse.z)<.91)weight+=2;
+       const rise=nav.floor(ax,az,h)-h+t*tilt;
+       weight+=abs(rise);
+       raise=Math.max(raise,rise)
+     }
+     return {x,z,h:h+Math.min(raise,.145),yaw,tilt,weight:weight+abs(tilt)*1.8}
+   }
+   for(const a of [0,-.54,.54,-1.28,1.28,PI,-2.31,2.31]){
+     const yaw=start+a,dx=sin(yaw),dz=cos(yaw);
+     for(const d of [.48,.02,.87,-.42,-.88]){
+       for(const off of [0,.49,-.49,.93,-.93]){
+         const base=.132*abs(a)+abs(d-.43)*.49+abs(off)*.73;
+         if(best&&base>=best.score)continue;
+         const x=p.x+dx*d+dz*off,z=p.z+dz*d-dx*off;
+         const first=check(x,z,yaw,base);
+         if(!first||best&&first.weight>=best.score)continue;
+         if(!arm)best={first,score:first.weight};
+         else for(const side of [arm,-arm]){
+           const cost=abs(side-arm)*.15+Math.min(2,abs(a))*.08;
+           const other=check(x-.75*side*dz,z+.75*side*dx,yaw,cost);
+           if(!other)continue;
+           const score=first.weight+other.weight;
+           if(!best||score<best.score)best={first,other,score}
+         }
+       }
+     }
+     if(best&&best.score<.15)break
+   }
+   return best
+ }
+ return {set,near,lie}
+}
+
+function storyTunic(g){
+ // Identify the long tunic by its span down from the chest. The animated
+ // mesh is unique to the actor and is regenerated on each native pose.
+ return g.children.find(o=>{
+   if(!o.isMesh||!o.geometry.attributes.position)return false;
+   const geo=o.geometry;
+   if(!geo.boundingBox)geo.computeBoundingBox();
+   const b=geo.boundingBox;
+   return b.min.y<.4&&b.max.y>1.34
+ })?.geometry;
+}
+
+// Keep the boots at ground level by bending the knees.
+// Keep the same contact solver for the man at the player's elbow. A fall
+// changes the hip pivot, not the place where the player may next walk.
+function makeLowStance(T,actor,nav,king=false){
+ const {sin,cos,min,max,PI,atan2}=Math,root=king?actor.root:actor.g,g=king?root.children[0]:root,data=g.userData;
+ const cloth=storyTunic(g),pos=cloth?.attributes.position,v=new T.Vector3();
+ const mix=(a,b,k)=>a+(b-a)*k;
+ let oldFoot,oldArm,c,s,dy,dz,drop,fall,dx,sz,px,py,pz,step,weight,armed;
+ const local=(x,y,z)=>v.set(x,c*(y-dy)+s*(z-dz),c*(z-dz)-s*(y-dy));
+ function soles(i,leg,pole){
+   oldFoot?.(i,leg,pole);
+   const x=i*.168,z=i*(.097+.18*step);
+   // The ankle and toe can be on different steps.
+   const ax=px+sz*x+dx*z,az=pz-dx*x+sz*z;
+   const ground=max(nav.floor(ax,az,py),nav.floor(ax+dx*.171,az+sz*.171,py));
+   const y=.096+min(.256,max(-.153,ground-py))+.093*max(0,-i*drop);
+   local(x,y,z);
+   v.lerp(pole.set(i*.163,.094+(i>0?.01:.076),-.064),fall);
+   leg.foot.lerp(v,weight);
+   leg.roll=mix(leg.roll,-atan2(s,c)*(1-fall)-.106*fall,weight);
+   leg.yaw=mix(leg.yaw,i*(.23+.32*fall),weight);
+   pole.set(i*(.36+.14*fall),s,c*(1-fall)+fall)
+ }
+ function hands(i,arm,pole){
+   oldArm?.(i,arm,pole);
+   if(armed)return;
+   const reach=i===(king?-1:1);
+   local(.259*i,.474+max(0,-i*step)*.09,.347-.14*step*i);
+   if(reach)v.lerp(pole.set(.043*i,1.11,.174),fall);
+   else v.lerp(pole.set(.284*i,.952,-.061),fall);
+   arm.wrist.lerp(v,weight);
+   pole.set(.439*i,-.55+.23*fall,-.744+.51*fall)
+ }
+ function hem(){
+   if(!pos||fall===1)return;
+   const w=weight*(1-fall);
+   for(let i=0;i<pos.count;i++){
+     const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+     if(y>1)continue;
+     const k=min(1,(1-y)/.27),fold=k*k*(3-2*k),front=min(1,max(0,z*4+.41));
+     const knee=front*(1.08-Math.abs(y-.565))*(.23+.054*step*Math.sign(x));
+     const depth=.92*s+dz+z+knee-.063*(1-front);
+     // Keep the back seam over the bent thigh, including the high leg.
+     const height=dy+.92*c+(y-.92)*.8-s*z*.21;
+     local(x*(1+.17*fold),max(.048,height+.092*front),depth-.13*max(0,.10-height));
+     pos.setXYZ(i,mix(x,v.x,fold*w),mix(y,v.y,fold*w),mix(z,v.z,fold*w))
+   }
+   pos.needsUpdate=true;cloth.computeVertexNormals()
+ }
+ return function draw(pose,x,y,z,yaw,lie,blend,lower,gun){
+   armed=gun||pose.binding;
+   const beat=2*PI*(pose.phase||0),pace=min(1,(pose.speed||0)/1.5);
+   weight=lower;step=sin(beat)*pace;drop=cos(beat)*pace;
+   fall=blend*blend*(3-2*blend);
+   px=lie?mix(x,lie.x,fall):x;pz=lie?mix(z,lie.z,fall):z;py=lie?mix(y,lie.h,fall):y;
+   if(lie)yaw+=atan2(sin(lie.yaw-yaw),cos(lie.yaw-yaw))*fall;
+   dx=sin(yaw);sz=cos(yaw);
+   const pitch=mix((king?.554:.48)*weight,-PI/2+(lie?.tilt||0)-.021,fall);
+   s=sin(pitch);c=cos(pitch);
+   // Roll from a low seat onto one shoulder before extending the knees.
+   const low=.921-weight*(.305+.02*pace*cos(2*beat));
+   dy=mix(low,.211,fall)-.921*c;
+   dz=-.92*s-.056*weight*(1-fall);
+   root.position.set(px+dx*dz,py+dy,pz+sz*dz);
+   root.rotation.set(king?0:pitch,yaw,0,'YXZ');
+   oldFoot=data.storyFoot;oldArm=data.storyHold;
+   data.storyFoot=soles;data.storyHold=hands;
+   try{
+     actor.pose({...pose,look:mix(pose.look||0,king?-.59:.62,fall),down:pitch/1.27});
+     hem()
+   }finally{data.storyFoot=oldFoot;data.storyHold=oldArm}
+ }
+}

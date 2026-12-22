@@ -1,5 +1,19 @@
 // 护驾道上的八种遭遇。道具只随当前路段存在。绕行、错过、不开枪都能继续走。
 // 以马和实物的相对位置判定，不拿引路进度当作命中，切弯或折返也不会隔墙触发。
+// Sample the crossing between frames. A turn across the end of the
+// line is different from landing on it, even with a large time step.
+function gardenFusePath(){
+  let prior=null;
+  return (d,side,height)=>{
+    const a=prior;prior={d,side,height};
+    if(!a||a.d<=0||d>0)return '';
+    const t=a.d/(a.d-d),lateral=Math.abs(a.side+(side-a.side)*t);
+    if(lateral>=2.03)return 'around';
+    const clearance=a.height+(height-a.height)*t;
+    return clearance>(lateral>1.43?.71:.17)?'over':'caught'
+  }
+}
+
 function makeBreakout({T,props,nav,streets,sound}){
   const {PI,cos,sin,abs,min,max,hypot,atan2}=Math;
   const V=(x,y,z)=>new T.Vector3(x,y,z);
@@ -45,13 +59,17 @@ function makeBreakout({T,props,nav,streets,sound}){
     const len=a.distanceTo(b);
     return nav.cameraReach(a,b)>=len-.22&&streets.reach(a,b,len)>=len-.04
   }
-  function mark(m,sides=[0],eye=1.7){
-    for(const offset of [0,2,-2,5,-5,9,-9,14,-14,19,-19]){
-      const t=m+offset;
-      if(t<22||t>total-30)continue;
-      const center=point(t),back=point(t-13);
+  function mark(m,sides=[0],eye=1.7,limits={}){
+    const {start=22,tail=30,sightline=13}=limits;
+    const target=max(start,min(total-tail,m));
+    // Sample the usable stretch on this side of a bend. Shorter routes
+    // still need a line of sight, a full reaction window and a way out.
+    for(let i=0;i<=2*Math.ceil(total-tail-start);i++){
+      const t=target+(i%2?1:-1)*Math.ceil(i/2);
+      if(t<start||t>total-tail)continue;
+      const center=point(t),back=point(t-sightline);
       if(!center||!back)continue;
-      if((center.x-back.x)*center.u+(center.z-back.z)*center.v<9)continue;
+      if((center.x-back.x)*center.u+(center.z-back.z)*center.v<sightline*.7)continue;
       for(const side of sides){
         const q=point(t,side);
         if(!q||abs(q.y-center.y)>.51||!nav.line(center.x,center.z,q.x,q.z,.35,center.y))continue;
@@ -193,8 +211,11 @@ function makeBreakout({T,props,nav,streets,sound}){
     for(let i=0;i<p.count;i++)p.setZ(i,.045*sin(p.getX(i)*13));
     for(let i=0;i<3;i++){
       const f=i===1?1:-1;
-      const q=mark((id===198?51:34)+i*20,[f*2,-f*2,f*1.51,-f*1.51]);
-      if(!q||list.some(a=>abs(a.q.m-q.m)<10))continue;
+      // The playable part ends in a hairpin. Use the broad straight
+      // before it. Leave time to steer back across for the next sheet.
+      const start=list.length?list.at(-1).q.m+11:12;
+      const q=mark(15+15*i,[f*1.73,f*1.46,-f*1.78,-f*1.45],1.67,{start,tail:10,sightline:9});
+      if(!q)continue;
       const g=frame(q),page=new T.Group();g.add(page);
       const letter=(o,marked)=>print(o,'folio'+marked,288,352,ctx=>{
         ctx.fillStyle=marked?'#ffebae':'#eee3c8';ctx.fillRect(0,0,288,352);
@@ -234,21 +255,32 @@ function makeBreakout({T,props,nav,streets,sound}){
         if(!page.visible||finished)continue;
         if(dist(s.p,q)<1.19&&abs(q.y-s.p.y)<.79&&nav.line(s.p.x,s.p.z,q.x,q.z,.3,s.p.y)){
           page.visible=false;got++;sound.play('swing',q.side*.19);
-          if(got===2)return complete('捞回两张朱印书页','顺子|藏书的夹道，画在这张纸背上。');
-          return {toast:'接住一页 · 再接一页',slow:true}
+          const folio={side:Math.sign(q.side),sheet:page.children[0]};
+          if(got===2){
+            // The spare sheet joins the loose pages once both are caught.
+            for(const rest of list)if(rest.page.visible){
+              const leaf=rest.page.children[0];
+              leaf.material=rest.loose[0].material;leaf.scale.setScalar(.72)
+            }
+            return complete('捞回两张朱印书页','顺子|藏书的夹道，画在这张纸背上。',{folio})
+          }
+          return {toast:'接住一页 · 再接一页',slow:true,folio}
         }
         if(gap(s.p,q)>-1.15&&dist(s.p,q)<20&&!next&&nav.line(s.p.x,s.p.z,q.x,q.z,.41,s.p.y))next=q
       }
-      if(next)return cue('接朱印书页 '+got+'/2 · '+side(next)+'前方 '+Math.ceil(dist(s.p,next))+' 米')
+      if(next)return {...cue('接朱印书页 '+got+'/2 · '+side(next)+'前方 '+Math.ceil(dist(s.p,next))+' 米'),busy:s.speed>.28}
     }
   }
   // Eighteen. Read the striped pennant through iron sights. The second
   // post uses the enemy's new colours; the plain flag is a decoy.
   function watch(){
     const flip=id===216;
-    const q=mark(52,flip?[-3.3,-2.6,2.9,2,-1.6]:[3.3,2.6,-2.9,-2,1.6]);
+    const q=flip
+      ?mark(26,[-2.6,2.5,-1.65,1.65,-1.26,1.26],2.58,{start:18,tail:15})
+      :mark(52,[3.3,2.6,-2.9,-2,1.6],2.58);
     if(!q)return;
-    const b=mark(q.m+11,[-q.side,-Math.sign(q.side)*1.6]);
+    const b=mark(q.m+11,[-q.side,-Math.sign(q.side)*1.6,-Math.sign(q.side)*1.27],2.58,
+      {start:q.m+6,tail:7,sightline:8});
     const flag=standard(frame(q),flip?blue:red,true);
     const falseFlag=b&&standard(frame(b),flip?red:blue);
     const target=V(q.x-q.v*.49,q.y+2.58,q.z+q.u*.49);
@@ -262,45 +294,67 @@ function makeBreakout({T,props,nav,streets,sound}){
       steady=on?steady+dt:max(0,steady-3*dt);
       if(steady>=.73)return complete('辨出换岗暗号',
         flip?'顺子|改挂蓝旗了。赶在下一班前头走！':'顺子|金边红旗，墙头换防了。');
-      if(steady)return cue('看清旗号 · '+Math.floor(steady*100/.73)+'%');
-      return cue('用瞄具看稳'+side(q)+'侧金纹'+(flip?'蓝':'红')+'旗 · 别开枪')
+      const hint=steady?'看清旗号 · '+Math.floor(steady*100/.73)+'%':'用瞄具看稳'+side(q)+'侧金纹'+(flip?'蓝':'红')+'旗 · 别开枪';
+      return {...cue(hint),watching:true}
     }
   }
-  // Nineteen. A second horse mimics the hoofbeats. Test the echo with
-  // a full stop, then back away. Count actual metres, not joystick inputs.
+  // Nineteen. On the approach a hoofbeat stirs the reeds a little
+  // *after* our actual step. Hold still long enough to hear the bit.
+  // On the bridge itself the player gets to test the two rhythms.
   function echo(){
-    const q=mark(51);if(!q)return;
-    const g=frame(q),col=0x472d1f;
-    for(let j=0;j<10;j++){
-      const m=point(q.m+3-j*.87,j%2?-.27:.27);
+    const q=mark(id===225?40:49,id===225?[-1.24,-.91,1.12]:[-3.45,-2.56,-1.46,1.24],.91);
+    if(!q)return;
+    const g=frame(q),col=0x674833;
+    for(let j=0;j<9;j++){
+      const m=point(q.m+2-j*.81,j%2?-.27:.27);
       if(!m)continue;
       const u=frame(m);
-      part(u,new T.TorusGeometry(.084,.022,5,13,PI*1.54),col,0,.021,0)
+      part(u,new T.TorusGeometry(.084,.022,5,13,PI*1.54),col,0,.027,0)
          .rotation.set(-PI/2,0,-.88+.21*sin(j*6))
     }
-    const broken=box(g,wood,.84,.104,0,.104,.084,1.65);
-    broken.rotation.y=.16;
-    box(g,brass,.99,.108,.735,.114,.098,.105);
-    let waiting=0,stop=null,beat=0;
-    return (dt,s)=>{
-      if(finished||!range(s,q,stop?31:21)||gap(s.p,q)<-7)return;
-      if(!stop){
-        if(s.speed<.33)waiting+=dt;
-        else{
-          waiting=0;beat-=s.speed*dt;
-          if(beat<=0){sound.play('step',-.87);beat=1.92}
-        }
-        if(waiting>.56){
-          stop={x:s.p.x,z:s.p.z};sound.play('step',-.81);
-          return {line:'顺子|它也停了。试着往后退。',slow:true}
-        }
-        return cue('听见两拨蹄声 · 收缰停稳')
+    const reeds=new T.Group();g.add(reeds);
+    const art=makeGardenModeler(T,new T.MeshBasicMaterial({vertexColors:true}))(reeds,({add,orb})=>{
+      for(let i=0;i<53;i++){
+        const h=1+.53*sin(7*i),x=.63*cos(i*21.22),z=.32*sin(i*21.22),a=.44*sin(2.45*i);
+        add(new T.ConeGeometry(.039,h,5),i%2?0x515430:0x69602e,x,h*.5,z,.3*cos(i),0,a);
+        if(i%3===0)orb(0xd5994d,x-h*.49*a,h*.92,z,.044,.132,.04)
       }
-      const backed=(stop.x-s.p.x)*q.u+(stop.z-s.p.z)*q.v;
-      if(backed>=1.45&&abs((s.p.z-stop.z)*q.u-(s.p.x-stop.x)*q.v)<3)
-        return complete('试出伏骑','顺子|听，没跟着退。有人等着咱们呢。');
-      if(backed<-3||dist(stop,s.p)>6){waiting=0;stop=null;return}
-      return cue('沿原路后退两步 · '+Math.max(.1,1.45-backed).toFixed(1)+' 米')
+    });
+    meshes.add(art.geometry);materials.set('reeds',art.material);
+    const flock=Array.from({length:8},(_,j)=>{
+      const blade=box(g,j%3?0xdfaa56:0xffdb8d,0,0,0,.092,.032,.19,true);
+      blade.visible=false;return blade
+    });
+    let waiting=0,reply=0,age=9,heard=0;
+    return (dt,s)=>{
+      age+=dt;
+      reeds.rotation.z=.033*sin(s.clock*2.4)+.36*sin(13*age)*Math.exp(-4*age);
+      for(const [i,o] of flock.entries()){
+        const k=min(1,age*(.75+.27*sin(i))+.032*i);
+        o.visible=k<1;
+        if(o.visible){
+          o.rotation.set(i+8*k,i,7*k);
+          o.position.set((.46+k*1.39)*sin(i*17),.77*(1-k)+sin(k*PI)*(1.56+.54*cos(i*11)),.31*cos(i*2))
+        }
+      }
+      if(finished||!range(s,q,18)||gap(s.p,q)<-4)return;
+      const dir=s.aim.direction,dx=q.x-s.p.x,dz=q.z-s.p.z;
+      const pan=(dir.x*dz-dir.z*dx)/(hypot(dx,dz)||1);
+      if(reply>0){
+        reply-=dt;
+        if(reply<=0){
+          heard++;age=0;
+          sound.play('shoeFar',pan,{back:-.76})
+        }
+      }
+      if(s.hoof&&reply<=0&&age>.26)reply=.31;
+      if(!s.ride||s.advantage||!heard)return;
+      waiting=s.speed<.32?waiting+dt:0;
+      if(waiting>=1.52){
+        sound.play('clasp',pan,{back:-.76});age=0;
+        return complete('芦苇里响了一下',id===225?'顺子|铁嚼子。先贴着墙根走。':'顺子|像是铁嚼子。过桥得小心。')
+      }
+      return {listening:true,busy:waiting>.12||heard===1&&s.speed>.32,hint:waiting>.32?'别出声……':'芦花在抖 · 收缰停稳，听一听',slow:true}
     }
   }
   // Twenty. He keeps his own waist token either way. A discarded pass
@@ -329,14 +383,14 @@ function makeBreakout({T,props,nav,streets,sound}){
     return (dt,s)=>{
       for(let j=0;j<3;j++)tokens[j].a.rotation.z=.19*sin(s.clock*3.5+j*3.84);
       if(finished||!range(s,q,23)||gap(s.p,q)<-4)return;
-      if(s.smoke){
+      if(s.casting||s.smoke){
         tokens[1].a.visible=false;
         return complete('借烟抛下旧牌','顺子|随他们追那块牌子去。奴才这块还在。',{cover:8})
       }
       if(s.duck){
-        return complete('掖好衣襟 · 体力恢复 35','顺子|这块牌子硌着您了。奴才收好。',{reward:false,hp:35,cover:5})
+        return complete('掖好衣襟 · 稳住后座','顺子|这块牌子硌着您了。奴才收好。',{reward:false,hp:35,cover:5})
       }
-      return cue('C 伏低回气 · 或 G 放烟丢旧牌引敌')
+      return cue(s.smokeWait?'C 伏低回气 · 收好腰牌':'C 伏低回气 · 或 G 放烟丢旧牌引敌')
     }
   }
 
@@ -365,34 +419,119 @@ function makeBreakout({T,props,nav,streets,sound}){
       rod(g,iron,0,.618,0,.179,.025);
       rod(g,red,0,.649,0,.093,.049)
     }
-    let before=null,hissed=false;
+    // A length of the first cord can be seen from the saddle as it
+    // runs up the bank. The garden's own floor determines each point.
+    let tail=null,tinder=null;
+    if(id===246){
+      const pts=[];
+      for(let n=0;n<=32;n++){
+        const t=n*.44,w=.35*sin(t*1.46)+min(1,t/6)*1.51;
+        const x=q.x+q.u*t-q.v*w,z=q.z+q.v*t+q.u*w;
+        const y=nav.floor(x,z,q.y);
+        if(!Number.isFinite(y)||y<-.1||n&&abs(pts[n-1].y-y)>.45)break;
+        pts.push(V(x,y+.067,z))
+      }
+      if(pts.length>2){
+        tail=new T.CatmullRomCurve3(pts);
+        part(root,new T.TubeGeometry(tail,pts.length*2,.035,5,false),0x9e3921,0,0,0,true);
+        tinder=part(root,new T.OctahedronGeometry(.085),amber,0,0,0,true);
+        tinder.visible=false
+      }
+    }
+    // Soft light at the two ends of the actual line, not a screen arrow.
+    const cloth=document.createElement('canvas');cloth.width=cloth.height=64;
+    const c=cloth.getContext('2d'),halo=c.createRadialGradient(32,32,0,32,32,32);
+    for(const [r,tint] of [[0,'#fffed2'],[.16,'#ffd762'],[.41,'#ff6a18ce'],[1,'#ea480000']])halo.addColorStop(r,tint);
+    c.fillStyle=halo;c.fillRect(0,0,64,64);
+    const glow=new T.SpriteMaterial({map:new T.CanvasTexture(cloth),transparent:true,depthWrite:false,toneMapped:false});
+    materials.set('fuse',glow);
+    const jets=[];
+    for(const side of [-1,1]){
+      const a=point(q.m,side*1.22);if(!a)continue;
+      const base=frame(a);
+      for(let n=0;n<5;n++){
+        const o=new T.Sprite(glow);
+        base.add(o);jets.push({o,n,side})
+      }
+    }
+    const crossing=gardenFusePath();
+    let hissed=false,burst=-1,jumped=false;
     return (dt,s)=>{
-      const d=gap(s.p,q);
+      const d=gap(s.p,q),side=abs(right(s.p,q));
       if(!range(s,q,30))return;
+      const close=side<2.03&&d>0&&d<8;
+      const ready=close&&d<max(s.ride?2.64:1.85,s.speed*.64);
+      if(d>8||side>=2.03)jumped=false;
+      if(close&&!ready&&s.air)jumped=true;
+      // The horse hides the low ignition cord at the jump. Two brighter,
+      // taller jets at the ends frame it above the ears before takeoff.
+      if(burst>=0)burst+=dt;
+      const flare=burst;
+      if(tinder){
+        const t=min(1,max(0,.18-d*.068));
+        tinder.visible=t<1&&t>0;
+        if(tinder.visible){tail.getPoint(t,tinder.position);tinder.position.y+=.055}
+      }
+      for(const {o,n,side} of jets){
+        const k=(s.clock*1.36+n*.2+side*.06+1)%1;
+        const h=close?(ready?1.85:1.3):.57;
+        if(burst<0){
+          o.position.set(.06*sin(5*k+s.clock)+side*.05,.17+h*k*k,-k*.14);
+          const size=(1-.65*k)*(close?.32:.21);
+          o.scale.set(size,size*(1.8+k),1)
+        }else{
+          o.visible=flare<.78;
+          const size=max(0,.34-.41*flare);
+          o.position.set(side*(.4-flare*.71),.21+(7.4+n*.55)*flare-7.7*flare*flare,-(6.2+n)*flare);
+          o.scale.set(size,size*1.9,1)
+        }
+      }
       for(let j=0;j<spark.length;j++){
         const o=spark[j],k=(s.clock*2.37+.412*j)%1;
-        o.position.y=.142+.74*k*k;o.position.z=sin(k*4+j)*.17;
-        o.rotation.z=.57*cos(j*1.62)+.36*sin(s.clock*8+j);
-        o.scale.set(1-k,2.8*(1-k),1-k)
+        const high=close&&(j<2||j>=spark.length-2);
+        if(burst>=0){
+          o.visible=flare<.86;
+          if(!o.visible)continue;
+          const f=j*3.14+.8;
+          o.position.y=.19+(7.4+1.04*(j%4))*flare-7.7*flare*flare;
+          o.position.z=-(8.7+2.6*sin(j*1.8))*flare;
+          o.position.x=cos(f)*.83*flare;
+          o.scale.set(.86,1.4,.86).multiplyScalar(1-flare*.93)
+        }else{
+          o.position.y=.142+(high?(ready?1.94:1.54):.74)*k*k;
+          o.position.z=sin(k*4+j)*.17;
+          o.scale.set(1-k,high?4.4:2.8*(1-k),1-k)
+        }
+        o.rotation.z=.57*cos(j*1.62)+.36*sin(s.clock*8+j)
       }
       if(finished)return;
       if(!hissed&&d<15){sound.play('flame');hissed=true}
-      if(before!==null&&before>0&&d<=0&&dist(s.p,q)<1.99){
-        if(s.air&&s.p.y-nav.floor(s.p.x,s.p.z,q.y)>.17)
-          return complete('越过火捻 · 枣红没惊','顺子|对，枣红！再这么走！',{cover:6});
-        sound.play('impact');finished=true;return
+      const height=s.air?s.p.y-nav.floor(s.p.x,s.p.z,q.y):0;
+      const result=crossing(d,right(s.p,q),height);
+      if(result==='around'){
+        return complete('绕开药桶 · 火捻还在烧','',{wick:result,reward:false,cover:0})
       }
-      before=d;
-      if(d>.07){
-        if(d<max(2.6,s.speed*.61))return cue('现在跳！');
-        return cue('火捻 '+Math.ceil(d)+' 米 · 往前跑，近了再跳')
+      if(result==='caught'){
+        burst=0;sound.play('impact');
+        return complete(s.ride?(jumped?'落得早了，踩着火捻了':'踩着火捻了 · 枣红一惊'):'靴底一烫 · 火星溅开了','',
+          {wick:result,reward:false,cover:0})
       }
+      if(result==='over'){
+        return complete(s.ride?(id===246?'跃过火捻 · 引线朝桥下去了':'越过火捻 · 枣红没惊'):'跨过火捻',
+          s.ride?'顺子|对，枣红！再这么走！':'',{wick:result,cover:6})
+      }
+      if(d<=0)return;
+      const hint=side>=2.03&&d<11?'从桶边绕开 · 别碰火捻':
+        s.air?'越过火线':ready?(s.mobile?'现在跳 · 点「跳跃」':'现在跳 · 空格'):
+        '火捻 '+Math.ceil(d)+' 米 · '+(id===246&&d>8?'可绕开两端':'等两侧火星蹿高再跳');
+      return {hint,slow:true,busy:d<15}
     }
   }
   // Twenty-two. Four distant calls, then a gap. A rider must cross the
   // whole lane in the gap. Lamps echo the calls when audio is disabled.
   function bugle(){
-    const q=mark(id===267?44:75,[2.2,-2.2,1.7,-1.7]),length=7.5;
+    const sides=id===267?[-2.6,-2.2,-1.8]:[2.2,-2.2,1.7,-1.7];
+    const q=mark(id===267?39:46,sides,2.15,{start:31,tail:17}),length=7.5;
     if(!q)return;
     const g=frame(q);
     rod(g,wood,0,1.33,0,.085,2.66);
@@ -438,8 +577,9 @@ function makeBreakout({T,props,nav,streets,sound}){
         finished=true;return
       }
       if(d<length/2&&!inside)return cue('已入灯内 · 可后退等灯灭');
-      return count===4?cue('灯灭！冲过灯架 '+Math.ceil(d+length/2)+' 米'):
-        cue('号响 '+(count+1)+'/4 · '+(d<10?'收缰！等灯灭':'灯架六米外停马'))
+      if(d>10)return cue('四灯齐灭才过 · 靠到灯架前六米');
+      const hint=count===4?'灯灭！冲过灯架 '+Math.ceil(d+length/2)+' 米':'号响 '+(count+1)+'/4 · 收缰！等灯灭';
+      return {...cue(hint),busy:true}
     }
   }
   // Twenty-three. The side screen is tied up with a bronze catch. Intersect

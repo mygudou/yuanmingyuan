@@ -1,0 +1,109 @@
+'use strict';
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const src=['raiders','memory','encounters','gardenwalk','moments','checkpoints'].map(s=>fs.readFileSync(__dirname+'/../campaign/'+s+'.js','utf8')).join('\n');
+const {brief,mem,places,actions,visits,book,clean,valid,timeline,fiction}=
+ vm.runInNewContext(src+'\n;({brief:GARDEN_BRIEFS,mem:GardenMemory,places:GARDEN_REMINDERS,actions:GARDEN_ACTIONS,visits:GARDEN_VISITS,book:GARDEN_RELICS,clean:gardenRecord,valid:validGardenRecord,timeline:GARDEN_HISTORY,fiction:GARDEN_FICTION})');
+const {events,chapters}=require('./route.cjs').journey();
+const sizes=brief.map(parts=>Array.from(parts.join('')).length);
+assert.equal(brief.length,24);assert.ok(brief.every(parts=>parts.length===2&&parts.every(Boolean)));
+assert.ok(sizes.every(n=>n>8&&n<=60));assert.equal(places.length,24);
+assert.equal(new Set(places.map(a=>a[1])).size,24);
+assert.equal(new Set(places.map(a=>a[2])).size,24);
+for(let i=0;i<24;i++){
+ const [id,,,line,action]=places[i];
+ assert.equal(events.find(e=>e.id===id)?.arc,i,'旁记位置 '+id);
+ if(action)assert.equal(id,actions[i+1][0]);else assert.ok(line);
+ const kit=clean();kit.recall=1<<i;assert.ok(mem.recalled(kit,i));assert.equal(mem.recalled(kit,(i+1)%24),false);
+}
+assert.ok(valid({...clean(),recall:0xffffff}));assert.ok(!valid({...clean(),recall:0x1000000}));
+assert.equal(mem.gravestone(2,events).includes('蓝衣'),true);
+assert.equal(mem.gravestone(1,events).includes('还有气'),true);
+const expected=events.findIndex(e=>e.entry);
+assert.ok(mem.gravestone(expected*256+128,events).startsWith(events[expected].entry.name));
+// Old entries must never grow a new age, anecdote or line of dialogue.
+const old=clean(),place=events.findIndex(e=>e.id===43);
+delete old.witness;delete old.roadBook;delete old.smokeWait;
+old.fallen=[place*256];
+assert(valid(old));
+assert.equal(mem.names(old,events)[0],events[place].name+'，红衣。');
+const visible={...old};
+mem.record(visible,{number:place*256+2,wounded:true,remembered:'stare',overheard:['stare',1]},false,false,4);
+assert.equal(old.fallen.length,1);
+assert.deepEqual(Array.from(visible.witness,v=>v&&Array.from(v)),[null,['stare','stare',1]]);
+assert.ok(valid(visible));
+assert.match(mem.names(visible,events)[1],/蓝衣。.*虎头鞋.*「这里头还塞着棉花。」倒下时还有气。$/);
+for(const witness of [null,[],[null],['stare','stare'],[null,[]],[null,['__proto__']],[null,['case','滚']],[null,['tug','constructor',0]],
+   [null,['scroll','scroll',3]],[null,['stare','stare',-1]],[null,['case','case',.1]]]){
+  assert.equal(valid({...visible,witness}),false,JSON.stringify(witness))
+}
+const now=clean();now.moments='1'.repeat(24);
+const probe=(state={},close=false)=>{
+ const slot={...now};mem.record(slot,{number:place*256,wounded:false,dist:12,...state},close,false,10);
+ assert(valid(slot));const line=mem.names(slot,events)[0];
+ assert.equal(mem.leaf(slot,events,events[place].arc).footnote,line);
+ return line
+};
+assert.doesNotMatch(probe({role:'looting'}),/虎头鞋|棉花|「/);
+assert.match(probe({warning:.3,mate:0,volley:true}),/一道举枪/);
+assert.match(probe({fired:7,reload:4.5}),/单膝跪/);
+assert.match(probe({move:.9}),/跑/);
+assert.match(probe({},true),/枪托/);
+assert.equal(now.fallen.length+now.witness.length,0);
+console.log('亡者录的所见、所闻、空白、章末互证与旧记录追加通过');
+for(const [i,line] of [/靴子/,/坏钟/,/推车/].entries()){
+ const kit=clean();
+ kit.moments='-'.repeat(12)+(i+1)+'-'.repeat(11);
+ assert(valid(kit));assert.match(mem.trace(kit,13),line)
+}
+const replies=new Set();
+for(const tooth of [1,2])for(const hand of [1,2])for(const token of [1,2])for(const voice of [1,2,3]){
+ const kit=clean();kit.tooth=tooth;kit.royal.hand=hand;
+ const c=Array.from(kit.moments);
+ c[9]=tooth;c[14]=hand;c[19]=token;c[22]=voice;kit.moments=c.join('');
+ assert.ok(valid(kit));
+ const lines=mem.echo(kit);
+ assert.equal(mem.passage(chapters[19],19,kit).includes('揣了回去'),token===1);
+ assert.equal(lines[0][0],tooth===1?'衣襟里':'福海');
+ assert.equal(lines[1][1].includes('沉了底'),token===2);
+ assert.equal(lines[2][1].includes('没敢'),hand===2);
+ assert.equal(lines.at(-1)[1],['','有。','有……','回万岁爷，有。'][voice]);
+ replies.add(JSON.stringify(lines))
+}
+assert.equal(replies.size,24);
+const walked=clean();
+assert.equal(mem.leaf(walked,events,0),null);
+walked.moments='1'.repeat(24);walked.tooth=1;
+walked.fallen=events.map((e,i)=>i*256+Number(i%2===0));
+delete walked.roadBook;
+assert.equal(mem.leaf(walked,events,0).met.length,0);
+walked.roadBook='pqlfspqlfsp';
+const pages=chapters.map((c,i)=>mem.leaf(walked,events,i));
+for(const [i,page] of pages.entries()){
+ for(const m of page.met){
+   assert.equal(events.find(e=>e.id===m.id).arc,i);
+   assert.ok(m.line&&m.entry.endsWith(m.line));
+ }
+ assert.equal(page.count,events.filter(e=>e.arc===i).length);
+ assert.ok(page.traceText&&page.carried&&page.footnote);
+ assert.ok(!/击退|杀敌|得分|评级/.test(page.footnote))
+}
+assert.equal(new Set(pages.map(leaf=>leaf.traceText)).size,24);
+assert.match(pages[8].carried,/顺子一人登船/);
+assert.match(pages[9].carried,/上岸/);
+assert.match(pages[20].traceText,/掰开/);
+assert.match(pages[23].carried,/枣红在门外/);
+for(const item of pages)assert.doesNotMatch(item.carried,/我/);
+assert.equal(pages.reduce((sum,p)=>sum+p.count,0),walked.fallen.length);
+assert.equal(pages.reduce((sum,p)=>sum+p.wounded,0),walked.fallen.filter(n=>n&1).length);
+assert.equal(pages.flatMap(p=>Array.from(p.relics)).join('|'),book.map(r=>r[1]).join('|'));
+assert.equal(pages.flatMap(p=>Array.from(p.met,m=>m.code)).join(''),walked.roadBook);
+console.log('随行簿 24 页，逐页核对 11 位行人、 211 个任务点的归属、伤者与 17 件失物');
+for(const n of [0,1,12]){const kit=clean();kit.fallen=Array(n).fill(0);replies.add(JSON.stringify(mem.echo(kit)))}
+assert.equal(replies.size,27);
+assert.ok(timeline.some(a=>a.join('').includes('待考')));
+assert.match(fiction,/顺子.*虚构.*咸丰留园.*虚构/);
+assert.equal(visits.length,6);assert.ok(visits.every(a=>a[2].length===5));
+assert.equal(new Set(visits.flatMap(a=>a[2].map(p=>p[0]))).size,30);
+assert.ok(book.length>=10&&book.every(item=>item.length===5&&item.every(Boolean)));
+console.log('简报含标点',sizes.join('/'),'共',sizes.reduce((a,b)=>a+b),'字，最长',Math.max(...sizes),'字。物件 24 件，尾声 24 种组合，失物',book.length,'张，游园 6 段 30 景');
+

@@ -14,7 +14,7 @@ function plan(guide,p,i,limit,dt=.04){
     i=guide.update(p,i,limit,dt,0,false);
     assert(++t<300,'non-terminating search')
   }while(guide.waiting);
-  const info=guide.info(p,Math.PI/2,i,{i:limit},[],false,false);
+  const info=guide.info(p,Math.PI/2,i,{i:limit},[]);
   return {i,...info}
 }
 const p={x:18,z:0,y:0},court=[[0,0],[12,0],[12,8],[24,8],[36,8]];
@@ -98,4 +98,26 @@ for(const dt of [.016,.04,.078]){
   view.paint({...hud,sightTime:3});
   assert(points[1][0]>0&&points[1][0]<42&&points[1][1]===0);
 }
+// At the west arcade in chapter 22 the turn is just in front of a
+// narrow slit. Heading back to the perpendicular foot can set up an
+// endless left/right correction as a heavy mount coasts past the bend.
+let jambs=0;
+for(const dt of [.016,.04,.078]){
+ for(const sign of [-1,1])for(const dz of [-.32,-.25,.36,.44]){
+   const through=(x,z)=>x*sign<1.8||x*sign>2.65||z>=.82&&z<=1.37;
+   const route=[[0,0],[sign*5,2.5]];
+   const g=make({clear:through,floor:()=>0},{free:open},route);
+   const p={x:0,z:dz,y:0};
+   const info=plan(g,p,1,1,dt),[x,z]=g.target(1);
+   assert(info.detour&&!info.waiting,'missed jamb '+sign+' '+dz+' at '+dt);
+   assert(x*sign>.7&&x*sign<5,'turn too close '+x+' '+z);
+   assert(Math.abs(.5*x*sign-z)<.001,'point off the surveyed route');
+   for(let i=0;i<=100;i++){
+     assert(through(x*i/100,dz+(z-dz)*i/100));
+     assert(through(x+(5*sign-x)*i/100,z+(2.5-z)*i/100))
+   }
+   jambs++
+ }
+}
+console.log('gate approach and clear exit',jambs);
 console.log('overrun, collision, checkpoint, rejoin and compass checks passed');

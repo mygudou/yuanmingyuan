@@ -1,7 +1,84 @@
+// Keep defaults independent of the scene. Legacy imports start with the new
+// kit at the preserved checkpoint, even when entering from a local backup.
+function gardenRecord(difficulty=1){
+  return {smokeWait:0,roadBook:'-'.repeat(11),recall:0,moments:'-'.repeat(24),tooth:0,royal:{fear:.27,strength:.91,trust:.21,hand:0,slips:0,mounts:0,answers:'-'.repeat(18),firstPerson:-1,rested:-1,guarded:-1},
+    hp:100,loadLong:1,loadShort:1,reserve:0,cloth:[5,3,2][difficulty],supplied:-1,improved:false,shots:0,hits:0,clean:0,reinforced:-1,noise:0,fallen:[],witness:[],silver:3,horse:{trust:.19,panic:0,tired:0,injury:0,wood:false,memories:0}};
+}
+function validGardenRecord(r){
+  if(!r||typeof r!=='object'||Array.isArray(r))return false;
+  // Early version-5 files had no page for travellers. Keep every other
+  // field (including wounds and an empty gun) when opening those saves.
+  if(!Object.hasOwn(r,'smokeWait'))r={...r,smokeWait:0};
+  if(!Number.isFinite(r.smokeWait)||r.smokeWait<0||r.smokeWait>39)return false;
+  if(!Object.hasOwn(r,'roadBook'))r={...r,roadBook:'-'.repeat(11)};
+  if(typeof r.roadBook!=='string'||!/^[-pqlfs]{11}$/.test(r.roadBook))return false;
+  if(!Number.isInteger(r.recall)||r.recall<0||r.recall>0xffffff)return false;
+  if(typeof r.moments!=='string'||!/^[-123]{24}$/.test(r.moments)||![0,1,2].includes(r.tooth))return false;
+  if(!Array.isArray(r.fallen)||r.fallen.length>250||r.fallen.some(v=>!Number.isSafeInteger(v)||v<0||v>=211*256))return false;
+  if(!Object.hasOwn(r,'witness'))r={...r,witness:r.fallen.map(()=>null)};
+  if(!Array.isArray(r.witness)||r.witness.length!==r.fallen.length||
+     r.witness.some(v=>!GardenMemory.validWitness(v)))return false;
+  const e=r.royal;
+  if(!e||Object.keys(e).length!==10||!['fear','strength','trust'].every(k=>Number.isFinite(e[k])&&e[k]>=0&&e[k]<=1)||
+     ![0,1,2].includes(e.hand)||typeof e.answers!=='string'||!/^[-012]{18}$/.test(e.answers)||
+     !['slips','mounts'].every(k=>Number.isSafeInteger(e[k])&&e[k]>=0&&e[k]<=9999)||
+     !['rested','guarded'].every(k=>Number.isSafeInteger(e[k])&&e[k]>=-1&&e[k]<24)||![-1,14,15,16,17].includes(e.firstPerson))return false;
+  const h=r.horse;
+  if(!h||Object.keys(h).length!==6||!['trust','panic','tired','injury'].every(k=>Number.isFinite(h[k])&&h[k]>=0&&h[k]<=1)||
+     typeof h.wood!=='boolean'||!Number.isSafeInteger(h.memories)||h.memories<0||h.memories>127)return false;
+  const limits={silver:3,loadLong:1,loadShort:1,reserve:60,cloth:10,supplied:23,shots:60,hits:r.shots,clean:r.hits};
+  if(!Number.isSafeInteger(r.reinforced)||r.reinforced< -1||r.reinforced>23||!Number.isFinite(r.noise)||r.noise<0||r.noise>100)return false;
+  if(!Number.isFinite(r.hp)||r.hp<=0||r.hp>100||typeof r.improved!=='boolean')return false;
+  for(const [k,limit] of Object.entries(limits))if(!Number.isSafeInteger(r[k])||r[k]<(k==='supplied'?-1:0)||r[k]>limit)return false;
+  if(r.shots+r.reserve+r.loadShort+r.loadLong>60)return false;
+  return Object.keys(r).length===Object.keys(gardenRecord()).length;
+}
+// The same offline file may be open in two windows. Compare against
+// the exact bytes this page last read or wrote before replacing a slot.
+// A rejected write never invalidates the in-memory checkpoint.
+function makeCampaignStorage(key,layout){
+  const denied='浏览器没有保存进度。',changed='别处的进度已改变，本页没有覆盖它。';
+  let last=null,issue='',protectedCopy=false;
+  function protect(reason='本机进度不完整，已保留原件。'){
+    protectedCopy=true;issue=reason
+  }
+  function open(){
+    try{last=localStorage.getItem(key)}
+    catch{issue=denied;return null}
+    if(last===null)return null;
+    try{
+      const data=JSON.parse(last);
+      if(!data||typeof data!=='object'||Array.isArray(data)||(!data.slot&&!data.backup)){
+        protect();return null
+      }
+      if((data.version!=null&&![2,3,4,5].includes(data.version))||(data.layout&&data.layout!==layout)){
+        protect('本机存档版本不同，已保留原件。');return null
+      }
+      return data
+    }catch{protect();return null}
+  }
+  function unchanged(){
+    if(protectedCopy)return false;
+    try{
+      if(localStorage.getItem(key)!==last){protect(changed);return false}
+      return true
+    }catch{issue=denied;return false}
+  }
+  function write(slot,best,backup){
+    if(!unchanged())return false;
+    try{
+      const next=JSON.stringify({slot,best,backup,layout,version:5});
+      localStorage.setItem(key,next);
+      last=next;issue='';return true
+    }catch{issue=denied;return false}
+  }
+  return {open,protect,write,unchanged,get issue(){return issue},get retry(){return !!issue&&!protectedCopy}}
+}
+
 // One portable campaign slot. The local backup and preferences stay on this device.
 function makeCampaignTransfer({events,chapters,read,accept}){
-  const game='圆明三园·最后一骑',version=4,maxSize=8192;
-  const fields=['index','found','elapsed','kills','saved','loot','safe','marks','ride','weapon','streak','chapterTime','completed','leg'];
+  const game='圆明三园·最后一骑',version=5,maxSize=131072;
+  const fields=['index','found','elapsed','kills','saved','loot','safe','marks','ride','weapon','streak','chapterTime','completed','leg','pack'];
   const envelope=['game','version','chapter','best','slot'];
   const fail=message=>{throw new Error(message)};
   const isRecord=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
@@ -15,10 +92,10 @@ function makeCampaignTransfer({events,chapters,read,accept}){
     // The saved index is the next objective. A completed run retains the last index.
     for(let i=0;i<index+Number(completed);i++){
       const t=events[i];
-      kills+=Math.max((t.legacyKills||0)+(t.entry?.count||0),(t.count||0)*Math.max(1,t.waves||0)+(t.entry?.count||0), (t.count||0)*(t.priorWaves||0));
+      kills+=Math.max(t.oldLimit||0,(t.legacyKills||0)+(t.entry?.count||0),(t.count||0)*Math.max(1,t.waves||0)+(t.entry?.count||0), (t.count||0)*(t.priorWaves||0));
       if(t.obj==='trace'||t.obj==='dispatch')marks++;
     }
-    if(events[index]?.entry&&!leg)kills+=events[index].entry.count;
+    if(events[index]?.entry&&!leg)kills+=events[index].entry.oldCount||events[index].entry.count;
     return {kills,marks};
   }
   // 第 3 版存档按 283 个任务点编号，即台本编号 id。改为指向保留下来的同一处或其后最近的一处，
@@ -44,7 +121,10 @@ function makeCampaignTransfer({events,chapters,read,accept}){
     }
     if(file.version===3&&isRecord(file.slot)){
       const slot=migrate(file.slot),arc=events[slot.index]?.arc;
-      file={...file,version,slot,chapter:arc+1,best:Number.isSafeInteger(file.best)?Math.max(file.best,arc):file.best};
+      file={...file,version:4,slot,chapter:arc+1,best:Number.isSafeInteger(file.best)?Math.max(file.best,arc):file.best};
+    }
+    if(file.version===4&&isRecord(file.slot)&&!Object.hasOwn(file.slot,'pack')){
+      file={...file,version,slot:{...file.slot,pack:gardenRecord()}};
     }
     if(file.version!==version)fail('存档版本不兼容，请使用相同版本的游戏。');
     const withAdvantage=isRecord(file.slot)&&file.slot.advantage===1;
@@ -52,6 +132,7 @@ function makeCampaignTransfer({events,chapters,read,accept}){
     const {slot:s,best,chapter}=file;
     if(!integer(s.index,0,events.length-1))fail('存档的任务编号无效。');
     const e=events[s.index],arc=e.arc,c=chapters[arc];
+    if(!validGardenRecord(s.pack)||s.pack.supplied>arc)fail('随身物品或伤势记录无效。');
     if(!integer(s.leg,0,1)||s.leg&&!e.entry)fail('当前任务没有此前哨。');
     if(!c||chapter!==arc+1||s.index<c.first||s.index>=c.limit||!integer(best,arc,chapters.length-1))
       fail('任务与章节不符，或已解锁章节超出范围。');
@@ -66,6 +147,33 @@ function makeCampaignTransfer({events,chapters,read,accept}){
     if(!integer(s.kills,0,kills)||!integer(s.streak,0,s.kills)||!integer(s.marks,0,marks))
       fail('战役统计超出了当前任务的范围。');
     return {slot:clean(s),best};
+  }
+  function local(file,name,difficulty){
+    let raw=file?.[name];
+    if(!raw)return null;
+    if(!isRecord(raw))fail('本机进度不完整。');
+    const legacy=file.version!==5;
+    // Version 4 local saves predate the version field. They already
+    // carry a route label and must not be translated a second time.
+    if(legacy&&!file.layout&&file.version!==4){
+      raw=migrate(file.version===2?{...raw,leg:1}:raw)
+    }
+    if(!legacy){
+      const allowed=new Set([...fields,'advantage']);
+      if(Object.keys(raw).some(k=>!allowed.has(k))||
+         (Object.hasOwn(raw,'advantage')&&raw.advantage!==0&&raw.advantage!==1))
+        fail('本机存档字段有变。')
+    }
+    const e=events[raw.index];
+    if(!e||!integer(raw.index,0,events.length-1))fail('路标有误。');
+    const best=Math.min(chapters.length-1,Math.max(e.arc,file.best|0));
+    if(legacy){
+      raw={found:0,kills:0,saved:0,loot:0,safe:100,marks:0,ride:false,weapon:'rifle',
+        streak:0,chapterTime:0,completed:false,...raw,leg:+!!(e.entry&&(raw.leg??1)),pack:gardenRecord(difficulty)}
+    }
+    const copy=clean(raw);
+    if(!Object.hasOwn(raw,'found'))copy.found=0;
+    return check({game,version,chapter:e.arc+1,best,slot:copy})
   }
   function encode(){
     const {slot,best}=read();
@@ -87,10 +195,10 @@ function makeCampaignTransfer({events,chapters,read,accept}){
   function description(s){
     const e=s.leg?events[s.index].entry:events[s.index],sec=Math.floor(s.elapsed);
     return '第 '+(e.arc+1)+' 章　'+chapters[e.arc].name+'\n'+
-      (s.completed?'已通关　·　可重看尾声':e.name+'　·　'+e.caption)+'\n'+
+      (s.completed?'已通关　·　可重看尾声':e.name+'　·　'+(e.instruction||e.caption))+'\n'+
       '累计用时　'+[Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60].map(pad).join('∶');
   }
-  function mount(parent){
+  function mount(parent,home=true){
     const add=(p,tag,text='',cls='')=>{
       const el=document.createElement(tag);el.textContent=text;el.className=cls;p.append(el);return el
     };
@@ -100,11 +208,15 @@ function makeCampaignTransfer({events,chapters,read,accept}){
     };
     const panel=add(parent,'section');
     add(panel,'h4','转移战役进度','history-title');
-    add(panel,'p','换浏览器或网址时，在这里导出并读取同一份进度。文件只含当前存档和已解锁章节。','source');
+    const state=read();
+    const current=state.slot;
+    const notice=state.issue?add(panel,'p',state.issue+' 关页前请导出。','detail'):null;
+    if(current)add(panel,'p',description(current),'inked');
+    add(panel,'p',home?'文件只含当前存档和已解锁章节。':'导出的是战役上次记下的路标。重玩章节和演武场不改动它。读取文件请回战役首页。','source');
     const row=add(panel,'p','','riderOpt');
     row.style.flexWrap='wrap';
     const input=add(panel,'input');input.type='file';input.hidden=true;input.accept='.json,application/json';input.id='stChooseSave';
-    const status=add(panel,'p','','detail');status.setAttribute('role','status');
+    const status=add(panel,'p','','detail');status.id='stSaveStatus';status.setAttribute('role','status');
     const preview=add(panel,'section');preview.hidden=true;preview.id='stSavePreview';
     let request=0;
     function clear(){
@@ -126,7 +238,20 @@ function makeCampaignTransfer({events,chapters,read,accept}){
       finally{a.remove();if(url)setTimeout(()=>URL.revokeObjectURL(url),30000)}
     }
     const save=button(row,'stExportSave','导出当前存档',download);
-    if(!read().slot){save.disabled=true;status.textContent='开始战役后可导出进度。'}
+    if(!current){save.disabled=true;status.textContent='开始战役后可导出进度。'}
+    if(current&&state.retry){
+      const retry=button(row,'stRetrySave','再试保存',()=>{
+        clear();
+        if(!state.retry()){
+          const next=read();
+          status.textContent=(next.issue||'保存未完成。')+' 请导出当前存档。';
+          retry.hidden=!next.retry;return
+        }
+        if(notice)notice.hidden=true;
+        retry.hidden=true;status.textContent='已保存到本机。'
+      })
+    }
+    if(!home)return;
     const open=button(row,'stLoadSave','读取本地进度',()=>{
       clear();input.value='';input.click()
     });
@@ -135,7 +260,7 @@ function makeCampaignTransfer({events,chapters,read,accept}){
       clear();
       const file=input.files?.[0],token=request;input.value='';
       if(!file)return;
-      if(file.size<1||file.size>maxSize){status.textContent='存档为空或超过 8 KB，请选择游戏导出的 JSON 文件。';reveal();return}
+      if(file.size<1||file.size>maxSize){status.textContent='存档为空或超过 128 KB，请选择游戏导出的 JSON 文件。';reveal();return}
       status.textContent='正在核对存档…';
       let text;
       try{text=await file.text()}catch{
@@ -147,19 +272,21 @@ function makeCampaignTransfer({events,chapters,read,accept}){
       try{data=decode(text)}catch(err){status.textContent=err.message;reveal();return}
       status.textContent='请核对要切换的战役进度';
       add(preview,'p',description(data.slot),'inked');
-      if(read().slot)add(preview,'p','切换后，本机当前进度会成为备份，替换原有备份。','source');
+      const temporary=!!read().issue;
+      if(temporary)add(preview,'p','仅在本页读入。原文件不变，离开前请导出新进度。','source');
+      else if(read().slot)add(preview,'p','切换后，本机当前进度会成为备份，替换原有备份。','source');
       const actions=add(preview,'p','','riderOpt');actions.style.flexWrap='wrap';
       const cancel=button(actions,'stCancelSave','取消',()=>{
         clear();status.textContent='已取消，本机进度保持不变。';open.focus()
       });
-      button(actions,'stApplySave','切换到此进度',()=>{
+      button(actions,'stApplySave',temporary?'仅在本页读入':'切换到此进度',()=>{
         if(token!==request||!parent.contains(panel))return;
         clear();
-        try{if(accept(data)!==false)return}catch{}
-        status.textContent='未能保存进度，请检查浏览器的本地存储权限后重试。';open.focus()
+        try{if(accept(data,temporary)!==false)return}catch{}
+        status.textContent='未能保存，原进度未变。重新选择文件可仅在本页读入。';open.focus()
       });
       preview.hidden=false;reveal();cancel.focus({preventScroll:true});
     });
   }
-  return {mount,encode,decode,migrate};
+  return {mount,encode,decode,migrate,local};
 }

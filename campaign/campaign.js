@@ -2,20 +2,33 @@
 function createCampaign(T,engine,modelBytes,map){
  const {scene,cam,nav:outside,renderer,house,ui}=engine,world=renderer.domElement;
  let nav=outside;
- const {sin,cos,atan2,abs,PI,min,max,hypot,exp,random}=Math;
+ const {sin,cos,atan2,abs,PI,min,max,hypot,exp}=Math;
+ // Scene objects (and Three.js UUIDs) consume random numbers too. Keep
+ // rendering choices, replays and quality changes out of the firing roll.
+ let volleySeed;
+ function seedVolley(){volleySeed=Math.floor(Math.random()*4294967296)}
+ function random(){
+    if(volleySeed==null)seedVolley();
+    volleySeed=(Math.imul(1664525,volleySeed)+1013904223)>>>0;
+    return volleySeed/4294967296
+ }
  const pt=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),clamp=(x,a,b)=>max(a,min(b,x)),ease=(v,k,dt)=>v*(1-exp(-k*dt));
  const norm=a=>atan2(sin(a),cos(a)),turn=(a,b,w)=>a+norm(b-a)*min(1,w),bearing=(x,z)=>atan2(x,-z),dist=(p,x,z)=>hypot(p.x-x,p.z-z);
  const journey=planJourney(CAMPAIGN_LOOPS),{route:path,events,chapters}=journey;
- chapters.forEach((c,i)=>c.tactic=GARDEN_TACTICS[i]);
- const config={map,route:path,events,chapters,enemy:'英法联军',royal:'咸丰',era:'咸丰十年 · 1860',synopsis:PROLOGUE,ending:FINALE};
+ chapters.forEach((c,i)=>{c.tactic=GARDEN_TACTICS[i];c.brief=GARDEN_BRIEFS[i]});
+ const KEY='threeGardens.rider.1860.solo',prefs=KEY+'.view',LAYOUT='route-'+events.length;
+ const preferences=makePreferences(KEY+'.options'),options=preferences.values;
+ const switches=makeGardenHolds(options,lift);
+ const config={options,map,route:path,events,chapters,enemy:'英法联军',royal:'咸丰',era:'咸丰十年 · 1860',synopsis:PROLOGUE,ending:FINALE};
  const layer=new T.Group(),props=new T.Group();layer.name='最后一骑 · 行军';layer.add(props);scene.add(layer);
  const rounds=[];let flinch=0,jolt=0,hands=0;
  // Keep the shot on the simulation clock. A slow frame or paused game must
  // not skip the kick, the return to aim, or confirmation of a real hit.
- let firedAt=-10,confirm=0,settle=0;
- const sound=makeStorySound(),pressed=new Set(),held=c=>pressed.has(c);
+ let firedAt=-10,confirm=0,settle=0,ironAt=-10;
+ const sound=makeStorySound(),ear=makeGardenEar(sound,options),pressed=new Set(),held=c=>pressed.has(c);
  const horse=X8A(0),rider=za({...rV(1,2),level:2}),foot=za({...rV(1,2),level:2});layer.add(horse.g,rider.g,foot.g);
  const actors=makeStoryActors(T,layer,modelBytes(),config),gun=actors.gun(),king=actors.emperor();
+ foot.g.name='顺子 · 步行';
  const royalHead=king.root.getObjectByName('夏朝冠 · 朱纬金顶').parent;
  const playerFaces=[foot,rider].map(n=>fitPlayer(T,n.head,'s'));
  fitPlayer(T,royalHead,'k');
@@ -26,53 +39,331 @@ function createCampaign(T,engine,modelBytes,map){
    imperialCap(T,cap);regaliaFinish(T,royalHead);textile2(T,royalHead);
    royalHead.userData.onDuty=true;
  }
+ const reminders=makeGardenRemembrance(T,layer,nav,path,cam);
  const raiders=makeRaiderProps(T,layer,nav);
  gun.bind?.(foot.g,rider.g);
  const pillion=createPillionMount(T,nav,horse,rider,king,sound);
- const crowd=Array.from({length:6},(_,i)=>actors.soldier(i)),fpsGun=makeEscortFPS(T),fx=makeEscortFX(T,props,nav);
+ const crowd=Array.from({length:6},(_,i)=>actors.soldier(i)),fpsGun=makeEscortFPS(T,layer,options),fx=makeEscortFX(T,props,nav,options);
  const personFactory=(seed,look={})=>za({...rV(seed%19+1,2),age:24+seed%32,seed:1290+seed*37,level:2,...look});
  const signals=makeSignals(T,props,nav),range=makeRiderRange(T,props,nav);
  let previousView=true;
- let leg=0,queued=-1,braced=0,impactOffset=0,aimPoint=null,stance=0,shotCount=0,shotHits=0,cleanShots=0,lastStrike=-30,chain=0;
- const field=makeFieldKit(T,props,nav,personFactory);
- const houseNight=makeWatchhouse(T,layer,actors,cam);
+ let leg=0,queued=-1,braced=0,impactOffset=0,aimPoint=null,stance=0,shotCount=0,shotHits=0,cleanShots=0;
+ const field=makeFieldKit(T,props,nav,personFactory,options);
+ const surfaces=new Map(),houseNight=makeWatchhouse(T,layer,null,cam,surfaces);
  const streets=makeStreets(T,layer,nav,path);
  const steed=makeStorySteed(T,nav,streets,horse,rider,cam,sound);
+ const bond=GardenBridle.create(gardenRecord().horse),tracks=makeGardenTracks(T,layer,nav,horse,engine.court?.houhu||engine.palace?.houhu);
+ let led=false,refusal=false,earBack=false,careHint='',careCooldown=0,callAgain=0,firstNudge=0;
+ const chased=()=>activeCombat||pursuit>=55||task.rush||foes.some(e=>e.hp&&e.alarm&&e.dist<38);
  const stable=events.findIndex(t=>t.id===4);
  let horseHint=0,reinPause=0;
  const wayside=makeWayside(T,props,nav,path,streets);
  const leap=createGardenJump(nav,streets,sound);
- const guide=makeGardenGuide(nav,streets,path);
- const passage=makePassage({T,props,nav,path,streets,cam,sound},journey);
+ const guide=makeGardenGuide(nav,streets,path),panShot=makeGardenCrossing(T,journey,cam,nav,scene);
+ const passage=makePassage({T,props,nav,path,streets,cam,sound,options,personFactory},journey);
+ let hoofAt=-1;
  let seatEye=0,seatDelta=0,roadside='',slacken=false,bullet=null,buttHit=false,tapped=-1,gait=0,advantage=0;
  const handling=()=>gardenAction(task,leg,signals.aim?.hp);
- const gliding=()=>task.flow||task.inStride;
+ const gliding=()=>!task.evidence&&(task.flow||task.inStride);
  const observing=()=>['listen','look'].includes(handling());
  const inputLabel=()=>['tap','look','listen'].includes(handling())?'按 E　':'长按 E　';
- let cruise=false,qSince=-10,braking=false;
- function clearCruise(){cruise=false;qSince=-10;braking=false}
- const throne=createThrone(T,layer,nav,king,path);
+ // One explicitly held rein. Releasing it (or losing permission) stops
+ // motion until the next press. The oar uses Q independently on the lake.
+ let looseRein=false;
+ function takeReins(){
+   if(looseRein)p.speed=0;
+   looseRein=false;
+   if(!ford.active)switches.drop('KeyQ')
+ }
+ function checkReins(){
+   if(!looseRein)return;
+   const info=roadState();
+   if(!held('KeyQ')||!GardenRoad.allowed(info)){
+     takeReins();storyUI.toast(GardenRoad.reason(info))
+   }
+ }
+ const roadWind=makeRoadWind(T,layer,nav,sound,options);
+ function canReadRoad(){
+   return mode==='play'&&!cut&&!moment&&!panShot.active&&!ford.active&&!range.active&&
+     !arrived&&!pickup&&!kneeling&&!steed.motion&&!leap.air&&!ready&&!veil.pose
+ }
+ function roadReading(road){
+   if(!canReadRoad()){roadWind.hide();return null}
+   if(roadWind.until<=clock){roadWind.hideFrame();return ''}
+   roadWind.paint(clock,p,road,ride,ads);
+   if(roadWind.turningPoint)return '拐角到了　·　向'+roadWind.turningPoint+'看';
+   const words=guide.readGround(p,yaw,step,task,tracks.signs);
+   if(!words.includes('　'))return words;
+   // First turn to face the track. Two opposite directions in one
+   // sentence are particularly hard to use in a narrow doorway.
+   const tip=abs(road.arrow)>.34?!threat&&!roadWind.turning?'长按辨路转身':'':road.bend;
+   return tip?words+'  ·  '+tip:words
+ }
+ function roadState(){
+   return {ride,familiar:task.familiar,access:!!options.access,combat:activeCombat||threat||rounds.length>0,
+     stealth:!cleared&&(silent||task.siegeMode==='slip')||crouch||!!veil.pose,
+     armed:held('Aim')||held('Fire')||!!(reload||bash),air:leap.active,
+     fire:task.obj==='fuse'&&!task.extinguished||!!task.breakaway||earBack,panic:bond.scared,
+     loud:clock-firedAt<6||clock-lastVolley<6||pursuit>=55,
+     post:crossingWatch.gate||!cleared&&foes.some(e=>e.hp&&(e.alarm||dist(p,e.x,e.z)<64)),
+     action:!!(kneeling||arrived||ready||pickup||interact||bandage||steed.motion||ford.active||range.active||panShot.active)
+   }
+ }
+ const furnish=makeHallFittings(T,options);
+ const throne=createThrone(T,layer,nav,king,path,furnish,true);
  const rout=makeRout(T,layer,nav,personFactory,path,{cam,streets,sound,actors,clearShot});
- const ford=makeFuhai(T,scene,cam,nav,sound);
+ const ford=makeFuhai(T,scene,cam,nav,sound,options,(x,z,power)=>dusk.glare(x,z,power),actors.gun);
+ const crossingWatch=makeGardenStart(T,scene,nav,sound,personFactory);
+ const stagecraft=makeGardenStage(T,layer,cam,nav,path,{options,actors,field,king,rout,throne,pillion,rider,horse,foot,ford,gun,tracks,props,crowd,personFactory,sound,houseNight,courser:passage.courser});
+ let moment=null,firstBeat=0;
+ function markMoment(ch,v){
+   const k=ch-1;
+   pack.moments=pack.moments.slice(0,k)+v+pack.moments.slice(k+1);
+   if(GARDEN_REMINDERS[k][4]&&task.id===GARDEN_REMINDERS[k][0])recall()
+ }
+ function clearMoment(){
+   if(!moment)return;
+   if(moment.state.kind==='murmur')sound.whisper(null);
+   stagecraft.clear();moment=null;resetInput();storyUI.moment(null);
+   markerLayer.hidden=mode!=='play';vfx.reset();pitch=.124;manualPan=0;
+   queued=tapped=-1;interact=0
+ }
+ function canRest(){
+   return task.id===225&&!leg&&taken&&!task.ashore&&!moment&&!activeCombat&&!threat&&!rounds.length&&!ready&&!arrived&&
+     !steed.motion&&!leap.active&&!kneeling&&!veil.pose&&!royal.faint&&!panShot.active&&!bandage&&!royal.care&&
+     !reload&&clock-firedAt>4&&(ride||steed.near(p))&&dist(p,2046,966)<13.6
+ }
+ function stopByWater(){
+   const settle=()=>startMoment(19,'bank');
+   if(!ride)settle();
+   else if(!changeSeat(false,settle))storyUI.toast('再走两步，到平处下马')
+ }
+ function startMoment(ch,scene=''){
+   endApproach();
+   moment=GardenMoments.create(ch,{inner:()=>!!options.inner,ashore:scene==='bank',opening:scene==='musket',tooth:pack.tooth,ride,loaded:clip[weapon]>0,fire:()=>discharge('wall'),hp:p.hp,cloth:pack.cloth,safe,kills,helped:task.helped,seen:!!task.exposed||pack.shots>(retryStats?.pack?.shots??pack.shots),
+     hand:royal.snapshot().hand,rung:task.rung,solved:task.wonTrial,get sign(){return options.captions||!options.sound}});
+   // Leave room for the two banks, and for the boots above the water.
+   moment.state.listening=['hoofback','lantern','knock','reeds','porcelain','unclench','murmur','token','yes'].includes(moment.state.kind);
+   if(moment.state.listening)sound.hush?.();
+   ear.clear();roadWind.hide();interrupt();takeReins();p.speed=0;resetInput();target=lock=null;ready=false;
+   pendingCaption='';captionTime=0;caption.hidden=true;markerLayer.hidden=alert.hidden=true;signals.tag(cam,false);
+   ads=flash=0;vfx.reset();preferences.stop();
+   moment.tick(0,held);
+   stagecraft.begin(moment.state,task,p);
+   stagecraft.frame(moment.state,clock,p,0);
+   storyUI.moment(moment.state);sceneWords(moment.state);
+   if(moment.state.line)preferences.read(moment.state.line)
+ }
+ function momentFrame(dt){
+   const m=moment.state;
+   if(m.kind==='latch'&&parallel&&coda&&!m.prepared){
+     lastRide??=prepareLastRide(T,engine,{coda});
+     m.prepared=lastRide.next().done
+   }
+   if(m.kind==='teacup'&&m.phase==='reach'&&!task.staged)
+     task.staged=stagecraft.prepare(task,GARDEN_ACTIONS[1],renderer);
+   if(m.done&&arrived){
+     if(m.ch!==24&&(delay-=dt)>0){
+       if(m.kind==='knock')moment.tick(dt,held,(name,x,z)=>sound.play(name,x,{back:z}));
+       stagecraft.frame(m,clock,p,dt);return
+     }
+     // The chapter leaf borrows this last frame. Keep both riders and
+     // the barricade until prepare() retires them on leaving the leaf.
+     if((m.kind==='flank'||m.kind==='yes')&&index+1===chapters[chapter].limit)storyUI.moment(null);
+     else clearMoment();
+     nextTask();return
+   }
+   moment.tick(dt,held,(name,x,z)=>sound.play(name,x,{back:z}));
+   if(m.kind==='murmur')sound.whisper(m);
+   if(options.toggle)switches.scene(m);
+   if(m.kind==='musket'&&m.done){
+     clearMoment();pitch=.098;
+     pose(.016);camera(.016,true);announce();updateHud();return
+   }
+   if(m.kind==='bank'){
+     // No pursuit, combat, errands or new rewards on the bank.
+     bond.tick(dt,{speed:0,ride:false,rest:true});
+     bond.tend('drink',dt,m.drink>.72&&!m.done);
+     if(!m.cared&&royal.rest(dt,!m.done&&m.sit===1,false,0,chapter))m.cared=true;
+     if(m.done){
+       clearMoment();task.ashore=true;
+       camera(.016,true);pose(.016);updateHud();return
+     }
+   }
+   if(!m.done){
+     stagecraft.frame(m,clock+(m.kind==='bank'?m.time:0),p,dt);
+     if(m.silent&&m.spoken)preferences.stop();
+     if(m.spoken&&m.line&&!m.silent)preferences.read(m.line);
+     if(m.thinking)preferences.read(m.thinking,true);
+     storyUI.moment(m);sceneWords(m);
+     if(!m.silent&&!m.listening&&m.kind!=='bank')sound.tick(dt,false);
+     renderer.shadowMap.needsUpdate=true;return
+   }
+   markMoment(m.ch,m.choice);task.performed=true;
+   if([2,4].includes(m.ch))task.rung=true;
+   if(m.ch===15){
+      royal.hand(m.choice===1);
+      // A sentry left on patrol at the threshold has had the whole
+      // reunion to pass. Keep actual casualties where they fell.
+      for(const team of [foes,rearGuard])for(const e of team){
+        if(e.departure!=null)e.retired=true
+      }
+   }
+   if(m.ch===16)royal.protectedOnce(chapter);
+   if(m.ch===17&&m.failures)royal.pull();
+   if(m.ch===18){
+     if(pack.cloth>0)pack.cloth--;
+     royal.quiet()
+   }
+   if(m.ch===19){pursuit=max(0,pursuit-16);advantage=1}
+   if(m.kind==='porter'){
+     // The lock was inspected before joining the file. Do not cut
+     // back through it now that the box has reached the landing.
+     finishTask();delay=.88;
+     m.line=m.hint=m.handHint='';m.keys=[];storyUI.moment(m);return
+   }
+   if(['unclench','murmur','knock','reeds','flank','teacup','yes'].includes(m.kind)){
+     // Keep the hand in view for the existing last line. The field
+     // caption layer (and all of its markers) stays behind this shot.
+     finishTask();
+     caption.hidden=true;captionTime=0;
+     if(m.kind==='flank')delay=Math.max(delay,2.78);
+     if(m.kind==='knock'||m.kind==='teacup'){
+       delay=2.43
+     }
+     if(m.kind==='reeds'){
+       delay=2.53
+     }
+     if(m.kind==='murmur'){
+       sound.whisper(null);
+       // This last line is already presented in the close shot.
+       delay=max(delay,3.25)
+     }
+     m.line=task.line.replace('|','　');m.hint='';m.keys=[];m.handHint='';
+     storyUI.moment(m);remember(task.line);pendingCaption='';
+     return
+   }
+   if(m.ch===22&&m.failures)pursuit=min(100,pursuit+16);
+   if(m.ch===24){
+     arrived=true;ride=false;marks++;weapon='pistol';return
+   }
+   if(m.kind==='circle'){
+     // Once through the temporary screen, the route doubles back along
+     // the palace wall. Face the path out, not the old approach bearing.
+     const [x,z]=path[task.i+1];
+     yaw=p.dir=bearing(x-p.x,z-p.z);manualPan=0
+   }
+   clearMoment();camera(.01,true);pose(.01);finishTask();
+   if(mode==='play'&&!moment&&!panShot.active&&!ford.active)updateHud()
+ }
+ function waitingMoment(){
+   const ch=chapter+1,entry=GARDEN_ACTIONS[ch];
+   return !leg&&!arrived&&!task.performed&&entry&&entry[0]===task.id&&entry[1]!=='oar'
+ }
  let reveal=0,lastStand=false;
- const vfx=typeof makeBattleEffects==='function'?makeBattleEffects(T,scene,nav,cam,sound):null;
- const coda=typeof makeCoda==='function'?makeCoda(T,engine,sound):null;
- const KEY='threeGardens.rider.1860.solo',prefs=KEY+'.view',LAYOUT='route-'+events.length;
- const preferences=makePreferences(KEY+'.options'),options=preferences.values;
- let intel=false,manualLockUntil=-1,pursuit=0,shield=0,shieldRest=0,shieldPose=0,boltTried=false,boltWin=0;
- let fresh=false,replay=false,backup=null,storageFailed=false;
+ const shelter=makeFallenGuard(T,layer,nav,personFactory,journey,streets,field.shadow);
+ const veil=GardenVigil.veil(),shard=makeDistraction(T,layer,nav,sound);
+ const appeal=makeAppeal(T,foot,veil);
+ const braceShade=new T.Group();layer.add(braceShade);braceShade.visible=false;
+ field.shadow(braceShade,0,0,.91,1.18);
+ const palmShade=[-1,1].map(s=>field.shadow(braceShade,.247*s,.592,.27,.39));
+ const lowStep=makeLowStance(T,foot,nav),lowSeat=makeLowStance(T,king,nav,true);
+ const woundedArm=makeWoundedArm(T,foot,field.linen(foot.g));
+ let saddleWrap;
+ let resting=null,low=0,settled=0;
+ let throwAt=0,neighAt=0,stepsAt=0;
+ const vfx=typeof makeBattleEffects==='function'?makeBattleEffects(T,scene,nav,cam,sound,options):null;
+ const coda=typeof makeCoda==='function'?makeCoda(T,engine,sound,options):null;
+ let intel=false,pursuit=0,shield=0,shieldRest=0,shieldPose=0,bandage=0,loadTotal=0,loadCue=-1,loadStop='',loadUntil=0,pack=gardenRecord();
+ let fresh=false,replay=false,backup=null;
+ const ledger=makeCampaignStorage(KEY,LAYOUT);
  let lean=0,found=0,deferredLoad=false,revealing=0,retryStats=null,healFx=0;
  let mode='intro',best=0,slot=null,storyUI,task,chapter=0,index=0,p={},at=0,step=1,wave=0,foes=[],elapsed=0,clock=0,
-     target=null,lock=null,auto=false,activeCombat=false,cleared=false,flash=0,taken=false,notice='',pickup=0,
+     target=null,lock=null,activeCombat=false,cleared=false,flash=0,taken=false,notice='',pickup=0,
      yaw=0,pitch=.092,boom=4,hStep=0,manualPan=0,pressLock=false,touch=false,aimed=false,navBlock=0,
      fps=true,ride=false,crouch=false,ads=0,reload=0,gunTime=0,damage=-9,weapon='rifle',clip={},stock=0,
      dodge=0,evade=0,rollDir=0,interact=0,contact=0,ready=false,near=false,delay=0,timer=null,
      kills=0,saved=0,loot=0,threat=false,melee=false,bash=0,parry=0,perfect=0,draw=0,
      angel=0,captionTime=0,viewDt=0,stamina=1,chapterTime=0,arrived=false,silent=false,safe=100,
-     streak=0,marks=0,casts=0,dodgeCount=0,offset=0,callTimer=0,aimRatio=0,retaliate=0;
- const cap=()=>weapon==='pistol'?6:5,duration=()=>weapon==='pistol'?2.65:2.32,progress=()=>reload>0?1-reload/duration():0;
- const speed=()=>ride?7.5:4.86,eye=()=>p.y+(ride?2.32:crouch?1.04:1.63);
- const goalDist=()=>dist(p,task.x,task.z),checkpoint=()=>!leg&&events[index]?.entry?events[index].entry.i:index?events[index-1].i:0;
+     marks=0,casts=0,aimRatio=0,retaliate=0;
+ const royal=GardenEscort.create(pack.royal);
+ const print=makeAlbumen(world);
+ const walk=makeGardenWalk(engine,quit,()=>{const on=preferences.togglePhoto();print(on);return on});
+ let unlocked=false;
+ print(options.photo);
+ function unlockTour(){
+   unlocked=true;
+   try{localStorage.setItem(KEY+'.tour','1')}catch{}
+ }
+ function visit(section){
+   if(!unlocked||!['intro','won'].includes(mode))return;
+   setMode('tour');layer.visible=false;vfx.reset();sound.stop();
+   walk.begin(section,options.photo)
+ }
+ let kneeling=false,atFlank=null,slipped=false,whisperAt=0,corner=false,answeredAt=0,armSide=1,justTended=false;
+ const carrying=()=>taken&&!ride&&!steed.motion;
+ const supporting=()=>carrying()&&held('KeyE')&&!held('KeyY')&&!bandage;
+ const guarding=()=>taken&&held('KeyL');
+ const handsFull=()=>guarding()&&ride&&!steed.motion&&!kneeling&&!pickup;
+ function freeHand(){
+   return storyUI.touching?(options.toggle?'再点「护住」':'松开「护住」'):options.toggle?'再按 L':'松开 L'
+ }
+ function takeHold(){
+   interrupt('护驾');bash=parry=perfect=retaliate=0;
+   // Anything queued before a catch must require a new input afterwards.
+   for(const code of ['Aim','Fire','KeyF','KeyB']){
+     switches.drop(code);pressed.delete(code)
+   }
+ }
+ const level=()=>GardenVigil.levels[options.difficulty];
+ const duration=()=>taken&&ride?GardenEscort.reload(safe,royal.strength):GardenMusket.duration(weapon,pack.improved),progress=()=>reload>0?1-reload/loadTotal:0;
+ const loadStep=()=>reload?GardenMusket.stage(progress(),weapon,pack.improved):'';
+ const hurtBadly=()=>GardenMusket.downed(p.hp);
+ const canSprint=()=>!crouch&&!reload&&!hurtBadly()&&!(taken&&(royal.tired||royal.faint||!ride))&&stamina>.07;
+ function carry(){
+   return {...pack,royal:royal.snapshot(),horse:bond.snapshot(),noise:pursuit,hp:p.hp,loadLong:clip.rifle,loadShort:clip.pistol,reserve:stock,shots:shotCount,hits:shotHits,clean:cleanShots}
+ }
+ function resupply(){
+   if(pack.supplied>=chapter||range.active)return;
+   pack.supplied=chapter;
+   stock+=GardenMusket.loose(chapter,index,leg,events);
+   if(chapter>0&&chapter%level().cloth===0)pack.cloth=min(6,pack.cloth+1)
+ }
+ function interrupt(why=''){
+   if(reload){
+     sound.play('cancelReload');
+     loadCue=-1;loadStop=why||'手松了';loadUntil=clock+2.4
+   }
+   reload=0;deferredLoad=false;queued=-1;bandage=0
+ }
+ // Clean linen at the wayside. Passing a chest only supplies the cloth.
+ // A stopped rider can bind here before the next patrol takes over.
+ const besideChest=()=>!!(task.linen&&arrived&&goalDist()<5.8&&p.hp<70&&pack.cloth&&!handsFull()&&
+      !royal.sliding&&!shield&&!activeCombat&&!threat&&!melee&&!rounds.length);
+ const canBind=()=>!(task.watch?.reach&&!cleared)&&!kneeling&&!held('KeyY')&&(!taken||!held('KeyW')&&!held('ArrowUp'))&&!refusal&&!led&&!range.active&&(!ride&&!ready&&!arrived||besideChest())&&!leap.active&&!steed.motion&&!ford.active&&
+   !pickup&&!bash&&!held('Aim')&&!held('Fire')&&p.hp<70&&pack.cloth>0;
+ // Wounds can be dressed at the player's own risk, but crossing an
+ // exposed bridge is a particularly bad time to suggest stopping.
+ function offerBandage(){
+   return canBind()&&(bandage>0||!activeCombat&&!melee&&!threat&&!rounds.length&&
+     (!task.rush||cleared||p.speed<.08))
+ }
+ function tend(dt){
+    const next=GardenMusket.bind(bandage,dt,canBind()&&held('KeyE')&&p.speed<.08);
+    if(next.elapsed&&reload)interrupt('先裹伤');
+    if(next.elapsed>0){
+       for(const at of [.22,.973,1.773,2.608]){
+         if(bandage<at&&next.elapsed>=at)sound.play('linen',at>2?-.17:.13,{tuck:at>2})
+       }
+    }
+    bandage=next.elapsed;
+    if(next.done){
+       switches.drop('KeyE');bandage=0;pack.cloth--;p.hp=70;healFx=1;sound.play('ready');
+       storyUI.toast('扎紧了　·　余下布条 '+pack.cloth)
+    }
+ }
+ const speed=()=>ride?7.5:4.86,eye=()=>p.y+(ride?2.32:veil.pose==='water'?.19:veil.pose==='fallen'?.24:veil.pose==='bow'?1.23-.28*veil.knee-.66*veil.dip:crouch?1.04:1.63);
+ const goalDist=()=>dist(p,task.x,task.z),checkpoint=()=>currentEvent(index,leg).approach;
  const entryAt=(n,v)=>!!(events[n]?.entry&&(v??1));
  const currentEvent=(n,v)=>entryAt(n,v)?events[n].entry:events[n];
  const details=()=>{
@@ -82,9 +373,9 @@ function createCampaign(T,engine,modelBytes,map){
    const e=currentEvent(n,entry),waypoint=menu?(!entryAt(n,entry)&&events[n].entry?events[n].entry.i:n?events[n-1].i:0):at;
    const goal=menu&&menu.completed?e.i:waypoint;
    const [x,z]=menu?path[goal]:[p.x,p.z];
-   return {liveRoute:mode==='pause'&&!range.active&&!ford.active&&!guide.waiting?guide.points(step,task.i):null,leg:entry,practice:range.active?range.result():null,chapter:menu?e.arc:chapter,best,time:menu?slot.elapsed:elapsed,kills:menu?slot.kills:kills,
+   return {unlocked,book:menu?slot.pack:pack,liveRoute:mode==='pause'&&!range.active&&!ford.active&&!guide.waiting?guide.points(step,task.i):null,leg:entry,practice:range.active?range.result():null,chapter:menu?e.arc:chapter,best,time:menu?slot.elapsed:elapsed,
      x,z,yaw,waypoint:goal,hasSave:!!slot,progress:progressText(n,entry),allies:n<=journey.royal?'寻驾':'突围',reserve:stock,
-     objective:e.caption,region:e.region,guide:e.guide,party:'',loot:menu?slot.loot:loot,marks:menu?slot.marks:marks,loc:e.name,done:menu?.completed?events.length:index,
+     objective:mode==='pause'&&task?.id===e.id?task.caption:e.instruction||e.caption,region:e.region,guide:e.guide,party:'',loot:menu?slot.loot:loot,marks:menu?slot.marks:marks,loc:e.name,done:menu?.completed?events.length:index,
      taskIndex:e.i,found:menu?(slot.found||0):found,backup:!!backup,fresh:fresh&&!!(slot?.index||slot?.elapsed),replay,completedRun:!!slot?.completed};
  };
  const progressText=(n,v=leg)=>{
@@ -93,26 +384,44 @@ function createCampaign(T,engine,modelBytes,map){
    if(events[n].entry&&!entryAt(n,v))count++;
    return count+' / '+(c.limit-c.first+c.stops)
  };
+ function storageNotice(){
+    storyUI?.storageNotice();
+    if(mode==='play')storyUI.toast('进度只在本页　·　暂停后到设置里导出')
+ }
  function writeSlot(){
-   try{localStorage.setItem(KEY,JSON.stringify({slot,best,backup,layout:LAYOUT}));storageFailed=false}
-   catch{if(!storageFailed)storyUI.toast('浏览器未允许存档　·　关闭页面前请留意进度');storageFailed=true}
+   const before=ledger.issue;
+   const ok=ledger.write(slot,best,backup);
+   if(ledger.issue!==before){
+     if(ok)storyUI?.storageNotice();else storageNotice()
+   }
+   return ok
  }
  function save(completed=false){
    if(replay)return;
-   slot={index,leg,found,advantage:!completed&&!arrived?retryStats?.advantage??0:advantage,elapsed,kills,saved,loot,safe,marks,ride,weapon,streak,chapterTime,completed};
+   // Keep the required legacy field in the portable slot only.
+   slot={pack:carry(),index,leg,found,advantage:!completed&&!arrived?retryStats?.advantage??0:advantage,elapsed,kills,saved,loot,safe,marks,ride,weapon,streak:0,chapterTime,completed};
    best=max(best,chapter);writeSlot()
  }
  function restore(){
+    const file=ledger.open();
+    // A damaged backup need not make a healthy current run unplayable.
+    for(const name of ['slot','backup']){
+      if(!file?.[name])continue;
+      try{
+        const loaded=transfer.local(file,name,options.difficulty);
+        if(name==='slot')slot=loaded.slot;else backup=loaded.slot;
+        best=max(best,loaded.best)
+      }catch{ledger.protect()}
+    }
+    unlocked=!!(slot?.completed||backup?.completed);
     try{
-      const s=JSON.parse(localStorage.getItem(KEY));
-      // 没有路线标记的存档来自 283 个任务点的旧路线。
-      if(s&&s.layout!==LAYOUT){if(s.slot)s.slot=transfer.migrate(s.slot);if(s.backup)s.backup=transfer.migrate(s.backup)}
-      const valid=v=>v&&Number.isInteger(v.index)&&events[v.index]&&Number.isFinite(v.elapsed);
-      if(valid(s?.slot)){slot=s.slot;slot.leg=+entryAt(slot.index,slot.leg);best=clamp(s.best|0,events[slot.index].arc,chapters.length-1)}
-      if(valid(s?.backup)){backup=s.backup;backup.leg=+entryAt(backup.index,backup.leg)}
-      fps=localStorage.getItem(prefs)!=='third';
+      unlocked=unlocked||localStorage.getItem(KEY+'.tour')==='1';
+      fps=localStorage.getItem(prefs)!=='third'
     }catch{}
  }
+ window.addEventListener('storage',e=>{
+    if((e.key===KEY||e.key===null)&&!ledger.unchanged())storageNotice()
+ });
  function recover(){
     if(mode!=='intro'||!backup)return;
     [slot,backup]=[backup,slot];writeSlot();quit()
@@ -155,7 +464,7 @@ function createCampaign(T,engine,modelBytes,map){
  @media(orientation:landscape) and (max-height:520px){
   #rideSub{bottom:6%;max-width:max(160px,min(65%,calc(100% - 354px)));font-size:clamp(11px,3.3vh,14px);line-height:1.38;padding:5px 7px;text-wrap:pretty}
  }
- @media(orientation:portrait){#rideSub{max-width:88%;bottom:31%;line-height:1.4}}
+ @media(orientation:portrait){#rideSub{max-width:88%;bottom:max(31%,calc(211px + env(safe-area-inset-bottom)));line-height:1.4}}
  #gate-indicators .opponent{filter:none}
  #gate-indicators .blueSlip b{background:#0b2531df;border-color:#a9d9ec;color:#dcf8ff}
  #gate-indicators .blueSlip em{width:8px;height:8px;background:#8edafa;box-shadow:0 0 9px #80c9fa}
@@ -168,51 +477,85 @@ function createCampaign(T,engine,modelBytes,map){
  #gate-indicators #crossFire i{position:relative;display:block;height:2px;background:#ffb244;transform-origin:left}
  @media(max-height:510px),(orientation:portrait){#crossFire{top:36%;font-size:11px}}
  
+ #rideSub.across{bottom:max(8%,calc(18px + env(safe-area-inset-bottom)));max-width:min(92%,770px);text-wrap:balance}
  #rideSub.muse span{font-style:italic;color:#f4e2bd;letter-spacing:.04em}
  #gate-indicators .opponent.stab small{border-top:15px solid #ffba32;filter:drop-shadow(0 0 4px red)}
  #gate-indicators .opponent.stab span{background:#ff5321}
  `;
- // 越往后，敌军火力越重：第一章不变，到终章伤害约为一点五倍。
- const pressure=()=>1+min(.5,chapter*.022);
- // 每章的「旁记」在第二处任务起，趁没有交火时逐句显示，不再只放在札记里。
- const musing=[];let musingGap=0;
- function remember(){
-   const text=chapters[chapter]?.history||'';
-   musing.length=0;musingGap=0;
-   if(!text||/虚构|本篇|本章/.test(text))return;
-   musing.push(...(text.match(/[^。！？]+[。！？]?/g)||[]).map(x=>x.trim()).filter(Boolean));
+ // 旁记只在物旁解开。站在原地可读完，离开后可翻手记。
+ function recall(){
+   if(GardenMemory.recalled(pack,chapter))return;
+   pack.recall|=1<<chapter;
+   if(!GARDEN_REMINDERS[chapter][4])preferences.read('顺子|'+chapters[chapter].history)
  }
- function say(str,sec=5,muse=false){
-   if(!str)return;if(!muse)preferences.read(str);
+ // The pause leaf only keeps lines actually shown during this visit.
+ // Never read ahead from the script, reply buttons or a previous attempt.
+ const recent=[];
+ let pendingCaption='',pendingVoice=null,lastQuestion=null;
+ function remember(line,inner=false){
+   if(!line||/^\d+$/.test(line)||line.startsWith('瓷片声　·　'))return;
+   const text=line.replace('|','　');
+   if(recent.at(-1)?.text===text)return;
+   recent.push({text,inner});
+   if(recent.length>12)recent.shift()
+ }
+ function sceneWords(m){
+   if(m.silent)return;
+   if(m.spoken)remember(m.line);
+   if(m.thinking)remember(m.thinking,true)
+ }
+ function recentWords(){
+   if(mode!=='pause'||range.active||moment?.state.silent)return [];
+   return recent.filter(v=>!v.inner||options.inner).map(v=>v.text)
+ }
+ function say(str,sec=5,muse=false,voice=null){
+   if(!str)return;if(!muse)preferences.read(str);pendingCaption=str;pendingVoice=voice;
    const [a,b]=str.split('|');caption.firstChild.textContent=b?a:'';caption.lastChild.textContent=b||a;captionTime=max(sec,(b||a).length/6.4);caption.hidden=false;
-   caption.classList.toggle('muse',muse);
+   caption.classList.toggle('muse',muse);caption.classList.toggle('across',task?.facingLake!=null);
  }
  function setMode(m,reason=''){
-   if(m!=='play'){preferences.stop();signals.tag(cam,false);queued=-1;}clearCruise();mode=m;markerLayer.hidden=m!=='play';alert.hidden=true;pressed.clear();target=lock=null;auto=false;
+   if(m==='intro'||m==='tour'){
+     dusk.clear();
+     if(engine.day.id!==0){engine.day.set(0);engine.pool.reset()}
+   }else if(m==='coda'){
+     if(!cut?.complete)dusk.clear()
+   }else dusk.set(chapter);
+   if(m!=='play'&&m!=='pause'){crossingWatch.hide();shard.reset()}
+   if(m!=='play'){ear.clear();roadWind.hide();moment?.clear();stagecraft.stopCare();bond.tend('',0,false);preferences.stop();signals.tag(cam,false);queued=-1;}takeReins();mode=m;markerLayer.hidden=m!=='play';alert.hidden=true;resetInput();target=lock=null;auto=false;
    if(m!=='play'&&document.pointerLockElement===world)document.exitPointerLock();
-   storyUI.show(m==='coda'?'idle':m,{...details(),reason});
-   if(m==='play'){audio();grab()}
+   storyUI.show(m==='coda'||m==='tour'?'idle':m,{...details(),reason});
+   if(m==='play'){
+     audio();grab();
+     if(moment)storyUI.moment(moment.state);
+     else if(!ford.active&&!panShot.active)updateHud()
+   }
  }
- function setSky(){
-    sound.chapter?.(chapter);
-    const phase=[1,0,0,3,3,0,0,1,1,1,3,3,0,0,1,1,1,3,1,1,1,1,1,1][chapter];
-    if(engine.day.id!==phase){engine.day.set(phase);engine.pool.reset()}
+ const dusk=makeGardenDusk(T,engine),detailRange=makeGardenDetailRange(T,scene);
+ function trimDetail(hidden){
+   if((mode==='play'||mode==='pause')&&!cut&&!panShot.active&&!moment)detailRange(cam,hidden)
  }
  function prepare(id,data={}){
-   leap.reset();
+   endApproach();
+   recent.length=0;pendingCaption='';lastQuestion=null;
+   clearMoment();leap.reset();firstBeat=0;ironAt=-10;fpsGun.clearSmoke();
    if(cut)leaveShot(true);
-   advantage=data.advantage===1?1:0;intel=false;manualLockUntil=-1;pursuit=0;shield=shieldRest=shieldPose=boltWin=0;boltTried=false;firedAt=-10;confirm=settle=0;
-   index=clamp(id,0,events.length-1);leg=+entryAt(index,data.leg);queued=-1;braced=impactOffset=stance=chain=0;aimPoint=null;chapter=events[index].arc;elapsed=data.elapsed||0;chapterTime=data.chapterTime||0;
-   found=(data.found|0)&63;kills=data.kills||0;saved=data.saved||0;loot=data.loot||0;marks=data.marks||0;safe=max(60,data.safe||100);
+   advantage=data.advantage===1?1:0;intel=false;pursuit=0;shield=shieldRest=shieldPose=bandage=0;firedAt=-10;confirm=settle=0;
+   index=clamp(id,0,events.length-1);leg=+entryAt(index,data.leg);queued=-1;braced=impactOffset=stance=0;aimPoint=null;chapter=events[index].arc;elapsed=data.elapsed||0;chapterTime=data.chapterTime||0;
+   found=(data.found|0)&63;kills=data.kills||0;saved=data.saved||0;loot=data.loot||0;marks=data.marks||0;safe=data.safe||100;
    taken=index>journey.royal;
    const shore=[110,111].includes(events[index].id);
-   ride=taken||index>stable&&!shore&&data.ride===true;weapon=data.weapon==='pistol'?'pistol':'rifle';
+   ride=taken&&(!data.pack?.royal?.mounts||data.ride!==false)||index>stable&&!shore&&data.ride===true;weapon=ride||data.weapon==='pistol'?'pistol':'rifle';
    lean=yaw=0;melee=threat=aimed=deferredLoad=false;flinch=jolt=hands=0;horseHint=reinPause=0;pitch=.098;boom=4.4;dodge=evade=parry=perfect=retaliate=bash=flash=reload=ads=manualPan=pickup=navBlock=hStep=0;
-   damage=elapsed-10;stamina=1;gunTime=draw=0;clip={rifle:5,pistol:6};stock=35;at=checkpoint();step=at+1;
+   resting=null;low=settled=0;veil.stop();shard.reset();throwAt=neighAt=stepsAt=0;
+   loadUntil=0;loadCue=-1;damage=elapsed-10;stamina=1;gunTime=draw=0;pack=validGardenRecord(data.pack)?{smokeWait:0,...data.pack}:gardenRecord(options.difficulty);pursuit=pack.noise;bond.restore(pack.horse);royal.restore(pack.royal);kneeling=slipped=corner=justTended=false;whisperAt=answeredAt=0;armSide=1;callAgain=careCooldown=0;
+   clip={rifle:pack.loadLong,pistol:pack.loadShort};stock=pack.reserve;
+   shotCount=pack.shots;shotHits=pack.hits;cleanShots=pack.clean;
+   resupply();
+   at=checkpoint();step=at+1;
    const [x,z]=path[at],b=path[step];
-   p={x,z,y:nav.floor(x,z),dir:yaw=bearing(b[0]-x,b[1]-z),hp:100,speed:0};
+   p={x,z,y:nav.floor(x,z),dir:yaw=bearing(b[0]-x,b[1]-z),hp:pack.hp,speed:0};
    steed.restore(p,ride?'mounted':index<=stable?'absent':shore?'away':'follow');
-   crouch=false;caption.hidden=true;captionTime=0;musing.length=0;delay=0;vfx?.reset();fx.reset();setSky();beginTask(true);pose(.016);camera(.016,true);
+   crouch=false;caption.hidden=true;captionTime=0;delay=0;vfx?.reset();fx.reset();sound.chapter?.(chapter);beginTask(true);pose(.016);camera(.016,true);
    renderer.shadowMap.needsUpdate=true;
  }
  function practise(){
@@ -223,19 +566,19 @@ function createCampaign(T,engine,modelBytes,map){
     for(const q of crowd)q.root.visible=false;
     task={...task,id:-5,obj:'drill',name:'大宫门',kind:'range',count:0,lead:false,caption:'演武场'};
     field.hide();streets.clear();raiders.reset();rout.reset(task,p,true);
-    range.begin();stock=60;p.speed=0;
+    crossingWatch.reset();range.begin();stock=60;p.speed=0;
     setMode('play');pose(.016);camera(.016,true);sound.play('signal');
  }
- function start(){if(mode!=='intro')return;fresh=true;replay=false;audio();prepare(0);setMode('brief')}
- function choose(n){if(n<0||n>best||!chapters[n])return;fresh=false;replay=!!slot;audio();prepare(chapters[n].first);setMode('brief')}
+ function start(){if(mode!=='intro')return;seedVolley();fresh=true;replay=false;audio();prepare(0);setMode('brief')}
+ function choose(n){if(n<0||n>best||!chapters[n])return;seedVolley();fresh=false;replay=!!slot;audio();prepare(chapters[n].first);setMode('brief')}
  function onward(){
-   if(mode==='cleared'){prepare(index,{elapsed,advantage,found,kills,saved,loot,marks,safe,ride,weapon});save();setMode('brief');return}
+   if(mode==='cleared'){prepare(index,{pack:carry(),elapsed,advantage,found,kills,saved,loot,marks,safe,ride,weapon});save();setMode('brief');return}
    if(mode!=='brief')return;
    if(fresh){
      if(slot?.index||slot?.elapsed)backup=slot;
      fresh=false;save();
      runShot('prologue',()=>{
-        setMode('play');camera(.016,true);sound.play('signal');announce()
+        setMode('play');camera(.016,true);sound.play('signal');startMoment(1,'musket')
      });
      return
    }
@@ -243,17 +586,18 @@ function createCampaign(T,engine,modelBytes,map){
  }
  function follow(){
    if(!slot){start();return}
+   if(volleySeed==null)seedVolley();
    fresh=replay=false;audio();prepare(slot.index,slot);
-   if(slot.completed){playCoda();return}
+   if(slot.completed){dusk.set(chapter);playCoda();return}
    setMode('brief')
  }
- function audio(){if(options.sound){sound.unlock();sound.pause(false)}}
+ function audio(){if(options.sound){sound.ringing(options.ring);sound.unlock();sound.pause(false)}}
  function announce(){
    if(leg)say(task.name+'|'+task.guide,5);
    else if(!index)say('溃兵|皇上早往热河去啦！快跑！',5.4);
    else if(index===journey.royal+1)say('顺子|万岁爷，您攥紧了。',4.6);
    else if(task.gain)say('顺子|'+task.gain,4.1);
-   else if(index===chapters[chapter].first)say('顺子|'+chapters[chapter].orders,4.4);
+   else if(index===chapters[chapter].first)say('顺子|'+GARDEN_TRACKS[chapter][1],4.4,true);
    else say(task.name+'|'+task.caption,3.8)
  }
  function retry(){
@@ -266,6 +610,7 @@ function createCampaign(T,engine,modelBytes,map){
  function pause(){if(mode==='play'){setMode('pause');sound.pause(true)}}
  function resume(){if(mode==='pause')setMode('play')}
  function quit(){
+   if(mode==='tour')walk.close();
    if(range.active){range.stop();fps=previousView}
    if(cut)leaveShot(true);
    if(mode==='coda'){coda?.stop();layer.visible=true}
@@ -287,7 +632,6 @@ function createCampaign(T,engine,modelBytes,map){
  };
  function setOrders(){
    task.started=clock;task.holdTime=0;task.underWay=false;task.flanked=false;
-   task.startKills=kills;
    task.siegeMode??='sign';
    task.gain=gardenConsequence(task,advantage);
    if(task.gain){
@@ -306,6 +650,11 @@ function createCampaign(T,engine,modelBytes,map){
    if(task.id===12&&(found&1))task.tip='侍卫指的那面旗。打断旗绳，别让援兵过门。';
 
  }
+ function unarmed(){
+   return kneeling||supporting()||taken&&royal.faint||!held('Aim')&&!held('Fire')&&!bash&&!reload&&clock-firedAt>3&&
+       (crouch||veil.hidden||ride&&p.speed<4.7||vfx.inside(p)||
+         options.difficulty===0&&!ride&&(p.speed<.3||p.hp<=36))
+ }
  function course(dt,d){
    const type=task.siegeMode;
    lineNoise(dt);
@@ -315,7 +664,9 @@ function createCampaign(T,engine,modelBytes,map){
    }
    if(!index&&!task.flanked&&p.z<1206&&abs(p.x-669)>15&&p.z>1199){
      task.flanked=true;
-     for(const e of foes)if(e.hp){e.trigger=max(3.05,e.trigger);e.stun=max(e.stun,1.12)}
+     // Both side arches let a low, silent rider pass behind the firing line.
+     if(!shotCount&&!held('Aim'))retreat(true);
+     else for(const e of foes)if(e.hp){e.trigger=max(3.05,e.trigger);e.stun=max(e.stun,1.12)}
      storyUI.toast('侧门切入　·　守军替你牵住了正面')
    }
    if(type==='hold'&&!cleared){
@@ -341,7 +692,7 @@ function createCampaign(T,engine,modelBytes,map){
      }
    }
    if(type==='slip'&&activeCombat&&!task.exposed){
-     task.exposed=true;storyUI.toast('行踪暴露　·　放烟脱身或迎战')
+     task.exposed=true;storyUI.toast(pack.smokeWait?'行踪暴露　·　找掩护或迎战':'行踪暴露　·　放烟脱身或迎战')
    }
    // Passing through only counts on the correct side of a wall.
    if((task.rush||task.broken)&&!cleared&&d<(ride?5.7:4.2)&&nav.line(p.x,p.z,task.x,task.z,.28,p.y)){
@@ -354,24 +705,97 @@ function createCampaign(T,engine,modelBytes,map){
  }
  // What the player needs to do now, not the static text on the chapter page.
  function liveOrder(stage){
+   if(task.obj==='royal'&&task.performed&&!arrived)return '扶他上马　·　让他踩着你的背';
    if(arrived)return task.name+'　·　'+(task.rush?'冲过封锁':'已抵达');
    if(!leg&&task.gain&&!task.underWay&&!cleared)return task.gain;
-   if(leg&&!signals.aim.hp)return task.dark&&!activeCombat?'潜过暗哨，查验脚印':cleared?'穿过'+task.name:'击退守兵 · '+task.name;
+   if(leg&&task.device==='lock'&&cleared)return signals.aim.hp?task.caption:'走近查看'+task.name;
+   if(leg&&!signals.aim.hp)return task.dark&&!activeCombat?'潜过暗哨，查验脚印':cleared?'穿过'+task.name:'设法绕过守兵 · '+task.name;
    if(task.rung&&cleared)return '钟声已传开　·　穿过'+task.name;
-   if(task.extinguished)return cleared?task.interact:'击退余敌'+stage;
+   if(task.extinguished)return cleared?task.interact:'避开余兵'+stage;
    if(task.broken)return '穿过缺口，'+task.interact;
    if(!cleared&&task.holdFor&&task.underWay){
       const act=goalDist()>(task.id===0?27:24)?'回到掩护位置':task.id===0?'掩护撤离':task.id===24?'掩护靠岸':task.id===281?'守住料门':'压住追兵';
       return act+'　'+Math.ceil(task.holdFor-task.holdTime)+' 秒';
    }
-   if(!cleared&&task.siegeMode==='slip'&&task.exposed&&activeCombat)return '甩开哨兵或清场　·　'+task.name;
+   if(!cleared&&task.siegeMode==='slip'&&task.exposed&&activeCombat)return '甩开哨兵　·　'+task.name;
    if(cleared&&task.count&&!task.rush)return task.name+'　·　'+task.interact;
-   if(!leg&&task.device==='flag'&&task.noReinforce)return '旗已落　·　清掉守兵';
+   if(!leg&&task.device==='flag'&&task.noReinforce)return '旗已落　·　避开守兵';
    return task.caption+(!task.rush&&!task.command&&!task.holdFor?stage:'')
  }
  function actionTip(fallback){
    const mobile=storyUI.touching;
+   if(kneeling)return steed.motion?'翻身上马':steed.near(p)?'按住 E 跪稳　·　让他踩着背上马'+(taken?'　·　X 停下':''):'等枣红靠近';
    if(steed.motion)return ride?'翻身下马':'踩镫上马';
+   if(taken&&ride&&royal.sliding)return mobile?'点「护住」接住他':'按 L 接住他';
+   if(taken&&royal.faint)return handsFull()?'托住他，慢慢走':'按住 L 反手抓紧，慢慢走';
+   if(veil.pose==='water')return veil.age<6?'屏住气，松 H 换气':'肺里发烫，快浮上来';
+   if(veil.pose==='fallen')return taken?'一起伏下了　·　别动':'装死　·　挨了踢也别动';
+   if(bandage)return '扎紧伤口　·　'+Math.ceil(3-bandage)+' 秒';
+   if(besideChest()&&canBind())return mobile?'停步长按包手　·　推杆带走':'按住 E 包手　·　直走带上布';
+   if(task.linen&&!arrived&&p.hp<70&&goalDist()<14&&cleared&&!activeCombat&&!threat)
+     return '箱里有布　·　停步可包手';
+   if(task.watch&&!cleared&&!activeCombat&&!threat&&!reload&&!ads&&!bandage&&!steed.motion&&!leap.air){
+     if(task.watch.nearby&&!veil.pose&&clock-firedAt<=3&&task.watch.actor)return '枪声还没过去　·　先躲开他的视线';
+     const hint=task.watch.hint({ride,mobile,duck:crouch,smokeWait:pack.smokeWait,silver:pack.silver,cloth:pack.cloth,bow:veil.pose==='bow',answer:veil.answer});
+     if(hint||task.watch.choice)return hint
+   }
+   if(task.watch?.pursuitOnly&&near&&!cleared&&!threat&&!melee&&!reload&&!ads&&!veil.pose){
+     if(task.passTime)return '追兵移开了枪口　·　再等一息';
+     if(crouch)return pack.smokeWait>0?'收枪蹲稳，等追兵移开枪口':mobile?'蹲住别开枪　·　可放烟':'蹲住别开枪　·　或 G 放烟';
+     return mobile?'收枪蹲下　·　等追兵走开':'收枪按 C 蹲下　·　等追兵走开'
+   }
+   if(cleared&&task.watch?.site.inspect&&!ready)return arrived?'':'到灯下'+task.interact;
+   if(veil.pose==='bow')return veil.answer||(veil.knee?(veil.knee===1?'慢慢俯下身，别松手':'双膝着地'):
+     mobile?'别松「低头」，可以长按「跪叩」':'低头不动　·　按住 C 跪叩　1 递钱　2 指路　3 装哑');
+   if(crossingWatch.gate&&!steed.motion&&!melee&&!threat&&!reload&&!ads){
+     if(hurtBadly()&&offerBandage()&&p.speed<.12&&!held('KeyU')&&!crossingWatch.assisting)
+       return (mobile?'先长按包扎':'先停步按住 E 包扎')+'　·　余布 '+pack.cloth;
+     return crossingWatch.hint(mobile,ride)
+   }
+   if(refusal)return ride?'枣红怕火　·　X 下马，走到它颈边':steed.near(p)?'按住 E 蒙住马眼　·　再牵它过门':'X 唤枣红到身边';
+   if(led)return '蒙住眼了　·　步行牵它越过火门';
+   if(taken&&royal.care)return safe<70&&pack.cloth?'给他扎紧伤口　·　别松 Y':'喂他喝口水　·　别松 Y';
+   if(canRest())return mobile?'东湖门岸　·　点「歇脚」下马':'东湖门岸　·　U 下马歇脚';
+   if(carrying()&&!ready&&!arrived&&!activeCombat&&!threat&&!reload&&!held('Aim')){
+     const walk=mobile?'按住 E 搀扶，推摇杆走':'按住 E 搀扶，同时按 W 走';
+     if(!supporting()||p.speed<.12){
+       if(canBind())return mobile?'停步按住 E 包扎　·　推摇杆再搀扶':'停步按住 E 包扎　·　W + E 搀扶';
+       return walk+(mobile?'':canFeign()?'　·　按住 H 装死':'　·　X 上马　Y '+(safe<70&&pack.cloth?'替他包扎':'喂水'))
+     }
+     if(canFeign())return mobile?'停步长按「装死」一起伏地':'松开 E　·　按住 H 一起装死';
+     return mobile?'按住 E 搀扶':'搀扶中　·　松开 E 停步'
+   }
+   if((task.id===246||task.id===254)&&task.busy&&roadside&&!activeCombat&&!melee&&!threat)return roadside;
+   if(handsFull()&&!arrived&&!ready){
+     const arm=royal.side<0?'左肩':royal.side>0?'右肩':'后背';
+     if(shield>0)return '伏低了　·　护着'+arm;
+     if(bond.scared&&shieldRest<=0)return '枣红受惊　·　C 伏低';
+     if(royal.strain>.28)return bond.scared||activeCombat||threat?'收缰护住'+arm+'　·　'+freeHand()+' 腾手':'缰绳收紧了　·　'+freeHand()+' 提速';
+     return '护着'+arm+'　·　'+(activeCombat||threat||leap.active?'A / D 转肩':freeHand()+' 腾手')
+   }
+   if(task.id===257&&task.bolted&&ride&&!arrived&&!ready){
+     if(shield>0)return '伏低了　·　冲过桥头';
+     return shieldRest>0?'喘口气　·　按住 L 抓牢':'按住 L 抓牢，C 伏低冲过桥头'
+   }
+   if(taken&&ride&&reload)return '他在身后替你装药　·　放缓些';
+   if(taken&&ride&&royal.tired&&!activeCombat)return '勒马歇一歇　·　或下马，按住 Y 喂水';
+   if(taken&&ride&&(activeCombat||threat||leap.active))return '按住 L 护紧　·　A / D 转肩'+(shieldRest>0?'':'　·　C 伏低');
+   if(bond.scared&&ride)return shieldRest>0?'收缰慢行　·　等枣红缓口气':'收缰慢行　·　C 伏低，贴着马颈';
+   if(careHint&&!activeCombat&&!ready&&!arrived)return (careHint==='quiet'?'':'按住 E ')+GardenBridle.words[careHint];
+   if(passage.visit?.available){
+     const {pulling,draw}=passage.visit;
+     if(pulling)return (mobile?'带绳往前走':'按住 U 带绳往前走')+'　·　还差 '+(Math.ceil((1-draw)*31.2)/10)+' 米';
+     return (mobile?'按住「拉绳」':'按住 U ')+'往前走，'+(draw?'接着拉':'帮他落闸')
+   }
+   // A rider who stops with a serious wound can use a strip after
+   // dismounting. Never suggest it during a shot, pursuit or crossing.
+   if(ride&&p.hp<=36&&pack.cloth>0&&p.speed<.08&&cleared&&!ready&&!arrived&&!refusal&&!roadside&&
+      !activeCombat&&!threat&&!melee&&!rounds.length&&!royal.question&&!leap.active&&!ads&&!held('Aim')&&
+      !held('Fire')&&pursuit<55&&mode==='play'&&!ford.active&&!range.active&&!panShot.active)
+     return mobile?'点「下马」，再停步长按「包扎」':'X 下马　·　停步按住 E 包扎';
+   if(offerBandage())return (vfx.inside(p)?'烟里按住 E 包扎':'停步按住 E 包扎')+
+     (canFeign()?'　·　按住 H 装死':'　·　布条 '+pack.cloth);
+   if(task.obj!=='royal'&&chapter>=12&&!ride&&!pack.improved&&near&&!arrived&&!activeCombat&&!ready&&!royal.question)return '按 1 换用缴来的线膛枪';
    if(arrived||ready||threat||melee||navBlock>.55)return fallback;
    if(steed.phase==='coming')return '枣红正在赶来　·　靠近后再上马';
    if(horseHint>clock&&!ride&&!steed.away&&!activeCombat){
@@ -385,16 +809,39 @@ function createCampaign(T,engine,modelBytes,map){
    if(task.shadow&&!activeCombat&&!cleared)return '背阴处可潜行　·　别开枪';
    if(task.rung&&cleared)return '钟已响　·　继续前行';
    if(shield>0)return '已伏低　·　趁现在冲过去';
-   if(task.rush&&!cleared)return ride?(mobile?'引路疾驰　·　排枪前点伏低':'Shift 加速　·　排枪前按 C 伏低'):(mobile?'放烟幕　·　冲过封锁':'G 放烟　·　Shift 冲过封锁');
-   if(!task.slipRead&&wayside.clue&&!activeCombat&&!ads)return '蓝穗藏着药和巡路图　·　靠近取走';
+   if(task.rush&&!cleared&&!canSprint()){
+     if(hurtBadly())return ride?'拉住缰，避开枪口再下马':'贴地挪到掩护后面';
+     if(reload)return '装好再冲　·　也可以先收手';
+     if(crouch)return mobile?'蹲着绕开　·　再点蹲伏起身':'蹲着绕开　·　C 起身';
+     return '慢些走，缓一口气'
+   }
+   if(task.rush&&!cleared&&ride&&shieldRest>0)return mobile?'推满摇杆加速':'Shift 加速';
+   if(task.rush&&!cleared){
+     if(ride){
+       if(!foes.some(e=>e.hp&&e.clear&&e.dist<47))return mobile?'看清转弯再推满摇杆':'看清转弯再按 Shift 加速';
+       return mobile?'推满摇杆加速　·　排枪前点伏低':'Shift 加速　·　排枪前按 C 伏低'
+     }
+     return GardenVigil.rush({inside:vfx.inside(p),casting:vfx.smoke>8.55,wait:pack.smokeWait,
+       bridge:task.id===20,far:passage.remaining>29,active:activeCombat,mobile})
+   }
+   if(!task.slipRead&&!activeCombat&&!ads){
+     const sign=wayside.clue(cam);
+     if(sign)return sign.side+'蓝穗　·　靠近取烟药和'+((task.id===3||task.id===186)&&pack.cloth<6?'裹布':'巡路图')
+   }
+   if(task.id===0&&!task.flanked&&gardenSideDoor(p))return roadWind.until>clock?'':'小门也能进前院　·　对准门心走';
    if(task.id===0&&!task.flanked&&p.z>1218)return '中门突入　·　左右小门可绕行';
-   if(task.id===0&&activeCombat&&task.holdTime<6)return mobile?'左右移步躲排枪　·　长按射击':'横移躲排枪　·　右键举枪，左键开火';
-   if(taken&&pursuit>=55&&!activeCombat)return '追兵听见了枪声　·　快走或放烟';
-   if(!leg&&task.device==='flag'&&signals.aim?.hp&&signals.aim.dist<62&&!wave&&!cleared&&!task.noReinforce)return '打落旗扣，截断增援';
-   if(task.picket&&!cleared&&foes.some(e=>e.forward&&e.hp&&e.alarm&&e.clear))return mobile?'前哨拦路　·　烟幕或射击':'前哨拦路　·　G 放烟或开枪还击';
-   if(task.command&&!task.broken&&!cleared)return options.aid?'截住金色标记的领队，打乱枪阵':'截住带队的枪手，打乱枪阵';
-   if(task.siegeMode==='slip'&&!cleared&&!activeCombat)return ride?'慢行避哨　·　也可放烟通过':crouch?'保持低身　·　绕开近哨':(mobile?'点蹲伏，收枪靠近':'C 蹲行潜入　·　G 烟幕掩护');
-   if(task.holdFor&&!cleared&&!task.underWay)return '进入'+(task.id===0?'前院':'阵地')+'掩护　·　也可全歼守兵';
+   if(task.id===0&&activeCombat&&task.holdTime<6)return pack.smokeWait?'横移避枪　·　躲到木障后边':mobile?'左右移步避枪　·　可借烟幕脱身':'横移避枪　·　G 放烟，J 扔碎瓷';
+   if(pursuit>=55&&!activeCombat)return pack.smokeWait?'追兵来了　·　别停留':'动静招来了追兵　·　快走或放烟';
+   if(!leg&&task.device==='flag'&&signals.aim?.hp&&signals.aim.dist<62&&signals.aim.clear&&!wave&&!cleared&&!ready&&!task.noReinforce)return '打落旗扣，截断增援';
+   if(task.picket&&!cleared&&foes.some(e=>e.forward&&e.hp&&e.alarm&&e.clear))return pack.smokeWait?'前哨拦路　·　横移避枪':mobile?'前哨拦路　·　烟幕或射击':'前哨拦路　·　G 放烟或开枪还击';
+   if(!cleared&&!ride&&crouch&&!task.watch?.parley&&canDive())return mobile?'贴水边长按「潜水」　·　松开换气':'贴水边按住 H 藏身　·　松开换气';
+   if(!cleared&&canFeign())return mobile?'靠着倒地的人长按「装死」':'靠着倒地的人按住 H 装死';
+   if(!cleared&&!ride&&crouch&&steed.near(p))return 'N 让枣红嘶鸣　·　J 远掷瓷片';
+   if(!cleared&&!ride&&crouch)return 'J 向别处投瓷片　·　停下按住 H 低头应对';
+   if(activeCombat&&!aimed)return fallback;
+   if(!cleared&&!task.rush&&!task.holdFor&&!activeCombat)return ride?'放缓步子，收枪过哨':'C 低头收枪　·　不惊动守兵也能过';
+
+   if(task.holdFor&&!cleared&&!task.underWay)return '靠近'+(task.id===0?'前院':'阵地')+'　·　低头等待换岗';
    if(task.obj==='bell'&&!task.rung&&!task.flow&&goalDist()<39&&!activeCombat&&!ready)
       return '瞄准铜钟开火　·　也可近前敲响';
    if(task.id===4&&cleared)return '靠近马桩，解下枣红';
@@ -402,12 +849,33 @@ function createCampaign(T,engine,modelBytes,map){
    return fallback
  }
  function beginTask(reset=false){
-   const followThrough=!reset&&cruise&&(gliding()||observing());guide.reset();clearCruise();if(followThrough)cruise=true;
-   task={...currentEvent(index,leg)};rounds.length=0;wave=0;revealing=0;
-   retryStats={elapsed,leg,advantage,found,kills,saved,loot,marks,safe,ride,weapon,chapterTime};
+   guide.reset();takeReins();stagecraft.discard();
+   task={...currentEvent(index,leg)};
+   task.watch=leg?null:makeGardenPost(task);
+   task.linen=!leg&&gardenDressing(task.id);
+   if(task.linen)task.caption=task.name+'　·　'+(p.hp<70?'包手或带走裹布':'取布备用');
+   task.caption=task.instruction||task.caption;
+   task.interact=task.gesture||task.interact;
+   ear.clear();roadWind.hide();tracks.plant(task,path);reminders.plant(task,chapter,leg);
+   led=refusal=earBack=false;careHint='';firstNudge=clock+2;bond.tend('',0,false);
+   rounds.length=0;wave=0;revealing=0;
+   const turn=index===chapters[chapter].first&&!leg&&options.vis!==0&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+   panShot.begin(task.crossing,turn?chapter:0);storyUI?.transition(panShot.active);
+   if(panShot.active){
+     // Each post is laid out from the far side, where control will resume.
+     at=task.approach;step=at+1;
+     const [x,z]=path[at],[a,b]=path[step];
+     Object.assign(p,{x,z,y:nav.floor(x,z),dir:yaw=bearing(a-x,b-z),speed:0});
+     resetInput();interrupt();guide.reset();manualPan=0;pose(.001);camera(.001,true);
+     layer.visible=false;markerLayer.hidden=true;alert.hidden=true;vfx.reset()
+   }
+   retryStats={pack:carry(),elapsed,leg,advantage,found,kills,saved,loot,marks,safe,ride,weapon,chapterTime};
    roadside='';slacken=false;bullet=null;buttHit=false;tapped=-1;gait=0;
    // Search areas affect pace and stealth, never the player's mount.
    if(index===stable)steed.tether(events[stable]);
+   if(task.obj==='royal')task.interact='推开半掩的殿门';
+   if(task.id===257&&!leg)task.interact='让枣红慢下来';
+   if(task.id===92&&!leg)task.interact='挑开护板，往桥下探';
    if(task.id===109)task.interact=ride?'下马，放枣红绕岸':'放枣红绕岸';
    arrived=false;activeCombat=false;contact=delay=interact=0;timer=null;
    ready=near=false;pickup=0;pillion.reset();target=lock=null;cleared=!task.count;silent=task.kind==='sneak';setOrders();
@@ -426,42 +894,59 @@ function createCampaign(T,engine,modelBytes,map){
        const x=task.x+dz*step/len,z=task.z-dx*step/len;
        if(nav.line(task.x,task.z,x,z,.43,ground)&&nav.clear(x,z,ground,.62)){flag={...task,x,z};break}
      }
-     signals.set(flag||{...task,device:null},path);
+     signals.set(flag||{...task,device:null},path,reset);
      if(!flag){task.device=null;task.tip=null}
-   }else signals.set(task,path);
+   }else signals.set(task,path,reset);
    // At the bridge the actual horse is tied to the stone rail.
    if(!leg&&task.id!==4&&task.obj!=='royal')field.place({x:task.x,z:task.z,yaw:atan2(b[0]-task.x,b[1]-task.z),type:task.obj,id:task.id,chapter,station:task.station,lead:task.obj==='rally'&&task.lead,voice:task.line?.split('|')[0],next:path[task.i+1],streets});
    rout.reset(task,p,reset);reveal=0;
-   ford.reset(task.id);layer.visible=!ford.active;
-   if(ford.active){steed.restore(p,'away');ride=false;crouch=false;p.speed=0;ford.paint(0,clock,p)}
-   fx.setSites([[task.x+39,task.z-50],[task.x-70,task.z+38],[task.x+100,task.z+9]]);
+   ford.reset(task.id,pack.fallen.length);layer.visible=!ford.active&&!panShot.active;
+   crossingWatch.reset(path,!leg&&index===chapters[chapter].first?task.approach:null,chapter,ford.active?ford:null);
+   if(ford.active){switches.clear();steed.restore(p,'away');ride=false;crouch=false;p.speed=0;ford.paint(0,clock,p)}
+   fx.setSites([[task.x+3,task.z-2],[task.x-70,task.z+38],[task.x+100,task.z+9]]);
    if(task.id===30&&(found&4)){task.waves=1;task.tip='西汀没响枪。夹道的后队还没赶到。'}
    if(task.id===283||task.id===282||task.id===285||task.id===286)task.breakaway=true;
-   spawn(reset);passage.reset(task,checkpoint(),p);blue.style.display="none";wayside.reset(task,checkpoint(),p);
+   if(task.id===242&&!leg)task.interact='握住腰牌';
+   spawn(reset);shelter.set(task,leg);passage.reset(task,checkpoint(),p);blue.style.display="none";wayside.reset(task,checkpoint(),p);
  }
  // One squad remains in the world as the next crosses into the scene.
  // No second copy of the mesh or its materials is made here.
  const platoons=[crowd,[]];let section=0,rearGuard=[],lastVolley=-100;
  function roadsideAction(dt){
+   task.busy=task.listening=false;
    if(arrived||pickup||!passage.active){roadside='';slacken=false;return}
-   const note=passage.tick(dt,{task,p,clock,d:goalDist(),combat:activeCombat,cleared,ride,crouch,ads,auto,held,
-     shot:shotCount,bullet,bash:buttHit,dodge:evade>0,duck:shield>0,air:leap.air,speed:p.speed,smoke:vfx.cooldown>23});
+   const note=passage.tick(dt,{task,p,clock,d:goalDist(),combat:activeCombat,cleared,ride,crouch,ads,held,
+     first:fps,yaw,busy:!!(reload||bash||bandage||evade||ads>.02||bond.action||veil.pose||leap.air),
+     hoof:hoofAt===clock,advantage,shot:shotCount,bullet,bash:buttHit,dodge:evade>0,duck:shield>0,air:leap.air,speed:p.speed,
+     mobile:storyUI.touching,smoke:vfx.inside(p),obscured:vfx.blocked,smokeWait:pack.smokeWait,casting:vfx.smoke>8.55});
    roadside=note?.hint||'';slacken=!!note?.slow;
+   task.busy=!!(note?.busy||note?.folio);task.listening=!!note?.listening;
+   if(note?.folio)task.folio={...note.folio,at:clock};
+   if(note?.watching)task.observe=clock;
    if(!note)return;
+   if(note.gate)task.diverted=true;
+   if(note.wick){
+     if(task.id===254)task.caption='沿岸赶往南堤桥口';
+     if(note.wick==='caught')frighten(ride&&shield>0?.58:.9)
+   }
+   if(note.raised){advantage=0;pursuit=max(pursuit,64)}
    if(note.blast){
+      frighten(.96);
       const here=note.where;
-      p.hp=max(1,p.hp-note.blast);safe=max(1,safe-note.blast*.6);damage=elapsed;
+      p.hp=max(1,p.hp-note.blast);if(taken)royal.alarm(.22);damage=elapsed;
       vfx.impact(here,2.6);vfx.warn(bearing(here.x-p.x,here.z-p.z)-yaw,true);
       flinch=1;hands=.79;storyUI.hurt();storyUI.toast('炮火擦伤　·　离开落点')
    }
    if(note.cover>0)for(const e of foes)if(e.hp){
      e.stun=max(e.stun,note.cover);e.trigger=max(e.trigger,note.cover+.75);e.bash=e.warning=0
    }
-   if(note.hp>0)p.hp=min(100,p.hp+note.hp);
+   if(note.hp>0&&options.difficulty===0)p.hp=min(100,p.hp+note.hp);
    if(note.reward&&!task.wonTrial){
-      task.wonTrial=true;if(task.id!==92)advantage=1;stock=min(45,stock+5);
+      // The western bridge is past the main fuse. It can steady the
+      // passenger but must not grant the next chapter's bugle reward.
+      task.wonTrial=true;if(task.id!==92&&task.id!==254)advantage=1;
       if(task.id===92)task.wet=true;
-      if(taken){safe=min(100,safe+12);pursuit=max(0,pursuit-34)}
+      if(taken){royal.quiet();pursuit=max(0,pursuit-34)}
 
       sound.play('ready')
    }
@@ -505,6 +990,7 @@ function createCampaign(T,engine,modelBytes,map){
    if(!e.patrol.length)e.patrol=[e.home];
    e.direction=(task.id+e.idx*2+wave)%e.patrol.length;
    e.scan=clock+(!e.idx?.09:e.idx*.55);e.dir=theta+e.sweep;
+   e.role=e.reserveMan?'patrol':e.looting||task.role==='looting'&&!e.idx?'looting':'patrol';
    e.walkTime=clock;e.search=null;e.searchTime=0;e.hidden=0;e.blocked=0;
  }
  function entryLine(e,reset){
@@ -589,20 +1075,24 @@ function createCampaign(T,engine,modelBytes,map){
    if(length<67)return;
    for(let k=0;k<min(task.picket,foes.length);k++){
      const e=foes[foes.length-1-k];
-     for(const part of [.39,.55,.69,.78]){
-       const goal=from+length*part+k*6;
+     // Keep the water-house picket seven metres beyond the rope. He is
+     // already at his post when the opening shot cuts back to the road.
+     const sluice=task.id===166;
+     const offsets=sluice?[length-63.4,length-61,length-59]:[.39,.55,.69,.78].map(f=>f*length);
+     for(const offset of offsets){
+       const goal=from+offset+k*6;
        if(goal>from+length-20)continue;
        let j=start+1;
        while(j<task.i&&journey.traveled[j]<goal)j++;
        const [a,b]=path[j-1],[x,z]=path[j],n=hypot(x-a,z-b)||1;
        const X=a+(x-a)*(goal-journey.traveled[j-1])/n,Z=b+(z-b)*(goal-journey.traveled[j-1])/n,H=nav.floor(X,Z);
-       if(dist(p,X,Z)<33||dist(task,X,Z)<16||!nav.clear(X,Z,H,.41)||
-         (!underCover(X,Z,H)&&dist(p,X,Z)<67)||foes.some(o=>o!==e&&dist(o,X,Z)<2.6))continue;
+       if(dist(p,X,Z)<(sluice?23:33)||dist(task,X,Z)<16||!nav.clear(X,Z,H,.41)||
+         (!sluice&&!underCover(X,Z,H)&&dist(p,X,Z)<67)||foes.some(o=>o!==e&&dist(o,X,Z)<2.6))continue;
        let px=X,pz=Z;
        for(const side of [k?-1:1,k?1:-1]){
          const ax=X+side*3.45*(z-b)/n,az=Z-side*3.45*(x-a)/n;
          if(!nav.clear(ax,az,H,.4)||!nav.line(X,Z,ax,az,.41,H))continue;
-         if(!underCover(ax,az,nav.floor(ax,az,H))&&dist(p,ax,az)<67)continue;
+         if(!sluice&&!underCover(ax,az,nav.floor(ax,az,H))&&dist(p,ax,az)<67)continue;
          px=ax;pz=az;break
        }
        e.x=e.x0=px;e.z=e.z0=pz;e.y=nav.floor(px,pz,H);e.home=[px,pz];e.forward=true;
@@ -610,25 +1100,8 @@ function createCampaign(T,engine,modelBytes,map){
      }
    }
  }
- function lineNoise(dt){
-   if(!taken||pickup||arrived)return;
-   const prior=pursuit;
-   pursuit=clamp(pursuit-dt*(activeCombat?.36:p.speed>5.6?3.25:1.9),0,100);
-   if(prior>=55&&pursuit<55&&!activeCombat)storyUI.toast('追声渐远');
-   if(pursuit<55)return;
-   for(const e of foes)if(e.hp&&!e.alarm&&e.clear&&e.dist<49&&!e.stun){
-     e.alarm=true;e.search=[p.x,p.z];e.searchTime=clock+4;e.trigger=max(.98,min(1.3,e.trigger));
-   }
- }
- function spawn(reset=false){
-    reserveSwap(reset);
-    streets.clear();raiders.reset();
-    lock=target=null;for(const a of platoons[section])a.root.visible=false;for(const a of signs)a.style.display='none';
-    foes=[];if(!task.count)return;
-    const positions=task.enemies.slice();
-    if(wave>0)positions.sort((a,b)=>dist(p,...b)-dist(p,...a));
-    for(let i=0;i<min(task.count,positions.length);i++){
-      let [x,z]=positions[i];const home=[x,z],unit=platoons[section][i],stalker=task.kind==='duel'||task.kind==='rush'||(index>1&&(i+index*3+wave)%5===1),rifle=task.kind==='marks'||i===4;
+ function soldier(i,pos,reserveMan=false){
+      let [x,z]=pos;const home=[x,z],unit=platoons[section][i],stalker=task.kind==='duel'||task.kind==='rush'||(index>1&&(i+index*3+wave)%5===1),rifle=task.kind==='marks'||i===4;
       if(!leg&&(wave>0||task.kind==='marks'||task.kind==='ambush')){
         const a=bearing(x-task.x,z-task.z);
         for(let r=1;r<(wave?12:7);r++){
@@ -638,9 +1111,184 @@ function createCampaign(T,engine,modelBytes,map){
         }
       }
       unit.root.visible=true;
-      foes.push({unit,idx:i,x,z,y:nav.floor(x,z),x0:x,z0:z,hp:100,die:0,dir:atan2(p.x-x,p.z-z),fire:0,move:0,trigger:1.63+i*.49+(wave?.8:0),stalker,rifle,
+      foes.push({unit,idx:i,reserveMan,number:index*256+leg*128+wave*16+i*2,x,z,y:nav.floor(x,z),x0:x,z0:z,hp:100,die:0,dir:atan2(p.x-x,p.z-z),fire:0,move:0,trigger:1.63+i*.49+(wave?.8:0),stalker,rifle,
         clear:false,dist:999,check:0,mark:signs[i],stun:0,strafe:0,cover:0,bash:0,reload:0,spent:0,alarm:false,hidden:0,flank:0,
         home,walkTime:0,pattern:i*1.75+wave*.97,phase:0});
+    return foes[foes.length-1]
+ }
+ function listen(e,kind,source){
+   if(!e.hp||e.approach==='waiting'||!GardenVigil.hears(kind,dist(e,source.x,source.z)))return false;
+   const lure=kind==='china'||kind==='horse';
+   if(kind==='step'&&(e.drawnTo>clock||e.alertUntil>clock))return false;
+   if(lure&&e.alarm&&e.clear&&!unarmed())return false;
+   if(lure){e.alarm=false;e.warning=e.bash=0;e.pathIn=null;e.drawnTo=clock+(kind==='horse'?8:6)}
+   if(kind==='gun'){e.alertUntil=clock+9;e.drawnTo=0}
+   e.search=[source.x,source.z];e.searchTime=clock+(lure?8:kind==='gun'?9:1.6);
+   ear.notice(e,kind,clock);e.inspectBody=false;e.heard=kind;return true
+ }
+ const horseHears=()=>!steed.away&&steed.phase!=='absent'&&(ride||dist(p,steed.horse.x,steed.horse.z)<32);
+ function neigh(){
+   const source=ride?p:steed.horse;
+   ear.play('neigh',source,p,yaw,clock);callOut('horse',source);neighAt=clock+10;
+   if(task.id===134&&task.watch)task.watch.whinny()
+ }
+ function callOut(kind,source){
+   for(const e of foes)listen(e,kind,source)
+ }
+ function respondToWatch(result){
+   if(!result)return;
+   const {move,ch}=result;
+   let {reply}=result;
+   if(ch){
+     if(move==='gun'||move==='rush'||ch===22&&move==='wide'||ch===13&&move==='lure'){
+       pursuit=max(pursuit,64);
+       if(move!=='gun')callOut('gun',result);
+       if(taken)royal.alarm(.21)
+     }
+     if(move==='talk'){
+       if(ch===1)task.holdFor=max(1,task.holdFor-6);
+       if(ch===3){
+         if(pack.cloth<10)pack.cloth++;
+         else reply='药保住了　·　布已装不下了'
+       }
+       if(ch===7)pack.cloth=max(0,pack.cloth-1);
+       if(ch===13){
+         // The next checkpoint consumes this promise before the axle
+         // choice can earn the following one at the far gate.
+         advantage=1;
+         const watch=foes.find(e=>e.hp);
+         if(watch)standDown(watch,true);
+         task.noReinforce=true
+       }
+       if(ch===16){
+         bond.fright(.49,false);royal.alarm(.09);sound.play('neigh');takeReins()
+       }
+       if(ch===22){royal.quiet();pursuit=0;intel=true}
+     }
+     if(ch===16){
+       if(move==='shield'){p.hp=max(1,p.hp-12);damage=elapsed;storyUI.hurt();sound.play('impact')}
+       if(move==='soft'){royal.quiet();royal.protectedOnce(chapter)}
+       if(move==='lure'||move==='wide'){frighten(.54);pursuit=max(pursuit,47)}
+     }
+     if(ch===7&&(move==='talk'||move==='soft')){
+       task.dark=true;task.darkAt=clock;
+       for(const e of foes)if(e.hp){e.stun=max(e.stun,5);e.alarm=false;e.alertUntil=0}
+     }
+     if(move==='lure'&&ch!==13){
+       for(const e of foes)if(e.hp&&e.dist<48&&!e.alarm){
+          e.search=[result.x,result.z];e.searchTime=clock+4.36;e.heard='china'
+       }
+     }
+     if(move==='gun')for(const e of foes)if(e.hp)e.stun=max(e.stun,1.25);
+     storyUI.toast(reply);
+     return
+   }
+   if(move==='gun'){
+     // The nearest watch flinches but the whole post hears the shot.
+     for(const e of foes)if(e.hp&&e.approach!=='waiting'&&dist(e,p.x,p.z)<33&&!e.alarm)e.stun=max(e.stun,1.25)
+   }else if(move==='rush'){
+     callOut('hooves',result)
+   }else{
+     pursuit=max(0,pursuit-(move==='soft'?12:5))
+   }
+   // Keep critical warnings, including the first reload, on top.
+   if(!firstBeat&&!threat&&!activeCombat&&!(move==='rush'&&chapter))storyUI.toast(reply)
+ }
+ // This is the one break of the sear. The three scenes determine
+ // *when* the gun can go off and show the results in their own camera.
+ // The range borrows a clip, but never writes the campaign ledger.
+ function discharge(scene){
+   if(!clip[weapon])return false;
+   const land=scene==='field',water=scene==='boat',rifle=weapon==='rifle';
+   queued=-1;clip[weapon]--;casts++;firedAt=clock;
+   gunTime=elapsed+(rifle?.86:.374);confirm=settle=0;
+   if(range.active)range.shot(!!lock);
+   else{
+     shotCount++;
+     if(taken)royal.shot();
+     if(land||water)respondToWatch(crossingWatch.fire(p));
+     if(!water){
+       callOut('gun',p);
+       frighten(ride?.94:.66)
+     }
+     const prior=pursuit;
+     pursuit=GardenVigil.shot(prior,weapon,options.difficulty);
+     if(land&&prior<55&&pursuit>=55)storyUI.toast(pack.smokeWait?'枪声引来追兵　·　贴墙绕开':'枪声引来追兵　·　借烟幕脱身')
+   }
+   const space=water?'water':!land?'lane':
+     /湖|溪|海|桥|河|池|岸|湾|水|汀|船|渡/.test(task.name)?'water':
+     /巷|墙|栅|房|门|堂|殿|楼|廊|阁|院/.test(task.name)?'lane':'open';
+   if(scene==='wall'){
+     const aim=pt(.51,.58,.5).unproject(cam);
+     const from=aim.clone().sub(cam.position).setLength(rifle?1:.57).add(cam.position);
+     fpsGun.discharge(from,from.clone().add(aim.sub(cam.position)),!rifle,clock)
+   }
+   sound.play(rifle?'shot':'pistol',0,{space});
+   return true
+ }
+ function byBody(){
+   return !ride&&(shelter.near(p)||[foes,rearGuard].some(team=>team.some(e=>!e.hp&&e.traumaAt!=null&&!e.retired&&
+     dist(e,p.x,p.z)<2.8&&nav.line(p.x,p.z,e.x,e.z,.14,p.y))))
+ }
+ function canFeign(){
+   return !ride&&(cleared||!task.watch?.parley)&&byBody()&&!canDive()
+ }
+ function canDive(){
+   if(ride||p.y>2.2||!engine.top?.land)return false;
+   for(let k=0;k<8;k++)if(engine.top.land(p.x+sin(k*PI/4)*1.85,p.z+cos(k*PI/4)*1.85)<-.45)return true;
+   return false
+ }
+ function conceal(dt){
+   const before=veil.pose;
+   const lower=held('KeyC')||held('ControlLeft')||held('ControlRight');
+   // Release W and lift the hands in the same beat. Residual stride
+   // speed during that first step is not a request to cancel the gesture.
+   const stopping=(before==='bow'||before==='fallen')&&veil.age<.26&&!['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].some(held);
+   const bowed=veil.tick(dt,p.speed>.12&&!stopping,held('Aim')||held('Fire')||!!(reload||ride||bash||leap.air)||before==='water'&&!canDive(),lower);
+   if(bowed&&held('KeyH')&&(!task.watch||task.watch.pursuitOnly||cleared)){
+     const witness=!task.acquiesced&&foes.filter(e=>e.approach!=='waiting'&&GardenVigil.mayYield({
+       hp:e.hp,dist:e.dist,clear:e.clear,angle:norm(atan2(p.x-e.x,p.z-e.z)-e.dir),
+       armed:e.alertUntil>clock||e.bash>0||!!(task.command&&task.leader===e.idx)
+     })).sort((a,b)=>a.dist-b.dist)[0];
+     sound.play('step');
+     if(witness){
+       standDown(witness,false);task.acquiesced=true;veil.respond('他收起枪，让开了。')
+     }else veil.respond('没有人应声。')
+   }
+   if(!held('KeyH')&&veil.pose)veil.stop();
+   if(before==='water'&&!veil.pose){sound.play('dodge');if(veil.wind>6)callOut('china',p)}
+   const fragment=shard.tick(dt);
+   if(fragment)callOut('china',fragment);
+   respondToWatch(crossingWatch.tick(dt,p,ride?shield>0:crouch,fragment,{
+     ride,air:leap.active,guard:guarding(),ask:held('KeyU'),push:held('KeyW')||held('ArrowUp'),
+     cloth:pack.cloth,speak:say,aiming:held('Aim')||held('Fire')||!!reload
+   }));
+   if(p.speed>.32&&clock>=stepsAt&&!veil.pose){
+      callOut(ride&&p.speed>4.65?'hooves':'step',p);stepsAt=clock+(ride?.36:.57)
+   }
+ }
+ function lineNoise(dt){
+   if(pickup||arrived)return;
+   const prior=pursuit;
+   pursuit=GardenVigil.pressure(pursuit,dt,options.difficulty,activeCombat,p.speed,unarmed());
+   if(prior>=55&&pursuit<55&&!activeCombat)storyUI.toast('追声渐远');
+   if(pursuit<55||cleared||task.noReinforce||!task.count||foes.length>=4||pack.reinforced===chapter)return;
+   const e=soldier(foes.length,task.enemies[0]||[task.x,task.z],true);
+   post(e);entryLine(e,false);
+   e.unit.root.visible=false;
+   if(e.approach==='posted'){e.approach='waiting';e.nextEntry=clock+.5}
+   if(e.approach!=='waiting')listen(e,'gun',p);
+   pack.reinforced=chapter
+ }
+ function spawn(reset=false){
+    reserveSwap(reset);
+    streets.clear();raiders.reset();
+    lock=target=null;for(const a of platoons[section])a.root.visible=false;for(const a of signs)a.style.display='none';
+    foes=[];if(!task.count)return;
+    const positions=task.enemies.slice();
+    if(wave>0)positions.sort((a,b)=>dist(p,...b)-dist(p,...a));
+    for(let i=0;i<min(task.count,positions.length);i++){
+      soldier(i,positions[i]);
     }
     forwardPosts();
     if(!lastStand){raiders.spawn(foes,task,wave);streets.set(task,foes,wave,p)}
@@ -649,7 +1297,10 @@ function createCampaign(T,engine,modelBytes,map){
        if(task.device==='gong'){e.stalker=false;e.trigger+=.62}
     }
     for(const e of foes){
-      post(e);entryLine(e,reset);
+      // During a cut the layer is hidden. Post the first watch where
+      // the checkpoint places it, not behind the landing camera. Later
+      // waves and walk-in encounters still need a real approach lane.
+      post(e);entryLine(e,reset||panShot.active);
       if(e.forward){
         e.watch=e.dir=e.lane;e.street=null;e.cover=0;
         if(silent){
@@ -659,35 +1310,204 @@ function createCampaign(T,engine,modelBytes,map){
         }
       }
     }
+    if(!lastStand)raiders.install(task,foes,path,streets,p);
  }
  function changeSeat(mount,after){
    const started=steed.start(p,mount,seated=>{
-     ride=seated;gait=shield=shieldPose=seatDelta=lean=0;seatEye=eye()-p.y;
+     ride=seated;if(ride)weapon='pistol';gait=shield=shieldPose=seatDelta=lean=0;seatEye=eye()-p.y;
      yaw=p.dir;pitch=.156;manualPan=0;guide.reset();navBlock=0;
-     if(!seated)horseHint=clock+3.4;
+     if(!seated){pillion.reset();horseHint=clock+3.4}
      if(task.id===109)task.interact=ride?'下马，放枣红绕岸':'放枣红绕岸';
-     if(!replay&&retryStats&&slot&&slot.index===index&&slot.leg===leg){
+     if(!kneeling&&!replay&&retryStats&&slot&&slot.index===index&&slot.leg===leg){
        // Only update the saddle bit. Kills and timers still belong to the checkpoint.
-       retryStats.ride=slot.ride=ride;writeSlot()
+       retryStats.ride=slot.ride=ride;if(ride)retryStats.weapon=slot.weapon='pistol';writeSlot()
      }
      after?.()
-   });
+   },mount&&kneeling?atFlank:null);
    if(started){
-     clearCruise();auto=false;target=lock=null;crouch=false;ready=near=false;
+     interrupt(mount?'上马':'下马');
+     stagecraft.stopCare();bond.tend('',0,false);careHint='';
+     takeReins();target=lock=null;crouch=false;ready=near=false;
+     switches.clear();
      shield=shieldPose=ads=interact=gait=0;queued=tapped=-1;horseHint=reinPause=0;
      return true
    }
    return false
  }
  function callHorse(){
-    clearCruise();auto=false;steed.call();horseHint=clock+8
+    takeReins();
+    const pause=bond.call({distance:dist(p,steed.horse.x,steed.horse.z),fire:earBack,
+       urgent:chased()||task.obj==='royal'||callAgain>clock});
+    if(steed.phase!=='coming'&&!steed.call(pause)){
+      callAgain=clock+7;storyUI.toast('枣红缩在墙后　·　靠近些，或再吹一次哨')
+    }
+    horseHint=clock+8
+ }
+ function frighten(force){
+    if(taken)royal.alarm(force*.18);
+    if(!ride&&(steed.away||index<=stable||dist(p,steed.horse.x,steed.horse.z)>28))return;
+    if(bond.fright(force)){
+      takeReins();
+      if(ride)sound.play('neigh');
+      else ear.play('neigh',steed.horse,p,yaw,clock,{fright:true});
+      if(ride)storyUI.toast(shield>0?'枣红受惊了，贴着它':shieldRest>0?'枣红受惊了，慢些':'收住缰绳　·　放慢，伏低')
+    }
+ }
+ function careOpportunity(){
+   if(kneeling||taken&&!ride||clock<careCooldown||steed.away||steed.motion||index<=stable||arrived||pickup||ready||held('Aim')||held('Fire')||leap.active)return '';
+   if(ride)return shield>0&&p.speed<4.65&&!bond.done('quiet')&&(bond.scared||bond.action==='quiet'||clock-firedAt<5||clock-lastVolley<5)?'quiet':'';
+   if(!steed.near(p)||bandage||p.speed>.17||activeCombat||threat||rounds.length||veil.pose||reload||
+      ['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].some(held))return '';
+   if(!earBack&&canBind())return '';
+   if(tracks.fire&&earBack&&!led&&!bond.done('blind'))return 'blind';
+   if(bond.splinter)return 'splinter';
+   if(chapter===0&&!bond.done('neck'))return 'neck';
+   if(chapter===1&&!bond.done('bean'))return 'bean';
+   if(canDive()&&!bond.done('drink'))return 'drink';
+   return ''
+ }
+ function horseTime(dt){
+   if(index<=stable||ford.active||steed.away||steed.motion||pickup)return;
+   const fire=tracks.fire&&passage.remaining<35&&passage.remaining>4;
+   if(fire&&!earBack&&!task.warned){task.warned=true;sound.play('snort');bond.fright(.39,false)}
+   earBack=fire||task.obj==='fuse'&&!task.extinguished&&goalDist()<18;
+   if(earBack&&task.obj==='fuse'&&!task.fright&&goalDist()<10){frighten(.69);task.fright=true}
+   refusal=!!(fire&&!led&&passage.remaining<23&&!chased()&&!bond.done('blind'));
+   if(led&&passage.remaining<4){led=false;storyUI.toast('过了，解开蒙眼布')}
+   const last=chapter===23?clamp((index-chapters[chapter].first-3)/6,0,1):0;
+   if(task.id===257&&!leg&&!task.bolted&&ride&&passage.remaining<32){
+     task.bolted=true;frighten(.93);royal.pull();sound.play('impact',.16);
+     say('咸丰|顺子！',1.76)
+   }
+   const splinters=task.id===142&&passage.remaining<27&&ride&&!bond.splinter;
+   if(splinters&&!bond.done('splinter'))storyUI.toast('枣红左蹄一缩　·　下马看看');
+   if(bond.tick(dt,{speed:p.speed,ride,braced:!!shield,danger:earBack,rest:!activeCombat,air:leap.air,splinters,last}))sound.play('snort');
+   careHint=careOpportunity();
+   if(bond.tend(careHint,dt,careHint==='quiet'?shield>0:held('KeyE'))){
+     if(careHint==='blind'){led=true;refusal=false}
+     storyUI.toast(({neck:'它用鼻头回蹭了一下',bean:'掌心只剩下几片豆皮',quiet:'耳朵慢慢竖了起来',blind:'它把头靠过来了',drink:'渴了这么久',splinter:'一小截木刺，扎进蹄缝里了'})[careHint]);
+     switches.drop('KeyE');sound.play('snort');careHint='';careCooldown=clock+2;tapped=-1
+   }
+ }
+ function travelSurface(){
+   if(!ride)return led?.59:1;
+   const slope=abs(nav.floor(p.x+.54*sin(p.dir),p.z-.54*cos(p.dir),p.y)-p.y);
+   const bridge=/桥|堤/.test(task.name);
+   const terrain=GardenBridle.terrain({bridge,stairs:slope>.11||/阶/.test(task.name),
+     pottery:tracks.source&&GARDEN_TRACKS[chapter][0]==='china'&&goalDist()<21,
+     water:/汀|湖|水/.test(task.name)&&p.y<1.1,fuse:earBack,lead:false});
+   return terrain*bond.pace*(1-(task.id===257&&guarding()?.26:.76)*bond.buck)
+ }
+ function routeWhisper(){
+   if(leg||ford.active||arrived||captionTime||activeCombat||clock<firstNudge||ready||index!==chapters[chapter].first+1)return;
+   const cue=GARDEN_TRACKS[chapter][1];firstNudge=Infinity;
+   if(!chapter||[9,15].includes(chapter))say('顺子|'+cue,4.6,true);
+   if([7,18,21].includes(chapter))sound.play('bell',sin(bearing(task.x-p.x,task.z-p.z)-yaw))
+ }
+ function startKneel(){
+    atFlank=null;kneeling=true;interrupt('先扶稳');takeReins();p.speed=0;ready=false;interact=0;
+    queued=tapped=-1;shield=0;ads=0;crouch=false;royal.seat(0,false);
+    if(!steed.near(p)&&steed.phase!=='coming')callHorse()
+ }
+ function kneelFrame(dt){
+    p.speed=0;
+    const near=steed.near(p);
+    if(!taken&&!manualPan&&near){
+       const h=steed.horse;
+       yaw=turn(yaw,bearing(h.x-p.x,h.z-p.z),1-exp(-dt*5));pitch+=ease(.161-pitch,4,dt)
+    }
+    if(!near){if(steed.phase!=='coming')callHorse();steed.follow(dt,p,false,true)}
+    if(near&&!atFlank)atFlank=steed.alongside(p);
+    if(!royal.seat(dt,held('KeyE')&&near))return;
+    if(!changeSeat(true,()=>{
+      royal.mounted();kneeling=false;pillion.load(false,true);
+      if(!taken){task.boarded=true;finishTask()}
+      else if(waitingMoment()&&task.together){task.together=false;finishTask()}
+    })){
+       task.together=false;kneeling=false;royal.seat(0,false);
+       storyUI.toast('马旁太挤　·　扶他走到空处，再按 X')
+    }
+ }
+ // The same safe interval governs speaking, showing the words and
+ // counting silence. A press released over a different question is stale.
+ function roomToSpeak(){
+    // The bell code and the checkpoint take precedence over optional
+    // dialogue. Keep the words for the first quiet stretch after them.
+    return taken&&mode==='play'&&!cut&&!moment&&!panShot.active&&!steed.motion&&!kneeling&&!pickup&&
+      !crossingWatch.gate&&(!task.watch?.nearby||cleared)&&
+      !leap.air&&!arrived&&!ready&&!activeCombat&&!threat&&!rounds.length&&!earBack&&!veil.pose&&
+      !task.busy&&(!ride||!bond.scared)&&!captionTime&&!crouch&&!royal.faint&&!royal.sliding&&!royal.care&&!bond.action&&!(held('KeyY')&&!ride)&&
+      !bandage&&!reload&&!held('Aim')&&!held('Fire')&&clock-firedAt>4&&clock>answeredAt
+ }
+ const offered=()=>royal.question&&roomToSpeak()?royal.question:null;
+ function reply(q,choice){
+    if(!q||q!==offered()||(choice!==1&&choice!==2))return false;
+    const line=royal.answer(choice);answeredAt=clock+2.3;
+    say('顺子|'+line,2.3);
+    return true
+ }
+ function escortFrame(dt){
+    const side=+(held('KeyD')||held('ArrowRight'))-+(held('KeyA')||held('ArrowLeft'));
+    const [x,z]=guide.target(step)||path[task.i],a=norm(bearing(x-p.x,z-p.z)-p.dir);
+    const quiet=!activeCombat&&!threat&&!rounds.length&&!arrived&&!ready&&!earBack&&!veil.pose&&clock-firedAt>4;
+    const state=royal.tick(dt,{chapter,speed:p.speed,ride,yaw:p.dir,danger:activeCombat||threat,
+      hold:guarding(),side,shield:shield>0,fire:earBack,pursued:pursuit>55,
+      jump:leap.air,buck:bond.buck,support:supporting(),point:ride&&quiet&&abs(a)>.42?Math.sign(a):0});
+    if(state.sliding){
+      sound.play('step',-.36);takeReins();
+      storyUI.toast('他的手松了')
+    }
+    if(state.caught)storyUI.toast(shield>0?'伏低接住了他':loadStop==='护驾'&&loadUntil>clock?'抓住了　·　药子没丢':'抓住了');
+    if(state.slip)slipped=true;
+    if(slipped&&!leap.active&&ride&&!arrived){
+      p.speed=0;
+      if(changeSeat(false,()=>{
+        royal.fell();say('咸丰|顺子……',2.6);
+        storyUI.toast('X 到马侧，按住 E 跪稳')
+      })){
+        storyUI.toast('他滑下来了')
+      }
+      slipped=false;return
+    }
+    const need=safe<70&&pack.cloth>0;
+    const action=royal.rest(dt,!justTended&&held('KeyY')&&!ride&&quiet&&p.speed<.12,need,pack.cloth,chapter);
+    if(action){
+      if(action==='bind'){pack.cloth--;safe=70;sound.play('ready')}
+      else sound.play('step');
+      storyUI.toast(action==='bind'?'绑紧了　·　还剩 '+pack.cloth+' 条布':'喂了两口水。他坐直了些。');justTended=true;switches.drop('KeyY')
+    }
+    if(state.faint){interrupt('他晕了');storyUI.toast('身后一沉　·　按住 L 抓紧他')}
+    // Let the question (or the player's spoken answer) finish. Merely
+    // changing grip must not wipe the choices or cover the chosen line.
+    // A frightened call on letting go still matters. Don't repeat it
+    // at each small turn, or talk over an answer or a new task.
+    if(state.released&&!veil.pose&&!arrived&&!near&&!royal.question&&!captionTime&&clock>=whisperAt&&
+       (!task.calledBack||activeCombat||threat||earBack)){
+       say('咸丰|顺子！',1.6);whisperAt=clock+12;task.calledBack=true
+    }
+    if(state.cough){if(!captionTime)say('咸丰|咳……',1.3);sound.play('cough',ride?-.21:armSide*.65,{back:ride?1:.23})}
+    if(!ride&&guarding()&&crouch){
+       const wall=[-1,1].some(v=>!nav.line(p.x,p.z,p.x+cos(yaw)*v*1.06,p.z+sin(yaw)*v*1.06,.38,p.y));
+       if(wall&&!corner){corner=true;royal.protectedOnce(chapter);say('咸丰|朕不出声。',2)}
+    }else corner=false;
+    if(crouch&&!ride&&!veil.hidden&&!captionTime&&clock>=whisperAt){
+      const e=foes.find(e=>e.hp>0&&e.clear&&e.dist<22&&cos(bearing(e.x-p.x,e.z-p.z)-yaw)>.74);
+      if(e){say('咸丰|'+(sin(bearing(e.x-p.x,e.z-p.z)-yaw)<0?'左边……':'右边……'),1.8);whisperAt=clock+12}
+    }
+    if(action)answeredAt=clock+1.4;
+    const atHouse=task.id===287&&goalDist()<22&&nav.line(p.x,p.z,task.x,task.z,.16,p.y);
+    const q=royal.talk(dt,chapter,roomToSpeak(),kills,options.subtitles,atHouse);
+    if(q?.text){preferences.ask(q.text);sound.play('breath',-.28,{back:1})}
  }
  function horseKey(){
-    if(taken){storyUI.toast('同骑护驾中　·　请保持骑乘');return}
+    if(led&&!ride){storyUI.toast('再走几步，先牵过门');return}
+    if(kneeling)return;
     if(index<=stable){storyUI.toast('先到东石桥解下枣红');return}
     if(steed.away){storyUI.toast('枣红正绕岸去柳荫下等你');return}
     if(leap.active||evade||bash){storyUI.toast('站稳后再上下马');return}
     if(!ride&&!steed.near(p)){callHorse();return}
+    if(!ride&&taken){startKneel();return}
+    if(!ride&&refusal){storyUI.toast('它不肯走。按住 E 蒙住它的眼睛。');return}
     if(!changeSeat(!ride))storyUI.toast('马侧没有落脚处　·　往开阔处移几步')
  }
  function finishTask(){
@@ -695,24 +1515,36 @@ function createCampaign(T,engine,modelBytes,map){
      if(!changeSeat(false,finishTask))storyUI.toast('马侧太窄　·　往旁边走两步再放缰');
      return
    }
-   if(!arrived&&task.obj==='royal'&&!ride){
-     if(!steed.near(p)){if(steed.phase!=='coming')callHorse();return}
-     if(!changeSeat(true,finishTask))storyUI.toast('靠近马侧再扶驾');
-     return
-   }
-   if(!arrived&&task.obj==='royal'&&!task.audienceSeen&&allowCut()){
-      task.audienceSeen=true;
-      runShot('audience',()=>{
-         setMode('play');finishTask();steer(.001);camera(.001,true);pose(.001);updateHud();
-      });
-      return
+   if(!arrived&&task.obj==='royal'&&!task.boarded){
+     if(ride){
+       if(!changeSeat(false,finishTask))storyUI.toast('马侧太窄　·　往旁边移两步');
+       return
+     }
+     if(waitingMoment()){startMoment(15);return}
+     startKneel();return
    }
    if(arrived)return;
+   if(waitingMoment()){
+     if(task.id===154&&!task.lockRead){
+       task.lockRead=true;task.reading=clock;arrived=true;interact=1;delay=2.14;
+       manualPan=0;say(task.line,2.14);sound.play('clasp',-.16);
+       return
+     }
+     if(!ride&&taken&&[16,17,19,21].includes(chapter+1)){
+       task.together=true;startKneel();storyUI.toast('这段路得两人同骑　·　等枣红到身边，按住 E 跪稳');
+       return
+     }
+     if(chapter===23&&!task.westSeen&&ride&&allowCut()){
+       task.westSeen=true;
+       runShot('west',()=>{setMode('play');startMoment(24)})
+     }else startMoment(chapter+1);
+     return
+   }
    if(task.id===4){
-     steed.own();crouch=false;clearCruise();horseHint=clock+9;
+     steed.own();crouch=false;takeReins();horseHint=clock+9;
      // A held Q from the approach must not pull the player out of reach
      // before they can see the saddle and choose whether to mount.
-     reinPause=clock+.9;
+     reinPause=clock+.9;manualPan=0;
    }
    if(task.id===109){
      steed.release(p,path,task.i);
@@ -724,36 +1556,69 @@ function createCampaign(T,engine,modelBytes,map){
    if(task.id===27&&task.unseen)found|=4;
    if(task.id===24&&task.holdTime>=task.holdFor)found|=8;
    arrived=true;delay=task.line?max(task.lead?4.05:2.05,task.line.length*(task.lead?.142:.095)):.86;timer=null;
-   if(task.obj==='cache'||task.device==='lock'){stock=45;clip={rifle:5,pistol:6};reload=0}
+   const retrieving=task.id===87||task.id===273;
+   if(retrieving)ironAt=clock;
+   if(leg&&task.device==='lock')signals.collect(task.byHand);
+   const pouch=GardenMusket.packets[task.id]||0;
+   if(pouch){
+     stock+=pouch;
+     const item={569:'收好匠人的镜片',646:'取下拆鞍的锥子',684:'取下辔头',692:'收起急报',744:'收起一块旧腰牌',771:'没有大门钥匙'}[task.id];
+     storyUI.toast((item||(retrieving?'收好铁钳':task.device==='lock'?'收好油纸包':'捡起油纸包'))+'　·　药子 '+pouch+' 发')
+   }
+   if(task.linen){
+     const full=pack.cloth>=6;
+     if(!full)pack.cloth++;
+     storyUI.toast(full?'裹布已够':'取到干净的裹布　·　余布 '+pack.cloth)
+   }
    if(task.obj==='trace'||task.obj==='dispatch')marks++;
    if(task.obj==='royal'){
-     taken=ride=true;crouch=false;safe=100;
-     pickup=delay=pillion.begin(p,pt(task.x,nav.floor(task.x,task.z),task.z));
+     interrupt();weapon='pistol';taken=ride=true;crouch=false;safe=100;
+     pickup=0;delay=max(delay,2.65);royal.meet(kills);pillion.load(false,true);
      sound.play('escort')
    }
-   else if(!task.rung)sound.play(task.obj==='bell'?'bell':task.lead?'signal':'ready');
-   if(task.line)say(task.line,task.lead?5.45:4.72);
+   else if(task.lockRead)sound.play('setBox',-.53);
+   else if(retrieving)sound.play('hinge',.13);
+   else if(task.cutAt==null&&!task.rung&&!moment?.state.listening){
+     if(task.obj==='bell')sound.play('bell',0,{windup:.18,crack:task.id===269});
+     else sound.play(task.lead?'signal':'ready')
+   }
+   if(task.id===273)sound.play('chainDrag',.32,{back:-.67});
+   if(task.id===123){
+     task.probe??=clock;task.facingLake=clock;resetInput();
+     task.quickCut=matchMedia('(prefers-reduced-motion: reduce)').matches;
+     if(clock-task.probe<1.57)task.hear=true;
+     else say(task.line,5.45)
+   }else if(task.line&&!task.lockRead)say(task.line,task.lead?5.45:4.72);
    // Keep the last line of a chapter and the two-person mount intact.
    const closing=!leg&&index+1===chapters[chapter].limit;
    task.inStride=!closing&&task.obj!=='royal'&&task.obj!=='rally'&&task.obj!=='trace'&&!task.flow;
-   if(closing&&task.obj!=='royal')delay=max(2.5,delay);
-   else if(gliding())delay=.12;
+   const evidence=field.evidence||(leg&&task.byHand&&signals.evidence);
+   if(evidence&&!closing){
+     // Leave the clue where it lay, under the road lighting. The picture
+     // follows a player looking down, but does not take over free aim.
+     task.evidence=evidence;task.reading=clock;delay=evidence.case?1.56:1.94;
+     task.quickCut=matchMedia('(prefers-reduced-motion: reduce)').matches
+   }else if(task.watch?.site.inspect){
+     task.inStride=false;delay=1.32;task.reading=clock
+   }else if(closing&&task.obj!=='royal')delay=max(2.5,delay);
+   else if(gliding())delay=task.cutAt!=null&&clock-task.cutAt<.1?.48:.12;
    else if(task.obj==='rally'||task.obj==='trace')delay=.68;
-   if(task.obj==='cache'&&!task.rush)storyUI.toast('枪弹备齐　·　伤口已包扎');
-
+   if(task.linen&&p.hp<70){
+      delay=.93;ready=false;
+      task.inStride=true
+   }
    if(task.id===281&&task.holdTime>=task.holdFor)found|=32;
-   if(task.obj==='cache')p.hp=min(100,p.hp+50);
-   stock=min(45,stock+max(1,kills-task.startKills+1));p.hp=min(100,p.hp+(task.flow?2:9));
-   if(taken)safe=min(100,safe+(task.obj==='cache'?15:task.flow?0:3));
    interact=1;
  }
  function playCoda(){watchForFire()}
  function beginFire(){
+   endApproach();
    setMode('coda');vfx.reset();layer.visible=false;field.hide();sound.play('coda');
-   if(coda)coda.start({saved,loot,marks,kills,found,skip:closeCoda});else closeCoda()
+   if(coda)coda.start({pack:carry(),events,skip:closeCoda});else closeCoda()
  }
  function nextTask(){
-   if(index===events.length-1){save(true);playCoda();return}
+   if(royal.question&&index+1>=chapters[chapter].limit)royal.answer(0);
+   if(index===events.length-1){if(!replay)unlockTour();save(true);playCoda();return}
    at=task.i;step=at+1;
    if(leg){leg=0;beginTask();save();return}
    index++;leg=+entryAt(index);
@@ -761,7 +1626,6 @@ function createCampaign(T,engine,modelBytes,map){
       advantage=0;if(!replay)best=max(best,events[index].arc);setMode('cleared');
       save();return;
    }
-   if(index===chapters[chapter].first+1)remember();
    beginTask();save()
  }
  function closeCoda(){coda?.stop();layer.visible=true;sound.stop();setMode('won')}
@@ -775,7 +1639,7 @@ function createCampaign(T,engine,modelBytes,map){
  const dialogue={
    prologue:[[.33,1.89,'咸丰','朕问你话呢。'],[1.965,3.63,'咸丰','掌嘴。'],[4.86,7.74,'顺子','奴才谢万岁爷赏。']],
    audience:[[.38,1.74,'顺子','万岁爷？'],[2.05,3.75,'咸丰','别杀朕……'],[5.1,6.51,'咸丰','顺子？'],[6.92,8.42,'顺子','奴才在。'],[10.2,12.86,'咸丰','你可算来啦……'],[13.15,14.94,'咸丰','别丢下朕。']],
-   west:[[.15,2.15,'咸丰','还有路吗？'],[2.62,4.88,'顺子','出园的路，都堵死了。'],[5.3,7.35,'顺子','先躲进西边的值房！']],
+   west:[[.06,1.39,'咸丰','还有路吗？'],[1.47,3.15,'顺子','万岁爷，伏低了！'],[3.26,5.54,'顺子','出园的路，都堵死了。'],[5.7,7.87,'顺子','先躲进西边的值房！']],
    counter:[],
    boarding:[[.633,2.266,'顺子','万岁爷，抓紧奴才！']],
    watch:[[.23,2.44,'咸丰','顺子，磨墨。'],[2.62,4.4,'咸丰','朕死，'],[4.5,7.19,'','无面目见祖宗于地下，'],[7.31,9.05,'','自去冠冕，'],[9.2,11.54,'','以发覆面，'],[11.68,15.46,'','任贼分裂朕尸，'],[16,19.58,'','勿伤百姓一人。']]
@@ -786,7 +1650,7 @@ function createCampaign(T,engine,modelBytes,map){
  const cutAudio=new Audio();cutAudio.preload='none';
  function strike(){
   const withLens=options.vis>0&&renderer.extensions.has("EXT_color_buffer_float");
-  const shot=makeCounterDuel(T,engine,{foot,actors,layer,crowd});
+  const shot=makeCounterDuel(T,engine,{foot,actors,layer,crowd,options});
   return {start(){
    cam.near=.028;cam.far=7500;shot.seek(0);
    if(options.sound){if(!cutAudio.getAttribute('src'))cutAudio.src='data:audio/mp4;base64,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';cutAudio.currentTime=0;cutAudio.play().catch(()=>{})}
@@ -825,10 +1689,23 @@ function wardrobe(king,rider){
  }
  function getShow(id){
    if(id==='counter')return strike();
-   const cast={actors,layer,sound,wardrobe,enabled:()=>!!options.sound};
+   const cast={actors,layer,sound,wardrobe,options,furnish,enabled:()=>!!options.sound};
    if(id==='prologue')return shows.prologue||(shows.prologue=makePrologue(T,engine,cast));
    if(id==='boarding')return shows.boarding||(shows.boarding=replayMount(cast));
-   return shows[id]||(shows[id]=id==='audience'?makeAudience(T,engine,cast):id==='west'?makeWestGate(T,engine,cast):makeLastWatch(T,engine,actors,sound))
+   return shows[id]||(shows[id]=id==='audience'?makeAudience(T,engine,cast):id==='west'?makeWestGate(T,engine,cast):makeLastWatch(T,engine,actors,sound,surfaces))
+ }
+ let lastRide=null;
+ function endApproach(){
+   lastRide?.return();lastRide=null
+ }
+ const parallel=renderer.compile&&renderer.getRenderTarget&&renderer.extensions?.has('KHR_parallel_shader_compile');
+ function nearHouse(){
+   if(!parallel)return true;
+   if(!lastRide){
+     const cuts=allowCut();
+     lastRide=prepareLastRide(T,engine,{west:cuts&&getShow('west'),room:houseNight,watch:cuts&&getShow('watch'),cast:[horse.g,foot.g,rider.g,king.root],surfaces})
+   }
+   return lastRide.next().done
  }
  function runShot(id,complete=null){
    if(cut||!Object.prototype.hasOwnProperty.call(dialogue,id)||(!complete&&mode!=='intro'))return;
@@ -884,7 +1761,7 @@ function wardrobe(king,rider){
  }
  function watchForFire(){
    if(!allowCut()){beginFire();return}
-   runShot('west',()=>runShot('watch',beginFire))
+   runShot('watch',beginFire)
  }
  cancelShot.addEventListener('click',ev=>{ev.stopPropagation();leaveShot()});
  featurePane.addEventListener('keydown',ev=>{if(ev.key==='Tab'){ev.preventDefault();cancelShot.focus({preventScroll:true})}});
@@ -894,56 +1771,175 @@ function wardrobe(king,rider){
  });
 
  function load(){
-    if(clip[weapon]===cap()||reload>0||pickup>0||bash>0||!stock)return;
+    if(taken&&(royal.faint||supporting())||kneeling||handsFull())return;
+    if(clip[weapon]||reload>0||pickup>0||bash>0||!stock)return;
     if(parry>.15||held('Aim')&&melee){deferredLoad=true;return}
     deferredLoad=false;
-    boltTried=false;reload=duration();queued=-1;sound.play('reload',0,{weapon,duration:reload});
+    loadTotal=reload=duration();queued=-1;loadUntil=0;loadCue=-1;
+    sound.play('wrap',-.12)
+ }
+ function advanceLoad(dt){
+    reload=GardenMusket.advance(reload,dt,p.speed<.08||crouch);
+    if(!reload){
+       stock--;clip[weapon]=1;loadCue=-1;sound.play('ready');return
+    }
+    const cue=GardenMusket.cue(progress());
+    if(cue>loadCue){
+      loadCue=cue;
+      sound.play('reload',0,{stage:cue,weapon,capped:weapon==='rifle'&&pack.improved,helper:taken&&ride})
+    }
  }
  function switchGun(which){
-    if(weapon===which||pickup>0)return;weapon=which;queued=-1;reload=0;deferredLoad=false;flash=0;gunTime=elapsed+.36;draw=.36;sound.play('ready');
+    if(ride&&which==='rifle'){storyUI.toast('马上只能用短铳');return}
+    if(weapon===which||pickup>0)return;interrupt('换枪');weapon=which;queued=-1;reload=0;deferredLoad=false;flash=0;gunTime=elapsed+.36;draw=.36;sound.play('ready');
     firedAt=-10;settle=confirm=0;
-    if(!clip[weapon])load()
  }
  function returnRoad(){
     if(mode!=='play'||pickup>0||arrived||range.active||ford.active)return;
     leap.reset();
     const a=path[at],b=path[step];p.x=a[0];p.z=a[1];p.y=nav.floor(p.x,p.z);yaw=p.dir=bearing(b[0]-a[0],b[1]-a[1]);
-    guide.reset();clearCruise();pitch=.105;p.speed=0;navBlock=0;storyUI.toast('已回到上一个路标');camera(0,true)
+    guide.reset();takeReins();pitch=.105;p.speed=0;navBlock=0;storyUI.toast('已回到上一个路标');camera(0,true)
  }
- function press(code,down){
+ function lift(code){
+    if(code==='KeyK')roadWind.release();
+    if(code==='KeyH')veil.stop();
+    if(code==='KeyY')justTended=false;
+    if(code==='KeyQ')takeReins();
+    pressed.delete(code)
+ }
+ function resetInput(){
+    roadWind.hide();switches.clear();pressed.clear()
+ }
+ function press(code,down,device){
     if(!down){
-       if(code==='KeyQ'&&held(code)&&clock-qSince<=.29&&mode==='play'&&!range.active&&!arrived&&!ready)cruise=true;
-       pressed.delete(code);return
+       if(device==='cancel')switches.drop(code);
+       if(!switches.has(code))lift(code);
+       return
     }
     if(cut){if(code==='Escape'||code==='Enter'||code==='Space')leaveShot();return}
-    if(mode==='coda'){if(code==='Escape'||code==='Enter')closeCoda();return}
+    if(mode==='tour'){walk.key(code);return}
+    if(mode==='coda'){
+      if(code==='Escape'||code==='Enter')closeCoda();
+      else if(code==='Space')coda?.toggleReading();
+      return
+    }
     if(code==='Escape'||code==='KeyM'){
       if(storyUI.closeAtlas())return;
       if(mode==='pause')resume();else if(mode==='play')pause();else if(mode!=='intro')quit();return;
     }
     if(code==='Enter'&&mode==='score'){practise();return}
     if(code==='Enter'&&mode!=='play'){if(mode==='pause')resume();else if(mode==='intro')follow();else if(mode==='lost')retry();else if(mode==='won')quit();else onward();return}
-    if(mode!=='play'||held(code)||steed.motion)return;
+    if(mode!=='play')return;
+    if(arrived&&task.facingLake!=null)return;
+    if(switches.has(code)){switches.drop(code);return}
+    if(held(code)||steed.motion)return;
+    if(panShot.active){if(code==='Space'||code==='Enter')panShot.skip();return}
+    if(!moment&&!ford.active&&handsFull()&&['Fire','Aim','KeyF','KeyR','KeyB','KeyJ','KeyG'].includes(code)){
+       storyUI.toast('手正护着他，腾不开');return
+    }
+    if(options.toggle){
+      const immediate=!moment&&!ford.active&&(
+         code==='KeyE'&&!kneeling&&!carrying()&&!canBind()&&!careHint&&(!ready||['tap','listen','look'].includes(handling()))||
+         code==='KeyU'&&(!passage.visit?.available&&!crossingWatch.action||crossingWatch.action==='回号')||code==='KeyY'&&(!taken||ride)||code==='KeyL'&&!taken||
+         code==='KeyH'&&(ride||arrived||pickup||leap.air));
+      switches.down(code,moment?.state,veil.pose==='bow',device==='stick',immediate)
+    }
     pressed.add(code);
+    if(code==='KeyK'){
+      if(canReadRoad())roadWind.press(clock,p,yaw,guide.waiting?null:guide.target(step));
+      return
+    }
+    if(moment){moment.press(code);return}
+    if(code==='KeyL'&&handsFull())takeHold();
+    if(code==='KeyU'&&crossingWatch.gate){
+       takeReins();
+       if(!leap.active&&!held('Aim')&&!held('Fire')&&!reload)respondToWatch(crossingWatch.answer(say));
+       return
+    }
+    if(code==='KeyU'&&canRest()){stopByWater();return}
+    if(kneeling&&code!=='KeyV'){
+      if(taken&&code==='KeyX'){task.together=false;royal.seat(0,false);pillion.reset();kneeling=false;storyUI.toast('先扶他走')}
+      return
+    }
+    if((code==='Digit1'||code==='Digit2')&&reply(royal.question,code==='Digit1'?1:2))return;
     if(code==='KeyQ'){
-       reinPause=0;if(cruise)clearCruise();else qSince=clock
-    }else if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Fire','Aim','KeyZ','KeyB','KeyF','KeyE'].includes(code))clearCruise();
-    if(ford.active||range.active&&!['Digit1','Digit2','KeyR','KeyC','ControlLeft','ControlRight','Fire','Aim','KeyF'].includes(code))return;
-    if(code==='KeyE')tapped=clock+.22;
-    if(code==='KeyF')manualLockUntil=clock+.32;
+       if(!ford.active){
+         const info=roadState();
+         if(GardenRoad.allowed(info)){looseRein=true;reinPause=0}
+         else{takeReins();storyUI.toast(GardenRoad.reason(info))}
+       }
+    }else if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Fire','Aim','KeyZ','KeyB','KeyF','KeyE'].includes(code))takeReins();
+    if(taken&&(royal.faint||supporting())&&['KeyB','Fire','KeyR','Space'].includes(code))return;
+    if(ford.active){
+      if(code==='Fire'&&crossingWatch.waiting){
+        if(clip[weapon])ford.raise(weapon);
+        else storyUI.toast('枪里没药了　·　松桨滑过去')
+      }
+      return
+    }
+    // A touch on the holster has no numeric meaning. In particular it
+    // must never select a reply, spend silver, or pick up a different gun.
+    if(code==='SwapGun'){
+      if(!ride&&!veil.pose)switchGun(weapon==='rifle'?'pistol':'rifle');
+      return
+    }
+    if(range.active&&!['Digit1','Digit2','KeyR','KeyC','ControlLeft','ControlRight','Fire','Aim','KeyF'].includes(code))return;
+    if(code==='KeyE'){tapped=clock+.22;task.releaseSupport=false}
+    if(code==='KeyJ'&&!arrived&&!pickup&&!veil.pose&&clock>=throwAt){
+      interrupt('腾手');shard.cast(p,yaw,eye());throwAt=clock+5;return
+    }
+    if(code==='KeyN'&&!arrived&&horseHears()&&clock>=neighAt){neigh();return}
+    if(code==='KeyH'&&!ride&&!arrived&&!pickup&&!leap.air){
+      interrupt('收枪');takeReins();crouch=true;
+      const ask=task.watch?.parley&&!cleared;
+      if(!veil.start(ask?'bow':GardenVigil.conceal({ride,water:canDive(),fallen:byBody()})))storyUI.toast('缓口气，再下水');
+      else if(veil.pose==='fallen'){
+        resting=shelter.lie(p,taken?armSide:0,steed.away?null:steed.horse);
+        for(const e of foes)if(e.hp&&e.dist<12&&!e.alarm){
+          e.search=[p.x,p.z];e.searchTime=clock+6.5;e.inspectBody=true
+        }
+      }
+      return
+    }
+    if(veil.pose==='bow'&&['ControlLeft','ControlRight','KeyC'].includes(code))return;
+    if(veil.pose==='bow'&&['Digit1','Digit2','Digit3'].includes(code)){
+      if(!veil.answer){
+        const choice=+code.slice(-1);
+        if(task.watch?.parley&&!cleared){
+          const g=task.watch,answer=g.offer(choice,pack,horseHears());
+          if(g.choice){
+            veil.respond(g.reply);sound.play('step');
+            if(task.id===60&&g.choice===2)neigh()
+          }
+          else if(answer)storyUI.toast(answer);
+          return
+        }
+        if(choice===1&&pack.silver<1){storyUI.toast('囊里已空');return}
+        if(choice===1)pack.silver--;
+        veil.respond(['','银钱落地，等他低头再走','他顺着手指望去','顺子张嘴，没出声'][choice]);
+        for(const e of foes)if(e.hp&&e.dist<14){
+          listen(e,'china',{x:p.x+sin(yaw)*9,z:p.z-cos(yaw)*9});e.stun=max(e.stun,[0,5,2,1.2][choice])
+        }
+      }
+      return
+    }
+    if(code==='Digit1'&&!ride&&!arrived&&!pack.improved&&chapter>=12&&near&&!activeCombat){
+      pack.improved=true;interrupt('换枪');storyUI.toast('换下鸟枪　·　缴来的线膛枪装火帽');weapon='rifle';return
+    }
     if(code==='Fire'){
       if(!reload&&clip[weapon])queued=clock+.155;
       else if(!stock&&!clip[weapon])sound.play('empty');
     }
     if(code==='KeyR'){
-      if(!range.active&&reload>0&&!boltTried){
-        boltTried=true;
-        if(progress()>=.52&&progress()<=.72){reload=.14;boltWin=clock+.85;sound.play('ready')}
-      }else load()
+      if(reload){interrupt('收手');storyUI.toast(touch?'药子没丢　·　再点装填':'药子没丢　·　按 R 重新装填')}
+      else if(!bandage)load()
     }
     if(code==='KeyG'&&!arrived){
-       if(vfx?.deploy(p,yaw)){pursuit=max(0,pursuit-33);storyUI.toast('烟幕已起　·　趁机穿过火线')}
-       else storyUI.toast('烟幕还需 '+Math.ceil(vfx.cooldown)+' 秒')
+       if(!pack.smokeWait&&vfx?.deploy(p,yaw)){
+         pack.smokeWait=level().veil;pursuit=max(0,pursuit-level().escape);
+         if(!task.rush)storyUI.toast('烟药落在身前　·　趁烟换位置')
+       }
+       else storyUI.toast('烟幕还需 '+Math.ceil(pack.smokeWait)+' 秒')
     }
     if(code==='KeyT')returnRoad();
     if(code==='Digit1')switchGun('rifle');
@@ -960,32 +1956,37 @@ function wardrobe(king,rider){
       }else crouch=!crouch
     }
     if(code==='Aim')perfect=.52;
-    if(code==='Space'&&!pickup&&!arrived&&!evade&&!interact){
+    if(code==='Space'&&!hurtBadly()&&!pickup&&!arrived&&!evade&&!interact){
        if(leap.takeoff(p,ride)){crouch=false;navBlock=0;ready=near=false}
     }
-    if(code==='KeyZ'&&!dodge&&!pickup&&!leap.air){
-       evade=.35;dodge=2.55;dodgeCount++;
+    if(code==='KeyZ'&&!hurtBadly()&&!dodge&&!pickup&&!leap.air){
+       evade=.35;dodge=2.55;
        rollDir=yaw+(held('KeyA')?-PI/2:held('KeyD')?PI/2:held('KeyW')?0:PI);sound.play('dodge')
     }
-    if(code==='KeyB'&&!bash&&!pickup&&!arrived){bash=.001;deferredLoad=!!reload||deferredLoad;reload=0;gunTime=elapsed+.58;sound.play('swing')}
+    if(code==='KeyB'&&!bash&&!pickup&&!arrived){interrupt('挥枪');bash=.001;gunTime=elapsed+.58;sound.play('swing')}
  }
- function look(dx,dy){
-    if(mode!=='play'||pickup>0||ford.active||steed.motion)return;
+ function look(dx,dy,source){
+    if(source==='touch')touch=true;
+    if(mode==='play'&&moment){moment.look(dx,dy);return}
+    if(mode!=='play'||pickup>0||ford.active||steed.motion||panShot.active||arrived&&task.facingLake!=null)return;
     const scale=[.68,1,1.38][options.sensitivity]*(1-ads*(fps&&weapon==='rifle'?.63:.49));
     yaw+=scale*clamp(dx,-180,180)*(touch?.004:.00255);
     pitch=clamp(pitch+scale*clamp(dy,-160,160)*(touch?.003:.00226),-1.18,1.28);
-    if(Math.abs(dx)+Math.abs(dy)>2)settle=0;
+    if(Math.abs(dx)+Math.abs(dy)>2){
+      settle=0;roadWind.cancel();
+      if(task.watch?.reach)task.watch.framed=true
+    }
     manualPan=1.06
  }
  window.rideInput=ev=>{
     if(ev.metaKey||ev.altKey||ev.code==='Tab'||ev.ctrlKey&&['KeyR','KeyL','KeyW','KeyT','KeyP'].includes(ev.code)&&mode!=='play')return;
-    if(mode!=='play'&&ev.target.closest?.('button')&&['Space','Enter'].includes(ev.code))return;
+    if((mode!=='play'||ev.target.closest?.('#stWhisper button'))&&ev.target.closest?.('button')&&['Space','Enter'].includes(ev.code))return;
     ev.preventDefault();ev.stopImmediatePropagation();if(ev.type==='keyup'||!ev.repeat)press(ev.code,ev.type==='keydown')
  };
  const mouseCode=b=>b===2?'Aim':b===1?'KeyB':'Fire';
  const control=e=>storyUI.isControl(e);
  window.addEventListener('pointerdown',e=>{
-   if(e.pointerType==='touch'){touch=true;return}
+   if(e.pointerType==='touch'){useTouch(true);return}
    if(e.pointerType==='pen'&&mode==='play'&&!control(e)){press(mouseCode(e.button),true);e.preventDefault()}
  },true);
  window.addEventListener('pointerup',e=>{if(e.pointerType==='pen')press(mouseCode(e.button),false)},true);
@@ -1001,7 +2002,7 @@ function wardrobe(king,rider){
     press(mouseCode(e.button),false);if(!control(e))e.stopImmediatePropagation()
  },true);
  window.addEventListener('pointercancel',e=>{
-    if(e.pointerType!=='touch')for(const c of ['Fire','Aim','KeyB'])press(c,false)
+    if(e.pointerType!=='touch')for(const c of ['Fire','Aim','KeyB'])press(c,false,'cancel')
  },true);
  window.addEventListener('pointermove',e=>{
     if(e.pointerType==='touch'||control(e))return;
@@ -1012,13 +2013,66 @@ function wardrobe(king,rider){
     if(mode==='play'&&!control(e)){e.preventDefault();e.stopImmediatePropagation()}
  },{capture:true,passive:false});
  let hadLock=false;
+ function useTouch(on){
+   touch=on;
+   // A convertible may still have pointer lock from the previous mouse
+   // click. Release only our own canvas. This isn't an Escape pause.
+   if(on&&document.pointerLockElement===world){
+     hadLock=false;document.exitPointerLock()
+   }
+ }
  document.addEventListener('pointerlockchange',()=>{
     const locked=document.pointerLockElement===world;
+    if(locked&&touch){useTouch(true);return}
     if(hadLock&&!locked&&mode==='play')pause();hadLock=locked&&mode==='play';pressLock=false;
  });
  window.addEventListener('blur',pause);document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+ // At these five posts an unarmed approach buys time, not passage.
+ // Take only a fresh tap in the guard's blind interval. The scene keeps
+ // running during retries, including smoke, reloads and real diversions.
+ function inspectPost(dt,d){
+   const g=task.watch;
+   const result=g.tick(dt,{p,d,near,clock,foes,work:raiders.workState(),ride,
+     bow:veil.pose==='bow',armed:!unarmed(),busy:!!(activeCombat||steed.motion||bandage||leap.active||threat),
+     hidden:foes.every(e=>!e.hp||vfx.blocked(p,e)),
+     canCall:task.id===134&&clock>=neighAt&&horseHears(),
+     call:()=>ear.play('neigh',{x:p.x-19,z:p.z+7},p,yaw,clock,{across:true})});
+   const e=g.actor;
+   if(!near){g.framed=false;g.midway=null}
+   if(result==='accord'){
+     task.unseen=!task.exposed;task.acquiesced=true;
+     retreat(true);
+     if(task.id===60&&g.choice===2){
+       const h=steed.horse;
+       e.quiet=false;e.retireDir=atan2(h.x-e.x,h.z-e.z)
+     }
+     storyUI.toast(g.reply);tapped=-1;switches.drop('KeyE');
+     return
+   }
+   if(!g.reach||clock>tapped||g.choice)return;
+   if(g.open){
+     task.unseen=!task.exposed;retreat(true);
+     return
+   }
+   tapped=-1;switches.drop('KeyE');
+   if(!e||g.scare)return;
+   g.scare=1.8;g.misses++;
+   e.drawnTo=0;e.search=[p.x,p.z];e.searchTime=clock+1.48;
+   ear.play('scrape',e,p,yaw,clock)
+ }
  function navigate(dt){
-    if(arrived){delay-=dt;if(delay<=0)nextTask();return}
+    if(arrived){
+      if(task.hear&&clock-task.probe>=1.57){task.hear=false;say(task.line,5.45)}
+      // The chest is a safe stopping place, not a compulsory wait. A
+      // movement key always takes the cloth on to the next objective.
+      if(besideChest()&&(bandage||p.speed<.08))delay=max(delay,.31);
+      if(task.linen&&p.hp>=70)delay=min(.18,delay);
+      if((delay-=dt)<=0){
+        if(task.lockRead&&!task.performed){arrived=false;startMoment(chapter+1)}
+        else nextTask()
+      }
+      return
+    }
     const limit=task.i;
     while(step<limit){
       const b=path[step],c=path[step+1],d=dist(p,...b);
@@ -1026,15 +2080,17 @@ function wardrobe(king,rider){
          !(d<6&&dist(p,...c)<hypot(b[0]-c[0],b[1]-c[1])&&nav.line(p.x,p.z,...c,.42,p.y)))break;
       at=step;step++;
     }
-    const next=guide.update(p,step,limit,dt,navBlock,leap.active);
+    const next=guide.update(p,step,limit,dt,navBlock,leap.active,!index&&gardenSideDoor(p));
     if(!leap.air){
       const slip=wayside.tick(dt,clock,p);
       if(slip){
          task.slipRead=true;intel=true;
-         p.hp=min(100,p.hp+28);stock=min(45,stock+10);vfx?.replenish();
-         if(taken){safe=min(100,safe+16);pursuit=max(0,pursuit-40)}
+         pack.smokeWait=0;
+         if(taken){royal.quiet();pursuit=max(0,pursuit-40)}
          sound.play('signal');say(slip.line,5);
-         storyUI.toast(slip.title+'　·　已取烟药，查明巡路')
+         const wrap=(task.id===3||task.id===186)&&pack.cloth<6;
+         if(wrap)pack.cloth++;
+         storyUI.toast(slip.title+(wrap?'　·　烟药和裹布一条':'　·　已取烟药，查明巡路'))
       }
       course(dt,goalDist())
     }
@@ -1045,31 +2101,57 @@ function wardrobe(king,rider){
        if(wave+1<task.waves){
          if(!delay){
            if(!leg&&task.device==='flag'&&signals.aim?.hp)signals.aim.hp=0;
-           delay=1.82;storyUI.toast('还有脚步声　·　当心追兵');if(clip[weapon]<cap())load()}
+           delay=1.82;storyUI.toast('还有脚步声　·　当心追兵')}
          delay=max(0,delay-dt);
          if(!delay){wave++;spawn()}
        }else{
-         cleared=true;stock=min(45,stock+task.count);
-         if(!clip[weapon])load();
+         cleared=true;
          if(!index)say('顺子|皇上坐什么走的？');
        }
     }
     const d=goalDist();
-    if(d<18&&!contact){contact=elapsed;if(task.obj==='fuse'&&!task.extinguished){timer=64;storyUI.toast('火捻将尽　·　赶快灭火')}}
+    if(d<18&&!contact){contact=elapsed;if(task.obj==='fuse'&&!task.extinguished){timer=task.diverted?76:64;storyUI.toast(task.diverted?'水漫过来，捻子慢了　·　趁现在掐断':'火捻将尽　·　赶快灭火')}}
     if(timer!==null&&(timer-=dt)<=0){lose('火捻烧到了尽头。趁烟还没散，冲到桶边掐断它。');return}
     if(leap.air){ready=near=false;interact=0;return}
     const witness=field.speaker;
     near=witness?dist(p,witness.x,witness.z)<(ride?3.85:2.95)&&nav.line(p.x,p.z,witness.x,witness.z,.16,p.y)
       :d<(ride?3.85:2.95)&&nav.line(p.x,p.z,task.x,task.z,.16,p.y);
+    if(task.obj==='royal'&&!task.performed&&d<4.62&&nav.line(p.x,p.z,task.x,task.z,.16,p.y))near=true;
     if(task.id===4)near=near&&d<2.17&&dist(p,steed.horse.x,steed.horse.z)<2.83;
     if(!near&&task.flow&&d<(ride?4.45:3.35)&&nav.line(p.x,p.z,task.x,task.z,.26,p.y))near=true;
-    if(near&&silent&&(!leg||!signals.aim.hp)&&!activeCombat&&!cleared&&(task.dark||crouch||vfx.cooldown>18||ride&&p.speed<4.6)){task.unseen=!task.exposed;cleared=true;for(const e of foes)if(e.hp)standDown(e,true);storyUI.toast('成功潜入　·　未惊动哨兵')}
+    if(task.watch&&!cleared)inspectPost(dt,d);
+    else if(task.watch)task.watch.show=max(0,task.watch.show-dt*2.25);
+    if(!task.watch&&near&&silent&&(!leg||!signals.aim.hp)&&!activeCombat&&!cleared&&(task.dark||crouch||vfx.inside(p)||ride&&p.speed<4.6)){task.unseen=!task.exposed;cleared=true;for(const e of foes)if(e.hp)standDown(e,true);if(!witness&&!task.dark)storyUI.toast('过了。没人拦我。')}
+    // No ammunition is required to pass. Lower the gun, break contact,
+    // and give the patrol a moment to look away at the actual doorway.
+    if((!task.watch||task.watch.pursuitOnly)&&near&&!cleared&&!activeCombat&&unarmed()&&!task.holdFor){
+      task.passTime=(task.passTime||0)+dt;
+      if(task.passTime>.85){
+        task.unseen=!task.exposed;retreat(true);
+        // Their face and their first line are the confirmation here.
+        if(!witness&&!leg&&!task.dark)storyUI.toast('能过去了。')
+      }
+    }else task.passTime=0;
+    const approached=!ready;
     ready=near&&(cleared||leg&&signals.aim.hp&&!activeCombat||task.obj==='fuse'&&!delay&&!task.extinguished);
-    if(ready&&task.obj==='royal'&&!ride&&!steed.near(p)){
-       if(steed.phase!=='coming')callHorse();
-       interact=0;return
+    if(ready&&task.obj==='royal'&&waitingMoment()&&!pickup&&!bandage&&!steed.motion){
+       // The hand pushes the actual door once. Meet the horse on the way
+       // out, rather than waiting for it before seeing who's in the hall.
+       if(!ride&&!steed.near(p)&&steed.phase!=='coming')callHorse();
+       if(ride){
+          if(!changeSeat(false,()=>startMoment(15)))storyUI.toast('门口太窄，往旁边移两步')
+       }else startMoment(15);
+       return
     }
-    if(ready&&pickup<=0){
+    // E can already be down when we reach a door on foot. It belongs
+    // to the walk, even if a tap would normally be enough to enter.
+    if(!ready||!supporting())task.releaseSupport=false;
+    else if(approached&&!observing()&&handling()!=='pass'){
+       switches.drop('KeyE');tapped=-1;
+       task.releaseSupport=held('KeyE')
+    }
+    if(task.releaseSupport)return;
+   if(ready&&pickup<=0&&!bandage){
        const op=handling();
        if(op==='pass'){ready=false;finishTask();return}
        const tap=clock<=tapped||held('KeyE');
@@ -1084,27 +2166,37 @@ function wardrobe(king,rider){
           complete=tap||interact>=1
        }else if(op==='tap')complete=tap;
        else if(held('KeyE')){
+          const before=interact;
           interact+=dt/(op==='cut'?1.5:op==='mount'?1.18:.74);
+          if((field.keg||task.id===92)&&before<.42&&interact>=.42)sound.play('hinge',.09);
           complete=interact>=1
        }else interact=max(0,interact-dt*1.7);
        if(complete){
-          tapped=-1;
+          switches.drop('KeyE');tapped=-1;
           if(leg&&signals.aim.hp){
             strikeObject(false);if(!cleared){interact=0;ready=false;return}
           }
+          if(field.keg&&!task.extinguished){task.cutAt=clock;sound.play('nippers',.13)}
           if(task.cutAndRun&&!cleared)retreat();
-          if(!cleared){timer=null;task.extinguished=true;task.interact=task.afterFuse||'检查余火';interact=0;ready=false;storyUI.toast('已断火　·　击退余敌');return}
+          if(!cleared){
+            const board=task.id===92;
+            timer=null;task.extinguished=true;task.interact=board?'沿绳下桥':task.afterFuse||'检查余火';
+            interact=0;ready=false;storyUI.toast(board?'护板挑开了　·　甩开余兵再下桥':'已断火　·　避开余兵');return
+          }
           finishTask();return
        }
     }else interact=max(0,interact-dt*1.7)
  }
+ function roadFree(x,z,y,ride,low,guard){
+    return field.free(x,z,ride)&&passage.free(x,z,ride)&&crossingWatch.free(x,z,y,ride,low,guard)
+ }
  function steer(dt){
-    const fwd=+(held('KeyW')||held('ArrowUp'))-+(held('KeyS')||held('ArrowDown')),right=+(held('KeyD')||held('ArrowRight'))-+(held('KeyA')||held('ArrowLeft'));
-    if((ready||arrived&&!gliding())&&!observing()||right||fwd)clearCruise();
-    braking=cruise&&!task.rush&&!task.broken&&activeCombat&&foes.some(e=>e.hp>0&&e.clear&&e.alarm&&e.dist<36);
-    auto=(held('KeyQ')||cruise)&&!right&&!fwd;
+    const fwd=+(held('KeyW')||held('ArrowUp'))-+(held('KeyS')||held('ArrowDown')),right=guarding()?0:+(held('KeyD')||held('ArrowRight'))-+(held('KeyA')||held('ArrowLeft'));
+    if(right||fwd||ready||arrived)takeReins();
+    if(refusal&&fwd>=0){takeReins();p.speed=0;return}
+    checkReins();
     let [x,z]=guide.target(step),d=dist(p,x,z),heading=p.dir,velocity=0;
-    const sprint=(held('ShiftLeft')||held('ShiftRight')||task.rush&&auto&&ride&&!ads)&&stamina>.07&&!crouch,walking=crouch?1.54:ride?4.37:!activeCombat&&!ads&&goalDist()>32?2.93:2.34;
+    const sprint=canSprint()&&(held('ShiftLeft')||held('ShiftRight')),walking=crouch?1.54:ride?4.37:!activeCombat&&!ads&&goalDist()>32?2.93:2.34;
     if(pickup>0){
       pickup=delay;yaw=turn(yaw,p.dir,1-exp(-dt*8));pitch+=ease(.19-pitch,3,dt);
       p.speed=0;pillion.step(p,pickup,dt);return
@@ -1114,8 +2206,26 @@ function wardrobe(king,rider){
        const h=steed.horse;yaw=turn(yaw,bearing(h.x-p.x,h.z-p.z),1-exp(-dt*7));
        pitch+=ease(.144-pitch,6,dt);p.speed=0;return
     }
-    if(arrived&&!gliding()||pickup||ready&&(held('KeyE')||auto&&observing()&&!activeCombat)){
-      if(!manualPan&&goalDist()>.22&&!pickup&&task.obj!=='royal'){
+    // On first stopping by the clue, leave both it and the sentry in
+    // view. A manual look owns the framing until we leave this post.
+    const post=task.watch;
+    if(post?.reach&&!post.framed&&!cleared&&!manualPan&&!right&&!fwd&&!post.show&&!held('Aim')&&!held('Fire')){
+      const e=post.actor,subject=field.speaker||task;
+      if(e?.clear&&e.dist<13&&!(e.drawnTo>clock)){
+        const aim=bearing(subject.x-p.x,subject.z-p.z),side=norm(bearing(e.x-p.x,e.z-p.z)-aim);
+        if(abs(norm(yaw-aim))<1.12&&abs(side)<1.81){
+          // Frame once. Tracking the whole patrol would leave the old
+          // soldier outside the image between two calls across the lake.
+          const up=field.speaker?-.074:.01;
+          post.midway??=aim+(field.speaker?clamp(side*.29,-.19,.19):side*(cam.aspect<1?.74:.44));
+          yaw=turn(yaw,post.midway,1-exp(-dt*5));
+          pitch+=ease(up-pitch,5,dt);
+          if(abs(norm(yaw-post.midway))<.017&&abs(pitch-up)<.015)post.framed=true
+        }
+      }
+    }
+    if(arrived&&!gliding()||ready&&held('KeyE')){
+      if(!task.evidence&&!manualPan&&goalDist()>.22&&!pickup&&task.obj!=='royal'){
           const subject=field.speaker||task;
           yaw=turn(yaw,bearing(subject.x-p.x,subject.z-p.z),1-exp(-dt*4));
           pitch+=ease(atan2(eye()-nav.floor(subject.x,subject.z)-(field.speaker?.eye??field.focusY??1.03),max(1.2,dist(p,subject.x,subject.z)))-pitch,4,dt)
@@ -1124,24 +2234,44 @@ function wardrobe(king,rider){
     }
     // Ease into a ground-covering pace on clear roads only. The player
     // always has walking speed on the stick and the usual gait near sentries.
-    const fast=(auto||sprint&&fwd>0&&!right)&&!slacken&&!crouch&&!ads&&!activeCombat&&!near&&!ready&&
+    const fast=!(taken&&(royal.tired||royal.faint||!ride))&&!reload&&!hurtBadly()&&(looseRein||sprint&&fwd>0&&!right)&&!slacken&&!crouch&&!ads&&!activeCombat&&!near&&!ready&&
        !leap.active&&!melee&&!guide.waiting&&navBlock<.15&&!(silent&&passage.remaining<49)&&
-       !foes.some(e=>e.hp&&e.clear&&e.dist<(silent?52:30));
+       !foes.some(e=>e.hp&&e.dist<(ride?65:silent?52:30));
     const pace=fast?clamp((passage.remaining-(task.onFoot?29:9))/22,0,1):0;
     gait+=ease(pace-gait,pace>gait?1.58:6.5,dt);
     const ground=sprint?speed():walking;
-    const travel=crouch?walking:max(ground,walking+(ride?6.65:2.15)*gait);
-    if(auto){
-      const threat=!task.rush&&!task.broken&&foes.find(e=>e.hp>0&&e.clear&&e.dist<11&&e.alarm);
-      let stop=near&&ready||!!threat||braking||guide.waiting;
-      if(!stop&&d>.04){
+    if(ride&&looseRein&&!fast)gait=0;
+    const travel=hurtBadly()?.56:reload?min(walking,ride?3.6:1.65):crouch?walking:max(ground,walking+(ride?6.65:2.15)*gait);
+    if(looseRein){
+      if(!guide.waiting&&d>.04){
         heading=bearing(x-p.x,z-p.z);
         velocity=min(travel,d/dt)
       }
-      if(!manualPan&&!(held('KeyF')&&activeCombat)&&!held('Aim')&&!threat){
-        yaw=turn(yaw,d>.05?bearing(x-p.x,z-p.z):heading,1-exp(-dt*5.8));pitch+=ease((ready?.235:.103)-pitch,4,dt)
+      if(!manualPan){
+        yaw=turn(yaw,heading,1-exp(-dt*5.8));pitch+=ease(.103-pitch,4,dt)
       }
     }else if(right||fwd){heading=yaw+atan2(right,fwd);velocity=travel}
+    if(ride&&velocity>0&&!looseRein&&!evade&&fwd>0){
+       // Rein direction remains the player's. Sidestep a rail only when the
+       // intended hoof placement is blocked and a nearby step is clear.
+       const canStep=h=>nav.line(p.x,p.z,p.x+.83*sin(h),p.z-.83*cos(h),.41,p.y)&&streets.free(p.x+.83*sin(h),p.z-.83*cos(h),.4);
+       if(!canStep(heading)&&d>1.2){
+         const sign=norm(bearing(x-p.x,z-p.z)-heading)>0?1:-1;
+         for(const turn of [.29,-.29,.54,-.54])if(canStep(heading+sign*turn)){heading+=sign*turn;break}
+       }
+    }
+    if(carrying()){
+      velocity=supporting()?min(velocity,crouch?1.08:1.46):0;evade=0;
+      if(!velocity&&!supporting())p.speed=0
+    }else if(taken&&royal.faint)velocity=min(velocity,guarding()?2.65:.93);
+    else if(taken&&royal.tired)velocity=min(velocity,3.68);
+    if(!chapter&&task.id<2&&velocity>0){
+      const pressure=rout.pressure(p);
+      velocity*=1-pressure*(crouch?.23:.66);
+      if(pressure>.24)task.squeezed=true
+    }
+    if(handsFull()&&!royal.faint)velocity=royal.pace(velocity);
+    velocity*=travelSurface();
     if(evade>0){heading=rollDir;velocity=ride?9.48:7.3}
     else velocity*=1-.55*ads;
     stamina=clamp(stamina+dt*(sprint&&velocity>walking+.1&&gait<.3?-.05:.095),0,1);
@@ -1149,21 +2279,31 @@ function wardrobe(king,rider){
     if(!ride&&!velocity&&mode==='play'&&(held('Aim')||held('KeyF')||held('Fire'))&&abs(norm(p.dir-yaw))>.44)
        p.dir=turn(p.dir,yaw,1-exp(-dt*7));
     if(leap.active){
-      leap.step(p,dt,heading,velocity,ride,auto,lastStand?houseNight.Z-2.26:-Infinity);
+      leap.step(p,dt,heading,velocity,ride,lastStand?houseNight.Z-2.26:-Infinity,roadFree);
       navBlock=0;return
     }
-    const actual=auto||evade?velocity:p.speed+ease(velocity-p.speed,13,dt),a=p.x,b=p.z;
+    const stride=looseRein||evade?velocity:p.speed+ease(velocity-p.speed,13,dt);
+    // Clip a long frame at a corner only when the player is already pointing
+    // down that segment. This never starts movement or changes its direction.
+    const follows=fwd>0&&!right&&abs(norm(heading-bearing(x-p.x,z-p.z)))<.012&&d>.001;
+    const wanted=follows&&!evade?min(stride,d/dt):stride,a=p.x,b=p.z;
+    const actual=roadWind.checkStride(clock,dt,p,heading,wanted,fwd>0,
+       right||fwd<0||sprint||activeCombat||rounds.length||evade||looseRein||leap.active||!!reload||guarding());
     const move=(x,z)=>{
-      if(!nav.clear(x,z,p.y,.4)||!streets.free(x,z,.38)||(lastStand&&z<houseNight.Z-2.26))return false;
+      if(!roadFree(x,z,p.y,ride,ride?shield>0:crouch,guarding())||!nav.clear(x,z,p.y,.4)||!streets.free(x,z,.38)||(lastStand&&z<houseNight.Z-2.26))return false;
       p.x=x;p.z=z;p.y=nav.floor(x,z,p.y);return true
     };
     const length=actual*dt,n=max(1,Math.ceil(length/.105));
     for(let i=0;i<n;i++){
        let X=p.x+length/n*sin(heading),Z=p.z-length/n*cos(heading);
-       if(!move(X,Z)&&!move(X,p.z)&&!move(p.x,Z))break;
+       if(!right&&!crossingWatch.free(X,Z,p.y,ride,ride?shield>0:crouch,guarding()))break;
+       if(!move(X,Z)){
+         if(!right&&fwd>0&&passage.slide&&!passage.free(X,Z,ride)&&passage.slide(p,heading,length/n,move))continue;
+         if(!move(X,p.z)&&!move(p.x,Z))break
+       }
     }
     const v=hypot(p.x-a,p.z-b)/dt;p.speed=min(max(travel,speed()),v);
-    if(velocity>.28&&v<.11)navBlock+=dt;else navBlock=0;
+    if(velocity>.28&&v<.11&&!roadWind.turningPoint&&!crossingWatch.waitingForSpace)navBlock+=dt;else navBlock=0;
     // A blocked path is replanned. Only T deliberately returns to the last marker.
  }
  // The garden ray cast reserves 30 cm of camera clearance. A ball stops at
@@ -1196,7 +2336,7 @@ function wardrobe(king,rider){
     }
     return range
  }
- const progressOf=e=>e.reload?1-e.reload/2.32:0;
+ const progressOf=e=>e.reload?1-e.reload/7.5:0;
  const chest=e=>e.object?e.y:e.y+(e.unit.chest?.(progressOf(e),e.cover)??1.22-e.cover*.39);
  function clearShot(a,b){
     return shotReach(a,b)>=a.distanceTo(b)-.045
@@ -1216,17 +2356,35 @@ function wardrobe(king,rider){
     }
     return true;
  }
- function hurt(e,loss){
-    if(evade>.055||elapsed-damage<.43||arrived)return;
-    if(ride&&shield>0&&e.dist>3.25){
+ function shoulder(e){
+    const angle=norm(bearing(e.x-p.x,e.z-p.z)-p.dir);
+    return GardenEscort.cover({angle,side:royal.side,hold:guarding(),shield:ride&&shield>0})
+ }
+ function hurt(e,loss,shot=false){
+    if(evade>.055||elapsed-damage<level().mercy||arrived)return;
+    const cover=taken&&shot?shoulder(e):null;
+    if(cover?.protected){
+       royal.protectedOnce(chapter);task.covered=true;
+       if(cover.turned){storyUI.toast('用肩膀挡住了来弹');sound.play('step',royal.side*.68)}
+    }
+    if(ride&&shield>0&&(shot||e.dist>3.25)){
       if(!task.covered)storyUI.toast(taken?'伏低护驾　·　避开来弹':'伏低　·　避开来弹');
       task.covered=true;return
     }
     vfx?.warn(bearing(e.x-p.x,e.z-p.z),true);
-    flinch=1;jolt=sin(bearing(e.x-p.x,e.z-p.z)-yaw);damage=elapsed;p.hp=max(0,p.hp-Math.round(loss*[.64,1,1.47][options.difficulty]*pressure()));storyUI.hurt();sound.play('hurt',jolt);
-    if(taken&&cos(bearing(e.x-p.x,e.z-p.z)-p.dir)<-.13)safe=max(0,safe-loss*.55*pressure());
-    if(!safe)lose('护驾失败。避开身后射来的子弹，再选一条有遮挡的路。');
-    else if(!p.hp)lose('顺子倒在了'+task.name+'。找掩体脱离火线，稍候可恢复体力。')
+    flinch=1;jolt=sin(bearing(e.x-p.x,e.z-p.z)-yaw);damage=elapsed;interrupt('负伤');p.hp=GardenMusket.wounded(p.hp,options.difficulty,shot);
+    if(hurtBadly())crouch=!ride;
+    storyUI.hurt();sound.play('hurt',jolt);
+    const rear=cover?.rear&&!cover.protected;
+    if(rear){safe=max(0,safe-loss*.55);royal.alarm(.43)}
+    if(!safe||!p.hp){
+      const angle=norm(bearing(e.x-p.x,e.z-p.z)-yaw);
+      lose(GardenMusket.retry({name:task.name,shot,angle,royal:!safe,ride:retryStats.ride,pack:retryStats.pack,
+        smoke:vfx?.smoke||0,inside:vfx?.inside(p)}))
+    }else if(rear||hurtBadly()||options.difficulty===0&&!ride&&p.hp<=36){
+      storyUI.toast(GardenMusket.aid({rear,safe,ride,cloth:pack.cloth,shieldRest,smokeWait:pack.smokeWait,
+         busy:activeCombat||rounds.length||ready||refusal||led||kneeling||steed.motion||leap.active||pickup}))
+    }
  }
  function hit(e,loss,point,close=false,playerShot=false){
     if(!e?.hp)return;
@@ -1239,17 +2397,18 @@ function wardrobe(king,rider){
     if(playerShot){
       confirm=e.hp?1:2;
       if(!e.hp&&fps&&ads>.6&&aimed&&!melee)settle=weapon==='rifle'?.455:.155;
+      shotHits++;if(high)cleanShots++
     }
-    if(playerShot){
-       shotHits++;if(high)cleanShots++;
-       if(!e.hp){chain=clock-lastStrike<3.4?chain+1:1;lastStrike=clock}
-    }
-    storyUI.hit(!e.hp,clock,{high,close,chain:!e.hp&&playerShot?chain:0,dist:e.dist});
     sound.play(close?'impact':'hit',0,{distance:e.dist,down:!e.hp,high});
-    e.alarm=true;e.search=[p.x,p.z];e.searchTime=clock+4;e.stun=close?.86:.23;e.bash=0;e.trigger=max(e.trigger,.91);
-    if(!e.hp){kills++;e.die=0;if(lock===e)lock=null;if(target===e)target=null}
+    if(!e.hp){
+      kills++;if(taken)royal.loss();e.die=0;
+      e.wounded=!high&&(close||(index+wave+e.idx)%3===0);
+      GardenMemory.record(pack,e,close,ride,clock,p);
+      if(e.wounded)say('那人往墙根爬，回过身摆了摆手。',3.2,true);
+      if(lock===e)lock=null;if(target===e)target=null}
+    e.alarm=true;e.search=[p.x,p.z];e.searchTime=clock+4;e.stun=close?.86:.23;e.bash=0;e.trigger=max(e.trigger,.91)
  }
- // Outgoing fire responds immediately. Incoming rounds use the streak's
+ // Outgoing fire responds immediately. Incoming rounds use the projectile's
  // travel time and test the moving player at the moment the shot passes.
  function launch(e,from,to){
     const len=from.distanceTo(to),dir=to.clone().sub(from).normalize();
@@ -1278,7 +2437,7 @@ function wardrobe(king,rider){
      const side=dx-b.dir.x*t,along=dz-b.dir.z*t,h=b.from.y+b.dir.y*t,away=hypot(side,along);
      const impact=away<(ride?.49:.345)&&h>p.y+(ride?.93:.11)&&h<eye()+.145&&evade<=.055;
      if(impact&&!b.stopped){
-       hurt(b.source,b.loss);rounds.splice(i,1);continue
+       hurt(b.source,b.loss,true);rounds.splice(i,1);continue
      }
      if(b.age<b.duration)continue;
      rounds.splice(i,1);
@@ -1301,12 +2460,14 @@ function wardrobe(king,rider){
       const x=e.x+sin(h+shift)*magnitude,z=e.z+cos(h+shift)*magnitude;
       if(!nav.clear(x,z,e.y,.31)||!streets.free(x,z,.305))continue;
       if(foes.some(o=>o!==e&&o.hp&&dist(o,x,z)<.79&&dist(o,x,z)<dist(o,e.x,e.z)))continue;
-      e.x=x;e.z=z;e.y=nav.floor(x,z,e.y);e.move=min(1,speed/2.43);
+      e.stride=h+shift;e.x=x;e.z=z;e.y=nav.floor(x,z,e.y);e.move=min(1,speed/2.43);
       e.strafe=watch?sin(h-e.dir)*e.move:0;e.blocked=0;return d-magnitude<.15
    }
    e.blocked+=dt;e.move=e.strafe=0;return false
  }
  function standDown(e,quiet){
+   // Slipping past a reader shouldn't put a rifle in his hands.
+   e.keepWorking=quiet&&task.watch?.actor===e&&!!(raiders.workState()?.working||task.id===169&&task.watch.still);
    e.hp=0;e.clear=e.alarm=false;e.bash=e.reload=e.strafe=0;
    e.leaving=quiet?0:2.42;e.quiet=quiet;e.departure=clock;
    e.retireDir=atan2(e.x-p.x,e.z-p.z)+.71*e.side;
@@ -1316,17 +2477,20 @@ function wardrobe(king,rider){
  function wander(e,dt){
    e.move=e.strafe=0;
    if(clock<e.scan){
-      e.dir=turn(e.dir,e.watch+e.sweep+sin(clock*1.19+e.pattern)*.69,1-exp(-dt*2.7));return
+      const toward=e.watch+e.sweep+sin(clock*1.19+e.pattern)*.69;
+      const water=task.id===60&&e.direction%2===1&&!cleared;
+      e.dir=turn(e.dir,water?e.watch+PI:toward,1-exp(-dt*2.7));return
    }
    const [x,z]=e.patrol[e.direction];
    if(infantryStep(e,x,z,e.order==='scout'?1.67:1.22+.11*(e.idx%3),dt)||e.blocked>.64){
      e.direction=(e.direction+1)%e.patrol.length;e.blocked=0;
-     e.scan=clock+(.46+(.5+.5*sin(clock+e.pattern))*1.12)*(e.rifle?2.4:1)
+     e.scan=clock+(task.id===60&&e.direction%2===1&&!cleared?2.35:(.46+(.5+.5*sin(clock+e.pattern))*1.12)*(e.rifle?2.4:1))
    }
  }
  function shunts(e,dt){
    if(e.die>2)return;
    e.move=e.strafe=0;
+   if(e.keepWorking&&task.watch?.actor===e)return;
    if(clock-e.departure>1&&underCover(e.x,e.z,e.y)){e.die=3;return}
    if(e.quiet){wander(e,dt);return}
    if(e.blocked>.25){e.retireDir+=e.side*1.23;e.blocked=0}
@@ -1343,11 +2507,11 @@ function wardrobe(king,rider){
  }
  function dressLine(){
    if(arrived||clock-lastVolley<.45||foes.some(e=>e.hp&&e.warning>0))return;
-   const early=index<2,span=early?1.12:options.difficulty===0?.99:.81;
+   const early=index<2,span=early?max(1.12,level().warning):level().warning;
    let lead=null;
    for(const e of foes)if(inLine(e)&&e.trigger<=span&&(!lead||e.trigger<lead.trigger))lead=e;
    if(!lead)return;
-   lead.warning=lead.trigger=span;
+   lead.warning=lead.trigger=span;ear.play('cock',lead,p,yaw,clock);
    if(lead.dist<7||lead.stalker&&lead.dist<12)return;
    // Don't shortcut the stun/pause earned by shooting a lamp, banner or gong.
    const mate=foes.find(e=>e!==lead&&e.dist>=7&&e.trigger<span+1.07&&
@@ -1390,9 +2554,9 @@ function wardrobe(king,rider){
        e.check=0;e.trigger=1.35;e.reform=clock+.51;
        e.side*=-1;continue
      }
-     lastVolley=e.fired=clock;e.fire=1;e.reload=2.32;
+     lastVolley=e.fired=clock;if(e.dist<23)frighten(.69);e.fire=1;e.reload=7.5;
      e.trigger=(e.rifle?4.35:3.34)+random()*1.18;
-     sound.play('enemy',sin(bearing(e.x-p.x,e.z-p.z)-yaw)*.85,{distance:e.dist,weapon:e.rifle?'rifle':'pistol'})
+     ear.play('enemy',e,p,yaw,clock,{weapon:e.rifle?'rifle':'pistol'})
    }
    dressLine()
  }
@@ -1416,10 +2580,18 @@ function wardrobe(king,rider){
     const slipping=task.siegeMode==='slip';
     const loud=clock-firedAt<1.35&&(!task.dark||firedAt>task.darkAt);
     for(let e of foes){
-       e.bounding=false;
+       e.bounding=false;e.atLoot=false;
        e.fire=max(0,e.fire-dt*3.95);e.stun=max(0,e.stun-dt);
        if(!e.hp){
-          if(e.departure!=null)shunts(e,dt);else e.die+=dt;
+          if(e.departure!=null)shunts(e,dt);
+          else{
+            e.die+=dt;
+            if(e.wounded&&e.die>.98&&e.die<6.4){
+              const pace=.47*dt*(.61+.39*sin(clock*4.2));
+              const x=e.x-sin(e.dir)*pace,z=e.z-cos(e.dir)*pace;
+              if(nav.line(e.x,e.z,x,z,.35,e.y)&&streets.free(x,z,.35)){e.x=x;e.z=z;e.y=nav.floor(x,z,e.y)}
+            }
+          }
           continue
        }
        if(e.approach==='waiting'){
@@ -1436,35 +2608,41 @@ function wardrobe(king,rider){
           e.flank=max(0,e.flank-dt);e.clear=false;e.check=0;
           if(e.dist<4.2)e.flank=0
        }
-       const reveal=loud||e.alarm||(task.dark?e.dist<1.82:
-         !(silent||slipping)||!(crouch||slipping&&ride&&p.speed<=4.6)||e.dist<(slipping?1.65:4.4));
+       const dark=task.dark||silent,torch=task.device==='lamp'&&signals.aim?.hp||task.obj==='fuse'&&!task.extinguished;
+       const light=GardenDay.light(chapter,dark,torch,torch?goalDist():0);
+       const facing=norm(atan2(p.x-e.x,p.z-e.z)-e.dir);
+       const watching=e.alarm||e.alertUntil>clock;
+       // Close patrols in hard mode notice a moving silhouette in
+       // direct light. Turning aside or holding still is enough to pass.
+       const crossingLamp=options.difficulty===2&&!ride&&crouch&&p.speed>1.2&&e.dist<5.7&&
+         light>.31&&abs(facing)<.63&&e.role!=='looting'&&!(e.drawnTo>clock)&&!vfx.blocked(p,e);
+       const cautious=unarmed()&&!loud&&!crossingLamp;
+       const reveal=!cautious||watching;
+       const turning=e.drawnTo>clock&&cautious;
+       const detected=GardenVigil.sees({role:e.role,d:e.dist,angle:facing,clear:e.clear,light,
+         exposed:!cautious,difficulty:options.difficulty,hidden:veil.hidden||turning,alert:watching});
        e.move=e.strafe=0;
-       if(e.dist>(e.rifle?71:63))e.clear=false;
        if(e.dist>145||arrived){e.alarm=e.clear=false;e.bash=0;continue}
        if(e.bash>0&&(!e.clear||e.dist>3.25)){e.bash=0;e.trigger=max(e.trigger,1.76)}
        e.reload=max(0,e.reload-dt);
-       const heardHooves=ride&&p.speed>(slipping?4.6:3)&&e.dist<(running?40:25);
-       const detected=abs(norm(atan2(p.x-e.x,p.z-e.z)-e.dir))<(e.rifle?1.28:1.12)||e.dist<9||loud||heardHooves||e.alarm;
-       const warned=foes.some(o=>o!==e&&o.hp&&o.alarm&&o.clear&&dist(o,e.x,e.z)<18);
-       if(e.clear&&e.dist<(e.rifle?55:running?46:39)&&reveal&&(detected||warned)){
+       if(veil.hidden&&e.dist<2.4&&veil.kick()){
+         sound.play('impact');flinch=.7;e.stun=1.4;storyUI.toast('忍住，别动')
+       }
+       if(cautious&&!detected){
+         e.yieldTime=(e.yieldTime||0)+dt;
+         if(e.yieldTime>.72||veil.hidden||turning||!e.clear){e.alarm=false;e.warning=e.bash=0}
+       }else e.yieldTime=0;
+       // Some men are preoccupied. A lowered weapon and a bowed head give
+       // them an excuse to look away. A patrol at arm's length still reacts.
+       if(detected&&!(cautious&&(e.role==='looting'||(task.id+e.idx)%7===3))){
          if(!e.alarm){
-           // A posted file is already facing the lane. Reinforcements have
-           // to turn and settle first. A disrupted signal keeps its delay.
            const posted=!e.pathIn?.length&&!wave&&index>0;
-           const raise=posted?(running?1.06:1.26)+.13*e.idx:1.52+.19*e.idx;
-           if(!e.alerted&&posted&&!e.reload&&!e.stun&&(!leg||signals.aim?.hp)&&!task.dark){
-             e.trigger=raise
-           }else e.trigger=max(e.trigger,raise);
+           const raise=(posted?(running?1.06:1.26)+.13*e.idx:1.52+.19*e.idx)+(options.difficulty===0?.53:0);
+           if(!e.alerted&&posted&&!e.reload&&!e.stun&&(!leg||signals.aim?.hp)&&!task.dark)e.trigger=raise;
+           else e.trigger=max(e.trigger,raise);
            e.alarm=e.alerted=true
          }
          e.search=[p.x,p.z];e.searchTime=clock+5.3;e.hidden=0;e.pathIn=null
-       }else if(!e.alarm&&(loud||warned||heardHooves)&&e.dist<(loud?49:36)&&reveal){
-         // Search the sound's origin, not the player's new position behind
-         // the smoke. A second shot gives away the next location.
-         if(!loud||e.heard!==firedAt){
-           e.search=[p.x,p.z];e.searchTime=clock+3.15;
-           if(loud)e.heard=firedAt
-         }
        }
        if(e.stun){e.bash=0;continue}
        if(e.alarm&&e.clear){activeCombat=true;melee||=e.dist<(ride?3.53:2.90)}
@@ -1490,13 +2668,27 @@ function wardrobe(king,rider){
             }
             continue
           }
-          if(e.search&&clock<e.searchTime&&reveal){
-            if(dist(e,...e.search)>3.05&&e.order!=='watch'){
-              infantryStep(e,...e.search,1.85,dt,true)
-            }else e.dir=turn(e.dir,atan2(e.search[0]-e.x,e.search[1]-e.z)+sin(e.pattern+clock*1.65)*.43,1-exp(-dt*4));
+          if(task.watch?.actor===e&&task.watch.still&&!watching){
+            const g=task.watch;
+            e.dir=turn(e.dir,atan2(p.x-e.x,p.z-e.z)+(1-g.show)*.67,1-exp(-dt*4.7));
+            e.cover=.67*g.wrap*(1-g.show);
             continue
           }
-          if(!e.street)wander(e,dt);
+          if(e.search&&clock<e.searchTime){
+            if(dist(e,...e.search)>(e.inspectBody?1.89:3.05)&&(e.order!=='watch'||e.inspectBody)){
+              infantryStep(e,...e.search,1.85,dt)
+            }else e.dir=turn(e.dir,atan2(e.search[0]-e.x,e.search[1]-e.z)+sin(e.pattern+clock*1.65)*.43,1-exp(-dt*4));
+            if(e.turnSound)ear.moved(e,p,yaw,clock);
+            continue
+          }
+          if(e.role==='looting'){
+            if(task.watch&&!watching&&dist(e,...e.home)>.17&&e.blocked<1.8){
+              infantryStep(e,...e.home,1.66,dt);continue
+            }
+            e.atLoot=!watching;
+            e.cover=.53+.31*sin(clock*1.95+e.pattern);
+            e.dir=turn(e.dir,e.caseDir??e.watch+1.88,1-exp(-dt*2.6));
+          }else if(!e.street)wander(e,dt);
           continue
        }
        const dirToPlayer=atan2(p.x-e.x,p.z-e.z);
@@ -1507,7 +2699,7 @@ function wardrobe(king,rider){
          if(before<.74&&e.bash>=.74&&e.dist<2.96&&canSee(e)){
            const faces=abs(norm(bearing(e.x-p.x,e.z-p.z)-yaw))<1.16;
            if(faces&&parry>.4){
-             retaliate=perfect>0?1.72:1.11;e.stun=retaliate;e.bash=0;
+             e.remembered??='parry';retaliate=perfect>0?1.72:1.11;e.stun=retaliate;e.bash=0;
              hands=-1;sound.play('block');storyUI.toast('格挡成功　·　按 B 反击')
            }else hurt(e,23);
          }
@@ -1542,68 +2734,41 @@ function wardrobe(king,rider){
        }
     }
     fireLine();
-    if(elapsed-damage>[3.8,6,8][options.difficulty])p.hp=min(100,p.hp+dt*[11.6,7.5,4.6][options.difficulty])
  }
  function acquire(dt){
-    const assist=shield<=0&&(held('KeyF')||touch&&(held('Fire')||queued>=clock)),valid=foes.filter(e=>e.hp>0&&e.clear&&e.dist<(e.rifle?68:56));
-    if(range.active)for(const e of range.targets)if(e.hp>0&&e.clear)valid.push(e);
-    if((task.dark||silent&&crouch)&&!activeCombat&&held('KeyQ'))valid.length=0;
+    // F steadies hands. It has no authority over the direction of view.
+    lock=null;
     const obj=signals.aim;
     if(obj?.hp){
        obj.dist=dist(p,obj.x,obj.z);
        obj.clear=!(obj.masked>clock)&&obj.dist<64&&obj.dist>.53&&!vfx.blocked(p,obj)&&clearShot(pt(p.x,eye(),p.z),pt(obj.x,obj.y,obj.z));
-       if(obj.clear)valid.push(obj)
     }
-    // The muzzle drops out of the way while a struck soldier loses balance.
-    // A nearby bayonet or a manual change of aim always wins this brief hold.
-    if(!assist||melee||!fps||valid.some(e=>e.dist<5.2))settle=0;
-    if(!assist)lock=null;
-    // A new bayonet thrust overrides a distant lock. Stay on the attacker
-    // through the counterstrike, even when another soldier crosses the reticle.
-    const reach=ride?3.53:2.90;
-    if(assist&&melee){
-      const nearby=valid.filter(e=>!e.object&&e.dist<reach).sort((a,b)=>(+!!b.bash-+!!a.bash)||a.dist-b.dist)[0];
-      if(nearby&&(!lock||!valid.includes(lock)||lock.dist>reach||nearby.bash&&!lock.bash&&!bash))lock=nearby
-    }
-    if(assist&&!settle&&(!lock||!valid.includes(lock))){
-      let best=1e4;lock=null;
-      for(let e of valid){
-        const diff=abs(norm(bearing(e.x-p.x,e.z-p.z)-yaw));
-        if(clock>manualLockUntil&&!touch&&!range.active&&options.difficulty>0&&e.dist>7.5&&diff>(options.difficulty===2?.62:1.24)&&!e.object)continue;
-        const cost=diff+e.dist*.02-(e.dist<3?3.5:0)-(e.object&&e.device!=='lock'?1.65:0);
-        if(cost<best){lock=e;best=cost}
-      }
-    }
-    const parrying=held('Aim')&&melee&&!bash;
+    const parrying=held('Aim')&&melee&&!bash&&!handsFull();
     parry+=ease(+parrying-parry,18,dt);
-    if(parrying&&reload){deferredLoad=true;reload=0;sound.play('cancelReload')}
+    if(parrying&&reload)interrupt('格挡');
     if(deferredLoad&&!parrying&&parry<.15&&!bash){deferredLoad=false;load()}
-    const raising=held('Aim')&&!melee&&!reload&&!bash&&shield<=0;
+    const raising=held('Aim')&&!melee&&!reload&&!bash&&shield<=0&&!handsFull();
     ads+=ease(+raising-ads,raising?10.8:14,dt);
     if(!raising&&ads<.001)ads=0;
     const steady=raising&&!leap.air&&p.speed<.4&&clock-firedAt>.42;
     braced+=ease(+steady-braced,steady?3.6:13,dt);
     stance+=ease((crouch?.59:ride?1.2:1)-stance,9.2,dt);
-    if(lock){
-      // The camera retracts against a column or gate. Compute the lateral
-      // offset from the actual boom length so the reticle stays on the chest.
-      const k=fps?0:clamp(boom/hypot(4.65,.82),0,1),d=hypot(lock.x-p.x,lock.z-p.z);
-      const da=Math.asin(min(.65,.82*k/max(.45,d)));
-      const want=bearing(lock.x-p.x,lock.z-p.z)-da;
-      const follow=ads>.5&&clock-firedAt<.61?11:16;
-      yaw=turn(yaw,want,1-exp(-dt*follow));
-      const h=eye()+(fps?0:.22)-chest(lock)-.02,flat=max(.46,d*cos(da));
-      const lens=.1*Math.tan(cam.fov*PI/360);
-      const offset=Math.asin(min(.55,lens*4.65*k/(hypot(flat,h)*hypot(1,lens))));
-      const wantPitch=clamp(atan2(h,flat)+Math.atan(lens)+offset,-1.18,1.28);
-      pitch+=ease(wantPitch-pitch,18,dt)
-    }
-    aimed=assist
+    aimed=raising&&held('KeyF')
  }
  const inspecting=()=>mode==='play'&&!activeCombat&&(
    (ready||arrived&&!gliding())&&task.obj!=='royal'&&!pickup);
+ function atKeg(){
+    if(mode!=='play'||!fps||!field.keg||held('Aim')||held('Fire')||ads||reload||
+       bash||bandage||parry||steed.motion||leap.air||evade||bond.action)return 0;
+    const k=task.cutAt!=null?clamp((.456-clock+task.cutAt)/.327,0,1):clamp(interact/.34,0,1);
+    return k*k*(3-2*k)
+ }
  function camera(dt,snap=false){
     if(steed.motion){steed.view();return}
+    if(kneeling&&atFlank&&mode==='play'){
+      pillion.kneel(cam,steed.horse,atFlank,royal.mountProgress,+!fps,!options.bob);
+      return
+    }
     // Let the eye settle when leaving the saddle to inspect an alley. During
     // aiming use the exact shooting origin, including crouch and horse cover.
     const h=eye()-p.y;
@@ -1618,26 +2783,50 @@ function wardrobe(king,rider){
     const first=fps&&mode==='play'&&!pickup;
     const shotAge=clock-firedAt,rifle=weapon==='rifle';
     const recoil=shotAge<.42?sin(shotAge*(rifle?19:23))*exp(-shotAge*10.8):0;
-    const kick=(options.fx?1:.25)*recoil*(.6+.4*stance)*(1-.24*ads);
+    const kick=options.bob*(options.fx?1:.25)*recoil*(.6+.4*stance)*(1-.24*ads);
     if(first&&ads>.1&&!lock&&options.bob&&!melee){
-       const sway=(1-.87*braced)*ads*(.00087+min(.003,p.speed*.00069))*(crouch?.56:1);
+       const sway=(aimed?.24:1)*(1-.55*braced)*ads*(.0055+min(.007,p.speed*.0012))*(crouch?.56:1);
        theta+=sin(clock*1.79)*sway;tilt+=sin(clock*2.86)*sway*.76
     }
+    // Keep a low shoulder camera above both bodies. The shooting view
+    // is free as soon as the player lifts their head or draws a weapon.
+    if(!first&&mode==='play'&&veil.pose==='fallen'&&!held('Fire')&&!held('Aim')){
+      tilt=max(.184,tilt);pivot.y=max(pivot.y,p.y+.612)
+    }
+    // His hand can tug at the rider's coat, but a shiver or a cough
+    // must not divert a shot the player has lined up.
+    if(taken&&options.bob)theta+=(held('Aim')||held('Fire')?0:royal.turn)+(guarding()?.19*royal.side:0);
+    if(veil.pose==='bow'&&first)tilt+=.14+.15*veil.knee+.84*veil.dip;
+    if(ride&&options.bob){tilt-=.146*bond.buck+bond.bob;theta+=.035*bond.buck}
     tilt-=kick*(rifle?.055:.043);
     theta+=kick*(rifle?.006:.003)*impactOffset;
     if(first){
       const bob=options.bob*((leap.air?0:.022*sin(hStep*2)*min(1,p.speed*.3))-.104*leap.bend-.064*leap.fold);
-      cam.position.set(p.x,eye()+seatDelta+bob-evade*.39-shieldPose*.29,p.z);tilt+=shieldPose*.052;boom=0;
+      const height=eye()-(hurtBadly()?.36:0)+seatDelta+bob-evade*.39-shieldPose*.29;
+      cam.position.set(p.x,max(p.y+.15,height),p.z);tilt+=shieldPose*.052;boom=0;
       // Peer past the horse's neck while inspecting a clue or reaching down.
       // Return to the shooting line for any combat or freely aimed shot.
-      const closeLook=ride&&inspecting()&&!held('Aim')&&!held('Fire')&&!melee;
+      // While passing a dressing chest, let the gaze dip to the strip
+      // over its clasp. Never steer the horse, or turn a free shot.
+      const supply=task.linen&&field.bandages;
+      const inspect=!!supply&&!manualPan&&!held('Aim')&&!held('Fire')&&!ads&&!reload&&!leap.air&&!activeCombat;
+      if(inspect){
+        const d=dist(p,supply.x,supply.z),a=bearing(supply.x-p.x,supply.z-p.z);
+        const k=clamp((10-d)*.21,0,1)*clamp((d-1.4)*1.15,0,1)*clamp((.77-abs(norm(a-theta)))*2.31,0,1);
+        theta=turn(theta,a-.072,k);
+        tilt+=(atan2(cam.position.y-supply.y,d)-.028-tilt)*k
+      }
+      const closeLook=ride&&(inspecting()||inspect&&goalDist()<8.8)&&!held('Aim')&&!held('Fire')&&!melee;
       if(ride&&!closeLook){
         // Offset the eye towards the firing shoulder. Use the original point
         // of aim, keeping the sight and the actual shot on the same ray.
-        const forward=clamp((1.35-abs(norm(theta-p.dir)))/.65,0,1)*(1-.62*ads);
+        // When looking down a steep bank the horse's ears come up
+        // inside the sight. Lean over its neck, keeping the same aim.
+        const down=clamp((tilt-.12)*3,0,1);
+        const forward=clamp((1.35-abs(norm(theta-p.dir)))/.65,0,1)*(1-.62*ads*(1-down));
         const depth=clamp(lock?.dist||45,1.8,65);
         const aim=cam.position.clone().add(pt(sin(theta)*depth,-Math.tan(tilt)*depth,-cos(theta)*depth));
-        const off=pt(cos(theta)*(.27+ads*.17+shieldPose*.24),.172+ads*.065,sin(theta)*(.27+ads*.17+shieldPose*.24)).multiplyScalar(forward);
+        const off=pt(cos(theta)*(.27+ads*.17+shieldPose*.24),.172+ads*.065+down*.082,sin(theta)*(.27+ads*.17+shieldPose*.24)).multiplyScalar(forward);
         if(off.length()>.001){
           const reach=max(0,nav.cameraReach(cam.position,cam.position.clone().add(off))-.03);
           off.setLength(min(off.length(),reach));
@@ -1667,16 +2856,92 @@ function wardrobe(king,rider){
       // Avoid lifting the shoulder camera through low hanging eaves. Raised
       // terraces are the main case where the enemy is far below the player.
       const overhead=mode==='play'&&p.y>2&&ray.y>.11&&!pickup?max(.92,(ride?.71:.68)/ray.y):desire;
-      const collision=min(overhead,nav.cameraLimit(pivot,ray.clone().negate(),desire));
+      const limit=min(overhead,nav.cameraLimit(pivot,ray.clone().negate(),desire));
+      const collision=ride||mode!=='play'?limit:steed.cameraLimit(pivot,ray,limit);
       boom=snap||!boom?collision:min(collision,boom+ease(collision-boom,7,dt));
       cam.position.copy(pivot).addScaledVector(ray,boom)
     }
-    const respond=mode==='play'&&(options.fx||0);
-    const roll=(first?evade*.125:0)+respond*(flinch*jolt*.047+hands*.038-.017*recoil);
+    const viewObject=mode==='play'&&(first||task.evidence)&&arrived&&task.reading!=null&&!held('Fire')&&!held('Aim')&&!manualPan&&
+        dist(p,task.x,task.z)>1.05;
+    const sight=viewObject?clamp(min(clock-task.reading,delay)*(task.evidence?2.79:3.75),0,1):0;
+    const inspected=task.evidence?(task.quickCut?+!!sight:sight*sight*(3-2*sight)):sight;
+    const eyeContact=mode==='play'&&first&&task.watch?.show&&!held('Fire')&&!held('Aim')?task.watch.show:0;
+    let conversation=0;
+    if(eyeContact){
+      const e=task.watch.actor,span=hypot(e.x-p.x,e.z-p.z);
+      theta=turn(theta,bearing(e.x-p.x,e.z-p.z),eyeContact);
+      tilt+=(atan2(cam.position.y-e.y-1.23,span)-tilt)*eyeContact;
+      conversation=clamp(atan2(cam.aspect<1?1.13:.825,span)*360/PI,12,55)
+    }
+    if(inspected&&task.evidence){
+      const {eye,centre}=task.evidence;
+      cam.position.lerp(eye,inspected);
+      theta=turn(theta,bearing(centre.x-cam.position.x,centre.z-cam.position.z),inspected);
+      tilt+=(atan2(cam.position.y-centre.y,dist(cam.position,centre.x,centre.z))-tilt)*inspected;
+      conversation=cam.aspect<.76?78:cam.aspect<1?64:54
+    }else if(inspected){
+      const span=dist(p,task.x,task.z);
+      theta=turn(theta,bearing(task.x-p.x,task.z-p.z),inspected);
+      tilt+=(atan2(cam.position.y-nav.floor(task.x,task.z)-(task.lockRead?.766:.912),span)-tilt)*inspected;
+      conversation=clamp(atan2(cam.aspect<1?1.12:.46,span)*360/PI,14,57)
+    }
+    const tie=first&&!ride&&!held('Fire')&&!held('Aim')&&!reload&&crossingWatch.assisting;
+    const binding=tie?.job==='bell'?tie.reach:0;
+    const lift=tie?.job==='shelf'?tie.reach:0;
+    if(lift){
+      // Duck down to the near edge, keeping the door at the top of
+      // the frame. This does not move the walking or shooting origin.
+      cam.position.lerp(tie.eye,lift);
+      const d=dist(cam.position,tie.centre.x,tie.centre.z);
+      theta=turn(theta,bearing(tie.centre.x-cam.position.x,tie.centre.z-cam.position.z),lift);
+      tilt+=(atan2(cam.position.y-tie.centre.y,d)-.16-tilt)*lift;
+      conversation=cam.aspect<1?76:63
+    }
+    const lantern=signals.lamp;
+    const pinch=lantern.attend(ready&&task.device==='lamp'?interact:0,
+      first&&!ride&&!reload&&!held('Aim')&&!held('Fire')&&ads<.04&&!bandage&&!bash&&!evade&&!steed.motion&&!bond.action);
+    if(pinch){
+      cam.position.lerp(lantern.eye,pinch);
+      const point=lantern.centre,span=dist(cam.position,point.x,point.z);
+      theta=turn(theta,bearing(point.x-cam.position.x,point.z-cam.position.z),pinch);
+      tilt+=(atan2(cam.position.y-point.y,span)-tilt)*pinch;
+      conversation=cam.aspect<.74?78:cam.aspect<1?69:57
+    }
+    const clipping=atKeg();
+    if(clipping){
+      const {eye,centre}=cam.aspect<.82?field.keg.narrow:field.keg.wide;
+      cam.position.lerp(eye,clipping);
+      const span=dist(cam.position,centre.x,centre.z);
+      theta=turn(theta,bearing(centre.x-cam.position.x,centre.z-cam.position.z),clipping);
+      tilt+=(atan2(cam.position.y-centre.y,span)-tilt)*clipping;
+      conversation=cam.aspect<.82?69:cam.aspect<1?63:47
+    }
+    if(binding){
+      const span=dist(p,tie.x,tie.z),level=atan2(cam.position.y-tie.y,span);
+      theta=turn(theta,bearing(tie.x-p.x,tie.z-p.z),binding);
+      tilt+=(level+.024-tilt)*binding;
+      conversation=clamp(atan2(cam.aspect<1?.56:.39,hypot(span,cam.position.y-tie.y))*360/PI,15,59)
+    }
+    let lake=0;
+    if(mode==='play'&&arrived&&task.facingLake!=null&&ford.island&&!held('Aim')&&!held('Fire')&&ads<.05){
+      // The bell stays on the path. Look across the real lake, just
+      // past the strike, then widen enough to see the water kick up.
+      const t=clock-task.facingLake,point=ford.island.point;
+      const fade=u=>(u=clamp(u,0,1),u*u*(3-2*u));
+      const turnTo=task.quickCut?+(t>.731):fade((t-.385)/.867);
+      const widen=task.quickCut?0:fade((t-2.23)/.79);
+      const d=dist(cam.position,point.x,point.z);
+      theta=turn(theta,bearing(point.x-cam.position.x,point.z-cam.position.z),turnTo);
+      tilt+=(atan2(cam.position.y-point.y,d)+.036*widen-tilt)*turnTo;
+      lake=task.quickCut?turnTo:fade((t-.879)/.583);
+      conversation=(task.quickCut?14.6:7.86+16.25*widen)*max(1,.922/cam.aspect)
+    }
+    const respond=mode==='play'&&options.bob&&options.fx;
+    const roll=(first&&veil.pose==='fallen'?.7:0)+(first&&options.bob?evade*.125:0)+respond*(flinch*jolt*.047+hands*.038-.017*recoil);
     cam.rotation.set(-tilt+respond*(flinch*.029-hands*.019),-theta+respond*(flinch*jolt*.011+hands*.008),roll,'YXZ');
     const baseLens=cam.aspect<1?71:first?57:51;
     const zoom=first?ads*ads*(3-2*ads):ads;
-    const lens=baseLens-zoom*(first?(rifle?37:21):(rifle?24:14))+kick*1.45;
+    const lens=baseLens+(conversation-baseLens)*max(inspected,eyeContact,binding,lift,clipping,lake,pinch)-zoom*(first?(rifle?37:21):(rifle?24:14))+kick*1.45;
     cam.userData.lens=lens;
     if(abs(cam.fov-lens)>.025){cam.fov=lens;cam.updateProjectionMatrix()}
     cam.updateMatrixWorld(true);
@@ -1697,7 +2962,9 @@ function wardrobe(king,rider){
       const dx=crossing.x-e.x,dz=crossing.z-e.z,off=hypot(dx,dz),dy=crossing.y-body;
       // No base horizontal cone growing with range. A small accessibility
       // margin is reserved for assisted aiming or touch input.
-      const aid=e===lock?.087:touch?.052:.017;
+      const separation=Math.atan2(hypot(off,dy),along);
+      const assisted=GardenMusket.assists(hypot(e.x-o.x,body-o.y,e.z-o.z),separation,options);
+      const aid=assisted?.14:0;
       if(e.object){
         if((off/(e.w+aid))**2+(dy/(e.h+aid))**2>1)return
       }else{
@@ -1709,37 +2976,30 @@ function wardrobe(king,rider){
       // soldier's chest is hidden. Test the actual point, from both cameras.
       if(vfx.blocked(o,crossing)||!clearShot(o,crossing))return;
       if((!fps||ride)&&!clearShot(offsetTo.set(p.x,eye(),p.z),crossing))return;
-      target=e;aimRatio=dy;aimPoint=chosen.copy(crossing);front=along
+      target=e;lock=assisted?e:null;aimRatio=dy;aimPoint=chosen.copy(crossing);front=along
     }
     for(const e of foes)test(e);
     if(task.device)test(signals.aim);
     if(range.active)for(const e of range.targets)test(e);
-    if(!range.active&&lock&&ads>.75&&!melee&&!reload&&aimed){
-       if(target||!lock.clear||abs(norm(bearing(lock.x-p.x,lock.z-p.z)-yaw))>.18)lock.occludedAt=0;
-       else if(!lock.occludedAt)lock.occludedAt=clock;
-       else if(clock-lock.occludedAt>.85){
-          lock.masked=clock+1.25;lock.clear=false;lock.occludedAt=0;
-          if(!lock.object){lock.flank=1.24;lock.check=0}
-          lock=null
-       }
-    }
  }
  function strikeObject(shot){
     const a=signals.aim;
     if(!a?.hp)return;
     a.hp=0;target=lock=null;
     if(shot){
-       shotHits++;confirm=1;storyUI.hit(false,clock,{device:signals.label,dist:a.dist});
+       shotHits++;confirm=1;storyUI.objectHit(signals.label,clock);
        vfx.impact(pt(a.x,a.y,a.z),a.device==='lamp'?.58:.34)
     }
+    task.byHand=!shot;
     const gong=a.device==='gong',flag=a.device==='flag',lamp=a.device==='lamp';
-    sound.play(gong?'bell':lamp?'impact':'block');
+    const effect=gong?'gong':lamp?(shot?'breakLamp':'wick'):shot?'block':flag?'liftCord':'hinge';
+    sound.play(effect,sin(bearing(a.x-p.x,a.z-p.z)-yaw));
     if(lamp){
-       task.darkAt=clock;
+       signals.lamp.extinguish(shot);task.darkAt=clock;
        // Losing the lamp opens a window for a quiet approach, even on horseback.
        silent=true;task.dark=true;
        for(const e of foes)if(e.hp){e.alarm=false;e.trigger=max(e.trigger,3.6);e.stun=max(e.stun,1.88);e.bash=0}
-       storyUI.toast('灯灭　·　收枪靠近，可避开巡兵')
+       storyUI.toast(shot?'灯灭　·　收枪靠近，可避开巡兵':'灯芯熄了　·　趁暗过去')
     }else if(gong){
        for(const e of foes)if(e.hp){
          e.street=null;e.alarm=true;e.trigger=max(e.trigger,3.34);e.stalker=true;
@@ -1760,10 +3020,11 @@ function wardrobe(king,rider){
        for(const e of foes)if(e.hp)e.trigger=max(e.trigger,3.44);
        storyUI.toast(rear?.leaving?'号旗落下　·　后哨退走':'传令已断　·　趁机突进')
     }else{
-       stock=min(45,stock+12);if(!clip[weapon])load();storyUI.toast('铜锁已开　·　靠近补齐枪弹')
+       storyUI.toast(shot?'铜锁已开　·　靠近查看箱里':'铜锁已开')
     }
  }
  function fire(dt){
+    if(kneeling||supporting()||handsFull()||taken&&royal.faint){queued=-1;return}
     if(bash>0){
        let old=bash;bash+=dt/.54;
        if(old<.37&&bash>=.37){
@@ -1771,21 +3032,18 @@ function wardrobe(king,rider){
          const e=foes.filter(e=>e.hp>0&&e.dist<(ride?3.53:2.9)&&e.clear&&abs(norm(bearing(e.x-p.x,e.z-p.z)-yaw))<1.12).sort((a,b)=>a.dist-b.dist)[0];
          if(e)hit(e,retaliate?145:78,pt(e.x,chest(e),e.z),true)
        }
-       if(bash>=1){bash=0;if(!clip[weapon])load()}return
+       if(bash>=1)bash=0;return
     }
     if(ride&&shield>0)return;
-    if(aimed&&task.dark&&!activeCombat&&held('KeyQ'))return;
-    if(aimed&&held('KeyF')&&foes.some(e=>e.masked>clock)&&!lock&&!target)return;
-    if(!(held('Fire')||clock<=queued)||parry>.15||held('Aim')&&melee||elapsed<gunTime||reload||pickup||!clip[weapon]||aimed&&lock&&!target||arrived||interact>0)return;
+    if(clock>queued||parry>.15||held('Aim')&&melee||elapsed<gunTime||reload||pickup||!clip[weapon]||arrived||interact>0||bandage)return;
     const rifle=weapon==='rifle';
     if(range.active&&range.wait)return;
-    queued=-1;if(range.active)range.shot(aimed);else shotCount++;impactOffset=sin(casts*2.399+.72);
-    gunTime=elapsed+(rifle?.86:.374);clip[weapon]--;flash=1;casts++;
-    firedAt=clock;confirm=settle=0;
-    if(taken&&!range.active){
-      const prev=pursuit;pursuit=min(100,pursuit+(rifle?31:19));
-      if(prev<55&&pursuit>=55)storyUI.toast('枪声引来追兵　·　借烟幕脱身')
+    if(!range.active&&!shotCount&&!chapter){
+      firstBeat=1.14;storyUI.toast('一发打完了　·　R 倒药、送弹、通条压实、添引药')
     }
+    impactOffset=sin(casts*2.399+.72);
+    if(!discharge('field'))return;
+    flash=1;
     const dir=pt(0,.1,.5).unproject(cam).sub(cam.position).normalize();
     const lift=ads*ads*(3-2*ads);
     const from=fps||boom<=.82?pt(.15*(1-lift),-.12+.22*lift,.5).unproject(cam).sub(cam.position).normalize().multiplyScalar(.64).add(cam.position):gun.muzzle();
@@ -1812,8 +3070,10 @@ function wardrobe(king,rider){
        const centre=pt(task.x,nav.floor(task.x,task.z)+1.254,task.z);
        const closest=new T.Line3(from,aim).closestPointToPoint(centre,true,pt());
        if(closest.distanceTo(centre)<.41){
-          task.rung=true;sound.play('bell');vfx.impact(closest,.5);
-          if(!target||blocked){shotHits++;confirm=1;storyUI.hit(false,clock,{device:'铜钟',dist:goalDist()})}
+          task.rung=true;sound.play('bell',0,{crack:task.id===269});
+          if(task.id===123)task.probe=clock;
+          vfx.impact(closest,.5);
+          if(!target||blocked){shotHits++;confirm=1;storyUI.objectHit('铜钟',clock)}
           if(task.id===23&&goalDist()>8){
             advantage=1;storyUI.toast('船工听见了　·　南码头少一队追兵')
           }else{
@@ -1822,18 +3082,18 @@ function wardrobe(king,rider){
           }
        }
     }
-    const space=/湖|溪|海|桥|河|池|岸|湾|水|汀|船|渡/.test(task.name)?'water':/巷|墙|栅|房|门|堂|殿|楼|廊|阁|院/.test(task.name)?'lane':'open';
     bullet={from:from.clone(),to:aim.clone()};
-    actors.shot(from,aim,true,fps);sound.play(rifle?'shot':'pistol',0,{space});
+    fpsGun.discharge(from,aim,!rifle,clock);
+    actors.shot(from,aim,true,fps,true);
     if(target&&!blocked){
        if(target.practice){
           const title=range.hit(target,aim);sound.play('block');vfx.impact(aim,.38);
-          confirm=1;storyUI.hit(true,clock,{device:title,dist:target.dist});target=lock=null;
+          confirm=1;storyUI.objectHit(title,clock,true);target=lock=null;
        }
        else if(target.object)strikeObject(true);
        else{
          const high=aimRatio>.287,low=aimRatio<-.51;
-         const knock=high?137:low?(rifle?61:36):rifle?(ads>.63||target.dist<10?107:77):target.dist<14?61:43;
+         const knock=low?74:105;
          hit(target,knock,aim,false,true)
        }
     }else if(blocked){
@@ -1842,18 +3102,51 @@ function wardrobe(king,rider){
     pitch=clamp(pitch-(rifle?.009:.014)*(1-.46*braced)*(crouch?.7:1),-1.18,1.28);
     yaw+=impactOffset*(rifle?.0018:.0036)*(1-.5*ads);
     if(range.active)stock=60;
-    if(!clip[weapon]){
-       if(!stock){const other=weapon==='rifle'?'pistol':'rifle';if(clip[other])switchGun(other);else storyUI.toast('枪弹耗尽　·　贴身按 B 挥击')}
-       else load()
-    }
+    if(!range.active&&shotCount===1)say('顺子|倒药。送弹。压实。添引药。手别抖。',5);
+    if(!stock)storyUI.toast('药子用尽　·　收枪潜行');
  }
+ // Lift the long barrel before solving both arms if the guard faces
+ // a solid screen. Do this only at rest. A shot, a reload, a moment with
+ // a prop or an inspection keeps the action's actual muzzle and grip.
+ const buttOfGun=pt(),tipOfGun=pt();
+ function nearScreen(gun){
+   gun.updateWorldMatrix(true,false);
+   buttOfGun.setFromMatrixPosition(gun.matrixWorld);
+   tipOfGun.set(0,0,1.366).applyMatrix4(gun.matrixWorld);
+   const dx=tipOfGun.x-buttOfGun.x,dy=tipOfGun.y-buttOfGun.y,dz=tipOfGun.z-buttOfGun.z;
+   for(let i=1;i<=8;i++){
+     const u=i/8;
+     if(!nav.blocked(buttOfGun.x+dx*u,buttOfGun.z+dz*u,buttOfGun.y+dy*u-.32,.05,.36))continue;
+     gun.rotation.set(-1.43,.03,-.15,'YXZ');
+     gun.position.z=min(.04,gun.position.z);
+     break
+   }
+ }
+ let gathered=null;
  function pose(dt){
-    const mount=steed.motion;
-    const angle=PI-p.dir,side=cos(p.dir),front=sin(p.dir),show=!!mount||mode!=='play'||!fps&&boom>.82||pickup>0;
+    gathered=null;
+    const mount=steed.motion,feel=royal.pose();
+    woundedArm.hide();saddleWrap?.hide();
+    const lying=veil.pose==='fallen',free=!ride&&!mount&&!kneeling&&!pickup&&!leap.active&&!crossingWatch.assisting;
+    const stoop=free&&(!veil.pose||lying);
+    low=stoop?clamp(low+(crouch?dt:-dt)*6,0,1):0;
+    settled=stoop?clamp(settled+(lying?dt:-dt)*3.3,0,1):0;
+    if(!settled&&!lying)resting=null;
+    const bent=max(low,settled);
+    const stool=kneeling&&!mount&&atFlank;
+    braceShade.visible=!!stool;
+    if(stool){
+      const {edge}=stool;
+      braceShade.position.set(edge.x,edge.y,edge.z);
+      braceShade.rotation.y=PI-steed.horse.dir;
+      for(const q of palmShade)q.visible=royal.mountProgress>.29&&royal.mountProgress<.84
+    }
+    pillion.respond(taken?{...feel,support:supporting(),armSide,guard:guarding(),reload:progress(),corner}:null);
+    const angle=PI-p.dir,side=cos(p.dir),front=sin(p.dir),show=!!stool||!!mount||mode!=='play'||!fps&&boom>.82||pickup>0;
     const tuck=leap.fold,settling=leap.bend,arc=leap.tilt;
     const floor=(x,z)=>leap.active?tuck*(z>0?.212:.147)+arc*(z>0?.074:-.057):clamp(nav.floor(p.x-side*x+front*z,p.z-front*x-side*z,p.y)-p.y,-.14,.16);
     const prev=hStep;if(!leap.air)hStep+=dt*p.speed*(ride?1.48:3.72);
-    horse.g.visible=ride&&(show||fps&&mode==='play'&&abs(norm(yaw-p.dir))<1.78);rider.g.visible=show&&ride;foot.g.visible=show&&!ride;gun.root.visible=show&&!(pickup>0);
+    horse.g.visible=ride&&(show||fps&&mode==='play'&&abs(norm(yaw-p.dir))<1.78);rider.g.visible=show&&ride;foot.g.visible=show&&!ride;gun.root.visible=show&&!(pickup>0)&&!handsFull()&&!unarmed()&&!crossingWatch.assisting&&!passage.visit?.pulling;
     let seat=p.y+(ride?horse.saddleY:.98)-(crouch?.42:0);
     if(!ride||mount)steed.draw(dt,clock);
     if(mount){
@@ -1863,27 +3156,57 @@ function wardrobe(king,rider){
         seated:mount.rise>.51,ride:mount.rise>.51,look:0,duck:0});
     }else if(ride){
       horse.g.position.set(p.x+.18*arc*front,p.y-.054*settling,p.z-.18*arc*side);
-      horse.g.rotation.set(-.106*arc,angle,0,'YXZ');
+      horse.g.rotation.set(-.106*arc-.315*bond.buck,angle,0,'YXZ');horse.g.position.y+=.15*bond.buck;
       if(horse.g.visible)horse.pose(dt,p.speed*(1-.86*tuck),clock,{ride:true,floor,rest:false});
+      if(task.id===287&&mode==='play'&&fps&&unarmed()&&horse.g.visible&&!pickup&&!royal.faint&&
+          !guarding()&&!royal.sliding&&!bond.action&&!leap.active&&!held('Fire')&&!held('Aim')&&
+          !reload&&ads<.05&&abs(norm(yaw-p.dir))<.62&&abs(pitch-.18)<.47){
+        gathered=fpsGun.gather(horse,cam,clock)
+      }
       pillion.load(pickup>0,taken);
       seat=p.y+horse.saddleY-.054*settling
     }
+    if(!mount&&horse.g.visible){
+      const [x,z]=guide.target(step)||path[task.i];
+      const dir=norm(bearing(x-p.x,z-p.z)-p.dir);
+      tracks.pose(clock,dt,bond,dir,led,earBack,bond.action==='drink')
+    }
     if(mode==='play'&&Math.floor(hStep/PI)!==Math.floor(prev/PI)){
-      if(ride)sound.hoof(p.speed>5?1:.77);else sound.play('step',sin(hStep*.5)*.23)
+      if(ride){hoofAt=clock;sound.hoof(p.speed>5?1:.77)}else sound.play('step',sin(hStep*.5)*.23)
     }
     if(show&&!mount){
-      const shift=taken?pillion.riderShift:0;
+      const shift=taken&&ride?pillion.riderShift:0;
       const stand=pt(p.x+front*shift,seat-.98,p.z-side*shift);
-      const avatar=ride?rider:foot;avatar.g.position.copy(stand);avatar.g.rotation.y=angle;
+      const avatar=ride?rider:foot;avatar.g.position.copy(stand);avatar.g.rotation.set(0,angle,0,'YXZ');
+      if(lying||bandage||settled>.12)gun.root.visible=false;
+      if(veil.pose==='water')avatar.g.position.y-=1.03;
+      if(veil.pose==='bow'){appeal.bend(p,angle);gun.root.visible=false}
       const twist=clamp(norm(yaw-p.dir),-1.35,1.35);
       gun.root.rotation.y=angle-twist;gun.root.position.set(stand.x+side*.195,seat+.414,stand.z+front*.195);
       gun.pose({time:clock,fire:flash,pitch:target?atan2(chest(target)-seat-.414,target.dist):-.035,move:p.speed/speed(),reload:progress(),weapon,bash,parry});
       const spring=tuck*.58+settling*.42;
       if(ride&&!taken)rider.g.userData.pillion=shieldPose>.01?{lean:.48*shieldPose,twist:0,bank:.04*shieldPose}:null;
       if(ride)gun.root.position.y-=shieldPose*.22;
-      avatar.pose({time:clock,dt:dt||.016,phase:ride?0:leap.air?.674+.061*arc:(hStep/(2*PI))%1,
+      const bodyPose={time:clock,dt:dt||.016,phase:ride?0:leap.air?.674+.061*arc:(hStep/(2*PI))%1,
         speed:ride?0:leap.air?min(2.62,p.speed*.49+1.13*tuck):p.speed,seated:ride,ride,look:-twist,duck:shieldPose,
-        greet:ride?0:spring,ground:spring&&!ride?(x,z)=>tuck*(x>0?.142:.211):undefined})
+        greet:ride?0:spring,lower:0,ground:spring&&!ride?(x,z)=>tuck*(x>0?.142:.211):undefined};
+      const onFoot=()=>lowStep(bodyPose,p.x,p.y,p.z,angle,resting?.first,settled,bent,gun.root.visible);
+      if(stool){
+        pillion.prop(steed.horse,atFlank,royal.mountProgress,appeal,()=>avatar.pose({...bodyPose,look:0}))
+      }else if(bandage&&ride){
+        saddleWrap??=makeWoundedArm(T,rider,field.linen(rider.g));
+        bodyPose.binding=true;
+        saddleWrap.draw(bandage,()=>avatar.pose(bodyPose))
+      }else if(bandage){
+        bodyPose.lower=.484;bodyPose.binding=true;
+        woundedArm.draw(bandage,()=>bent?onFoot():avatar.pose(bodyPose))
+      }else if(!ride&&crossingWatch.assisting)crossingWatch.assist(avatar,bodyPose);
+      else if(passage.visit?.pulling){
+        bodyPose.binding=true;
+        passage.haul(avatar,()=>bent?onFoot():avatar.pose(bodyPose))
+      }else if(bent)onFoot();
+      else avatar.pose(bodyPose)
+      if(veil.pose==='bow')appeal.drape()
     }
     if(show){
      const blink=Math.exp(-Math.pow(Math.sin(1.02*clock+.69)*12,2));
@@ -1892,12 +3215,30 @@ function wardrobe(king,rider){
     }
     if(taken||task.obj==='royal')onDuty();
     throne.update(task,taken,clock,interact,p);
-    king.root.visible=mode!=='won'&&(taken?show:task.obj==='royal');
+    king.root.visible=mode!=='won'&&(taken?show||!ride&&veil.pose!=='water':task.obj==='royal'&&task.performed);
     if(king.root.visible){
       if(pickup>0)pillion.pose(p,seat,clock);
+      else if(stool)pillion.footstool(steed.horse,atFlank,royal.mountProgress,clock);
+      else if(kneeling||taken&&(!ride||mount)){
+        // Stay within arm's reach, on a tested patch of the player's own
+        // walkable surface. There is no second route that can go astray.
+        const h=steed.horse;
+        const stepUp=mount?mount.mount?1:mount.rise:0;
+        const lift=stepUp*stepUp*(3-2*stepUp);
+        const place=GardenEscort.beside(p,armSide,h,nav,streets,held('Aim'));
+        const {x,z}=place;armSide=place.arm;
+        const y=nav.floor(x,z,p.y);
+        king.root.position.set(x+(h.x+sin(h.dir)*pillion.passengerShift-x)*lift,
+            y+(h.y+horse.saddleY-y)*lift+.115*sin(PI*lift)-(crouch?.23:0),
+            z+(h.z-cos(h.dir)*pillion.passengerShift-z)*lift);
+        king.root.rotation.y=turn(angle,PI-h.dir,lift);
+        const followLow=veil.pose==='bow'?1:bent;
+        if(followLow)lowSeat({time:clock,move:p.speed/2.27,speed:p.speed,phase:hStep/(2*PI)},x,y,z,angle,resting?.other,settled,followLow,false);
+        else king.pose({mount:lift,ride:lift>.94,time:clock,move:p.speed/2.27,down:lift>.94?0:crouch?.32:supporting()?.087:.038})
+      }
       else if(!taken&&task.obj==='royal'){
         throne.pose();
-        if(!mount&&ready&&mode==='play'){
+        if(!mount&&(ready)&&mode==='play'){
           reveal+=dt;
           throne.view(cam,Math.min(1,reveal/3),'reveal')
         }
@@ -1913,11 +3254,13 @@ function wardrobe(king,rider){
         king.pose({mount:taken?1:0,ride:taken,time:clock,duck:shieldPose})
       }
       if(taken){
-        const strength=pickup>0?(pillion.timing?.clasp||0):0;
-        royalHead.userData.sculpt.act({t:clock,worry:.68+.15*strength,open:.116+.061*sin(clock*3.82)+.09*strength,
-          blink:Math.exp(-Math.pow(Math.sin(.93*clock+.13)*12,2)),heat:.62,up:-.22+.44*strength,look:-.12+.17*sin(clock*.92)});
+        const strength=pickup>0?(pillion.timing?.clasp||0):feel.clasp;
+        royalHead.userData.sculpt.act({t:clock,worry:.18+.65*strength,open:.116+.061*sin(clock*3.82)+.09*strength,
+          blink:feel.weak?1:Math.exp(-Math.pow(Math.sin(.93*clock+.13)*12,2)),heat:.62,up:-.22+.44*strength,look:-.12+.17*sin(clock*.92)});
       }
     }
+    raiders.begin(mode==='play'?dt:0,clock);
+    if(task.watch)task.watch.dress=raiders.dress;
     for(const team of [foes,rearGuard])for(const e of team){
       const a=e.unit,departed=e.departure!=null;
       if(team===rearGuard&&mode==='play'){
@@ -1932,21 +3275,56 @@ function wardrobe(king,rider){
       e.gait=(e.gait||0)+ease(pace-(e.gait||0),15,dt);
       e.slide=(e.slide||0)+ease(e.strafe-(e.slide||0),17,dt);
       e.watchAim=(e.watchAim||0)+ease((e.alarm&&e.clear?1:0)-(e.watchAim||0),6,dt);
-      if(e.die>1.7)continue;
+      if(e.die>(e.wounded?6.5:1.7))continue;
       // Boots on the other side of the gate can be heard before the first volley.
       if(!departed&&e.hp&&e.gait>.54&&proximity<11&&mode==='play'&&clock>(e.nextBoot||0)){
-        sound.play('step',.88*sin(bearing(e.x-p.x,e.z-p.z)-yaw));e.nextBoot=clock+.28+.115*(1-e.gait)+.025*(e.idx%3)
+        ear.play('boot',e,p,yaw,clock);e.nextBoot=clock+.28+.115*(1-e.gait)+.025*(e.idx%3)
       }
-      a.pose({time:clock,fire:e.fire,move:e.gait,down:min(1,e.die/(e.close?.67:e.high?.69:.78)),
-        trauma:clock-(e.traumaAt??-10),handed:e.handed,high:e.high,close:e.close,
+      const work=task.watch?.actor===e&&(e.hp||e.keepWorking)&&task.watch.still&&!e.alarm&&!e.fire&&!e.stun&&!e.reload?
+        task.watch.posture:raiders.compose(e,mode==='play'?dt:0,clock);
+      const rest=e.hp>0&&proximity<48&&!e.clear&&!e.fire&&!e.reload&&!e.bash&&!e.stun;
+      a.pose({time:clock,work:work||(rest?nearScreen:null),fire:e.fire,move:e.gait,down:min(1,e.die/(e.close?.67:e.high?.69:.78)),
+        wounded:e.wounded,trauma:clock-(e.traumaAt??-10),handed:e.handed,high:e.high,close:e.close,
         pitch:atan2(eye()-e.y-1.41,max(2,e.dist))*e.watchAim-(1-e.watchAim)*(.25+.047*sin(clock*1.74+e.pattern)),
         bash:e.bash,stun:min(1,e.stun*2.5),cover:e.cover,strafe:e.slide,reload:progressOf(e)})
     }
-    rout.tick(mode==='play'?dt:0,p,foes);
-    raiders.tick(dt,clock,foes);
-    signals.tick(dt,clock);
-    field.tick(dt,{time:clock,done:arrived||!!task.rung||!!task.extinguished,progress:interact,underFire:activeCombat,x:p.x,z:p.z,foes,cleared,ride,discharge:clock-firedAt<.24});
-    actors.tick(dt)
+    rout.tick(mode==='play'?dt:0,p,foes,{yaw,pitch,eye:eye(),aim:held('Aim'),shot:clock-firedAt<.17,
+      remember(m){if(mode==='play')pack.roadBook=GardenEncounters.mark(pack.roadBook,m)},
+      speak(line,seconds){
+        if(captionTime||activeCombat||royal.question||ready||arrived||moment)return false;
+        say(line,seconds);return true
+      }
+    });
+    raiders.tick(dt,clock,foes,cam);
+    const seen=task.watch?.actor;
+    if(mode==='play'&&seen?.hp&&!seen.remembered&&seen.clear&&seen.unit.root.visible&&task.watch.wrap>.63&&task.watch.still&&task.id===169){
+      const q=pt(seen.x,seen.y+1.21,seen.z).project(cam);
+      if(abs(q.x)<1&&abs(q.y)<1&&abs(q.z)<1)seen.remembered='wrap'
+    }
+    const knock=raiders.check(cam);
+    if(knock&&mode==='play'){
+      const at=raiders.workState(),theta=bearing(at.x-p.x,at.z-p.z)-yaw;
+      if(knock==='stare')sound.play('breath',sin(theta),{back:-cos(theta),distance:dist(p,at.x,at.z)});
+      else ear.play(knock==='bell'?'bronze':knock==='tug'||knock==='scroll'?'rustle':'clasp',at,p,yaw,clock)
+    }
+    if(mode==='play'&&!captionTime&&!activeCombat&&!royal.question&&!ready&&!arrived&&!moment&&!panShot.active){
+      const voice=raiders.speak(cam,task.id);if(voice)say(voice.line,2.55,false,voice)
+    }
+    tracks.clearance(cam.position);
+    signals.tick(dt,clock,p);
+    if(task.id===123&&mode==='play'&&ford.island){
+      const age=task.probe==null?-1:clock-task.probe;
+      ford.island.tick(dt,clock,age,p.x);
+      if(!arrived&&!task.echo&&age>2.1){
+        const q=ford.island.point;
+        task.echo=true;
+        storyUI.toast(GardenMusket.direction(bearing(q.x-p.x,q.z-p.z)-yaw)+'　·　湖上三声回枪')
+      }
+    }
+    const reach=atKeg();
+    field.tick(dt,{time:clock,shot:task.rung,diverted:task.diverted,attending:reach>.001?{reach,camera:cam}:null,signal:task.id===134&&!cleared?task.watch?.open:undefined,done:arrived||!!task.rung||!!task.extinguished,progress:interact,underFire:activeCombat,x:p.x,z:p.z,foes,cleared,ride,discharge:clock-firedAt<.24});
+    actors.tick(dt);
+    stagecraft.handleHorse(mode==='play'&&!ride&&!mount&&!taken&&!activeCombat&&!arrived&&!ready&&!panShot.active?bond:null,clock)
  }
   const sightStack=[];
   function project(el,v,visible){
@@ -1975,28 +3353,58 @@ function wardrobe(king,rider){
     el.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) translate(-50%,-100%)';
     return true;
   }
+ function interactionWords(){
+   if(kneeling){
+     if(steed.motion)return '';
+     if(!steed.near(p))return '等枣红到身边';
+     return royal.mountProgress>0&&!held('KeyE')?'等他站稳　·　按住 E 再扶':'跪稳　·　按住 E'
+   }
+   if(royal.care)return '扶住肩膀';
+   if(!ready||arrived)return '';
+   if(task.obj==='royal'&&!ride&&steed.phase==='coming')return '枣红正在赶来';
+   const action=leg&&signals.aim.hp?signals.byHand:task.id===287&&!ride?'扶他进去':task.interact;
+   if(task.releaseSupport)return (storyUI.touching?'松手再点':'松开 E 再按')+'　·　'+action;
+   const hint=observing()?(handling()==='listen'?'靠近听取':'面向线索')+'　·　按 E　':inputLabel();
+   return hint+action
+ }
  function updateHud(){
+   if(options.toggle&&!moment&&!ford.active){
+     // A hidden button must not keep invoking a different action.
+     if(!veil.pose){
+       for(const c of ['KeyH','KeyC','ControlLeft','ControlRight'])switches.drop(c)
+     }
+     if(!passage.visit?.available&&!crossingWatch.action)switches.drop('KeyU');
+     if(!ready&&!kneeling&&!carrying()&&!canBind()&&!careHint)switches.drop('KeyE');
+     if(ready||arrived||kneeling)for(const k of ['KeyW','ArrowUp','ShiftLeft','ShiftRight'])switches.drop(k)
+   }
    const aimedAt=foes.filter(e=>e.hp&&e.warning&&e.clear&&!e.stun).sort((a,b)=>a.warning-b.warning)[0];
    alert.hidden=!aimedAt||range.active||arrived||shield>0;
    if(!alert.hidden){
      const dir=norm(bearing(aimedAt.x-p.x,aimedAt.z-p.z)-yaw);
-     const prefix=abs(dir)>2.34?'身后':abs(dir)<.54?'正面':dir>0?'右侧':'左侧';
-     const msg=prefix+(aimedAt.volley?'排枪':'来枪')+'  '+(ride&&shieldRest<=0?(storyUI.touching?'伏低':'C 伏低'):'横移');
+     const prefix=GardenMusket.direction(dir);
+     let evade=ride&&shieldRest<=0?(storyUI.touching?'伏低':'C 伏低'):'横移';
+     if(guarding()&&shieldRest>0){
+       const cover=shoulder(aimedAt);
+       // A shoulder keeps the passenger safe. The rider still takes the hit.
+       if(cover.rear)evade=cover.protected?'已护住他':storyUI.touching?'摇杆回中':'松开左右键';
+       else evade='松手横移'
+     }
+     const msg=prefix+(aimedAt.volley?'排枪':'来枪')+'  '+evade;
      if(alert.firstChild.textContent!==msg)alert.firstChild.textContent=msg;
-     alert.lastChild.style.transform='scaleX('+clamp(aimedAt.warning/(index<2?1.12:options.difficulty?.81:.99),0,1)+')'
+     alert.lastChild.style.transform='scaleX('+clamp(aimedAt.warning/(index<2?max(1.12,level().warning):level().warning),0,1)+')'
    }
    if(range.active){
       const r=range.result(),tip=r.stage===0?'右键举枪　·　左键射击':r.stage===1?'跟随靶心，等它转向时开枪':r.stage===2?'门洞远靶　·　停步稳住准星':r.stage===3?'按 2 试用短枪':'远近交替　·　装填时可换枪';
       const nearest=range.targets.filter(e=>e.hp).sort((a,b)=>a.dist-b.dist)[0];
       storyUI.update({...details(),ride:false,crouch,weapon,fps,sightTime:clock,sightShot:firedAt,sightSpeed:0,braced,aimRange:target?.dist||0,
-        hp:100,ammo:clip[weapon],maxAmmo:cap(),reserve:-1,reload:progress(),left:15-r.total,escort:false,objective:r.caption,
+        hp:100,ammo:clip[weapon],reserve:-1,reload:progress(),loadStop:loadUntil>clock?loadStop:'',loadStep:loadStep(),escort:false,objective:r.caption,
         prompt:ads>.22||range.wait?'':tip,distance:nearest?.dist||0,angle:nearest?norm(bearing(nearest.x-p.x,nearest.z-p.z)-yaw):0,
         auto:false,aim:!!target,use:false,focus:aimed,ads,dodge:0,timer:null,melee:false,parry:false,smoke:0,goal:'演武场',near:false,
-        interaction:'',interactionProgress:0,allies:'试射',progress:(r.stage+1)+' / 5',time:r.time,kills:r.score});
+        interaction:'',interactionProgress:0,allies:'试射',progress:(r.stage+1)+' / 5',time:r.time});
       return
    }
-   const left=foes.filter(e=>e.hp>0&&e.approach!=='waiting').length;
-   const road=guide.info(p,yaw,step,task,options.aid?foes:[],braking,cruise);
+   const aids=GardenRoad.aids(options),allowMarks=aids.markers;
+   const road=guide.info(p,yaw,step,task,allowMarks?foes:[]);
    road.fast=gait>.67;
    if(!ride&&!steed.motion&&!steed.away&&index>=stable)
       road.horse=[steed.horse.x,steed.horse.z];
@@ -2008,18 +3416,18 @@ function wardrobe(king,rider){
    const text=field.speaker&&distance<18?subject.name+' · '+subject.action:task.name;
    if(label.firstChild.textContent!==text)label.firstChild.textContent=text;
    sightStack.length=0;
-   signals.tag(cam,!!options.aid&&!arrived);
-   const clue=wayside.clue;
-   if(clue&&options.aid&&!arrived&&!activeCombat&&ads<.24){
+   signals.tag(cam,!!allowMarks&&!arrived);
+   const clue=wayside.clue(cam);
+   if(clue&&allowMarks&&!arrived&&!activeCombat&&ads<.24){
      const words=clue.title+'　'+Math.ceil(dist(p,clue.x,clue.z))+' 米';
      if(blue.firstChild.textContent!==words)blue.firstChild.textContent=words;
      project(blue,pt(clue.x,clue.y,clue.z),true)
    }else blue.style.display='none';
    const mark=pt(x,(subject.y??nav.floor(x,z))+(field.speaker?2.12:2.44)+sin(clock*3)*.045,z);
-   const show=final&&!arrived&&!ready&&ads<.24&&!activeCombat&&!interact&&distance>2.8&&distance<82&&!(signals.aim?.hp&&signals.aim.clear&&options.aid);
+   const show=aids.line&&final&&!arrived&&!ready&&ads<.24&&!activeCombat&&!interact&&distance>2.8&&distance<82&&!(signals.aim?.hp&&signals.aim.clear&&allowMarks);
    project(label,mark,show&&nav.cameraReach(cam.position,mark)+.58>=cam.position.distanceTo(mark));
    for(const e of foes){
-     if(project(e.mark,pt(e.x,chest(e)+.92,e.z),(e.clear&&options.aid||revealing>0)&&e.approach!=='waiting'&&e.hp>0&&e.dist<50)){
+     if(project(e.mark,pt(e.x,chest(e)+.92,e.z),allowMarks&&(e.clear||revealing>0)&&e.approach!=='waiting'&&e.hp>0&&e.dist<50)){
        e.mark.firstChild.firstChild.style.transform='scaleX('+e.hp/100+')';
        e.mark.classList.toggle('leader',!!task.command&&e.idx===(task.leader??0));
        e.mark.classList.toggle('ready',!!e.warning);e.mark.classList.toggle('stab',!!e.bash);e.mark.classList.toggle('locked',e===target)
@@ -2027,30 +3435,86 @@ function wardrobe(king,rider){
    }
    const prompt=arrived?'':threat?'按住右键格挡　·　B 反击':melee?'B 枪托挥击':navBlock>.55?'空格跳跃　·　T 回到路标':
      leg&&task.dark&&!activeCombat?'收枪靠近　·　借暗处潜行':
-     leg&&signals.aim.hp&&signals.aim.dist<52?'瞄准'+signals.label+'射击　·　近处可手动处理':
-     activeCombat&&!aimed?'F 辅助锁定　·　左键射击':silent&&!activeCombat?'Ctrl 蹲伏潜行，避开哨兵':!auto&&!activeCombat&&!ads&&elapsed<16?'点按 Q 循路　·　空格跳跃':'';
+     leg&&signals.aim.hp&&signals.aim.dist<52?(activeCombat?
+        (ads?'瞄准'+signals.label:(pack.smokeWait?'横移避枪':storyUI.touching?'横移或放烟':'横移或 G 放烟')+'　·　脱身后再'+signals.byHand):
+        '瞄准'+signals.label+'射击　·　也可上前'+signals.byHand):
+     activeCombat&&!aimed?(pack.smokeWait?'横移避枪　·　找掩护':ads?'F 屏息稳手':'G 放烟避枪　·　横移找掩护'):silent&&!cleared&&!activeCombat?(ride?'缓行过哨　·　收起兵器':'C 蹲伏潜行，避开哨兵'):!looseRein&&!activeCombat&&!ads&&elapsed<16?'W 前行　·　看印子，听脚步':'';
    const stage=activeCombat&&task.waves>1?'　'+(wave+1)+'/'+task.waves:'';
-   const goal=roadside&&!ready&&!arrived&&!threat&&!melee&&navBlock<=.55?ROAD_STAKES[chapter]||liveOrder(stage):liveOrder(stage);
-   const mountKey=index<=stable||steed.away||taken?'':steed.motion?'候':ride?'下马':steed.near(p)?'上马':steed.phase==='coming'?'赶来':'唤马';
-   storyUI.update({...details(),ride,crouch,weapon,fps,mountKey,
+   const stakes=task.id===254?'看火星，护住后座过引桥':ROAD_STAKES[chapter];
+   const goal=roadside&&!ready&&!arrived&&!threat&&!melee&&navBlock<=.55?stakes||liveOrder(stage):liveOrder(stage);
+   const mountKey=index<=stable||steed.away||kneeling&&!taken?'':kneeling?'停下':steed.motion?'候':ride?'下马':steed.near(p)?'上马':steed.phase==='coming'?'赶来':'唤马';
+   const question=offered();
+   if(!question)preferences.quietQuestion();
+   else if(mode==='play'&&question!==lastQuestion){
+     remember('咸丰　'+question.text);lastQuestion=question
+   }
+   const offer=task.watch?.parley&&!cleared;
+   const concealKey=ride||arrived||pickup||leap.air||leg&&ready&&!activeCombat||signals.lamp.reach?''
+     :offer?'示意':canDive()?'潜水':byBody()?'装死':
+       !cleared&&!ready||foes.some(e=>e.hp>0&&e.approach!=='waiting'&&e.dist<19)?'低头':'';
+   const hand=kneeling?[]:veil.pose==='bow'?[...(switches.has('KeyH')?[['KeyH','起身']]:[]),...(offer?task.watch.site.hands.map((label,i)=>['Digit'+(i+1),label]):[['KeyC','跪叩'],['Digit1','递钱'],['Digit2','指路'],['Digit3','装哑']])]:[
+     ...(crossingWatch.action?[['KeyU',crossingWatch.action]]:passage.visit?.available?[['KeyU','拉绳']]:[]),
+     ...(canRest()?[['KeyU','歇脚']]:[]),
+     ...(taken&&!ride?[['KeyL','护住']]:[]),
+     ...(question&&carrying()?[['KeyE',canBind()?'裹伤':'搀扶']]:
+       canBind()&&!offerBandage()&&p.speed<.08?[['KeyE','裹伤']]:[]),
+     ...(taken&&!ride?[['KeyY',safe<70&&pack.cloth?'包扎':'喂水']]:[]),
+     ...(concealKey?[['KeyH',concealKey]]:[]),
+     ...(task.obj!=='royal'&&chapter>=12&&!ride&&!pack.improved&&near&&!arrived&&!activeCombat&&!ready&&!royal.question?[['Digit1','拾枪']]:[]),
+     ...((!cleared||crossingWatch.waiting)&&!arrived&&!handsFull()?[['KeyJ','投瓷片']]:[]),
+     ...(index>stable&&!steed.away&&!cleared?[['KeyN','马嘶']]:[])
+   ];
+   storyUI.update({...details(),ride,crouch,weapon,fps,mountKey,hand,question,watchingLake:arrived&&task.facingLake!=null,
      braced,aimRange:target?target.dist:0,aimDevice:target?.object?signals.label:'',sightTime:clock,sightShot:firedAt,sightSpeed:p.speed/speed(),
-     holstered:!!steed.motion||pickup>0||!gliding()&&(arrived||interact>0)||(inspecting()&&!held('Fire')&&!held('Aim'))||(ready&&['rally','royal'].includes(task.obj)),
-     hp:p.hp,ammo:clip[weapon],maxAmmo:cap(),reload:progress(),left,escort:taken,
-     objective:goal,prompt:actionTip(prompt),fastReload:!!reload&&!boltTried,reloadWin:clock<boltWin,shield,shieldRest,passage:!!task.rush,distance,angle,road,auto:auto&&!arrived&&!ready,aim:!!target,use:ready&&!arrived,focus:aimed,ads,dodge,timer,melee,parry:parry>.42,smoke:vfx?.cooldown||0,goal:task.name,near,hiddenShot:!options.aid,
-     interaction:ready&&!arrived?(task.obj==='royal'&&!ride&&steed.phase==='coming'?'枣红正在赶来':(observing()?(handling()==='listen'?'靠近听取':'面向线索')+'　·　按 E　':inputLabel())+(leg&&signals.aim.hp?({lock:'撬开铜锁',flag:'解下号旗',lamp:'掐灭灯芯',gong:'敲响铜锣'})[task.device]:task.interact)):'',interactionProgress:interact,
-     allies:taken?(pursuit>=55?'追兵迫近 · ':'')+'护驾 '+Math.ceil(safe):'寻驾'})
+     binding:!!bandage||crossingWatch.assisting?.job==='shelf',feeding:bond.action==='bean'||bond.action==='drink',catching:ride&&taken&&royal.sliding,guarding:handsFull(),holstered:!!passage.visit?.pulling||handsFull()||!!bond.action||!!steed.motion||pickup>0||!gliding()&&(arrived||interact>0)||(inspecting()&&!held('Fire')&&!held('Aim'))||(ready&&['rally','royal'].includes(task.obj)),
+     nearby:foes.some(e=>e.hp>0&&e.approach!=='waiting'),hp:p.hp,ammo:clip[weapon],reload:progress(),loadStop:loadUntil>clock?loadStop:'',escort:taken,
+     objective:goal,reading:roadReading(road),noise:ear.read(clock),mini:aids.mini,line:aids.line,access:!!options.access,conceal:veil.pose,breath:veil.age,prompt:actionTip(prompt),loadStep:loadStep(),improved:pack.improved,cloth:pack.cloth,shield,shieldRest,distance,angle,road,auto:looseRein,aim:!!target,use:!!(task.watch?.reach&&!cleared)||kneeling||carrying()||ready&&!arrived||offerBandage()||!!careHint,focus:aimed,ads,dodge,timer,melee,parry:parry>.42,smoke:pack.smokeWait,goal:task.name,near,hiddenShot:!options.aid,
+     stool:kneeling&&!!atFlank,interaction:interactionWords(),interactionProgress:kneeling?royal.mountProgress:royal.care?royal.care/(safe<70&&pack.cloth?3:2.45):bond.action?bond.progress:bandage?bandage/3:interact,
+     allies:taken?(pursuit>=55?'追兵迫近 · ':'')+(royal.faint?'接住他':safe<70?'衣背带伤':ride?'同骑':'搀扶'):task.obj==='royal'&&task.performed?'接驾':'寻驾'})
  }
  function advance(dt){
+   if(mode==='tour'){walk.tick(dt);return}
    if(cut){shotTick(dt);return}
-   if(mode==='pause')return;
+   if(mode==='play'&&panShot.active){
+     markerLayer.hidden=true;alert.hidden=true;caption.hidden=true;
+     if(panShot.tick(dt,p)){
+       layer.visible=true;markerLayer.hidden=false;storyUI.transition(false);
+       at=checkpoint();step=at+1;
+       const [x,z]=path[at],b=path[step];p.x=x;p.z=z;p.y=nav.floor(x,z);p.dir=yaw=bearing(b[0]-x,b[1]-z);
+       steed.restore(p,ride?'mounted':steed.away?'away':index<=stable?'absent':'follow');
+       guide.reset();pitch=.129;manualPan=0;pose(.016);camera(.016,true);updateHud()
+     }
+     renderer.shadowMap.needsUpdate=true;return
+   }
+   if(mode==='pause'||mode==='cleared'&&moment||mode==='won'&&storyUI.hasStill)return;
+   if(firstBeat>0&&mode==='play'){
+     firstBeat=max(0,firstBeat-dt);dt*=.34+.66*(1-clamp(firstBeat/.29,0,1))
+   }
+   // Only the people, the boat in memory and the water move here.
+   // Leave pursuit, mission time and field cooldowns where they were.
+   if(mode==='play'&&moment?.state.kind==='bank'){momentFrame(dt);return}
    clock+=dt;viewDt=min(.15,viewDt+dt);
    if(mode==='coda'){if(coda.tick(dt))closeCoda();return}
    if(mode==='play'){
+     fpsGun.driftSmoke(clock);
+     if(pack.smokeWait>0)pack.smokeWait=max(0,pack.smokeWait-dt);
      elapsed+=dt;chapterTime+=dt;manualPan=max(0,manualPan-dt);captionTime=max(0,captionTime-dt);caption.hidden=!captionTime;
-     if(musing.length&&!captionTime&&!activeCombat&&!ford.active&&!arrived){musingGap+=dt;if(musingGap>1.6){musingGap=0;say(musing.shift(),3.4,true)}}else if(captionTime)musingGap=0;
+     if(moment){momentFrame(dt);return}
+     if(!range.active&&!ford.active&&!leg&&!arrived&&!steed.motion&&!activeCombat&&!task.performed){
+       // The same checkpoint and timer drive both entering on foot
+       // and loading a save. Do not advance an encounter or play cues.
+       const action=GARDEN_ACTIONS[chapter+1],approach=elapsed-retryStats.elapsed;
+       if(action?.[0]===task.id&&approach>.78&&!task.staged){
+         task.staged=task.id===287?nearHouse():stagecraft.prepare(task,action,renderer)
+       }
+       if(task.id===110&&approach>2.34&&!task.berth){ford.prepare(renderer);task.berth=true}
+     }
+     if(!range.active&&!ford.active){
+       reminders.walk(p,dt,recall,chapters[chapter].history);
+     }
      shield=ride?max(0,shield-dt):0;shieldRest=max(0,shieldRest-dt);shieldPose+=ease(+(shield>0)-shieldPose,10,dt);
      leap.tick(dt);dodge=max(0,dodge-dt);evade=max(0,evade-dt);perfect=max(0,perfect-dt);retaliate=max(0,retaliate-dt);
-     if(reload>0){reload=max(0,reload-dt);if(!reload){let qty=min(stock,cap()-clip[weapon]);stock-=qty;clip[weapon]+=qty;sound.play('ready')}}
+     if(reload>0)advanceLoad(dt);
      draw=max(0,draw-dt);flash=max(0,flash-dt*3.1);settle=max(0,settle-dt);
      if(clock-firedAt>.29)confirm=0;
      if(range.active){
@@ -2060,67 +3524,151 @@ function wardrobe(king,rider){
        vfx.tick(dt,p,clock,yaw,true);renderer.shadowMap.needsUpdate=true;return
      }
      if(ford.active){
-       const done=ford.row(dt,clock,p,code=>held(code)||code==='KeyQ'&&cruise);
+       const done=ford.row(dt,clock,p,held,crossingWatch.waiting);
+       if(ford.atTrigger&&crossingWatch.waiting&&discharge('boat'))ford.report();
+       const drift=!(held('KeyW')||held('ArrowUp')||held('KeyQ'));
+       respondToWatch(crossingWatch.tick(dt,p,drift));
        if(done){
+         switches.clear();pack.tooth=ford.status().tooth;
+         markMoment(10,pack.tooth===1?1:2);
          if(ford.evaded>=3){advantage=1;task.dry=true}
          at=events.find(e=>e.id===110).i+2;step=at+1;const [x,z]=path[at],b=path[step];
          p.x=x;p.z=z;p.y=nav.floor(x,z);p.dir=yaw=bearing(b[0]-x,b[1]-z);p.speed=0;
          steed.onShore(p,path,at);horseHint=clock+9;
          layer.visible=true;pitch=.105;pose(.016);camera(.016,true);
-         storyUI.toast(task.dry?'避开岸炮　·　干药保住了，水榭后哨撤了':'石堤靠岸　·　沿柳岸搜寻');updateHud()
+         storyUI.toast(task.dry?'避开岸枪　·　干药保住了，水榭后哨撤了':'石堤靠岸　·　沿柳岸搜寻');updateHud()
        }else{
-         storyUI.update({...details(),ride:false,crouch:false,weapon,fps:false,hp:p.hp,ammo:clip[weapon],maxAmmo:cap(),reload:0,left:0,escort:false,
-           boating:true,waterFire:ford.warning,objective:'摇橹过福海，靠近东边柳岸',prompt:(storyUI.touching?ford.touchHint:ford.hint)||'按住 W 或 Q 划船　·　A / D 调整方向',distance:ford.left,angle:0,auto:held('KeyQ')||cruise,
+         storyUI.update({...details(),ride:false,crouch:false,weapon,fps:false,hp:p.hp,ammo:clip[weapon],reload:0,escort:false,
+           boating:true,hand:[...(ford.status().water>.30?[['KeyE','舀水']]:[]),...(ford.status().rolling&&ford.status().age>2.2?[['KeyF','捡牙']]:[])],waterFire:ford.warning,objective:'摇橹过福海，靠近东边柳岸',prompt:storyUI.touching?ford.touchHint:ford.hint,distance:ford.left,angle:0,auto:held('KeyQ'),
            aim:false,use:false,focus:false,ads:0,dodge:0,timer:null,melee:false,parry:false,smoke:0,goal:'柳岸',near:false,hiddenShot:true,
-           interaction:'',interactionProgress:0,allies:'独舟'});
+           interaction:'',interactionProgress:0,allies:ford.status().water>.48?'船底积水':'独舟'});
          sound.tick(dt,false)
        }
        return
      }
+     if(kneeling&&!steed.motion){
+       kneelFrame(dt);
+       if(!steed.motion){camera(dt);pose(dt);updateHud();sound.tick(dt,false);return}
+     }
+     routeWhisper();horseTime(dt);tend(dt);
+     const previousTask=task;
      if(!steed.motion)navigate(dt);
-     if(mode!=='play'||cut)return;
+     if(mode!=='play'||cut||moment||panShot.active)return;
+     if(!canReadRoad()||held('Aim')||held('Fire')||ads>.16||evade||threat||looseRein||guide.waiting)roadWind.cancel();
+     else if(held('KeyK')||roadWind.turning){
+       const see=roadWind.glance(clock,p,yaw,pitch,guide.target(step),ride,guide.beyond(step,task.i),
+         !activeCombat&&(held('KeyW')||held('ArrowUp')));
+       if(see){[yaw,pitch]=see;manualPan=.33}
+     }
      const changing=!!steed.motion;
-     if(changing)steed.animate(dt,p);else steer(dt);
-     if(mode!=='play'||cut)return;
-     if(!steed.motion)steed.follow(dt,p,leap.active,crouch||silent&&!cleared);
+     if(changing)steed.animate(dt,p);else if(!kneeling)steer(dt);
+     if(taken&&task===previousTask&&!changing&&!kneeling)escortFrame(dt);
+     if(mode!=='play'||cut||moment||panShot.active)return;
+     if(!steed.motion)steed.follow(dt,p,leap.active,crouch||silent&&!cleared,led,bond.pace,{
+       aim:held('Aim')||held('Fire'),yaw,
+       shoulder:fps?0:clamp((cam.position.x-p.x)*cos(yaw)+(cam.position.z-p.z)*sin(yaw),0,.82),
+       busy:kneeling||!!bond.action||held('KeyE')||refusal||arrived||!!pickup
+     });
      flinch*=exp(-dt*12);hands*=exp(-dt*16);
-     incoming(dt);if(mode!=='play')return;
+     conceal(dt);incoming(dt);if(mode!=='play')return;
      ai(dt);if(mode!=='play')return;
+     // A new checkpoint already captured this tick. Keep the same health
+     // as a player who pressed Continue at the post, including fractions.
+     if(task===previousTask&&options.difficulty===0)
+       p.hp=GardenMusket.recover(p.hp,elapsed-damage,options.difficulty,dt);
+     checkReins()
      revealing=max(0,revealing-dt);healFx=max(0,healFx-dt);
      bullet=null;buttHit=false;
      if(changing){camera(dt);pose(dt);updateHud()}
      else{acquire(dt);camera(dt);selectTarget();pose(dt);fire(dt);roadsideAction(dt);updateHud()}
      if(sound.battle)sound.battle(dt,{index,chapter,mode:task.siegeMode,combat:activeCombat,ride,taken,
-       danger:threat||foes.some(e=>e.hp&&e.warning)?1:activeCombat?.6:task.rush?.34:0,dist:goalDist(),hp:p.hp,dialogue:captionTime>0});
+       danger:threat||foes.some(e=>e.hp&&e.warning)?1:activeCombat?.6:task.rush?.34:0,dist:goalDist(),hp:p.hp,listening:task.listening,dialogue:captionTime>0});
      else sound.tick(dt,activeCombat)
    }else if(ford.active){ford.paint(0,clock,p)}else{camera(dt);pose(dt)}
-   fx.update(p,0,guide.points(step,task.i),clock,dt,mode==='play'&&!range.active&&!guide.waiting&&!arrived&&!ready&&ads<.2&&!pickup,activeCombat);vfx?.tick(dt,p,clock,yaw,mode==='play');
+   const showLine=mode==='play'&&GardenRoad.aids(options).line&&!range.active&&!guide.waiting&&!arrived&&!ready&&ads<.2&&!pickup;
+   fx.update(p,0,showLine?guide.points(step,task.i):null,clock,dt,showLine,activeCombat);vfx?.tick(dt,p,clock,yaw,mode==='play');
    renderer.shadowMap.needsUpdate=true
  }
  function after(){
+    if(mode==='tour')return;
+    if(mode==='cleared'){storyUI.lastView(world);viewDt=0;return}
+    if(mode==='coda'&&coda?.separate){
+      if(coda.render())storyUI.lastView(world,true);
+      return
+    }
     if(cut){try{cut.act.render?.()}catch(e){console.error('演出渲染失败',cut.id,e);leaveShot()}return}
-    if(!steed.motion&&!ford.active&&mode==='play'&&fps&&pickup<=0&&!(inspecting()&&!held('Fire')&&!held('Aim'))&&!(arrived&&task.lead&&!gliding())&&!(ready&&['rally','royal'].includes(task.obj)))fpsGun.render(renderer,{dt:viewDt,time:clock,move:p.speed/speed(),ride,duck:shieldPose,weapon,pitch,aim:ads,fire:flash,reload:progress(),dodge:evade/.35+(.21*leap.fold+.45*leap.bend)*(1-ads),bash,parry,elapsedShot:clock-firedAt,confirm,draw:1-draw/.36});
+    if(moment){
+      const m=moment.state;
+      if(m.ch===24)houseNight.render(renderer);
+      else stagecraft.closeup(renderer);
+      if(m.kind==='hem'&&m.phase==='relief'&&(m.spent||clip[weapon])){
+        const wall=1-(m.lowerGun??1);
+        if(wall>0)fpsGun.render(renderer,{dt:viewDt,time:clock,weapon,improved:pack.improved,elapsedShot:clock-firedAt,wall})
+      }
+      viewDt=0;return
+    }
+    if(mode==='play'&&pendingCaption&&!markerLayer.hidden&&!caption.hidden){
+      // Only a subtitle that survived until presentation can enter the ledger.
+      if(pendingVoice)pendingVoice.actor.overheard=pendingVoice.quote;
+      remember(pendingCaption);pendingCaption='';pendingVoice=null
+    }
+    const taking=clock-ironAt<1.26&&mode==='play'&&fps&&!held('Fire')&&!held('Aim')&&!ads&&!reload&&
+       !bash&&!parry&&!bandage&&!bond.action&&!steed.motion&&!handsFull()&&!threat&&!pickup&&!supporting()&&!evade;
+    if(!taking)ironAt=-10;
+    const beg=taking?{job:'iron',age:clock-ironAt}:bandage?{job:'bind',work:bandage/3}:handsFull()?{job:'guard',side:royal.side,strain:royal.strain}:veil.pose==='bow'?{knee:veil.knee,dip:veil.dip,sign:task.watch?.choice,band:task.id===169,age:task.watch?.wait}:ride?gathered:!reload&&!ads&&!held('Fire')&&crossingWatch.assisting;
+    if(beg?.job==='shelf')beg.camera=cam;
+    const holster=!!beg||passage.visit?.pulling||signals.lamp.reach>0||atKeg()>.001||unarmed()||inspecting()&&!held('Fire')&&!held('Aim')||arrived&&task.lead&&!gliding()||ready&&['rally','royal'].includes(task.obj);
+    const escort=taken&&!kneeling&&veil.pose!=='water'?{...royal.pose(),guard:guarding(),support:supporting(),armSide,corner}:null;
+    if(!(arrived&&task.evidence&&!held('Aim')&&!held('Fire')&&!manualPan)&&!bond.action&&!panShot.active&&!kneeling&&!steed.motion&&!ford.active&&(!holster||escort||beg)&&mode==='play'&&fps&&pickup<=0)
+      fpsGun.render(renderer,{escort,beg,holster,folio:task.folio,watching:!threat&&!held('Fire')&&task.observe!=null&&clock-task.observe<.9,improved:pack.improved,dt:viewDt,time:clock,move:p.speed/speed(),ride,duck:shieldPose,weapon,pitch,aim:ads,fire:flash,reload:progress(),dodge:evade/.35+(.21*leap.fold+.45*leap.bend)*(1-ads),bash,parry,elapsedShot:clock-firedAt,confirm,draw:1-draw/.36});
     viewDt=0
  }
- const transfer=makeCampaignTransfer({events,chapters,read:()=>({slot,best}),accept:progress=>{
-   if(mode!=='intro')return false;
-   const next=progress.slot,newBest=max(best,progress.best);
-   const old=slot&&(slot.index||slot.elapsed)?slot:backup;
-   try{localStorage.setItem(KEY,JSON.stringify({slot:next,best:newBest,backup:old,layout:LAYOUT}))}catch{return false}
-   slot=next;best=newBest;backup=old;storageFailed=false;quit();return true
- }});
- const actions={practise,replayShot:id=>{if(mode==='intro'&&id!=='watch')runShot(id)},recover,options:parent=>{
-   if(mode==='intro')transfer.mount(parent);
+ const transfer=makeCampaignTransfer({events,chapters,
+   read:()=>({slot,best,issue:ledger.issue,retry:ledger.retry?writeSlot:null}),
+   accept:(progress,temporary)=>{
+     if(mode!=='intro')return false;
+     const next=progress.slot,newBest=max(best,progress.best);
+     const old=slot&&(slot.index||slot.elapsed)?slot:backup;
+     if(temporary)ledger.protect('进度只在本页。');
+     else if(!ledger.write(next,newBest,old)){storageNotice();return false}
+     slot=next;if(slot.completed&&!temporary)unlockTour();best=newBest;backup=old;quit();return true
+   }
+ });
+ function applyComfort(){
+   const d=document.body.dataset;
+   if(options.subtitles)d.riderType=String(options.subtitles);else delete d.riderType;
+   if(!options.bob)d.riderSteady='1';else delete d.riderSteady;
+   if(!options.flash)d.riderDim='1';else delete d.riderDim;
+ }
+ applyComfort();
+ const actions={reply,recentWords,useTouch,saveIssue:()=>ledger.issue,get latched(){return switches.keys},get toggle(){return !!options.toggle},
+   releaseTaps:()=>switches.clear(),practise,showLine:()=>GardenRoad.aids(options).line,tour:visit,replayShot:id=>{if(mode==='intro'&&id!=='watch')runShot(id)},recover,options:parent=>{
+   transfer.mount(parent,mode==='intro');
    preferences.options(parent,(key,n)=>{
+    applyComfort();
+    if(key==='toggle')resetInput();
+    if(key==='captions')ear.clear();
     if(key==='vis')engine.change(n);
-    if(key==='sound'&&!n)sound.stop()
+    if(key==='photo')print(n);
+    if(key==='sound'&&!n)sound.stop();
+    if(key==='ring')sound.ringing(n);
+    if(key==='inner'&&!n&&moment){moment.state.mind='';storyUI.moment(moment.state);preferences.stop()}
  })},start,chapter:choose,next:onward,continue:follow,retry,resume,quit,press,look};
  storyUI=makeStoryUI(actions,config);
  for(const obj of [house.root,house.hero.g,scene.getObjectByName('自由坐骑')])if(obj)obj.visible=false;
  ui.life.quiet();ui.storyKeys?.clear();restore();quit();if(engine.quality!==options.vis)engine.change(options.vis);
- return {modeName:'campaign',get detachedShot(){return cut?.id==='prologue'||cut?.id==='audience'||cut?.id==='watch'},get active(){return true},get mode(){return mode},actions,advance,after,
-   status(){return {horse:steed.status(p),action:handling(),roadside,advantage,benefit:task.gain,roadLeft:passage.remaining,trial:!!task.wonTrial,gait,objectiveMode:task.siegeMode,flanked:task.flanked,unseen:task.unseen,hold:task.holdTime,shield,shieldRest,
-      crouch,intel,clue:wayside.clue,hot:pursuit>=55,locked:!!lock,leader:task.command?task.leader??0:-1,broken:task.broken,signalCut:!!task.noReinforce,warning:foes.filter(e=>e.hp&&e.warning).length,last:events.length-1,cruise,braking,waiting:guide.waiting,route:guide.points(step,task.i),speaker:field.speaker?{...field.speaker}:null,airborne:leap.air,elevated:leap.active,mode,chapter,index,step,at,kills,boating:ford.active,elapsed,ammo:clip[weapon],stock,reload,yaw,pitch,cleared,taken,auto,p:{...p},fps,ride,ads,bash,parry,navBlock,ready,near,arrived,interact,task:task.name,kind:task.kind,obj:task.obj,wave,meters:journey.traveled[at],dist:goalDist(),target:!!target,melee,aimed,timer,saved,found,loot,marks,safe,stamina,tripo:actors.tripoReady,
+ return {modeName:'campaign',trimDetail,get detachedShot(){return mode==='won'&&storyUI.hasStill||mode==='coda'&&coda?.separate||stagecraft.separate||moment?.state.ch===24||cut?.id==='prologue'||cut?.id==='audience'||cut?.id==='watch'},get active(){return true},get mode(){return mode},actions,advance,after,
+   status(){
+     if(mode==='tour')return {mode,visit:walk.status(),photo:!!options.photo,foes:[],visibleMen:[],combat:false};
+     return {latched:switches.keys,dressingStop:besideChest(),id:task.id,waysideVisit:passage.visit&&{...passage.visit},trailChoice:!!roadside&&!ready&&!arrived&&!threat&&!melee&&navBlock<=.55,
+      mayAnswer:!!offered(),
+      watch:task.watch&&!cleared&&task.watch.nearby?{reach:task.watch.reach,open:task.watch.open,ask:task.watch.parley,choices:task.watch.site.hands,reply:task.watch.reply}:null,
+      pathStart:crossingWatch.status(),holdFor:task.holdFor,opening:moment?.state.kind==='musket',plunder:raiders.workState(),stranger:rout.encounter(),sky:engine.day.id,twilight:dusk.status,haze:panShot.haze,canRest:canRest(),epilogue:mode==='coda'?coda?.status():null,memory:reminders.object,firstBeat,squeezed:!!task.squeezed,moment:moment?{...moment.state}:null,crossing:ford.active?ford.status():null,kit:carry(),escort:{kneeling,progress:royal.mountProgress,question:royal.question,care:royal.care,
+      supporting:royal.support,guarding:guarding(),faint:royal.faint,side:royal.side,corner,pose:royal.pose()},concealed:veil.pose,plea:veil.pose==='bow'?{knee:veil.knee,dip:veil.dip,response:veil.answer,yielded:!!task.acquiesced}:null,breath:veil.wind,canDive:canDive(),fallen:byBody(),
+      transit:panShot.distance,road:roadState(),combat:activeCombat,visibleMen:foes.concat(rearGuard).filter(e=>e.unit.root.visible&&e.approach!=='waiting').map(e=>e.number),
+      sentries:foes.map(e=>[e.alarm||e.alertUntil>clock?'alert':e.role,e.heard||'',e.searchTime>clock&&e.search?e.search.slice():null,e.reserveMan]),
+      bandage,loadStep:loadStep(),loadCue,loadStop:loadUntil>clock?loadStop:'',canBind:canBind(),smoke:pack.smokeWait,horse:{...steed.status(p),earCount:tracks.earCount,opportunity:careHint,care:bond.action,handling:stagecraft.care,stroke:bond.progress,led,refusal,earBack,scared:bond.scared,buck:bond.buck,pace:bond.pace},action:handling(),roadside,advantage,benefit:task.gain,roadLeft:passage.remaining,trial:!!task.wonTrial,gait,objectiveMode:task.siegeMode,flanked:task.flanked,unseen:task.unseen,hold:task.holdTime,shield,shieldRest,
+      crouch,intel,clue:wayside.clue(cam),hot:pursuit>=55,locked:!!lock,leader:task.command?task.leader??0:-1,broken:task.broken,signalCut:!!task.noReinforce,warning:foes.filter(e=>e.hp&&e.warning).length,last:events.length-1,waiting:guide.waiting,route:guide.points(step,task.i),speaker:field.speaker?{...field.speaker}:null,airborne:leap.air,elevated:leap.active,mode,chapter,index,step,at,kills,boating:ford.active,elapsed,ammo:clip[weapon],stock,reload,yaw,pitch,cleared,taken,auto:looseRein,p:{...p},fps,ride,ads,bash,parry,navBlock,ready,near,arrived,interact,task:task.name,kind:task.kind,obj:task.obj,wave,meters:journey.traveled[at],dist:goalDist(),target:!!target,melee,aimed,timer,saved,found,loot,marks,safe,stamina,tripo:actors.tripoReady,
     leg,practice:range.active?range.result():null,shotCount,shotHits,cleanShots,braced,objects:signals.aim?[[!!signals.aim.hp,signals.aim.dist,signals.aim.clear]]:[],
     confirm,settle,foes:foes.map(e=>[e.hp,e.dist,e.clear,e.x,e.z,e.alarm,e.trigger,e.bash,e.order,e.approach,e.move,e.pathIn?.length||0,e.street?.opened||false])}},
    

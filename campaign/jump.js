@@ -55,12 +55,12 @@ function createGardenJump(nav,streets,sound){
     landAge=min(1,landAge+dt);
     stepOff=max(0,stepOff-dt);
   }
-  function step(p,dt,dir,speed,ride,automatic,boundary){
+  function step(p,dt,dir,speed,ride,boundary,free){
     if(dt<=0)return;
     const x0=p.x,z0=p.z;
-    const stride=air&&speed>.1&&!automatic?max(speed,ride?5.1:3.66):speed;
+    const stride=air&&speed>.1?max(speed,ride?5.1:3.66):speed;
     const dx=sin(dir)*stride,dz=-cos(dir)*stride;
-    if(launch||!air||automatic){
+    if(launch||!air){
       vx=dx;vz=dz;launch=false
     }else{
       // Let go mid-air to coast, steer to change the landing point.
@@ -81,7 +81,7 @@ function createGardenJump(nav,streets,sound){
       const x=p.x+h*vx,z=p.z+h*vz;
       // Re-test each component separately for sliding along posts and walls.
       function attempt(X,Z){
-        if(Z<boundary)return false;
+        if(Z<boundary||free&&!free(X,Z,next,ride,false))return false;
         const s=support(X,Z,max(next,p.y),ride);
         if(!s)return false;
         const Y=max(next,s.top);

@@ -1,6 +1,6 @@
 /* 西夹道。前方兵线拦路，绝不穿过联军；沿园中马道退入西侧值房院。
    独立舞台懒加载，原角色、任务、键位、剧情时钟和战斗数据不写入。 */
-function makeWestGate(T,a,{actors,layer,sound,wardrobe}){
+function makeWestGate(T,a,{actors,layer,sound,wardrobe,options={}}){
  const cam=a.cam,V=(...v)=>new T.Vector3(...v),{sin,cos,min,max,PI:pi}=Math;
  const cl=t=>max(0,min(1,t)),s=t=>{t=cl(t);return t*t*(3-2*t)};
  const view=(pos,to,fov)=>{
@@ -11,16 +11,31 @@ function makeWestGate(T,a,{actors,layer,sound,wardrobe}){
  };
  let stage,horse,rider,king,gun,soldiers,fx,cached=null,time=0;
  const day=i=>{if(a.day.id!==i){a.day.set(i);a.pool.reset()}}
+ let building;
  function stageSet(){
-  if(stage)return;
+  if(stage)return true;
+  building??=assemble();
+  if(!building.next().done)return false;
+  building=null;return true
+ }
+ function* assemble(){
   const g=new T.Group();g.name='大宫门 · 折马入西夹道';g.visible=false;
-  horse=X8A(0);rider=za({...rV(1,2),level:2});king=actors.emperor();gun=actors.gun();
+  horse=X8A(0);yield;
+  rider=za({...rV(1,2),level:2});yield;
+  king=actors.emperor();g.add(king.root);yield;
+  gun=actors.gun();
   gun.bind?.(rider.g);
-  g.add(horse.g,rider.g,king.root,gun.root);
+  g.add(horse.g,rider.g,gun.root);
   const seat=createPillionMount(T,a.nav,horse,rider,king,sound);seat.load(false,true);
+  yield;
   wardrobe?.(king,rider);
-  soldiers=line.map((_,k)=>actors.soldier(140+k));
-  for(let o of soldiers)g.add(o.root);
+  soldiers=[];
+  for(let k=0;k<line.length;k++){
+    if(k%4===0)yield;
+    const o=actors.soldier(140+k);
+    soldiers.push(o);g.add(o.root)
+  }
+  yield;
   g.add(createProps());fx=smog(g);stage=g;a.scene.add(g)
  }
  function restoreKey(key,value){
@@ -28,10 +43,12 @@ function makeWestGate(T,a,{actors,layer,sound,wardrobe}){
  }
  function start(){
    if(cached)stop();
-   stageSet();
+   while(!stageSet()){} // Replays need not have had a walk-up.
    cached={day:a.day.id,visibility:layer.visible,eye:cam.position.clone(),aim:cam.quaternion.clone(),up:cam.up.clone(),lens:cam.userData.lens,
      film:cam.userData.filmShadows,fov:cam.fov,near:cam.near,far:cam.far,zoom:cam.zoom};
-   day(1);stage.visible=true;layer.visible=false;
+   // Campaign keeps its predawn light. The independent gallery retains its own sun.
+   if(!a.top.sky.material.uniforms.riderGlow?.value.w)day(1);
+   stage.visible=true;layer.visible=false;
    cam.userData.filmShadows=true;cam.far=7500;cam.zoom=1;cam.near=.065;
    time=0;fx.clear();
    for(let i=-16;i<0;i++)actorsAt(i,1/24);
@@ -206,7 +223,8 @@ function smog(g){
      let t=(i-f)/24;
      if(!q||t<0||t>3.4){flash.visible=gas.visible=echo.visible=false;continue}
      let x=q.x-.75*t,y=q.y+t*.56,z=q.z-1.5*(1-Math.exp(-3.2*t)),w=cl(1-t/2.78);
-     puff(flash,q.x,q.y,q.z,1.65+.34*sin(i*3.45),cl(1-t/.165));
+     if(options.flash===0)flash.visible=false;
+     else puff(flash,q.x,q.y,q.z,1.65+.34*sin(i*3.45),cl(1-t/.165));
      puff(gas,x,y,z,.38+Math.sqrt(t)*(3.38+sin(k)*.62),.74*w**1.64,k+t*.74,.79);
      puff(echo,x-.56*t,y+.52*t,z+.22,1+Math.sqrt(t)*2.72,.41*w**1.22,k-t*.91)
    }
@@ -230,5 +248,5 @@ function smog(g){
   }
  }
 }
- return {start,stop,tick,get active(){return cached!==null},get seconds(){return time},get progress(){return time/9}}
+ return {start,stop,tick,prepare:stageSet,get objects(){return stage},get active(){return cached!==null},get seconds(){return time},get progress(){return time/9}}
 }

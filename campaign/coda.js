@@ -1,9 +1,10 @@
 // 片尾《点名》。所有镜头和特效只依赖片内时间，可整段快进、重播或中止。
-function makeCoda(T,engine,sound){
+function makeCoda(T,engine,sound,options={}){
  const {scene,cam,renderer,nav,day}=engine;
  const {sin,cos,min,max,PI}=Math, mix=(a,b,t)=>a+(b-a)*t, clamp=t=>min(1,max(0,t)),
    s=t=>{t=clamp(t);return t*t*(3-2*t)},v=(...a)=>new T.Vector3(...a);
  let root,dom,veil,words,cue,line,props,sets,base,script,next,skip,elapsed,shot,card,seed,wind,sun,hemi;
+ let horizon,register,linesOfNames,rollEnd,historyEnd,ruins,stage,report,readButton,reading;
  const stash=new Set(),use=item=>{stash.add(item);return item};
  function rand(){seed=Math.imul(seed,1664525)+1013904223|0;return (seed>>>0)/4294967296}
  function mesh(parent,geo,mat){
@@ -111,15 +112,18 @@ function makeCoda(T,engine,sound){
    }
  }
  // 同一张周期三维纹理存四种尺度的平滑噪声。每个采样点一次硬件三线性读取。
- function turbulence(){
+ function* turbulence(){
    const n=48,vol=new Uint8Array(n*n*n*4);
    for(let c=0;c<4;c++){
      const cells=4<<c,lattice=Float32Array.from({length:cells**3},()=>rand()*255);
      const at=(x,y,z)=>lattice[(x%cells)+cells*((y%cells)+cells*(z%cells))];
-     for(let z=0;z<n;z++)for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-       let X=x*cells/n,Y=y*cells/n,Z=z*cells/n,ix=X|0,iy=Y|0,iz=Z|0,tx=s(X-ix),ty=s(Y-iy),tz=s(Z-iz);
-       const sample=j=>mix(mix(at(ix,iy,j),at(ix+1,iy,j),tx),mix(at(ix,iy+1,j),at(ix+1,iy+1,j),tx),ty);
-       vol[c+4*(x+n*(y+n*z))]=mix(sample(iz),sample(iz+1),tz);
+     for(let z=0;z<n;z++){
+       if(z%8===0)yield;
+       for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+         let X=x*cells/n,Y=y*cells/n,Z=z*cells/n,ix=X|0,iy=Y|0,iz=Z|0,tx=s(X-ix),ty=s(Y-iy),tz=s(Z-iz);
+         const sample=j=>mix(mix(at(ix,iy,j),at(ix+1,iy,j),tx),mix(at(ix,iy+1,j),at(ix+1,iy+1,j),tx),ty);
+         vol[c+4*(x+n*(y+n*z))]=mix(sample(iz),sample(iz+1),tz)
+       }
      }
    }
    const field=use(new T.Data3DTexture(vol,n,n,n));
@@ -127,8 +131,8 @@ function makeCoda(T,engine,sound){
    field.magFilter=field.minFilter=T.LinearFilter;field.unpackAlignment=1;field.needsUpdate=true;return field
  }
  // 沿相机射线在每座殿宇的局部空间积分。火焰与烟气各有独立的风速和消光率。
- function effects(){
-   const field=turbulence(),clock={value:0},unit=new T.BoxGeometry(2,2,2),bloom=new T.SphereGeometry(1,16,10);
+ function effects(parent,field){
+   const clock={value:0},unit=new T.BoxGeometry(2,2,2),bloom=new T.SphereGeometry(1,16,10);
    const mobile=matchMedia('(pointer:coarse)').matches;
    wind=clock;
    const vert=`
@@ -257,7 +261,7 @@ function makeCoda(T,engine,sound){
      const sparks=mesh(parent,geo,mat);sparks.frustumCulled=false;sparks.renderOrder=19
    }
    function site(title,list){
-     const group=layer(root);group.name=title;group.visible=false;
+     const group=layer(parent);group.name=title;group.visible=false;
      function mount(geo,mat,x,y,z,w,h,d,order){
        const obj=mesh(group,geo,mat);obj.position.set(x,y,z);obj.scale.set(w,h,d);obj.renderOrder=order;return obj
      }
@@ -353,19 +357,40 @@ function makeCoda(T,engine,sound){
       text-shadow:0 2px 5px #0a0605,0 0 14px #090605,0 0 36px #000;opacity:0;white-space:pre-line}
     #roll-call-cinema .lines.centre{top:48%;bottom:auto;transform:translateY(-50%)}
     #roll-call-cinema .lines small{display:block;letter-spacing:.26em;color:#e3c49b;font:500 clamp(12px,1.21vw,18px)/1.5 "Songti SC","STSong","SimSun",serif;margin-bottom:.53em}
+    #roll-call-cinema .scroll{position:absolute;inset:13% 6% 12%;overflow:hidden;mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent);font-size:clamp(15px,1.7vw,26px);letter-spacing:.04em;line-height:1.8;text-wrap:balance}
+    #roll-call-cinema .scroll p{margin:.72em auto;max-width:33em}
+    #roll-call-cinema .scroll h3{font-size:1.03em;font-weight:400;letter-spacing:.45em;color:#e1bc85}
+    #roll-call-cinema .lines.centre{max-width:27em;margin:auto;line-height:1.89}
     #roll-call-cinema small:empty{display:none}
     #roll-call-cinema .skip-coda{position:absolute;right:max(14px,env(safe-area-inset-right));top:max(7px,env(safe-area-inset-top));
       border:0;outline-offset:0;background:#100d0a20;color:#f7ebd9cf;min-height:38px;min-width:72px;
       border-radius:4px;text-shadow:0 1px 4px #000;font:400 13px/1.4 "Songti SC",serif;
       cursor:pointer;letter-spacing:.16em;touch-action:manipulation;pointer-events:auto;z-index:1}
+    #roll-call-cinema .skip-coda.read-ledger{right:auto;left:max(14px,env(safe-area-inset-left));min-width:84px}
+    #roll-call-cinema .skip-coda.read-ledger[hidden]{display:none}
     #roll-call-cinema .skip-coda:hover,#roll-call-cinema .skip-coda:focus-visible{background:#0807079c;color:#fff7d9}
     @media(max-height:490px){#roll-call-cinema{font-size:16px;line-height:1.4}#roll-call-cinema .lines small{margin-bottom:.21em}}
     </style><div class="eclipse"></div><div class="lines" aria-live="polite"><small></small><span></span></div><button type="button" class="skip-coda" data-story-control aria-label="跳过片尾" title="跳过片尾（Esc）">跳过 〉</button>`;
    document.body.appendChild(dom);
    veil=dom.querySelector('.eclipse');words=dom.querySelector('.lines');cue=words.firstChild;line=words.lastChild;
+   register=document.createElement('div');register.className='scroll';register.hidden=true;
+   linesOfNames=document.createElement('div');register.append(linesOfNames);dom.append(register);
    const button=dom.querySelector('button');
    button.onpointerdown=e=>e.stopPropagation();
-   button.onclick=e=>{e.stopPropagation();if(skip)skip();else next=true}
+   button.onclick=e=>{e.stopPropagation();if(skip)skip();else next=true};
+   reading=false;
+   readButton=document.createElement('button');
+   readButton.type='button';readButton.className='skip-coda read-ledger';readButton.hidden=true;
+   readButton.setAttribute('data-story-control','');readButton.textContent='停下读';
+   readButton.title='暂停或继续亡者录（空格）';
+   readButton.onpointerdown=button.onpointerdown;
+   readButton.onclick=e=>{e.stopPropagation();toggleReading()};
+   dom.append(readButton)
+ }
+ function toggleReading(){
+   if(!root||stage!=='register'||readButton.hidden)return;
+   reading=!reading;readButton.textContent=reading?'接着读 〉':'停下读'
+
  }
  // 开始时间、结束时间、机位及焦点的起止坐标、垂直视角。台词之间特意空出无人应答的时间。
  const lenses=[
@@ -378,23 +403,75 @@ function makeCoda(T,engine,sound){
    [69,79,[1702,43,340],[1679,54,303],[1665,10,182],[1665,12,176],42,40],
    [79,95,[1568,101,792],[1530,235,988],[1443,15,525],[1423,17,466],42,48]
  ];
- function write({saved=0,loot=0,marks=0,found=0}){
-   script=[
-    [39,45.85,'一八六〇年十月十八日起','英军在圆明园大规模纵火。'],
-    [49.7,56.75,'史事　·　咸丰十年','英法联军入园前，咸丰已离京赴热河。'],
-    [59.5,68.37,'架空历史','顺子护驾、值房遗言与咸丰之死均为虚构。'],
-    [74.1,78.65,'','顺子。'],
-    [80.55,85.3,'','奴才在。'],
-    [89.15,94.52,'圆明三园','最后一骑',true]
-   ]
+ function write({pack=gardenRecord(),events=[]}){
+   const echoes=GardenMemory.echo(pack),dt=34.2/echoes.length;
+   script=echoes.map(([title,text],i)=>[39+i*dt,38.5+(i+1)*dt,title,text]);
+   script.push([74.1,78.65,'','顺子。'],[80.55,85.3,'','奴才在。']);
+   const title=document.createElement('h3');title.textContent='亡者录';linesOfNames.append(title);
+   const lines=GardenMemory.names(pack,events);
+   const inscription=lines.length?lines:['这一页还是空的。'];
+   for(const text of inscription){
+     const p=document.createElement('p');p.textContent=text;linesOfNames.append(p)
+   }
+   // Some accounts contain the last words as well as a gesture.
+   // Leave room to read the longer ones, especially on narrow screens.
+   rollEnd=89+Math.min(140,9.6+lines.reduce((t,line)=>t+Math.max(1.74,line.length/9),0));
+   let time=rollEnd+.6;
+   for(const [date,text] of GARDEN_HISTORY){
+     const duration=Math.max(5.2,text.length*.18+1.2);
+     script.push([time,time+duration,date,text,true]);time+=duration+.58
+   }
+   historyEnd=time+.6;
+   script.push([historyEnd+2,historyEnd+9,'今日　·　长春园西洋楼','大水法遗址意象'],
+     [historyEnd+11,historyEnd+16.8,'圆明三园','最后一骑',true]);
+   horizon=historyEnd+17;
+   report={echoes,lines,history:GARDEN_HISTORY.length,end:horizon,ruinsAt:historyEnd}
+ }
+ function epilogue(t){
+   const scroll=t<rollEnd;
+   if(stage!=='register'&&scroll){stage='register';register.hidden=false;words.style.opacity=0}
+   if(scroll){
+     const u=clamp((t-89)/(rollEnd-89));
+     readButton.hidden=!report.lines.length||t<90||t>rollEnd-1;
+     register.style.opacity=s(min(t-89,rollEnd-t));
+     // Read height on entry and resize only. A long page scrolls through the whole aperture.
+     const w=cam.aspect;
+     if(report.aspect!==w){
+       report.aspect=w;
+       report.travel=register.clientHeight;report.page=linesOfNames.scrollHeight||linesOfNames.clientHeight
+     }
+     const dist=report.travel*(.84-u*.63)-report.page*u;
+     linesOfNames.style.transform='translateY('+dist.toFixed(2)+'px)';
+     return
+   }
+   register.hidden=readButton.hidden=true;stage='history';
+   if(t>=historyEnd){
+     stage='ruins';
+     if(!ruins)ruins=makeGardenRuins(T,cam,renderer,use,rand,paper);
+     const u=s((t-historyEnd)/11);
+     ruins.move(u);veil.style.opacity=max(1-s((t-historyEnd)/1.6),s((t-historyEnd-8.5)/2.5))
+   }
+   plate(t)
  }
  function plate(t){
    const current=script.find(a=>t>=a[0]&&t<a[1]);
    if(!current){words.style.opacity=0;return}
    if(card!==current){
+     if(current[2]==='门外'&&!report.lines.length)sound?.play?.('beyondDoor',-.31,{back:.62});
      card=current;cue.textContent=current[2];line.textContent=current[3];words.classList.toggle('centre',!!current[4]);
    }
    words.style.opacity=s(min(t-current[0],current[1]-t)/.59)
+ }
+ // Keep the embers outside the scene until the last watch ends. A save
+ // already at the credits can finish the very same generator synchronously.
+ let noise=null,embers=null;
+ function prepare(){
+   if(embers)return embers;
+   if(!noise){seed=18601018;noise=turbulence()}
+   const part=noise.next();
+   if(!part.done)return null;
+   noise=null;embers=new T.Group();effects(embers,part.value);
+   return embers
  }
  function start(details={}){
    if(root)stop();
@@ -402,15 +479,21 @@ function makeCoda(T,engine,sound){
    const light=l=>l&&{color:l.color.clone(),ground:l.groundColor?.clone(),intensity:l.intensity};
    base={phase:day.id,sun:light(sun),hemi:light(hemi),fog:scene.fog?.color.clone(),
      position:cam.position.clone(),quaternion:cam.quaternion.clone(),fov:cam.fov,near:cam.near,zoom:cam.zoom};
-   next=false;skip=details.skip;elapsed=38;shot=-1;seed=18601018;
-   root=layer(scene);root.name='尾声 · 点名';
-   titles();write(details);propScene();effects();
+   stage='embers';next=false;skip=details.skip;elapsed=38;shot=-1;
+   while(!prepare()){}
+   root=embers;embers=null;root.name='尾声 · 点名';scene.add(root);
+   titles();write(details);
    tick(0)
  }
  const from=v(),to=v();
  function tick(dt){
    if(!root||next)return true;
-   const last=elapsed,t=elapsed=min(95,elapsed+max(0,dt));
+   const last=elapsed,t=elapsed=min(horizon,elapsed+(reading?0:max(0,dt)));
+   if(t>=horizon)return true;
+   if(t>=89){
+     if(last<89){veil.style.opacity=1;words.style.opacity=0;sound?.play?.('bell')}
+     epilogue(t);return false
+   }
    const ix=lenses.findIndex(a=>t<a[1]);
    if(ix<0){veil.style.opacity=1;words.style.opacity=0;return true}
    const [start,end,A,B,C,D,fov,endFov]=lenses[ix];
@@ -418,12 +501,13 @@ function makeCoda(T,engine,sound){
    if(ix!==shot){
      const phase=ix<3?1:4;
      if(day.id!==phase)day.set(phase);
-     props.visible=ix===1;
+     if(ix===1&&!props)propScene();
+     if(props)props.visible=ix===1;
      for(let i=0;i<sets.length;i++)sets[i].visible=(ix===i+3)||(ix===7&&i>=2)||(ix===6&&i===4);
      shot=ix;resetView()
    }
    if(t>=38){
-     const flicker=.095*sin(t*9.2)+.058*sin(t*17.4+.37)+.041*sin(t*6.1);
+     const flicker=options.flash===0?0:.095*sin(t*9.2)+.058*sin(t*17.4+.37)+.041*sin(t*6.1);
      if(sun){sun.color.setHex(0xff9453);sun.intensity=2.16+flicker}
      if(hemi){hemi.color.setHex(0xada0ab);hemi.groundColor.setHex(0xe26c39);hemi.intensity=1.06+flicker*.54}
      if(scene.fog)scene.fog.color.setHex(0x553337)
@@ -458,7 +542,14 @@ function makeCoda(T,engine,sound){
    if(base.fog&&scene.fog)scene.fog.color.copy(base.fog);
    cam.position.copy(base.position);cam.quaternion.copy(base.quaternion);cam.fov=base.fov;
    cam.zoom=base.zoom;cam.near=base.near;cam.updateProjectionMatrix();cam.updateMatrixWorld();resetView();
-   root=dom=veil=words=cue=line=props=sets=base=script=skip=card=wind=sun=hemi=null
+   root=dom=veil=words=cue=line=props=sets=base=script=skip=card=wind=sun=hemi=stage=report=ruins=register=linesOfNames=readButton=null
  }
- return {start,tick,stop}
+ return {start,prepare,tick,stop,toggleReading,get separate(){return !!ruins||stage==='register'||stage==='history'},
+   render(){
+     ruins?.render();
+     return !!ruins&&elapsed-historyEnd>=7.5
+   },
+   status(){return root?{stage,time:elapsed,date:card?.[2],words:card?.[3],entries:report.lines.length,
+     captions:report.history,imageTime:elapsed-historyEnd,echoes:report.echoes}:null}
+ }
 }

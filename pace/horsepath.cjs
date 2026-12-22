@@ -43,3 +43,72 @@ for(const fps of rates)for(const width of widths){
  maxTime=Math.max(maxTime,t);count++;
 }
 console.log(count+' fence approaches passed, slowest '+maxTime.toFixed(2)+' s');
+
+// The footprint and the saddle are within the usual stopping distance but
+// a short partition prevents direct access. Close the gap around the end.
+for(const fps of rates){
+  const dt=1/fps,horse={saddleY:1.36,g:{visible:true,parent:{visible:true}}},rider={g:{userData:{}}};
+  const p={x:0,y:0,z:0,dir:0},free=(x,z)=>Math.abs(x)>1.7||z>-.6||z<-.95;
+  const steed=make(T,{floor:()=>0,clear:free},{free},horse,rider,null,sound);
+  steed.restore(p,'mounted');
+  assert(steed.start(p,false,()=>{}));while(steed.motion)steed.animate(dt,p);
+  p.x=steed.horse.x;p.z=-1.52;
+  assert(!steed.near(p));steed.call();
+  let elapsed=0;
+  while(!steed.near(p)&&elapsed<4){
+    const {x,z}=steed.horse;
+    steed.follow(dt,p,false,false);
+    assert(free(steed.horse.x,steed.horse.z));
+    assert(Math.hypot(steed.horse.x-x,steed.horse.z-z)<=8.41*dt);
+    elapsed+=dt
+  }
+  assert(steed.near(p),'short partition '+fps)
+}
+console.log(rates.length+' close calls across a partition passed');
+
+// Turn back to aim down the same lane, with either side of an
+// archway obstructed. A moving horse must remain reachable afterwards.
+let attempts=0;
+for(const fps of rates)for(const wall of [0,-1,1]){
+ const p={x:0,y:0,z:0,dir:0,speed:0},dt=1/fps;
+ const horse={g:{visible:true,parent:{visible:true}}},rider={g:{userData:{}}};
+ const free=(x,z)=>wall*x<.7&&z<3.21;
+ const steed=make(T,{floor:()=>0,clear:free},{free},horse,rider,null,sound);
+ steed.restore(p,'follow');
+ const h=steed.horse;
+ const yaw=Math.atan2(h.x,-h.z);
+ const side=()=>Math.abs(h.x*Math.cos(yaw)+h.z*Math.sin(yaw));
+ assert.ok(steed.near(p)&&side()<.01);
+ const view={yaw,aim:true,quiet:true,busy:false};
+ const follow=()=>steed.follow(dt,p,false,true,false,1,view);
+ for(let i=0;i<fps;i++){
+   const x=h.x,z=h.z;follow();
+   assert.ok(free(h.x,h.z));
+   assert.ok(Math.hypot(h.x-x,h.z-z)<=dt*5.16)
+ }
+ assert.ok(side()>.7&&steed.near(p),[fps,wall,side()]);
+ steed.call();follow();assert.ok(steed.near(p));
+ assert.ok(steed.start(p,true,()=>{}));attempts++
+}
+console.log(attempts+' 次转身让路、避墙、唤回与上马通过');
+
+// Stop directly against the saddle at a single-file opening. There
+// is no lateral room here and no call, aim, or mount command.
+for(const fps of rates){
+ const p={x:0,y:0,z:0,dir:0,speed:0},h={g:{visible:true,parent:{visible:true}}};
+ const free=(x,z)=>Math.abs(x-p.x)<.42&&Math.abs(z-p.z)<4;
+
+ const nav={clear:free,floor:()=>0};
+ const steed=make(T,nav,{free},h,{g:{userData:{}}},null,sound);
+ const origin={x:0,y:0,z:0,dir:0,speed:0};steed.restore(origin,'follow');
+ const horse=steed.horse;
+ p.x=horse.x;p.z=horse.z-.37;
+ for(let n=0;n<fps*1.3;n++){
+   const x=horse.x,z=horse.z;
+   steed.follow(1/fps,p,false,true,false,1,{yaw:0});
+   assert.ok(free(horse.x,horse.z)&&horse.z>=p.z);
+   assert.ok(Math.hypot(horse.x-x,horse.z-z)<=5.16/fps)
+ }
+ assert(horse.z-p.z>1.37,'move away when the player is against the saddle '+fps)
+}
+console.log(rates.length+' narrow bridge retreats passed');

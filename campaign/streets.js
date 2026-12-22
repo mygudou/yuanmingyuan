@@ -203,7 +203,7 @@ function makeStreets(T,layer,nav,path){
     e.move=e.strafe=0;f.opened=true;
     return false;
   }
-  return {set,clear,free,reach,update,root,get frames(){return frames}};
+  return {set,clear,free,reach,update,root,place:o=>obstacles.push(o),get frames(){return frames}};
 }
 
 // 程序生成、离线可用的三套掩体。使用同一材质与图集，每处只提交一次绘制。
