@@ -132,7 +132,7 @@ if(process.env.LEVEL!=null){
  settings.difficulty=Number(process.env.LEVEL)
 }
 async function run(){
- const inputs=(process.env.INPUTS||["inputcheck","bearingcheck","guardcheck","sightcheck","fightcheck"].includes(mode))&&require("./inputs.cjs")(api,html);
+ const inputs=(process.env.INPUTS||["inputcheck","bearingcheck","guardcheck","sightcheck","fightcheck","courtcheck"].includes(mode))&&require("./inputs.cjs")(api,html);
  // A previous campaign unlocks chapter replay. Exercise the normal menu,
  // never write to live game state or feed the pilot a fabricated position.
  if(mode==='tourcheck')storage.set('threeGardens.rider.1860.solo.tour','1');
@@ -199,8 +199,8 @@ async function run(){
    if(failed)process.exitCode=1;
    return
  }
- if(['inputcheck','sightcheck','fightcheck'].includes(mode)){
-   const test={inputcheck:'practice',sightcheck:'sight',fightcheck:'fight'}[mode];
+ if(['inputcheck','sightcheck','fightcheck','courtcheck'].includes(mode)){
+   const test={inputcheck:'practice',sightcheck:'sight',fightcheck:'fight',courtcheck:'courtyard'}[mode];
    await require('./'+test+'.cjs')(engine,api);
    if(failed)process.exitCode=1;
    return

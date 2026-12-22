@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
   <a href="https://mygudou.github.io/yuanmingyuan/"><strong>▶ 在线试玩</strong></a>　／　<a href="https://github.com/mygudou/yuanmingyuan/releases/latest/download/Yuanmingyuan-1860.zip"><strong>下载离线版</strong></a>　／　<a href="docs/PLAY.md">操作指南</a>　／　<a href="campaign/README.md">分章攻略（含剧透）</a>
 </p>
 
-> 在线试玩和离线包均为 [v2.0.1](https://github.com/mygudou/yuanmingyuan/releases/tag/v2.0.1)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
+> 在线试玩和离线包均为 [v2.1.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v2.1.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
 
 咸丰十年，英法联军入园。你是御马厩当差的小太监顺子，十九岁。
 
@@ -31,7 +31,7 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 | 宫门前的一枪 | 东石桥的一声哨 |
 | --- | --- |
 | ![举枪瞄准水岸的号旗](docs/images/gunfight.jpg) | ![顺子在东石桥踩镫上马](docs/images/mount.jpg) |
-| 鸟枪只有一发。开枪会把人引来。你也可以把碎瓷掷到墙外，等哨兵转头，穿过侧门。 | 先解缰，再踩镫。你下马沿墙摸进去，枣红会跟来。隔得远了，吹一声哨，等它绕过路障来找你。 |
+| 鸟枪响了，换短铳补一枪。等硝烟散去，去捡地上的线膛枪。你也可以把碎瓷掷到墙外，等哨兵转头，穿过侧门。 | 先解缰，再踩镫。你下马沿墙摸进去，枣红会跟来。隔得远了，吹一声哨，等它绕过路障来找你。 |
 
 ## 有些时候，得忍住不开枪
 
@@ -64,15 +64,16 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 | 翻舆图、查看物件、下马停步包扎 | <kbd>Esc</kbd> 或 <kbd>M</kbd>　按提示用 <kbd>E</kbd>　按住 <kbd>E</kbd> 三秒 |
 | 掷碎瓷、放烟、藏身 | <kbd>J</kbd>　<kbd>G</kbd>　按住 <kbd>H</kbd> |
 | 举枪、屏息、射击、装填或中断 | 右键　按住 <kbd>F</kbd>　左键　<kbd>R</kbd> |
+| 长枪、近处缴枪或换短铳 | <kbd>1</kbd> 换长枪或缴枪　<kbd>2</kbd> 换短铳 |
 | 唤马或上下马、熟路松缰、伏低 | <kbd>X</kbd>　按住 <kbd>Q</kbd>　<kbd>C</kbd> |
 | 让身边的枣红出声、在岸边歇脚 | <kbd>N</kbd>　东湖门岸按 <kbd>U</kbd> |
 | 跪稳或搀扶、护住、转肩 | 按住 <kbd>E</kbd>　按住 <kbd>L</kbd>　护住时按 <kbd>A</kbd> 或 <kbd>D</kbd> |
 
-新战役回到宫门时，按住 E 捡起溃兵丢下的鸟枪。全程可以一枪不开。标准难度不会自动回血。迷路时按 K，让顺子认一认脚边的路。还可以翻舆图，也可以在设置中打开引路金线、小地图或安全路段自动行进。交火和潜行时要自己走。
+新战役回到宫门时，按住 E 捡起溃兵丢下的鸟枪。标准难度长短枪各装一发，另带十发备弹。步行靠近倒下的联军士兵，按 1 或点「拾枪」缴获线膛枪。再遇到弹包，走近就能补弹。全程也可以一枪不开。标准难度不会自动回血。迷路时按 K，让顺子认一认脚边的路。还可以翻舆图，也可以在设置中打开引路金线、小地图或安全路段自动行进。交火和潜行时要自己走。
 
 键盘和触屏都可以把「持续动作」改成「点按切换」，点一下保持，再点一次松手。开「声音字幕」能看见附近响动的来向，静音也能用。字幕字号、镜头晃动、闪光、耳鸣和顺子的心里话都能调。设备吃力时，把「画面精度」调为「低配 · 流畅」。更多键鼠与触屏用法见[操作指南](docs/PLAY.md)。
 
-赶路时漏听了话，可暂停到「行程」翻看「方才的话」。完成任务阶段后自动存档。暂停或回战役首页，打开「设置」可导出最近路标。若看到「仅在本页」，务必在关页前导出。第 5 版能读第 2 至 4 版，保留进度，按新规则分配弹药和同伴状态。
+赶路时漏听了话，可暂停到「行程」翻看「方才的话」。完成任务阶段后自动存档。暂停或回战役首页，打开「设置」可导出最近路标。若看到「仅在本页」，务必在关页前导出。第 6 版能读第 2 至 5 版。旧档可以接着走，第 5 版已有的弹药、伤势与同伴状态都会保留。
 
 <div align="center">
   <a href="https://mygudou.github.io/yuanmingyuan/"><img src="docs/images/cover.jpg" width="100%" alt="圆明三园 · 最后一骑。都说皇上去了热河。可他的马，怎么还拴在桥头？"></a>

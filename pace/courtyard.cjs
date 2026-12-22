@@ -1,0 +1,88 @@
+'use strict';
+// A pressure test, not a model of human aim. While the player walks in
+// the open the soldiers react normally. The camera follows a visible
+// man for a fixed time; if he has taken cover we fire anyway. No retries,
+// teleport, damage injection, steering around obstacles or infinite ammo.
+const assert=require('node:assert/strict');
+module.exports=function courtyard({story,inputDevice,cam}){
+ const {press,look}=inputDevice;
+ const state=()=>story.status(),field=()=>story.encounter(),dt=.04;
+ const tap=key=>{press(key,true);press(key,false)};
+ const play=()=>story.mode==='play';
+ function run(seconds,until=()=>false){
+   for(let i=0;i<seconds/dt-1e-6&&!until();i++)story.advance(dt)
+ }
+ const stay=seconds=>run(seconds,()=>!play());
+ function approach(close){
+   inputDevice.release();story.actions.quit();
+   story.actions.start();story.actions.next();
+   run(20,play);
+   press('KeyE',true);run(6,()=>!state().moment);press('KeyE',false);stay(.2);
+   assert.equal(state().index,0);
+   assert.equal(state().ammo,1);
+   assert(!state().kit.improved);
+   press('KeyW',true);stay(1.7);tap('KeyC');
+   run(6,()=>state().dist<42);tap('KeyC');
+   run(10,()=>state().dist<close);press('KeyW',false);
+   assert(play()&&state().dist<close,'Did not reach courtyard')
+ }
+ function shoot(seconds,pistol){
+   if(!play())return;
+   const man=field().soldiers.find(o=>o.hp&&o.visible&&o.seen&&!o.leaving);
+   if(!man)return;
+   press('Aim',true);
+   for(let i=0;i<seconds/dt-1e-6&&play();i++){
+     const e=field().soldiers.find(o=>o.id===man.id);
+     if(!e)break;
+     const screen=cam.position.clone().set(e.x,e.y+(e.reload?.98:1.19),e.z).project(cam);
+     const k=Math.tan(cam.fov*Math.PI/360),scale=1-state().ads*(pistol?.49:.63);
+     const bounded=x=>Math.min(85,Math.max(-85,x));
+     look(bounded(Math.atan(screen.x*k*cam.aspect)/(.00255*scale)),
+          bounded((Math.atan(.1*k)-Math.atan(screen.y*k))/(.00226*scale)));
+     story.advance(dt)
+   }
+   if(play()){tap('Fire');stay(dt)}
+   press('Aim',false)
+ }
+ function cross(d){
+   press('KeyW',true);
+   for(let i=0;i<375&&play()&&field().withinReach==null;i++){
+     const s=state(),yaw=Math.atan2(d.x-s.p.x,s.p.z-d.z)-s.yaw;
+     look(Math.atan2(Math.sin(yaw),Math.cos(yaw))/.00255,0);
+     story.advance(dt)
+   }
+   press('KeyW',false)
+ }
+ function test(delay,close,wait){
+   approach(close);
+   stay(wait);shoot(delay,false);stay(.67);
+   if(play()){tap('Digit2');stay(.51);shoot(delay,true);stay(1.15)}
+   const drop=field().drops[0];
+   if(drop&&play()){
+     cross(drop);stay(Math.min(delay,.9));
+     if(play()){tap('Digit1');stay(.5);shoot(Math.min(1.65,delay),false);stay(1.2)}
+   }
+   const {p,kit,shotCount,shotHits}=state();
+   assert(shotHits<=shotCount);
+   return {shots:shotCount,hits:shotHits,gun:+kit.improved,down:+!p.hp,low:+(p.hp<=4),hp:p.hp}
+ }
+ const data=[];
+ for(const delay of [.5,.85,1.2,1.6,2,2.6,3.2]){
+   const rows=[];
+   for(const [close,wait] of [[28,0],[28,1],[25,2],[24,3],[32,1],[31,3]]){
+     const row=test(delay,close,wait);rows.push(row);data.push(row)
+   }
+   console.log(delay,'秒瞄准',rows.map(r=>r.hits+'/'+r.shots+' '+(r.gun?'缴获':'未取')+' HP'+r.hp).join(' | '))
+ }
+ const sum=(key,rows=data)=>rows.reduce((n,r)=>n+r[key],0);
+ const slow=data.slice(24);
+ console.log('宫门直行',data.length,'次，开枪',sum('shots'),'命中',sum('hits'),'缴枪',sum('gun'),
+   '倒下',sum('down'),'末段体力中位数',data.map(r=>r.hp).sort((a,b)=>a-b)[21],
+   '慢瞄试跑',slow.length,'次，重伤或倒下',sum('low',slow),'次');
+ // The very slow group gets time to learn even without using smoke.
+ // Standing in the open under fire should still be dangerous.
+ assert.equal(data.length,42);
+ assert(sum('gun')>=32&&sum('gun',slow)>=11,'too few chances to take a rifle');
+ assert(sum('low',slow)<=6&&sum('down')<=4,'new player under excessive fire');
+ assert(data.some(r=>r.hp<=36),'no return fire')
+};
