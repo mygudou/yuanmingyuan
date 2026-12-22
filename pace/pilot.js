@@ -345,6 +345,10 @@ for(;ticks<1000000;){
  }
  const task=s.index+':'+(s.leg||0);
  if((mode==='resume'||tactics)&&task!==lastTask&&(s.leg||lastTask===s.index+':1')){
+  // Pause, return to the menu and re-enter all happen between two
+  // frames here. Lift the input device before leaving the field. The
+  // game clears its keys on pause, even if context() hasn't seen it yet.
+  act.release?.();
   tap('Escape');
   if(state().mode!=='pause'){stop(s,'pause not entered');break}
   act.quit();act.continue();act.next();

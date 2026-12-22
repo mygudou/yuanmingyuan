@@ -13,7 +13,7 @@ module.exports=function fight({story,cam,inputDevice:keys,scene},{document,inner
    if(pad&&code==='Digit2'){by('Switch').click();return}
    press(code,true);press(code,false)
  };
- let active=false,previous,steps=0,returning=0,changes=0,planted=0,noticed=0;
+ let active=false,previous,steps=0,returning=0,changes=0,planted=0,noticed=0,returnedFire=0;
  const step=()=>{
    story.advance(.04);
    const s=state();if(pad)pad.context(s);if(!active)return s;
@@ -22,6 +22,7 @@ module.exports=function fight({story,cam,inputDevice:keys,scene},{document,inner
      const a=previous?.find(p=>p.id===o.id);
      if(!o.hp||!o.visible||!a?.visible||a.leaving!==o.leaving)continue;
      const dx=o.x-a.x,dz=o.z-a.z,d=Math.hypot(dx,dz);
+     if(o.shot===1&&a.shot!==1)returnedFire++;
      if(o.aiming||o.shot===1){
        assert(d<.0001,'firing on the move');planted++
      }
@@ -126,16 +127,46 @@ module.exports=function fight({story,cam,inputDevice:keys,scene},{document,inner
  assert(changes&&planted&&steps>35);
  console.log('宫门实战 · 鸟枪、短铳、缴来的线膛枪各命中一次，换枪后备弹',taken.stock,'，经过第二只弹包后膛内',found.ammo,'备弹',found.stock,'，体力',found.p.hp);
  console.log('卫兵移动',steps,'帧，出掩体',changes,'帧，举枪或开火时站稳',planted,'帧，未见横移');
+ // Keep the captured gun when the player continues from a checkpoint.
+ if(!pad){
+   if(!state().crouch)tap('KeyC');
+   if(!state().smoke)tap('KeyG');
+   run(20,()=>state().cleared||state().mode!=='play');
+   assert(state().cleared&&state().mode==='play');
+   for(let i=0;i<360&&!state().index;i++){
+     const s=state(),dest=s.speaker||{x:s.route[0][0],z:s.route[0][1]};
+     if(!s.ready&&!s.arrived){
+       const dir=Math.atan2(dest.x-s.p.x,s.p.z-dest.z)-s.yaw;
+       look(Math.atan2(Math.sin(dir),Math.cos(dir))/.00255,0)
+     }
+     press('KeyW',!s.ready&&!s.arrived);
+     press('KeyE',s.ready&&!s.arrived);step()
+   }
+   press('KeyW',false);press('KeyE',false);
+   const later=state();
+   assert.equal(later.index,1,JSON.stringify([later.mode,later.dist,later.p,later.speaker]));
+   const inventory=s=>[s.index,s.kit.improved,s.ammo,s.stock,s.kit.salvaged,s.kit.shots,s.kills];
+   assert(later.kit.improved&&later.kit.salvaged>=9);
+   tap('Escape');story.actions.quit();active=false;
+   story.actions.continue();story.actions.next();run(.16);
+   assert.deepEqual(inventory(state()),inventory(later));
+   assert.equal(front().drops.length,0);
+   console.log('缴枪后交接侍卫，再读东朝房路标，线膛枪、枪膛、备弹与击倒记录均保留')
+ }
  tap('Escape');story.actions.quit();start();arrive();
+ // Count fire and cover on the new run only. Outgoing volleys are
+ // staggered in the first courtyard. A miss is still a real discharge.
+ returning=0;returnedFire=0;
  const before=state().p.hp;
- run(24,()=>state().p.hp<before&&returning>10);
+ run(55,()=>returnedFire>=2&&state().p.hp<before&&returning>10);
+ assert(returnedFire>=2,'sentries did not return fire');
  assert(returning>8,'sentry never took cover');
  assert.equal(front().drops.length,0);
  assert(!state().kit.improved);
- assert(state().p.hp<before&&state().p.hp>0);
+ assert(state().p.hp<before&&state().p.hp>0,JSON.stringify({before,hp:state().p.hp,returnedFire,returning,dist:state().dist,cleared:state().cleared}));
  if(pad){
     const stats=pad.stats();assert.equal(stats.down,stats.up);assert.deepEqual(stats.unavailable,{});
     console.log('触屏实战 · 手势',stats.down,'次，瞄准',stats.eyes,'次')
  }
- console.log('重新开局恢复配给，敌军退回木障',returning,'帧，未凭空掉落物品')
+ console.log('重新开局恢复配给，敌军开火',returnedFire,'次，退回木障',returning,'帧，未凭空掉落物品')
 }

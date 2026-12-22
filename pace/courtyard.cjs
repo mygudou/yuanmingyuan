@@ -75,9 +75,9 @@ module.exports=function courtyard({story,inputDevice,cam}){
    console.log(delay,'秒瞄准',rows.map(r=>r.hits+'/'+r.shots+' '+(r.gun?'缴获':'未取')+' HP'+r.hp).join(' | '))
  }
  const sum=(key,rows=data)=>rows.reduce((n,r)=>n+r[key],0);
- const slow=data.slice(24);
+ const slow=data.slice(24),hp=data.map(r=>r.hp).sort((a,b)=>a-b);
  console.log('宫门直行',data.length,'次，开枪',sum('shots'),'命中',sum('hits'),'缴枪',sum('gun'),
-   '倒下',sum('down'),'末段体力中位数',data.map(r=>r.hp).sort((a,b)=>a-b)[21],
+   '倒下',sum('down'),'末段体力中位数',(hp[20]+hp[21])/2,
    '慢瞄试跑',slow.length,'次，重伤或倒下',sum('low',slow),'次');
  // The very slow group gets time to learn even without using smoke.
  // Standing in the open under fire should still be dangerous.

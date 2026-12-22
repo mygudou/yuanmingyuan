@@ -201,7 +201,13 @@ async function run(){
  }
  if(['inputcheck','sightcheck','fightcheck','courtcheck'].includes(mode)){
    const test={inputcheck:'practice',sightcheck:'sight',fightcheck:'fight',courtcheck:'courtyard'}[mode];
-   await require('./'+test+'.cjs')(engine,api);
+   // The player can pause before lifting the second weapon. Fix the
+   // sequence of enemy volleys so a change to the rules can be compared
+   // against the same inputs. Use SEED to test a different sequence.
+   const ordinary=Math.random;
+   let seed=settings.random;
+   if(mode==='fightcheck'||mode==='courtcheck')Math.random=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
+   try{await require('./'+test+'.cjs')(engine,api)}finally{Math.random=ordinary}
    if(failed)process.exitCode=1;
    return
  }

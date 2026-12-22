@@ -85,6 +85,20 @@ function makeGardenPost(task){
  const {cos,max,min,atan2}=Math;
  const g={site,open:false,nearby:false,reach:false,parley:false,actor:null,opening:'',scare:0,
    choice:0,reply:'',wait:0,misses:0,show:0,wrap:0,cycle:0,mask:0,echo:6,still:false};
+ // The wounded man at the flowerbed needs a bandage. If the player
+ // stops with the gun lowered, let him look up instead of walking into
+ // the player, becoming alarmed and abandoning his own hand forever.
+ // A recent shot, a bayonet attack or a different troop still matters.
+ function listens(e,dt,{safe,bow,still}){
+   if(task.id!==169||!e||e!==g.actor)return false;
+   if(!g.nearby||e.dist>3.4||!e.clear||!safe||!still||e.stun||e.bash||e.fire||
+      e.reload||e.traumaAt!=null||g.scare||e.pathIn?.length){
+     g.quiet=0;g.listening=false;return false
+   }
+   g.quiet=(g.quiet||0)+dt;
+   g.listening=!!g.choice||!e.alarm||g.quiet>=(bow?.23:.85);
+   return g.listening
+ }
  function tick(dt,s){
    const {p,clock,foes,d,near,work,bow,armed,ride}=s;
    const e=foes.find(o=>o.hp&&!o.reserveMan);
@@ -121,7 +135,7 @@ function makeGardenPost(task){
      // the end of the walk. He can still hear the paper at arm's length.
      opportunity=cos(angle)<-.61&&e.dist>2.15&&calm;
    }else if(task.id===169){
-     const treating=calm&&g.nearby&&!g.scare&&!diverted&&e.dist>1.54&&e.dist<14;
+     const treating=calm&&g.nearby&&!g.scare&&!diverted&&(e.dist>1.54||g.listening)&&e.dist<14;
      if(!treating||e.searchTime>clock)g.cycle=0;
      else if(!g.show)g.cycle=(g.cycle+dt)%7.8;
      g.wrap=max(0,min(1,(g.cycle-1.96)*1.87,(5.74-g.cycle)*1.5));
@@ -205,7 +219,7 @@ function makeGardenPost(task){
  posture.contact=(side,wrist)=>{
    if(side>0&&task.id===169&&g.choice===1&&g.wait>.69)g.dress?.(posture.body,wrist,min(1,(g.wait-.69)*3.3))
  };
- return Object.assign(g,{tick,offer,hint,posture,whinny})
+ return Object.assign(g,{tick,listens,offer,hint,posture,whinny})
 }
 
 // These are audible events, never enemy markers. Keep the bearing at

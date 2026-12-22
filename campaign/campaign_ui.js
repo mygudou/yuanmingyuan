@@ -150,7 +150,7 @@ function makeStoryUI(actions, config = {}) {
           <span id="stBrawlKeys" hidden><kbd>右键</kbd> 格挡　<kbd>B</kbd> 枪托　<kbd>Z</kbd> 闪避</span>
           　<kbd>Esc</kbd> 舆图
         </div>
-        <div id="stAmmo"><div class="stCaption"><span id="stLoad"></span><b id="stRounds"></b><span id="stMax">/ 1</span><span id="stReserve"></span></div><div id="stPips"><i id="stChamber"></i></div></div>
+        <div id="stAmmo"><div class="stCaption"><span id="stLoad"></span><b id="stRounds"></b><span id="stMax">发</span><span id="stReserve"></span></div><div id="stPips"><i id="stChamber"></i></div></div>
       </div>
       <div id="stTouch" data-story-control>
         <div id="stStick" aria-label="移动摇杆">
@@ -2158,7 +2158,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     if(el('Prompt').style.getPropertyValue('--done')!==progress) el('Prompt').style.setProperty('--done',progress);
     dataText('Progress',d.progress);
     dataText('Allies',d.practice?('十五靶　·　靶心 '+d.practice.red+'　·　开火 '+d.practice.shots+(d.practice.used?'　辅助':'')):d.allies);
-    dataText('Reserve',d.reserve==null?'':'药子 '+(d.reserve<0?'∞':d.reserve)+(d.cloth!=null?' · 布 '+d.cloth:''));
+    dataText('Reserve',d.reserve==null?'':'备弹 '+(d.reserve<0?'∞':d.reserve)+(d.cloth!=null?' · 布 '+d.cloth:''));
     const timerActive = Number.isFinite(d.timer)&&d.timer>=0;
     const busy=d.catching||d.guarding||d.mountKey==='候';
     el('Assist').hidden=!!busy;
@@ -2212,7 +2212,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     el('Track').classList.toggle('loading',reload);
     if(reload)el('Pips').style.setProperty('--empty',Math.ceil(100-d.reload*100)+'%');
     const reloadHint=d.reserve===0?'':root.classList.contains('touch')?'点装填':'R 装填';
-    const waiting=d.boating||busy?'':reload?('一二三四'[Math.min(3,Math.floor(d.reload*4))]+' · '+d.loadStep):
+    const waiting=d.boating||busy||d.canTake&&!reload?'':reload?('一二三四'[Math.min(3,Math.floor(d.reload*4))]+' · '+d.loadStep):
       d.loadStop?d.loadStop+' · 装填中断':d.ammo===0?[d.swap,reloadHint].filter(Boolean).join('　')||'无药子':'';
     const name=d.aimDevice||d.sightName;
     const distance=(d.ads>.63&&d.aimRange>0&&d.sightTime-d.sightShot>.24)?

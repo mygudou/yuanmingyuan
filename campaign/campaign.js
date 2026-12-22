@@ -844,8 +844,14 @@ function createCampaign(T,engine,modelBytes,map){
    if(!activeCombat&&crouch&&!veil.pose&&!ready&&foes.some(e=>e.hp&&e.notice>.23&&e.clear&&!e.alarm))
      return mobile?'他看过来了　·　停步或投瓷片':'他看过来了　·　停步或按 J 引开';
    if(task.id===0&&!task.flanked&&p.z>1224)return '中门突入　·　左右小门可绕行';
-   if(!task.id&&!shotCount&&p.z<=1224&&!cleared&&!melee&&!threat)
-     return mobile?'持长枪的是联军　·　点「瞄准」或蹲伏绕过':'持长枪的是联军　·　右键瞄准，左键开火';
+   if(!task.id&&!shotCount&&p.z<=1224&&!cleared&&!melee&&!threat){
+     if(ads>.55)return target?.unit?(mobile?'瞄准了　·　点「射击」':'瞄准了　·　左键开火'):'对准联军衣襟';
+     return mobile?'持长枪的是联军　·　瞄准或蹲伏绕过':'持长枪的是联军　·　右键瞄准，左键开火'
+   }
+   if(!task.id&&!ride&&!pack.improved&&!ready&&!threat&&!melee&&!reload&&ads<.24&&
+      !foes.some(e=>e.warning>0&&e.hp)&&salvage.nearest(p,43,false)){
+     return mobile?'地上有线膛枪　·　靠近点「拾枪」':'地上有线膛枪　·　靠近按 1 缴枪'
+   }
    if(task.id===0&&activeCombat&&task.holdTime<6)return pack.smokeWait?'避开枪口　·　躲到木障后边':mobile?'左右移步避枪　·　可借烟幕脱身':'G 放烟掩护　·　趁他装填向前走';
    if(pursuit>=55&&!activeCombat)return pack.smokeWait?'追兵来了　·　别停留':'动静招来了追兵　·　快走或放烟';
    if(!leg&&task.device==='flag'&&signals.aim?.hp&&signals.aim.dist<62&&signals.aim.clear&&!wave&&!cleared&&!ready&&!task.noReinforce)return '打落旗扣，截断增援';
@@ -857,7 +863,8 @@ function createCampaign(T,engine,modelBytes,map){
    if(activeCombat&&!aimed)return fallback;
    if(!cleared&&!task.rush&&!task.holdFor&&!activeCombat)return ride?'放缓步子，收枪过哨':'C 低头收枪　·　不惊动守兵也能过';
 
-   if(task.holdFor&&!cleared&&!task.underWay)return '靠近'+(task.id===0?'前院':'阵地')+'　·　低头等待换岗';
+   if(task.holdFor&&!cleared&&!task.underWay)return task.id===0?
+     (shotCount?'趁敌人装填，进前院找木障':'靠近前院　·　贴墙可绕侧门'):'靠近阵地　·　低头等待换岗';
    if(task.obj==='bell'&&!task.rung&&!task.flow&&goalDist()<39&&!activeCombat&&!ready)
       return '瞄准铜钟开火　·　也可近前敲响';
    if(task.id===4&&cleared)return '靠近马桩，解下枣红';
@@ -2782,6 +2789,18 @@ function wardrobe(king,rider){
        const crossingLamp=options.difficulty===2&&!ride&&crouch&&p.speed>1.2&&e.dist<5.7&&
          light>.31&&abs(facing)<.63&&e.role!=='looting'&&!(e.drawnTo>clock)&&!vfx.blocked(p,e);
        const cautious=unarmed()&&!loud&&!crossingLamp;
+       if(task.id===169&&task.watch?.listens(e,dt,{
+         safe:cautious&&!ride&&crouch&&(!veil.pose||veil.pose==='bow')&&!(e.drawnTo>clock),
+         bow:veil.pose==='bow',still:p.speed<.21
+       })){
+         e.alarm=false;e.alertUntil=e.searchTime=e.identifyUntil=0;
+         e.move=e.strafe=0;e.bound=e.search=null;e.notice=0;
+         lowerGun(e);
+         const g=task.watch;
+         GardenPatrol.face(e,atan2(p.x-e.x,p.z-e.z)+(1-g.show)*.43,dt,3.8);
+         e.cover=.67*g.wrap*(1-g.show);
+         continue
+       }
        const reveal=!cautious||watching;
        const turning=e.drawnTo>clock&&cautious;
        const suspicious=GardenPatrol.notice(e,dt,{
@@ -3706,7 +3725,7 @@ function wardrobe(king,rider){
      sightName:target?.unit&&options.difficulty!==2?(target.idx%3===1?'法军':'英军')+' · '+GardenPatrol.activity(target,clock):'',sightTime:clock,sightShot:firedAt,blocked:triggerBlocked(),sightSpeed:p.speed/speed(),
      binding:!!bandage||crossingWatch.assisting?.job==='shelf',feeding:bond.action==='bean'||bond.action==='drink',catching:ride&&taken&&royal.sliding,guarding:handsFull(),holstered:!!passage.visit?.pulling||handsFull()||!!bond.action||!!steed.motion||pickup>0||!gliding()&&(arrived||interact>0)||(inspecting()&&!held('Fire')&&!held('Aim'))||(ready&&['rally','royal'].includes(task.obj)),
      nearby:foes.some(e=>e.hp>0&&e.approach!=='waiting'),hp:p.hp,ammo:clip[weapon],reload:progress(),loadStop:loadUntil>clock?loadStop:'',escort:taken,
-     swap:otherLoaded()?swapHint():'',
+     swap:otherLoaded()?swapHint():'',canTake:!!fallenGun&&!threat&&!ready&&!offerBandage(),
      objective:goal,reading:roadReading(road),noise:ear.read(clock),mini:aids.mini,line:aids.line,access:!!options.access,conceal:veil.pose,breath:veil.age,prompt:actionTip(prompt,fallenGun),loadStep:loadStep(),improved:pack.improved,cloth:pack.cloth,shield,shieldRest,distance,angle,road,auto:looseRein,aim:!!target,use:!!(task.watch?.reach&&!cleared)||kneeling||carrying()||ready&&!arrived||offerBandage()||!!careHint,focus:aimed,ads,dodge,timer,melee,parry:parry>.42,smoke:pack.smokeWait,goal:task.name,near,hiddenShot:!options.aid,
      stool:kneeling&&!!atFlank,interaction:interactionWords(),interactionProgress:kneeling?royal.mountProgress:royal.care?royal.care/(safe<70&&pack.cloth?3:2.45):bond.action?bond.progress:bandage?bandage/3:interact,
      allies:taken?(pursuit>=55?'追兵迫近 · ':'')+(royal.faint?'接住他':safe<70?'衣背带伤':ride?'同骑':'搀扶'):task.obj==='royal'&&task.performed?'接驾':'寻驾'})

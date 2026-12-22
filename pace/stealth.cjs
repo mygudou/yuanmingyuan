@@ -234,6 +234,24 @@ for(const dt of [.016,.04,.078]){
  kit.cloth=2;post.offer(1,kit);post.offer(1,kit);post.offer(2,kit);
  assert(post.choice===1&&kit.cloth===1&&kit.silver===2)
 }
+for(const dt of [.016,.04,.078]){
+ const {post,e,advance}=inspection(169);
+ e.dist=1.18;e.alarm=true;advance(dt);
+ const quiet={safe:true,bow:false,still:true};
+ // In a real run a patrol came within 1.18 m and never tended his hand.
+ for(let i=0;i<.63/dt;i++)assert(!post.listens(e,dt,quiet));
+ assert(!post.listens(e,dt,{...quiet,safe:false}));
+ assert(!post.listens(e,dt,{...quiet,still:false}));
+ assert(!post.listens({...e,reserveMan:true},dt,quiet));
+ for(let t=0;t<3.9;t+=dt){
+   if(post.listens(e,dt,quiet))e.alarm=false;
+   advance(dt)
+ }
+ assert(post.open&&post.parley&&post.still);
+ assert(!post.listens(e,dt,{...quiet,safe:false}));
+ e.alarm=true;advance(dt);assert(!post.open);
+ console.log('南花坛近身放下武器后能裹手、交涉，重新举枪会中断',dt)
+}
 for(const id of [31,43,60,134,169]){
  const {post,e,input,advance}=inspection(id);
  input.foes.push({...e,reserveMan:true,idx:1});advance();
