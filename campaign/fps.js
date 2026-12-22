@@ -1313,7 +1313,8 @@ function makeEscortFPS(T,field,options={}){
       emberPos.needsUpdate=emberTint.needsUpdate=true
     }
   }
-  function render(renderer,{dt=.016,time=0,move=0,ride=false,duck=0,weapon="rifle",aim=0,pitch=0,fire=0,reload=0,dodge=0,bash=0,parry=0,elapsedShot,confirm=0,improved=false,escort=null,beg=null,holster=false,folio=null,watching=false,lowered=false,wall=null,present=null}={}){
+  const baseIron=V(),movedIron=V();
+  function render(renderer,{frontSight=null,dt=.016,time=0,move=0,ride=false,duck=0,weapon="rifle",aim=0,pitch=0,fire=0,reload=0,dodge=0,bash=0,parry=0,elapsedShot,confirm=0,improved=false,escort=null,beg=null,holster=false,folio=null,watching=false,lowered=false,wall=null,present=null}={}){
     const gun=weapon==="pistol"?pistol:improved?fieldGun():rifle;
     if(gun.pistol)improved=false;
     if(previous&&previous!==gun)draw=0;
@@ -1325,6 +1326,14 @@ function makeEscortFPS(T,field,options={}){
     const load=windowed(reload,0,.19,.8,1),ready=1-load;
     const S=smooth(aim)*ready,free=1-S,walk=sin(time*(ride?9.1:7.8)),k=move*(ride?1.23:1);
     eye.fov=54+slim*16+3*S;eye.updateProjectionMatrix();
+    // Rotate the wrists, sights and stock together about the eye.
+    // Convert the displacement with this lens, not the field lens.
+    if(frontSight&&(frontSight.x||frontSight.y)&&!holster){
+       const f=eye.projectionMatrix.elements;
+       baseIron.set(0,.1/f[5],-1).normalize();
+       movedIron.set(frontSight.x/f[0],(.1+frontSight.y)/f[5],-1).normalize();
+       actor.quaternion.setFromUnitVectors(baseIron,movedIron)
+    }else actor.quaternion.identity();
     const sway=options.bob===0?0:(.0044*sin(time*1.98)+.016*k*walk)*(1-S);
     const bob=options.bob===0?0:(.003*sin(time*1.79)+.012*k*cos(time*(ride?9.1:15.6)))*(1-S);
     const rise=1-smooth(wall??present??draw);

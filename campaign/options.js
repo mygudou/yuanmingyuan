@@ -1,9 +1,10 @@
 function makePreferences(key){
- const defaults={difficulty:1,slowAim:1,toggle:0,subtitles:0,captions:0,flash:1,narration:0,inner:1,sensitivity:1,bob:1,aid:0,assist:0,line:0,access:0,mini:0,fx:1,sound:1,ring:1,photo:0,pace:1,vis:1};
+ const defaults={difficulty:1,slowAim:1,steadyAim:1,toggle:0,subtitles:0,captions:0,flash:1,narration:0,inner:1,sensitivity:1,bob:1,aid:0,assist:0,line:0,access:0,mini:0,fx:1,sound:1,ring:1,photo:0,pace:1,vis:1};
  let values={...defaults};
  const cfg={
    difficulty:['交战强度','低','标准','险境'],
    slowAim:['瞄准时放慢时间','关','推荐','仅屏息时','举枪时'],
+   steadyAim:['稳枪微调','关','推荐','仅按屏息时','每次举枪'],
    toggle:['持续动作','按住','点按切换'],subtitles:['字幕字号','标准','大','特大'],captions:['声音字幕','关','开'],
    flash:['枪火与受伤闪光','关','开'],sensitivity:['转向灵敏度','低','标准','高'],bob:['镜头晃动','关','开'],aid:['敌军标记','关','开'],assist:['无障碍 · 轻微吸附','关','开'],
    access:['无障碍 · 安全路段自动行进','关','开'],line:['引路金线','关','开'],mini:['小地图','关','开'],
@@ -49,31 +50,31 @@ function makePreferences(key){
  }
  function stop(){readingQuestion=null;if(values.narration&&vm&&(vm.speaking||vm.pending))vm.cancel()}
  function options(parent,onChange){
+   const buttons=new Map(),restricted=new Set(['assist','mini','aid','line','slowAim','steadyAim']);
+   function refresh(name){
+      const button=buttons.get(name);
+      if(!button)return;
+      button.disabled=values.difficulty===2&&restricted.has(name);
+      // The hard rule changes availability, not how the player set
+      // either of the two independent steadiness controls.
+      const row=cfg[name],value=row[1+(button.disabled?0:values[name])];
+      button.textContent=value+'  ›';
+      button.setAttribute('aria-label',row[0]+'，'+value)
+   }
    const note=(text,cls='')=>{const el=document.createElement('p');el.textContent=text;el.className=cls;parent.append(el);return el};
    for(const [k,[label,...states]] of Object.entries(cfg)){
      if(k==='narration'&&!list().length)continue;
      const p=note(label,'riderOpt');const b=document.createElement('button');p.append(b);b.type='button';
-     b.setAttribute('data-story-control','');b.dataset.rule=k;if(['assist','mini','aid','line','slowAim'].includes(k))b.disabled=values.difficulty===2;const shown=k==='slowAim'&&b.disabled?0:values[k];
-     b.textContent=states[shown]+'  ›';
-     b.setAttribute('aria-label',label+'，'+states[shown]);
-     b.onclick=()=>{const n=values[k]=(values[k]+1)%states.length;if(k==='difficulty'){
-         values.assist=+(n===0);
-         const focus=parent.querySelector('[data-rule="slowAim"]');
-         if(focus){
-           const label=cfg.slowAim[1+(n===2?0:values.slowAim)];
-           focus.disabled=n===2;focus.textContent=label+'  ›';
-           focus.setAttribute('aria-label',cfg.slowAim[0]+'，'+label)
-         }
-         for(const key of ['mini','aid','line']){
-           const other=parent.querySelector('[data-rule="'+key+'"]');
-           if(n===2)values[key]=0;
-           if(other){other.disabled=n===2;other.textContent=cfg[key][values[key]+1]+'  ›';other.setAttribute('aria-label',cfg[key][0]+'，'+cfg[key][values[key]+1])}
-         }
-         const assist=parent.querySelector('[data-rule="assist"]');
-         if(assist){assist.disabled=n===2;assist.textContent=cfg.assist[values.assist+1]+'  ›';assist.setAttribute('aria-label',cfg.assist[0]+'，'+cfg.assist[values.assist+1])}
+     b.setAttribute('data-story-control','');b.dataset.rule=k;buttons.set(k,b);refresh(k);
+     b.onclick=()=>{
+       if(b.disabled)return;
+       const n=values[k]=(values[k]+1)%states.length;
+       if(k==='difficulty'){
+          values.assist=+(n===0);
+          if(n===2)values.mini=values.aid=values.line=0;
+          for(const name of restricted)refresh(name)
        }
-       b.textContent=states[n]+'  ›';onChange(k,n);
-       b.setAttribute('aria-label',label+'，'+states[n]);
+       refresh(k);onChange(k,n);
        try{localStorage.setItem(key,JSON.stringify(values))}catch{}
        if(k==='narration'){if(n)read('顺子|我叫陈长生。');else quietQuestion()}
      }
@@ -82,6 +83,7 @@ function makePreferences(key){
    note('低配减少远烟、倒影和阴影。行殿陈设随首次入殿的画质载入，刷新后可重选。','source');
    note('选「低」，停步收枪，哨兵会挪开眼。歇一阵能慢慢养伤。标准和险境要用布条，先躲开枪口。','source');
    note('险境里，长枪一响就可能引来追兵。布条少，放过烟得多等一阵。蹲着走，绕开灯下。','source');
+   note('稳枪微调　·　停下脚步，瞄到衣襟旁，松开转向。推荐模式下，键鼠按住 F，触屏或低强度举枪即可。枪会往看得清的衣襟靠一点。演武场与险境关闭。','source');
    note('F 屏息稳手。轻微吸附只在三十米、三度以内放宽准星。险境关闭吸附。','source');
    if(!list().length)note('未检测到设备自带的普通话语音，人物对白以字幕呈现。','source')
  }

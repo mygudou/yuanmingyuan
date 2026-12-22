@@ -1205,6 +1205,28 @@ body[data-rider-type] #storyUI #stPrompt{font-size:calc(clamp(13px,1.32vw,17px) 
  #storyUI.atHorse.touch #stPlay #stPrompt{top:78%;min-height:50px;max-width:71vw}
 }
 @media(max-height:500px){#storyUI.atHorse:not(.touch) #stAssist{display:none!important}}
+/* The view of the coat stays open, even if both thumbs are down. */
+#storyUI.touch.sighting #stTouch #stShoot.inRange:not(.pressed){
+  border-color:#ffe3a0;color:#fff8db;background:#9d411ee6;
+  box-shadow:0 0 0 2px #2c1711b0,inset 0 0 0 3px #ffdc83,0 1px 8px #0008
+}
+#storyUI.touch.sighting #stTrack:not(.loading){top:calc(45% + clamp(31px,5.1vh,48px))}
+@media(orientation:portrait){
+ #storyUI.touch.sighting:not(.atKeeper) #stHand{top:max(calc(99px + env(safe-area-inset-top)),15.5%);bottom:auto}
+ #storyUI.touch.sighting #stPlay #stPrompt[aria-disabled=true]:not(.hauling){
+   top:62%;max-width:min(93vw,338px);min-height:0;padding:5px 10px;transform:translate(-50%,-50%)
+ }
+}
+@media(orientation:landscape) and (max-width:660px) and (max-height:520px){
+ #storyUI.touch.sighting:not(.atKeeper)[data-scene="0"] #stHand{
+   left:47%;top:auto;bottom:max(9px,env(safe-area-inset-bottom));max-width:calc(100vw - 325px);
+   justify-content:center;align-items:flex-end
+ }
+}
+@media(orientation:portrait) and (max-height:715px){
+ #storyUI.touch.sighting #stPlay #stPrompt[aria-disabled=true]:not(.hauling){top:60.5%;font-size:12px;padding:3px 7px;max-width:86vw}
+ #storyUI.touch.sighting #stTrack:not(.loading){font-size:11px;padding:3px 10px}
+}
 body[data-rider-steady] #storyUI :is(#stPaper,#stStatus,#stToast,#stCallout,#stHand){animation:none;transition:none}
 body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
 `;
@@ -2553,8 +2575,19 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     if(d.practice){
       dataText('Rings',d.practice.score);dataText('Targets',15-d.practice.total)
     }
-    const prompt = d.catching?d.prompt:d.interaction || d.prompt || '';
     const use = !d.hauling&&!d.helping&&!!(d.use || d.interaction);
+    const looking=d.ads>.63&&!d.melee&&!d.parry&&!d.reload&&!d.holstered&&root.classList.contains('touch');
+    const readyShot=looking&&d.steadyTarget&&d.ammo>0;
+    root.classList.toggle('sighting',looking);
+    el('Shoot').classList.toggle('inRange',!!readyShot);
+    // Keep objects, calls for help and the actual interaction controls.
+    // The lit shoot button can carry the repeated firing suggestion.
+    let prompt=d.catching?d.prompt:d.interaction || d.prompt || '';
+    if(looking&&!use&&!d.interaction){
+       if(readyShot&&prompt.startsWith('瞄准了'))prompt='';
+       else if(d.muzzleCovered&&prompt.startsWith('略抬枪口'))prompt='';
+       else if(d.frontSight?.help&&prompt.startsWith('手腕稳住'))prompt=''
+    }
     el('Prompt').classList.toggle('hauling',!!(d.hauling||d.helping));
     root.classList.toggle('atKeeper',!!d.atKeeper);
     if (prompt!==lastPrompt || use!==lastUse) renderPrompt(prompt,use);
@@ -2633,7 +2666,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const name=d.aimDevice||d.sightName;
     const distance=(d.ads>.63&&d.aimRange>0&&d.sightTime-d.sightShot>.24)?
       (d.hiddenShot?d.sightName||'':(name?name+'　':'')+Math.ceil(d.aimRange)+' 米'):'';
-    const focus=d.concentration>0?'凝神':'';
+    const focus=d.frontSight?.help?(d.concentration>0?'凝神稳枪':'稳枪'):d.concentration>0?'凝神':'';
     dataText('Track',d.onPalm?'':d.parry&&!d.loadStop?'格挡中':waiting||(d.muzzleCovered?'枪口被挡':focus&&distance?focus+'　'+distance:focus||distance));
     el('Ammo').classList.toggle('low',!reload&&!d.ammo);
     if(Number.isFinite(d.sightTime)){
@@ -2661,7 +2694,7 @@ function drawBoreSight(ctx, d) {
   const hit = strike && hs>=0 ? step((hs+.002)/.035)*(1-step((hs-(practiceHit?.155:.094))/(practiceHit?.181:.119))) : 0;
   const recoil=age<0?0:(.25+.75*step(age/.046))*(1-step((age-.055)/(pistol?.207:.348)));
   const load = d.reload>0;
-  const closed = d.blocked || d.ammo===0, onTarget = d.aim && !d.aimDevice;
+  const closed = d.blocked || d.ammo===0, onTarget = d.aim && !d.aimDevice && !d.surrendered;
   const irons = d.fps && lift>.82;
   const gap = (10.8-(d.crouch?1.6:0))*(1-lift)+8.7*lift+
               run*(d.ride?9.1:7.5)*(1-.88*lift)+(pistol?10.6:14)*recoil;
@@ -2747,7 +2780,18 @@ function drawBoreSight(ctx, d) {
   const objectHit=(label,when,practice=false)=>report(label,when,'object',practice?2:1);
   const impact=(label,when,down)=>report(label,when,down?'down':'hit',down?2:1);
   const miss=(label,when)=>report(label,when,'miss',0);
+  let sightX=0,sightY=0;
   function drawSight(d) {
+    const dx=d.frontSight?.x||0,dy=d.frontSight?.y||0;
+    if(dx!==sightX||dy!==sightY){
+      sightX=dx;sightY=dy;
+      sight.style.left=dx?(50+50*dx)+'%':'';
+      sight.style.top=dy?(45-50*dy)+'%':'';
+      el('Track').style.left=sight.style.left;
+      el('Track').style.marginTop=dy?(-50*dy)+'vh':'';
+      el('Callout').style.marginLeft=dx?(50*dx)+'vw':'';
+      el('Callout').style.marginTop=dy?(-50*dy)+'vh':''
+    }
     if(!Number.isFinite(d.sightTime)||d.holstered){
       if(!sight.hidden)sight.hidden=true;
       lastStroke='';strikeAt=-100;lastTime=-100;

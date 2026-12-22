@@ -166,3 +166,39 @@ for(const width of [320,390,640,1024,1280,1920]){
  assert.equal(rules.incoming(-.095,-.34,width).where,'左前');
  assert.equal(rules.incoming(-.023,-.14,width).where,'前头')
 }
+
+// The sight moves independently of the scene lens. On a deliberate
+// retarget, releasing the gun or losing the opening, recentre without
+// snapping to another coat. The trigger cannot spend a second impulse.
+const makeSupport=vm.runInNewContext(load('support')+'\nmakeGardenSupport');
+let samples=0;
+for(const fps of [20,24,30,60,90,144,240])for(const wide of [.42,.63,1,1.778,2.11]){
+ const dt=1/fps,h=3.1/wide,v=3.1;
+ for(const easy of [false,true])for(const angle of [-3.22,-2.68,1.76,2.93,3.25]){
+    const a=makeSupport(),coat={id:0,x:Math.tan(angle*Math.PI/180),y:0,range:22};
+    const legal=Math.abs(angle)<(easy?3.18:2.82);
+    const go=(active=true,m=coat)=>a.step(dt,h,v,active,m,easy);
+    for(let tick=0;tick<fps*.66;tick++){
+       const last=a.sight.x,now=go();
+       assert(Math.abs(now.x-last)<=dt*h*.182);
+       assert(Math.abs(now.x)<=.182001);
+       assert.equal(now.y,0);
+       if(!legal||tick===0)assert.equal(now.x,0)
+    }
+    if(legal){
+       assert(Math.abs(a.sight.x)>.019&&Math.sign(a.sight.x)===Math.sign(angle));
+       const current=a.sight.x;a.shot();
+       for(let t=0;t<.123;t+=dt){go(false);assert.equal(a.sight.x,current)}
+       for(let i=0;i<fps*.52;i++)go(false);
+       assert.equal(a.sight.x,0)
+    }
+    a.reset();
+    for(let i=0;i<fps*.73;i++){a.manual();go();assert.equal(a.sight.x,0)}
+    for(let i=0;i<fps*.45;i++){go(false);assert.equal(a.sight.x,0)}
+    for(let i=0;i<fps*.68;i++)go();
+    for(let i=0;i<fps*.45;i++)go(true,null);
+    assert(!a.sight.help&&a.sight.x===0);
+    samples++
+ }
+}
+console.log('稳枪',samples,'组，手动转向、边界、空处、打断、击发位置和回正通过');

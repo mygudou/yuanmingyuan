@@ -31,7 +31,7 @@ module.exports=function inspect(engine,{document}){
     if(subject)assert.ok(row.visiblePixels>(subject.name==='铅丸'?65:20),JSON.stringify(row))
   }
   const escort={clasp:.45,slack:0,point:0,tremor:0,cough:0,reaching:false};
-  let slim=false;
+  let slim=false,tilts=0;
   for(slim of [false,true]){
     renderer.getSize=v=>slim?v.set(390,844):v.set(1280,720);
     for(const type of ['rifle','improved','pistol','ride']){
@@ -57,6 +57,22 @@ module.exports=function inspect(engine,{document}){
         const leaf=depth(side*.018,.014);
         assert(leaf>0&&leaf<tip,type+' 照门与准星柱错位 '+leaf)
       }
+      for(const [x,y] of [[.02,.04],[-.03,.085],[.13,-.092],[-.17,-.145],[.179,.189],[0,0]]){
+        gun.render(renderer,{...props,aim:1,elapsedShot:5,frontSight:{x,y}});
+        scene.updateMatrixWorld(true);cam.updateMatrixWorld(true);
+        const check=(side,down)=>{
+          ray.setFromCamera({x:x+side/(scale*cam.aspect),y:.1+y-down/scale},cam);
+          return ray.intersectObjects(parts,false)[0]?.distance
+        };
+        const edge=check(0,.006);
+        assert.equal(check(0,0),undefined,'调整后枪管挡住准星 '+[type,x,y]);
+        assert(edge>(weapon==='pistol'?.78:1.14),'调整后枪口偏离准星 '+[type,x,y,edge]);
+        for(const sign of [-1,1]){
+          const near=check(.018*sign,.014);
+          assert(near>0&&near<edge,'照门偏移 '+[type,x,y,near])
+        }
+        tilts++
+      }
       for(const [i,reload] of [.158,.365,.58,.66,.846].entries()){
         gun.render(renderer,{...props,reload,time:reload*8});
         scene.updateMatrixWorld(true);
@@ -72,7 +88,7 @@ module.exports=function inspect(engine,{document}){
       }
     }
   }
-  console.log('瞄准线无遮挡，缺口可见准星柱，长枪、换枪、短铳、马背，横竖屏共 8 组');
+  console.log('瞄准线无遮挡，缺口可见准星柱，长枪、换枪、短铳、马背，横竖屏共 8 组，枪随手倾斜',tilts,'组');
   // Compare the real rope endpoint projected by the field camera
   // with the returning fist from the narrower weapon view.
   let trials=0,dev=0,air=-Infinity;
