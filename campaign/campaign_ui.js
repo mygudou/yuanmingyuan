@@ -1717,7 +1717,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       ['战斗',[['开火','点按「射击」'],['四步装填','点「装填」开始，再点中断'],['举枪瞄准','按住「瞄准」'],['屏息稳手','按住「屏息」'],['近身格挡','按住「格挡」'],['施放烟幕','点按「烟幕」'],['枪托近战','点按「枪托」'],['鸟枪与短铳','点按「换枪」'],['闪避与蹲伏','点按相应按键']]],
       ['查探',[['拾物与问话','靠近即可'],['检查线索','面向物件或轻触提示'],['处理机关','按提示长按'],['查看舆图','点按暂停']]]
     ]:[
-      ['移动',[['前后左右','W A S D'],['加速','Shift'],['老马识途','骑马在熟路按住 Q，松手停'],['手动接管','W A S D'],['跳跃越障','空格'],['唤马与骑乘','解缰后按 X 唤马，靠近再按 X 上马，骑乘中按 X 下马'],['蹲伏与起身','C / Ctrl'],['闪避','Z']]],
+      ['移动',[['前后左右','W A S D'],['转身','移动鼠标或按 ← →，按住转得更快'],['加速','Shift'],['老马识途','骑马在熟路按住 Q，松手停'],['手动接管','W A S D'],['跳跃越障','空格'],['唤马与骑乘','解缰后按 X 唤马，靠近再按 X 上马，骑乘中按 X 下马'],['蹲伏与起身','C / Ctrl'],['闪避','Z']]],
       ['战斗',[['射击','鼠标左键'],['举枪瞄准','按住右键'],['屏息稳手','按住 F'],['枪托近战','B / 鼠标中键'],['近身格挡','按住右键'],['鸟枪 / 短铳','1 / 2（马上只用短铳）'],['四步装填','R 开始，再按中断'],['施放烟幕','G']]],
       ['查探',[['拾物与问话','靠近即可'],['查看线索','面向物件或按 E'],['引线与机关','按提示长按 E'],['第一或第三人称','V'],['返回上一个路标','T'],['暂停与舆图','Esc']]]
     ];
@@ -1725,6 +1725,9 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       const choose=(key,btn)=>touch?btn:key;
       groups.push(
        ['辨路',[
+         ['宫门外听见马嘶',choose('按 X 寻马，再按 X 回原路','点「寻马」或「原路」')],
+         ['遇见枣红',choose('走到马身旁按 E 或 X 解缰','走到马身旁点「解缰」')],
+         ['听见两声短哨',choose('按 U 循声找人，再按 U 回西路','点「回哨」找人，点「西行」回原路')],
          ['看地上的印子',choose('按 K 看落叶，长按向前路看一眼','点「辨路」看落叶，长按看前路')],
          ['绕障','慢行时长按辨路，近处拐角会收一步。转头、横移或加速可接手。']]],
        ['避哨',[
@@ -1796,9 +1799,13 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     drawMap();
   }
   function fitMap() {centerMap(1310,885,1)}
+  function destinationPoint(index) {
+    if(index===current&&activeLeg()&&details.trail)return [details.trail.x,details.trail.z];
+    return route[destination(index)]
+  }
   function locateTask(zoom) {
     const [x,y]=playerOnMap();
-    const [tx,ty]=route[destination(current)] || [x,y];
+    const [tx,ty]=destinationPoint(current) || [x,y];
     const w=chart.clientWidth,h=chart.clientHeight;
     if (!w||!h) {fitMap();return}
     const k=Math.min(w/2620,h/1770);
@@ -1911,14 +1918,15 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       ctx.strokeStyle=colour;ctx.stroke();
       ctx.setLineDash([]);
     }
-    trace(0,nearest,'#9dd9c5df',[]);
+    const branching=details.trail&&activeLeg()&&selected===current;
+    if(current!==0||!details.book?.firstRide)trace(0,nearest,'#9dd9c5df',[]);
     if(actions.showLine()&&details.liveRoute?.length&&activeLeg()&&selected===current&&goal===details.taskIndex){
       ctx.beginPath();ctx.moveTo(...mapPoint(...player));
       for(const n of details.liveRoute)ctx.lineTo(...mapPoint(...n));
       ctx.strokeStyle='#241808';ctx.lineWidth=4.4;ctx.stroke();
       ctx.strokeStyle='#ffdc78';ctx.lineWidth=2.6;ctx.stroke()
-    }else if(actions.showLine())trace(nearest,goal,'#ffdf83',[6,5]);
-    trace(goal,chapters[reached].i,'#ede6c29c',[2,6]);
+    }else if(actions.showLine()&&!branching)trace(nearest,goal,'#ffdf83',[6,5]);
+    if(!branching)trace(goal,chapters[reached].i,'#ede6c29c',[2,6]);
     const [px,py]=mapPoint(...player);
     const small=w<540||h<320, r=small?10:14;
     function disk(x,y,size,fill,stroke,line=1.3) {
@@ -1931,7 +1939,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     ctx.textAlign='center';ctx.textBaseline='middle';
     const indexes=chapters.slice(0,reached+1).map((_,i)=>i).sort((a,b)=>(b===selected)-(a===selected)||(b===current)-(a===current));
     for(const index of indexes) {
-      const point=route[destination(index)];
+      const point=destinationPoint(index);
       if(!point)continue;
       const [x,y]=mapPoint(...point);
       if(x<-r||x>w+r||y<-r||y>h+r)continue;

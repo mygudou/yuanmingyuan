@@ -132,7 +132,7 @@ if(process.env.LEVEL!=null){
  settings.difficulty=Number(process.env.LEVEL)
 }
 async function run(){
- const inputs=(process.env.INPUTS||["inputcheck","bearingcheck","guardcheck","sightcheck","fightcheck","courtcheck"].includes(mode))&&require("./inputs.cjs")(api,html);
+ const inputs=(process.env.INPUTS||["inputcheck","bearingcheck","guardcheck","sightcheck","fightcheck","courtcheck","forkcheck"].includes(mode))&&require("./inputs.cjs")(api,html);
  // A previous campaign unlocks chapter replay. Exercise the normal menu,
  // never write to live game state or feed the pilot a fabricated position.
  if(mode==='tourcheck')storage.set('threeGardens.rider.1860.solo.tour','1');
@@ -199,14 +199,14 @@ async function run(){
    if(failed)process.exitCode=1;
    return
  }
- if(['inputcheck','sightcheck','fightcheck','courtcheck'].includes(mode)){
-   const test={inputcheck:'practice',sightcheck:'sight',fightcheck:'fight',courtcheck:'courtyard'}[mode];
+ if(['inputcheck','sightcheck','fightcheck','courtcheck','forkcheck'].includes(mode)){
+   const test={inputcheck:'practice',sightcheck:'sight',fightcheck:'fight',courtcheck:'courtyard',forkcheck:'fork'}[mode];
    // The player can pause before lifting the second weapon. Fix the
    // sequence of enemy volleys so a change to the rules can be compared
    // against the same inputs. Use SEED to test a different sequence.
    const ordinary=Math.random;
    let seed=settings.random;
-   if(mode==='fightcheck'||mode==='courtcheck')Math.random=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
+   if(mode==='fightcheck'||mode==='courtcheck'||mode==='forkcheck')Math.random=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
    try{await require('./'+test+'.cjs')(engine,api)}finally{Math.random=ordinary}
    if(failed)process.exitCode=1;
    return

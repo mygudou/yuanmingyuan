@@ -76,7 +76,9 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
    clear();phase='leaving';
    for(const [x,z] of path.slice(i,i+5))trail.push({x,z,y:nav.floor(x,z)});
  }
- function near(p){return !travel&&(phase==='follow'||phase==='coming')&&dist(home,p)<=2.86&&line(home,p)}
+ function within(p){return !travel&&dist(home,p)<=2.86&&line(home,p)}
+ function near(p){return (phase==='follow'||phase==='coming')&&within(p)}
+ function tied(p){return phase==='tethered'&&within(p)}
  function status(p){
    return {phase,yielding:!!givingWay,visible:horse.g.visible&&horse.g.parent.visible,owned:!['absent','tethered'].includes(phase),
      x:home.x,y:home.y,z:home.z,distance:dist(home,p),waitingForCall:phase==='coming'&&wait>0,canMount:near(p)}
@@ -353,7 +355,7 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
    horse.pose(dt,speed,time,{ride:false,rest:phase==='follow'&&!wait&&speed<.1&&!(tie?.root.visible&&dist(q,tie.root.position)<3),floor:(x,z)=>max(-.14,min(.16,local(q,x,z).y-q.y))});
    if(tie?.root.visible)tie.pose(dt,phase==='tethered')
  }
- return {restore,tether,own,call,release,alongside,onShore,status,near,start,animate,follow,draw,view,cameraLimit,
+ return {restore,tether,own,call,release,alongside,onShore,status,near,tied,start,animate,follow,draw,view,cameraLimit,
    get phase(){return phase},get motion(){return travel},get horse(){return home},get away(){return hitch()}};
 }
 

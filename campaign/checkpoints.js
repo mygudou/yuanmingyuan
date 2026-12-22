@@ -38,7 +38,15 @@ function validGardenRecord(r){
   if(!Number.isFinite(r.hp)||r.hp<=0||r.hp>100||typeof r.improved!=='boolean')return false;
   for(const [k,limit] of Object.entries(limits))if(!Number.isSafeInteger(r[k])||r[k]<0||r[k]>limit)return false;
   if(r.shots+r.reserve+r.loadShort+r.loadLong>issued)return false;
-  return Object.keys(r).length===Object.keys(gardenRecord()).length;
+  // Only riders who freed the horse early have this page. Keep regular
+  // and earlier version-6 records byte-for-byte compatible.
+  const alternate=Object.hasOwn(r,'firstRide');
+  if(alternate){
+    const a=r.firstRide;
+    if(!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).length!==2||
+       ![0,1,2,3,504].includes(a.from)||typeof a.helped!=='boolean'||a.from===504&&a.helped)return false
+  }
+  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(alternate);
 }
 // The same offline file may be open in two windows. Compare against
 // the exact bytes this page last read or wrote before replacing a slot.
@@ -145,6 +153,7 @@ function makeCampaignTransfer({events,chapters,read,accept}){
     if(!integer(s.index,0,events.length-1))fail('存档的任务编号无效。');
     const e=events[s.index],arc=e.arc,c=chapters[arc];
     if(!validGardenRecord(s.pack)||s.pack.supplied>arc)fail('随身物品或伤势记录无效。');
+    if(s.pack.firstRide&&s.index<=events.findIndex(t=>t.id===4))fail('解缰的记载早于桥头。');
     if(!integer(s.leg,0,1)||s.leg&&!e.entry)fail('当前任务没有此前哨。');
     if(!c||chapter!==arc+1||s.index<c.first||s.index>=c.limit||!integer(best,arc,chapters.length-1))
       fail('任务与章节不符，或已解锁章节超出范围。');
