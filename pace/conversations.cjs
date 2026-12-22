@@ -102,10 +102,15 @@ module.exports=async function conversations({story,scene,cam},api){
    let first=wait(base),q=first.escort.question;
    if(out)require('./lens.cjs').capture(scene,cam,path.join(out,'question-'+(16+j)+'.png'));
    const old=choices.firstChild;
-   assert.equal(ui('Switch').hidden,first.ride);
-   // A stale tap on the dismounting frame must not answer for us.
+   assert.equal(ui('Switch').hidden,false);
+   // A holster tap swaps the actual weapon even on horseback. The two
+   // reply buttons have separate meanings and must remain unanswered.
    ui('Switch').click();
-   assert.equal(story.status().escort.question,q);
+   const changed=story.status();
+   assert.notEqual(changed.weapon,first.weapon);
+   assert.equal(changed.shotCount,first.shotCount);
+   assert.equal(changed.stock,first.stock);
+   assert.equal(changed.escort.question,q);
    assert.equal(story.status().kit.royal.answers[q.i],'-');
    tap('Escape');assert.equal(story.mode,'pause');reject(old);
    const before=recollect();
