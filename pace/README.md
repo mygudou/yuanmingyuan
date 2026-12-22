@@ -57,6 +57,20 @@ BRIDGE=shot INPUTS=1 RESTORE_ALL=1 node pace/offline.cjs tactical /tmp/ym-bell
 
 本次从桥头出发的三条路线均走完二十四章，未倒下，也没有返回路标。射击救马的战术走法共 16 发 16 中，含给闸销的一发，重新打开 266 份进度。护驾走法亲手拔销，重新打开 277 份进度。潜行走法不回哨，重新打开 265 份进度。后两趟全程未开枪。
 
+## 舆图选点和顺子手记
+
+先用游戏里的行走判定核对舆图到各处的路线，再用控制器从宫门出发，走到标记后折返。注意水岸折线、回头时的原有目标、换马、手记次序和存档位置。骑乘包扎另测松手、开火与布条消耗。
+
+```sh
+node pace/offline.cjs mapcheck
+MARK=2469,308 NOTE=O0 INTERRUPT=1 node pace/offline.cjs roamcheck
+MARK=1754,1541 NOTE=P0 node pace/offline.cjs roamcheck
+TOUCH=1 PORTRAIT=1 MARK=1172,1438 NOTE=R0 INTERRUPT=1 node pace/offline.cjs roamcheck
+SADDLE=1 LONGRIDE=1 node pace/offline.cjs roamcheck
+node pace/offline.cjs saddlecheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs saddlecheck
+```
+
 ## 复核本次记录
 
 只查已存结果，可以运行第一行。要从头玩完所有测试，运行第二行。两者都先核对离线游戏与源码，再做台本、存档、引路、绕行、唤马和越障检查。

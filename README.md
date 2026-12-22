@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
   <a href="https://mygudou.github.io/yuanmingyuan/"><strong>▶ 在线试玩</strong></a>　／　<a href="https://github.com/mygudou/yuanmingyuan/releases/latest/download/Yuanmingyuan-1860.zip"><strong>下载离线版</strong></a>　／　<a href="docs/PLAY.md">操作指南</a>　／　<a href="campaign/README.md">分章攻略（含剧透）</a>
 </p>
 
-> 在线试玩和离线包均为 [v2.3.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v2.3.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
+> 在线试玩和离线包均为 [v2.4.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v2.4.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
 
 咸丰十年，英法联军入园。你是御马厩当差的小太监顺子，十九岁。
 
@@ -36,6 +36,14 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 | --- | --- |
 | ![举枪瞄准水岸的号旗](docs/images/gunfight.jpg) | ![顺子在东石桥踩镫上马](docs/images/mount.jpg) |
 | 鸟枪响了，换短铳补一枪。等硝烟散去，去捡地上的线膛枪。你也可以把碎瓷掷到墙外，等哨兵转头，穿过侧门。 | 先解缰，再踩镫。你下马沿墙摸进去，枣红会跟来。隔得远了，吹一声哨，等它绕过路障来找你。 |
+
+## 要是先去一趟狮子林
+
+按 **M** 翻舆图，点水边的一棵树，或者在「地名」里找狮子林。看一眼要走多少路，选「去这里」。沿途按 **K** 辨路。想中途折返，撤下标记，顺子还记得正事。
+
+<img src="docs/images/atlas.png" width="100%" alt="舆图上选中圆明园的四宜书屋，虚线穿过水岸到达院前，沿路约 1500 米">
+
+三园里有两座四宜书屋。地名相同，去的路不同。到一处僻静的地方，不妨停一停。在狮子林，顺子独自来时会想起田叔补鞋的样子。牵着枣红来，惹他分神的是马鼻子。
 
 ## 有些时候，得忍住不开枪
 
@@ -70,7 +78,7 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 | 行走、加速、越障 | <kbd>WASD</kbd>　<kbd>Shift</kbd>　<kbd>空格</kbd> |
 | 左右转身 | 鼠标或 <kbd>←</kbd>　<kbd>→</kbd> |
 | 辨路、收起提示 | <kbd>K</kbd> 或点「辨路」 |
-| 翻舆图、查看物件、下马停步包扎 | <kbd>Esc</kbd> 或 <kbd>M</kbd>　按提示用 <kbd>E</kbd>　按住 <kbd>E</kbd> 三秒 |
+| 翻舆图、查看物件、停步或停马包扎 | <kbd>Esc</kbd> 或 <kbd>M</kbd>　按提示用 <kbd>E</kbd>　按住 <kbd>E</kbd> 三秒 |
 | 掷碎瓷、放烟、藏身 | <kbd>J</kbd>　<kbd>G</kbd>　按住 <kbd>H</kbd> |
 | 举枪、屏息、射击、装填或中断 | 右键　按住 <kbd>F</kbd>　左键　<kbd>R</kbd> |
 | 长枪、近处缴枪或换短铳 | <kbd>1</kbd> 换长枪或缴枪　<kbd>2</kbd> 换短铳 |
