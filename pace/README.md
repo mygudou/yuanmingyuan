@@ -2,6 +2,17 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 鞍上双枪
+
+```sh
+node pace/offline.cjs rideshotcheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs rideshotcheck
+node pace/offline.cjs saddlecheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs saddlecheck
+```
+
+从宫门让对手放下枪，捡枪、到东石桥牵马，在鞍上换枪、暂停、续玩，再用长枪打中闸销。验证中断装填改射短铳，最后装好长枪只花一发备弹。同乘时护住同伴要能打断装填。逐一检查两种鞍位上三种枪模在十六个俯仰和转身角度的朝向。长枪和短枪都要指向瞄准点。
+
 ## 纸马过河
 
 ```sh
