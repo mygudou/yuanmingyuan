@@ -9,8 +9,8 @@
   const name = location.pathname.split('/')[1];
   // Use the immutable release snapshot only for this exact game. A fork or
   // a new build loads its own tree. Never accept a mismatched assembled game.
-  const snapshot = 'aa60f987947b27807c6a96481651df972a31f5f4';
-  const version = '73827dca11e6b6f0a0e758e141fe59c77b854a11ff811c98b7d01c40ecb6440d';
+  const snapshot = 'c3d29b015d97e1d83c9db739fe92eb514a853522';
+  const version = '5a0ab9aa4ad0a6f7b88580ccdf17d9c588d2cbc6dd236413b02307bc67fe89da';
   const published = host?.[1] === 'mygudou' && name === 'yuanmingyuan';
   const mirror = 'https://raw.githubusercontent.com/mygudou/yuanmingyuan/' + snapshot + '/';
   if (host && /^[\w.-]+$/.test(name)) {
