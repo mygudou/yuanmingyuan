@@ -38,6 +38,25 @@ module.exports=function inspect(engine,{document}){
       const ride=type==='ride',weapon=ride||type==='pistol'?'pistol':'rifle';
       const props={improved:type==='improved',weapon,ride,escort:ride?escort:null};
       gun.render(renderer,{...props,dt:.016});gun.render(renderer,{...props,dt:.35});
+      gun.render(renderer,{...props,dt:.35,aim:1,elapsedShot:5});
+      scene.updateMatrixWorld(true);cam.updateMatrixWorld(true);
+      // Cast through the geometry as seen by the eye, including the cock
+      // and breech. The middle of the V must reveal the distant blade.
+      const body=scene.getObjectByName(ride||weapon==='pistol'?'短火铳':'长火枪');
+      const parts=[],ray=new engine.Raycaster(),scale=Math.tan(cam.fov*Math.PI/360);
+      body.traverseVisible(o=>{if(o.isMesh)parts.push(o)});
+      const depth=(x,y)=>{
+        ray.setFromCamera({x:x/(scale*cam.aspect),y:.10-y/scale},cam);
+        return ray.intersectObjects(parts,false)[0]?.distance
+      };
+      for(const x of [0,-.02,.02,.068,.085,.10])
+        assert.equal(depth(x,0),undefined,type+' 枪身遮挡瞄准线 '+x);
+      const tip=depth(0,.006);
+      assert(tip>(weapon==='pistol'?.78:1.14),type+' 缺口未露出准星柱 '+tip);
+      for(const side of [-1,1]){
+        const leaf=depth(side*.018,.014);
+        assert(leaf>0&&leaf<tip,type+' 照门与准星柱错位 '+leaf)
+      }
       for(const [i,reload] of [.158,.365,.58,.66,.846].entries()){
         gun.render(renderer,{...props,reload,time:reload*8});
         scene.updateMatrixWorld(true);
@@ -53,6 +72,7 @@ module.exports=function inspect(engine,{document}){
       }
     }
   }
+  console.log('瞄准线无遮挡，缺口可见准星柱，长枪、换枪、短铳、马背，横竖屏共 8 组');
   gun.dispose();
   if(folder){
     fs.writeFileSync(path.join(folder,'loading.json'),JSON.stringify(frames));

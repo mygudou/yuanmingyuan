@@ -3520,26 +3520,31 @@ function makeGardenStage(T,layer,cam,nav,path,cast){
    if(queue.length)return false;
    finishApproach();return true
  }
+ // The opening and the memory share the same hall. Keep a separate
+ // preparation cursor so a skipped film or a new checkpoint can resume
+ // the work, without borrowing the cast or advancing a scene.
+ let courtMaps=null;
+ function prepareCourt(renderer){
+   if(!throne.seatNext())return false;
+   if(!renderer.compile||!renderer.extensions?.has('KHR_parallel_shader_compile'))return true;
+   if(!courtMaps){
+     const room=litHall(),textures=new Set();
+     renderer.compile(king.root,cam,room);
+     renderer.compile(throne.hall,cam,room);
+     if(renderer.initTexture)throne.hall.traverse(o=>{
+       const map=o.material?.map;
+       if(map?.isCanvasTexture)textures.add(map)
+     });
+     courtMaps=[...textures];return false
+   }
+   if(courtMaps.length){
+     renderer.initTexture(courtMaps.pop());return false
+   }
+   return true
+ }
  function prepare(event,action,renderer){
    const [,kind,title]=action;
-   if(kind==='teacup'){
-     if(!throne.seatNext())return false;
-     if(!renderer.compile||!renderer.extensions?.has('KHR_parallel_shader_compile'))return true;
-     if(!approach){
-       const room=litHall();
-       renderer.compile(king.root,cam,room);renderer.compile(throne.hall,cam,room);
-       const textures=new Set();
-       if(renderer.initTexture)throne.hall.traverse(o=>{
-         const mat=o.material;
-         if(mat?.map?.isCanvasTexture)textures.add(mat.map)
-       });
-       approach={maps:[...textures]};return false
-     }
-     if(approach.maps.length){
-       renderer.initTexture(approach.maps.pop());return false
-     }
-     finishApproach()
-   }
+   if(kind==='teacup'&&!prepareCourt(renderer))return false;
    if(kind==='porcelain'){
      if(!renderer.compile||!renderer.extensions?.has('KHR_parallel_shader_compile'))return true;
      return approachHall(renderer)
@@ -3592,5 +3597,5 @@ function makeGardenStage(T,layer,cam,nav,path,cast){
    // finish the very same scene before posing anyone.
    while(assembly)piece()
  }
- return {begin,prepare,discard,clear,closeup,handleHorse,stopCare,get care(){return care?.kind||''},get separate(){return !prepared&&!!study?.background},frame(m,t,p,dt){render?.(m,t,p,dt)}}
+ return {begin,prepare,prepareCourt,discard,clear,closeup,handleHorse,stopCare,get care(){return care?.kind||''},get separate(){return !prepared&&!!study?.background},frame(m,t,p,dt){render?.(m,t,p,dt)}}
 }

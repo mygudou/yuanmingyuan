@@ -18,23 +18,19 @@ def opening(html, encode=data):
         first=html.index(tag)
         return html[:first]+sheet+html[html.index('</style>',first)+len('</style>'):]
     if '</head>' not in html:raise ValueError('找不到首屏字体插入位置')
-    return html.replace('</head>',sheet+'\n</head>',1)
+    resources=''.join(f'<script type="application/octet-stream" id="rider-{name}">{encode(name)}</script>\n'
+                      for name in ('infantry.glb','cartography.jpg'))
+    return html.replace('</head>',sheet+'\n'+resources+'</head>',1)
 
-def format_episode(js, encode=data):
+def format_episode(js):
     if '</script' in js:raise ValueError('嵌入脚本不可包含结束标签')
     return """function createEscortEpisode(engine){
 %s
-const bytes=()=>{
- const raw='%s';
- if(Uint8Array.fromBase64)return Uint8Array.fromBase64(raw).buffer;
- const a=atob(raw),buf=new Uint8Array(a.length);
- for(let i=0;i<a.length;i++)buf[i]=a.charCodeAt(i);
- return buf.buffer
-};
-const terrainMap="data:image/jpeg;base64,%s";
+const bytes=()=>unpackGardenAsset('infantry.glb').buffer;
+const terrainMap="data:image/jpeg;base64,"+takeGardenAsset('cartography.jpg');
 return createCampaign(d1,engine,bytes,terrainMap);
 }
-"""%(js,encode('infantry.glb'),encode('cartography.jpg'))
+"""%js
 
 
 def bundle():

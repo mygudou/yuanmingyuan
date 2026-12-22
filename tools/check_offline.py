@@ -32,7 +32,7 @@ class Audit(HTMLParser):
     scripts = 0
 
     def handle_starttag(self, tag, attrs):
-        if tag == 'script':
+        if tag == 'script' and dict(attrs).get('type') != 'application/octet-stream':
             self.scripts += 1
         for name, url in attrs:
             if name in {'src', 'srcset', 'poster', 'href', 'xlink:href', 'action'} and url:
@@ -52,10 +52,12 @@ def check():
         if name == 'chronicle.js':
             require(content in data, '缺少原章稿')
 
-    # Parse all tags but avoid copying 130 MB of inline JS into the parser.
+    # Keep every tag for the parser. Elide only base64 in inert data blocks
+    # and the body of the executable game script.
     start = data.index(b'<script>(()=>{') + len(b'<script>')
     end = data.index(b'</script>', start)
-    outer = (data[:start] + data[end:]).decode()
+    bank = re.compile(rb'(<script type="application/octet-stream" id="rider-[\w.-]+">)[A-Za-z0-9+/=]+(?=</script>)')
+    outer = (bank.sub(rb'\1', data[:start]) + data[end:]).decode()
     parser = Audit()
     parser.feed(outer)
     parser.close()

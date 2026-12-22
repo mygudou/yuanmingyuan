@@ -153,8 +153,7 @@ function makeStorySound() {
   // One continuous squeal over a lower, rough throat sound. Keep phase
   // through the short descending pulses, including in the distant reply.
   let mare=null;
-  function whinny(t,x,far,k,level=1){
-    if(!reserve(t,1.78))return;
+  function mareCall(){
     if(!mare||mare.sampleRate!==ac.sampleRate){
       const sr=ac.sampleRate,clip=ac.createBuffer(1,Math.ceil(sr*1.76),sr);
       const data=clip.getChannelData(0),{sin,cos,PI,max,min,exp}=Math;
@@ -176,7 +175,11 @@ function makeStorySound() {
       }
       mare=clip
     }
-    const src=ac.createBufferSource();src.buffer=mare;
+    return mare
+  }
+  function whinny(t,x,far,k,level=1){
+    if(!reserve(t,1.78))return;
+    const src=ac.createBufferSource();src.buffer=mareCall();
     src.playbackRate.value=k*(far?1.04:.97);
     const amount=(far?.126:.153)*level;
     const g=voice(t,2.23,amount,x,.043,true);
@@ -497,7 +500,14 @@ function makeStorySound() {
     if (next<now) next=now+.005;
     while (next<now+.095) next+=battle.score(pulse++,next,stress);
   }
-  return {unlock,play,hoof,tick,pause,stop,whisper,chapter:battle.chapter,hush:fieldMusic.reset,
+  // Generating a report takes several milliseconds. Do it before the first
+  // trigger is pulled, and only once the player has opened the sound.
+  function* rehearse(){
+    if(!ac||ac.state==='closed')return;
+    mareCall();yield;
+    yield* guns.rehearse()
+  }
+  return {unlock,play,hoof,tick,pause,stop,whisper,rehearse,chapter:battle.chapter,hush:fieldMusic.reset,
     ringing(value){
       headache=!!value;
       if(headache||!ac)return;
@@ -807,6 +817,13 @@ function makeStorySound() {
       // Build the most common report when the story bus opens. Other
       // banks are much cheaper once this generator is hot.
       report(false,0);reflection(false,'lane');handling(0,false);
+    }
+    // Every report and echo a first volley may ask for, one per step.
+    function* rehearse(){
+      for(const short of [false,true]){
+        for(let n=0;n<3;n++){report(short,n);yield}
+        for(const space of ['lane','open','water']){reflection(short,space);yield}
+      }
     }
     function reset(){
       cache.clear(); active.clear(); loading=null;previousVolley=-1;
@@ -1392,7 +1409,7 @@ function makeStorySound() {
       }
       return true;
     }
-    return {play,reset,prime,design};
+    return {play,reset,prime,rehearse,design};
   }
 
   // The battle layer shares the existing story bus and is bundled into sound.js.

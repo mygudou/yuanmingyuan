@@ -78,6 +78,11 @@ const html=fs.readFileSync(target,'utf8');
 const hash=crypto.createHash('sha256').update(html).digest('hex');
 const start=html.indexOf('<script>(()=>{'),end=html.indexOf('async function jKA()',start);
 if(start<0||end<0)throw Error('Unknown garden template');
+// Mirror the non-executable asset nodes in the standalone document.
+for(const [_,id,value] of html.matchAll(/<script type="application\/octet-stream" id="(rider-[\w.-]+)">([A-Za-z0-9+/=]+)<\/script>/g)){
+  const holder=byId(id);
+  holder.textContent=value;holder.remove=()=>nodes.delete(id);
+}
 // Supply a second view model only to the framing test. The running
 // campaign is left intact. Both use the same bundled hand mesh.
 const viewSource=mode==='loadcheck'?fs.readFileSync(path.join(__dirname,'../campaign/fps.js'),'utf8'):'';

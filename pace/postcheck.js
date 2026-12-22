@@ -82,7 +82,9 @@ assert.match(byId('stSaveNote').textContent,/虚构/);
 byId('stWalk').click();
 assert.equal(story.mode,'tour');
 assert.equal(world.top.sky.material.uniforms.riderGlow.value.w,0);
-assert.equal(world.scene.getObjectByName('檐口散光').visible,false);
+// The eave light stays in the scene so that materials keep one light layout.
+// In daylight it has to be out, whether hidden or at zero.
+{const lamp=world.scene.getObjectByName('檐口散光');assert.ok(!lamp.visible||lamp.intensity===0,'檐口散光未熄')}
 assert.equal(world.scene.getObjectByName('换章 · 飘烟').visible,false);
 const state=()=>story.status(),advance=n=>{while(n-->0)story.advance(.04)};
 const seen=new Set();

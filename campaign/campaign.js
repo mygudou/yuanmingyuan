@@ -523,6 +523,7 @@ function createCampaign(T,engine,modelBytes,map){
    if(m!=='play'&&m!=='pause'){crossingWatch.hide();shard.reset()}
    if(m!=='play'){ear.clear();roadWind.hide();moment?.clear();stagecraft.stopCare();bond.tend('',0,false);preferences.stop();signals.tag(cam,false);queued=-1;}takeReins();mode=m;markerLayer.hidden=m!=='play';alert.hidden=true;resetInput();target=lock=null;auto=false;
    if(m!=='play'&&document.pointerLockElement===world)document.exitPointerLock();
+   ahead?.return();ahead=null;packed=false;
    storyUI.show(m==='coda'||m==='tour'?'idle':m,{...details(),reason});
    if(m==='play'){
      audio();grab();
@@ -1750,6 +1751,78 @@ function wardrobe(king,rider){
    const label=stamp(t)+' / '+stamp(d)+(d%1?'.5':'');
    if(label!==cut.label)part('time').textContent=cut.label=label;
    part('.veil').style.opacity=1-clamp(min(t/.18,(d-t)/.24),0,1)
+ }
+ // Anything that would make the picture stand still during play is done
+ // while the chapter card is being read, one piece per displayed frame:
+ // the size of the picture, gun reports, and the buildings, murals and
+ // paint this chapter's road will meet. Leaving the card early is fine.
+ // What has not been reached is prepared on approach, as it always was.
+ let courtReady=false,ahead=null,packed=false;
+ function roadAhead(){
+   let last=index;
+   while(events[last+1]?.arc===chapter)last++;
+   const out=[];
+   for(let j=at;j<events[last].i;j++){
+     const [a,b]=path[j],[x,z]=path[j+1],n=Math.ceil(hypot(x-a,z-b)/8);
+     for(let k=0;k<n;k++)out.push({x:a+(x-a)*k/n,y:2,z:b+(z-b)*k/n})
+   }
+   return out
+ }
+ // Large painted surfaces take tens of milliseconds to reach the graphics
+ // memory. Only those standing beside the road are worth it.
+ function largePictures(road){
+   const found=new Map(),spot=new T.Vector3();
+   scene.traverse(o=>{
+     if(!o.isMesh||!o.geometry)return;
+     for(const m of Array.isArray(o.material)?o.material:[o.material]){
+       const map=m?.map,image=map?.image;
+       if(!image||found.has(map)||!(image.width*image.height>=1500000)||image.complete===false)continue;
+       if(renderer.properties.get(map).__version===map.version)continue;
+       if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();
+       const ball=o.geometry.boundingSphere;
+       spot.copy(ball.center).applyMatrix4(o.matrixWorld);
+       const reach=55+Math.min(60,ball.radius);
+       if(road.some(q=>hypot(q.x-spot.x,q.z-spot.z)<reach))found.set(map,o)
+     }
+   });
+   return found.keys()
+ }
+ function* readyChapter(){
+   yield;
+   // 海晏堂 with its fountain stairs is by far the most detailed view.
+   engine.sizeView?.(chapter===14);yield;
+   if(engine.quality!==0){engine.lensFX?.prepareNear?.();yield}
+   // People and props of this chapter that are still out of sight.
+   if(parallel){engine.lensFX?.prepare?.(layer);yield}
+   if(!chapter&&parallel)while(!courtReady){courtReady=stagecraft.prepareCourt(renderer);yield}
+   for(const report of sound.rehearse?.()||[])yield report;
+   const road=roadAhead();
+   for(const building of engine.palace.prepareRoad?.(road)||[]){
+     engine.lensFX?.prepareObject?.(building);yield
+   }
+   // Walls that stop a shot or the camera are sorted into 16 m squares the
+   // first time a line crosses them. Draw those lines along the road now.
+   for(let j=0;j<road.length;j+=2){
+     const q=road[j],to=road[min(road.length-1,j+3)],h=nav.floor(q.x,q.z)+1.6;
+     nav.cameraReach({x:q.x,y:h,z:q.z},{x:to.x,y:h,z:to.z});
+     if(j%4===2)yield
+   }
+   if(engine.quality!==0&&engine.rehearse){
+     const walk=road.map((q,j)=>({...q,u:(road[j+2]||road.at(-1)).x,v:(road[j+2]||road.at(-1)).z+.001}));
+     yield* engine.rehearse(walk.filter((q,j)=>j<12||j%2===0))
+   }
+   for(const map of largePictures(road)){renderer.initTexture(map);yield}
+   engine.releaseCanvases?.(layer)
+ }
+ function prepareView(){
+   if(mode==='brief'){
+     if(!ahead)ahead=readyChapter();
+     try{packed=ahead.next().done}
+     catch(err){packed=true;console.error('章节预备中断',err.stack||err)}
+     return
+   }
+   if(!courtReady&&parallel&&!chapter&&cut?.id==='prologue'&&cut.complete)
+     courtReady=stagecraft.prepareCourt(renderer)
  }
  function shotTick(dt){
    const rec=cut;
@@ -3023,6 +3096,13 @@ function wardrobe(king,rider){
        storyUI.toast(shot?'铜锁已开　·　靠近查看箱里':'铜锁已开')
     }
  }
+ // The HUD samples the same trigger interlocks as fire(), before any input
+ // is queued. A live cartridge alone doesn't mean we can take a shot.
+ function triggerBlocked(){
+    return !!(kneeling||supporting()||handsFull()||taken&&royal.faint||bash>0||
+      ride&&shield>0||parry>.15||held('Aim')&&melee||elapsed<gunTime||reload||
+      pickup||!clip[weapon]||arrived||interact>0||bandage||range.active&&range.wait)
+ }
  function fire(dt){
     if(kneeling||supporting()||handsFull()||taken&&royal.faint){queued=-1;return}
     if(bash>0){
@@ -3396,7 +3476,7 @@ function wardrobe(king,rider){
    if(range.active){
       const r=range.result(),tip=r.stage===0?'右键举枪　·　左键射击':r.stage===1?'跟随靶心，等它转向时开枪':r.stage===2?'门洞远靶　·　停步稳住准星':r.stage===3?'按 2 试用短枪':'远近交替　·　装填时可换枪';
       const nearest=range.targets.filter(e=>e.hp).sort((a,b)=>a.dist-b.dist)[0];
-      storyUI.update({...details(),ride:false,crouch,weapon,fps,sightTime:clock,sightShot:firedAt,sightSpeed:0,braced,aimRange:target?.dist||0,
+      storyUI.update({...details(),ride:false,crouch,weapon,fps,sightTime:clock,sightShot:firedAt,blocked:triggerBlocked(),sightSpeed:0,braced,aimRange:target?.dist||0,
         hp:100,ammo:clip[weapon],reserve:-1,reload:progress(),loadStop:loadUntil>clock?loadStop:'',loadStep:loadStep(),escort:false,objective:r.caption,
         prompt:ads>.22||range.wait?'':tip,distance:nearest?.dist||0,angle:nearest?norm(bearing(nearest.x-p.x,nearest.z-p.z)-yaw):0,
         auto:false,aim:!!target,use:false,focus:aimed,ads,dodge:0,timer:null,melee:false,parry:false,smoke:0,goal:'演武场',near:false,
@@ -3465,7 +3545,7 @@ function wardrobe(king,rider){
      ...(index>stable&&!steed.away&&!cleared?[['KeyN','马嘶']]:[])
    ];
    storyUI.update({...details(),ride,crouch,weapon,fps,mountKey,hand,question,watchingLake:arrived&&task.facingLake!=null,
-     braced,aimRange:target?target.dist:0,aimDevice:target?.object?signals.label:'',sightTime:clock,sightShot:firedAt,sightSpeed:p.speed/speed(),
+     braced,aimRange:target?target.dist:0,aimDevice:target?.object?signals.label:'',sightTime:clock,sightShot:firedAt,blocked:triggerBlocked(),sightSpeed:p.speed/speed(),
      binding:!!bandage||crossingWatch.assisting?.job==='shelf',feeding:bond.action==='bean'||bond.action==='drink',catching:ride&&taken&&royal.sliding,guarding:handsFull(),holstered:!!passage.visit?.pulling||handsFull()||!!bond.action||!!steed.motion||pickup>0||!gliding()&&(arrived||interact>0)||(inspecting()&&!held('Fire')&&!held('Aim'))||(ready&&['rally','royal'].includes(task.obj)),
      nearby:foes.some(e=>e.hp>0&&e.approach!=='waiting'),hp:p.hp,ammo:clip[weapon],reload:progress(),loadStop:loadUntil>clock?loadStop:'',escort:taken,
      objective:goal,reading:roadReading(road),noise:ear.read(clock),mini:aids.mini,line:aids.line,access:!!options.access,conceal:veil.pose,breath:veil.age,prompt:actionTip(prompt),loadStep:loadStep(),improved:pack.improved,cloth:pack.cloth,shield,shieldRest,distance,angle,road,auto:looseRein,aim:!!target,use:!!(task.watch?.reach&&!cleared)||kneeling||carrying()||ready&&!arrived||offerBandage()||!!careHint,focus:aimed,ads,dodge,timer,melee,parry:parry>.42,smoke:pack.smokeWait,goal:task.name,near,hiddenShot:!options.aid,
@@ -3657,7 +3737,11 @@ function wardrobe(king,rider){
  storyUI=makeStoryUI(actions,config);
  for(const obj of [house.root,house.hero.g,scene.getObjectByName('自由坐骑')])if(obj)obj.visible=false;
  ui.life.quiet();ui.storyKeys?.clear();restore();quit();if(engine.quality!==options.vis)engine.change(options.vis);
- return {modeName:'campaign',trimDetail,get detachedShot(){return mode==='won'&&storyUI.hasStill||mode==='coda'&&coda?.separate||stagecraft.separate||moment?.state.ch===24||cut?.id==='prologue'||cut?.id==='audience'||cut?.id==='watch'},get active(){return true},get mode(){return mode},actions,advance,after,
+ if(renderer.compile){
+   fpsGun.prepare(renderer);
+   engine.lensFX?.prepare?.(scene)
+ }
+ return {modeName:'campaign',trimDetail,prepareView,roadAhead,get detachedShot(){return mode==='won'&&storyUI.hasStill||mode==='coda'&&coda?.separate||stagecraft.separate||moment?.state.ch===24||cut?.id==='prologue'||cut?.id==='audience'||cut?.id==='watch'},get active(){return true},get mode(){return mode},actions,advance,after,
    status(){
      if(mode==='tour')return {mode,visit:walk.status(),photo:!!options.photo,foes:[],visibleMen:[],combat:false};
      return {latched:switches.keys,dressingStop:besideChest(),id:task.id,waysideVisit:passage.visit&&{...passage.visit},trailChoice:!!roadside&&!ready&&!arrived&&!threat&&!melee&&navBlock<=.55,
@@ -3665,7 +3749,7 @@ function wardrobe(king,rider){
       watch:task.watch&&!cleared&&task.watch.nearby?{reach:task.watch.reach,open:task.watch.open,ask:task.watch.parley,choices:task.watch.site.hands,reply:task.watch.reply}:null,
       pathStart:crossingWatch.status(),holdFor:task.holdFor,opening:moment?.state.kind==='musket',plunder:raiders.workState(),stranger:rout.encounter(),sky:engine.day.id,twilight:dusk.status,haze:panShot.haze,canRest:canRest(),epilogue:mode==='coda'?coda?.status():null,memory:reminders.object,firstBeat,squeezed:!!task.squeezed,moment:moment?{...moment.state}:null,crossing:ford.active?ford.status():null,kit:carry(),escort:{kneeling,progress:royal.mountProgress,question:royal.question,care:royal.care,
       supporting:royal.support,guarding:guarding(),faint:royal.faint,side:royal.side,corner,pose:royal.pose()},concealed:veil.pose,plea:veil.pose==='bow'?{knee:veil.knee,dip:veil.dip,response:veil.answer,yielded:!!task.acquiesced}:null,breath:veil.wind,canDive:canDive(),fallen:byBody(),
-      transit:panShot.distance,road:roadState(),combat:activeCombat,visibleMen:foes.concat(rearGuard).filter(e=>e.unit.root.visible&&e.approach!=='waiting').map(e=>e.number),
+      transit:panShot.distance,packed,road:roadState(),combat:activeCombat,visibleMen:foes.concat(rearGuard).filter(e=>e.unit.root.visible&&e.approach!=='waiting').map(e=>e.number),
       sentries:foes.map(e=>[e.alarm||e.alertUntil>clock?'alert':e.role,e.heard||'',e.searchTime>clock&&e.search?e.search.slice():null,e.reserveMan]),
       bandage,loadStep:loadStep(),loadCue,loadStop:loadUntil>clock?loadStop:'',canBind:canBind(),smoke:pack.smokeWait,horse:{...steed.status(p),earCount:tracks.earCount,opportunity:careHint,care:bond.action,handling:stagecraft.care,stroke:bond.progress,led,refusal,earBack,scared:bond.scared,buck:bond.buck,pace:bond.pace},action:handling(),roadside,advantage,benefit:task.gain,roadLeft:passage.remaining,trial:!!task.wonTrial,gait,objectiveMode:task.siegeMode,flanked:task.flanked,unseen:task.unseen,hold:task.holdTime,shield,shieldRest,
       crouch,intel,clue:wayside.clue(cam),hot:pursuit>=55,locked:!!lock,leader:task.command?task.leader??0:-1,broken:task.broken,signalCut:!!task.noReinforce,warning:foes.filter(e=>e.hp&&e.warning).length,last:events.length-1,waiting:guide.waiting,route:guide.points(step,task.i),speaker:field.speaker?{...field.speaker}:null,airborne:leap.air,elevated:leap.active,mode,chapter,index,step,at,kills,boating:ford.active,elapsed,ammo:clip[weapon],stock,reload,yaw,pitch,cleared,taken,auto:looseRein,p:{...p},fps,ride,ads,bash,parry,navBlock,ready,near,arrived,interact,task:task.name,kind:task.kind,obj:task.obj,wave,meters:journey.traveled[at],dist:goalDist(),target:!!target,melee,aimed,timer,saved,found,loot,marks,safe,stamina,tripo:actors.tripoReady,

@@ -26,7 +26,7 @@ def manifest(game):
         return "@@FILE:campaign/" + name + "@@"
 
     head = rebuild.opening("</head>", marker)
-    episode = rebuild.format_episode("@@SOURCES@@", marker)
+    episode = rebuild.format_episode("@@SOURCES@@")
     sizes = {name: (ROOT / name).stat().st_size for name in files}
     return json.dumps({
         "sha256": hashlib.sha256(game).hexdigest(),

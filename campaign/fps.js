@@ -312,7 +312,8 @@ function makeEscortFPS(T,field,options={}){
       if(!b){b={p:[],n:[],u:[],i:[]};batches.set(m.material,b)}
       let base=b.p.length/3;
       b.p.push(...g.attributes.position.array);b.n.push(...g.attributes.normal.array);b.u.push(...g.attributes.uv.array);
-      for(let i of g.index.array)b.i.push(i+base);
+      if(g.index)for(let i of g.index.array)b.i.push(i+base);
+      else for(let i=0;i<g.attributes.position.count;i++)b.i.push(i+base);
       g.dispose();objects.delete(g);m.removeFromParent();
     }
     for(let [material,b] of batches){
@@ -330,29 +331,30 @@ function makeEscortFPS(T,field,options={}){
     bead(p,silver,x,y,z+.002,s*.0048,s*.0048,.0017);
     box(p,black,x,y,z+.0036,.007*s,.0009,.00036,0,0,s*.61);
   }
+  const sightHeight=.011;
   function weapon(pistol){
     const p=group(weaponMount,pistol?"短火铳":"长火枪"),front=pistol?.691:1.154,
       rear=pistol?.433:.295,barrel=-.037,c=rear-.076;
     const ironLine=(m,z,r,len)=>metalwork(p,m,z,barrel,r,len);
-    // The front blade, the rear V notch and the camera share one sight line.
-    const sight=group(p,"照门与准星");
-    box(sight,blued,0,-.018,-rear,.049,.012,.03);
-    box(sight,black,0,-.013,-rear,.049,.009,.009);
-    for(let sign of [-1,1]){
-      box(sight,blued,.015*sign,-.007,-rear,.019,.012,.008,0,0,.15*sign);
-      box(sight,gold,.015*sign,-.0036,-rear+.0044,.012,.0014,.0008,0,0,.15*sign);
-      box(sight,blued,.018*sign,-.014,-rear-.013,.008,.008,.03,.078);
-      bead(sight,pearl,.008*sign,-.0055,-rear+.0045,.00155,.00155,.00054);
-      // The lip catches a very narrow silver glint above the brass wire.
-      box(sight,silver,.015*sign,-.0012,-rear+.0038,.018,.00052,.00084,0,0,.15*sign);
-      for(let n=0;n<5;n++)box(sight,black,(.0114+n*.002)*sign,-.0085+n*.00026,-rear+.00426,.00063,.005,.00064,0,0,.15*sign);
+    // A low, filed V in a single iron leaf. Both profiles are centred on
+    // the bore. The brass tip sits just under the target at full draw.
+    function leaf(m,z,depth,outline){
+      const s=new T.Shape();
+      s.moveTo(...outline[0]);for(const xy of outline.slice(1))s.lineTo(...xy);
+      s.closePath();
+      mesh(p,new T.ExtrudeGeometry(s,{depth,bevelSize:.00048,bevelThickness:.00064,bevelSegments:2}),m,0,0,-z-depth/2);
     }
-    box(sight,blued,0,-.011,-front,.008,.014,.017);
-    bead(sight,gold,0,-.0037,-front+.007,.0038,.0037,.004);
-    bead(sight,pearl,0,-.0024,-front+.0104,.0021,.0024,.0017);
-    // The sight is fixed. Batch it with the corresponding gun.
-    for(const m of [...sight.children])p.add(m);
-    sight.removeFromParent();
+    box(p,iron,0,-.014,-rear,.036,.009,.028);
+    leaf(blued,rear,.006,[
+      [-.019,-.013],[-.018,-.0055],[-.013,.003],[-.009,.005],[-.003,-.005],
+      [.003,-.005],[.009,.005],[.013,.003],[.018,-.0055],[.019,-.013]
+    ]);
+    const tip=sightHeight-(pistol?.0045:.0066),blade=pistol?.0036:.005;
+    box(p,iron,0,-.018,-front,.018,.01,.023);
+    leaf(black,front,.011,[
+      [-.009,-.014],[-blade,tip],[blade,tip],[.009,-.014]
+    ]);
+    box(p,brass,0,tip-.0014,-front+.006,blade*2,.0036,.0014);
     const end=front+.024;
     profile(p,iron,[[c-.049,barrel,.022],[c-.047,barrel,.028],[c-.043,barrel,.028],[c-.041,barrel-.007,.025,.016],
       [c+.045,barrel-.007,.025,.016],[c+.048,barrel,.027],[rear+.035,barrel,.025],
@@ -525,6 +527,7 @@ function makeEscortFPS(T,field,options={}){
     screw(lever,.004,.019,.008,.72);
     screw(lever,0,.05,.004,.78);
     bake(lever);
+    lever.scale.set(.82,.71,.76);
     const cap=group(p,"铳盖",.025,-.018,-c);
     box(p,black,0,-.021,-c,.035,.014,.094);
     for(let s of [-1,1]){
@@ -1139,9 +1142,9 @@ function makeEscortFPS(T,field,options={}){
     const sightLine=Math.atan(.1*Math.tan(eye.fov*PI/360));
     const drift=free*(gun.pistol?.178:.151)*(1-.37*slim);
     const slide=free*(gun.pistol?-.136:-.132)+.064*load-.007*windowed(reload,.376,.45,.543,.738);
-    const offset=.066*slim+.064+(gun.pistol?.03:.108)*S;
+    const offset=.066*slim+.064+(gun.pistol?.181:.264)*S;
     weaponMount.position.set(drift+sway+.021*load+.014*carry+.009*reseat-.019*swingIn-.009*lift+.012*kick+.057*S*stroke-.009*rebound+.007*capping,
-      slide+bob+S*offset*Math.tan(sightLine)-.285*rise-.107*dodge+.008*kick-.047*S*stroke-landing-.004*recock-.008*capping-.022*free*min(.8,abs(pitch)),
+      slide+bob+S*(offset*Math.tan(sightLine)-sightHeight/Math.cos(sightLine))-.285*rise-.107*dodge+.008*kick-.047*S*stroke-landing-.004*recock-.008*capping-.022*free*min(.8,abs(pitch)),
       -offset+(gun.pistol?.052:.046)*kick+.004*snap-.009*rebound-.163*load+.039*reseat-.092*free-.025*S*stroke);
     weaponMount.rotation.set(
       mix(.086,sightLine,S)+.007*free*walk*k+(gun.pistol?.157:.093)*kick-.011*rebound+.062*load+.043*carry+.022*reseat-.027*swingIn-.27*rise-(gun.pistol?.044:.105)*stroke+.004*reset,
@@ -1222,7 +1225,10 @@ function makeEscortFPS(T,field,options={}){
     }finally{renderer.autoClear=clear}
   }
   function dispose(){haze.removeFromParent();for(let resource of objects)resource.dispose();objects.clear();scene.clear()}
-  return {render,gather,dispose,clearSmoke,discharge,driftSmoke};
+  // Compile both guns, hands, flash and embers without advancing a pose,
+  // consuming ammunition or painting a gun on the chapter page.
+  function prepare(renderer){renderer.compile(scene,eye)}
+  return {render,gather,dispose,clearSmoke,discharge,driftSmoke,prepare};
 }
 
 // The two wrist targets and the roll use the same local axes as the

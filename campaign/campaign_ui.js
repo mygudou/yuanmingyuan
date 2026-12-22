@@ -2234,11 +2234,12 @@ function drawBoreSight(ctx, d) {
   const hit = strike && hs>=0 ? step((hs+.002)/.035)*(1-step((hs-(practiceHit?.155:.094))/(practiceHit?.181:.119))) : 0;
   const recoil=age<0?0:(.25+.75*step(age/.046))*(1-step((age-.055)/(pistol?.207:.348)));
   const load = d.reload>0;
-  const busy = d.melee || d.parry;
-  const gap = (12.2-(d.crouch?2.08:0))*(1-lift)+7.21*lift+
-              run*(d.ride?11:8.7)*(1-.84*lift)+(pistol?10.6:14)*recoil;
-  const long = 11.4-3.3*lift -1.5*recoil;
-  const brass='#ffd389', light='#fff9e6', dark='rgba(13,10,8,.87)';
+  const closed = d.blocked || d.ammo===0, onTarget = d.aim && !d.aimDevice;
+  const irons = d.fps && lift>.82;
+  const gap = (10.8-(d.crouch?1.6:0))*(1-lift)+8.7*lift+
+              run*(d.ride?9.1:7.5)*(1-.88*lift)+(pistol?10.6:14)*recoil;
+  const long = 10.6-3.1*lift-1.5*recoil;
+  const brass='#ffd389', light='#fffbed', dark='rgba(14,11,9,.94)';
   function four(draw){
     ctx.save();
     for(let i=0;i<4;i++){ draw();ctx.rotate(Math.PI*.5); }
@@ -2255,18 +2256,36 @@ function drawBoreSight(ctx, d) {
   ctx.save();
   const base=ctx.globalAlpha;
   ctx.lineCap='round';ctx.lineJoin='round';
-  if(load){
-    ctx.globalAlpha=base*(1-.7*hit);
-    ctx.beginPath();ctx.arc(0,0,20,0,Math.PI*2);
-    ctx.lineWidth=3.1;ctx.strokeStyle='rgba(18,11,4,.77)';ctx.stroke();
-    ctx.beginPath();ctx.arc(0,0,20,-Math.PI/2,Math.PI*(2*sat(d.reload)-.5));
-    ctx.strokeStyle=brass;ctx.lineWidth=1.98;ctx.stroke();
+  // A dark keyline survives the sky and powder smoke. Leave the foot of
+  // the cross open over the physical blade, and keep the centre on the ray.
+  const ink=onTarget?'#ffb967':light;
+  function mark(w,colour){
+    ctx.strokeStyle=colour;ctx.lineWidth=w;ctx.stroke();
   }
-  if(!busy||d.parry){
-    const radius=1.48-.54*lift;
-    ctx.globalAlpha=base*(1-.48*hit)*(load?.48:1);
-    dot(radius+1.15,dark);dot(radius,d.aim?brass:light);
-    if(d.aim)dot(.82,light);
+  if(load){
+    ctx.beginPath();ctx.arc(0,0,16,0,Math.PI*2);
+    mark(4.8,dark);mark(1.75,'#a69372');
+    ctx.beginPath();ctx.arc(0,0,16,-Math.PI/2,Math.PI*(2*sat(d.reload)-.5));
+    mark(3.1,brass);
+  }else if(closed){
+    ctx.beginPath();ctx.arc(0,0,10.2+recoil*5,0,Math.PI*2);
+    mark(4.3,dark);mark(1.9,'#f5ddbd');
+    ctx.beginPath();ctx.moveTo(4,-4);ctx.lineTo(-4,4);
+    mark(4.7,dark);mark(2.2,'#ffd194');
+  }else{
+    ctx.beginPath();
+    for(let side of [-1,1]){
+      ctx.moveTo(side*gap,0);ctx.lineTo(side*(gap+long),0);
+      if(onTarget){
+        ctx.moveTo(side*(gap+4),-4);ctx.lineTo(side*gap,0);ctx.lineTo(side*(gap+4),4);
+      }
+      if(!irons){ctx.moveTo(0,side*gap);ctx.lineTo(0,side*(gap+long))}
+    }
+    mark(4.65-lift*.36,dark);mark(2.06-lift*.18,ink);
+  }
+  if(!closed||load){
+    const radius=load?1.46:2.26-.42*lift;
+    dot(radius+1.45,dark);dot(radius,load?brass:light);
   }
   if(hit>0 && !d.baked&&d.practice){
     ctx.globalAlpha=base*hit;
@@ -2301,7 +2320,7 @@ function drawBoreSight(ctx, d) {
     stride+=(moving-stride)*(1-Math.exp(-Math.max(0,t-lastTime)*(moving>stride?13:9)));
     lastTime=t;
     const shotAge=Math.min(.45,t-d.sightShot), strikeAge=Math.min(.38,t-strikeAt);
-    const sig=[+d.crouch,+d.ride,d.weapon,+d.aim,+d.focus,+d.melee,+d.parry,Math.round(stride*100),
+    const sig=[+d.crouch,+d.ride,d.weapon,+d.aim,+!!d.aimDevice,+d.fps,+d.blocked,d.ammo,Math.round(stride*40),
       Math.round(d.ads*160),Math.round((d.braced||0)*50),Math.round(shotAge*480),Math.round(d.reload*360),strike,Math.round(strikeAge*480)].join('/');
     if(lastStroke===sig)return;
     lastStroke=sig;

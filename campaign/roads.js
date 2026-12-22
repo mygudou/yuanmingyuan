@@ -155,14 +155,16 @@ function makeGardenDusk(T,engine){
    }
    `+seam);
  mat.needsUpdate=true;
- const fill=new T.HemisphereLight(0xcad8eb,0xa5927d,.39);
- fill.name='檐口散光';fill.visible=false;scene.add(fill);
+ // The count of hemisphere lights is part of every lit WebGL program.
+ // At dawn and dusk vary radiance only, keeping one layout for the garden.
+ const fill=engine.riderLight||new T.HemisphereLight(0xcad8eb,0xa5927d,0);
+ fill.name='檐口散光';if(!fill.parent)scene.add(fill);
  const color=new T.Color(),base=scene.fog.color.clone();
  let current=-1,ink=null;
  function clear(){
    if(current<0)return;
    if(day.id===4)scene.fog.color.copy(base);
-   current=-1;ink=null;lake.value.set(0,0,0,0);glow.set(0,0,0,0);fill.visible=false
+   current=-1;ink=null;lake.value.set(0,0,0,0);glow.set(0,0,0,0);fill.intensity=0
  }
  function set(i){
    if(i===current&&day.id===GardenDay.sky(i))return;
@@ -173,9 +175,8 @@ function makeGardenDusk(T,engine){
    const fuhai=i===9;
    current=i;glow.set(setting,embers,east,fuhai?2:1);
    lake.value.set(0,0,0,+fuhai);
-   fill.visible=phase===4;
    base.copy(scene.fog.color);
-   if(fill.visible){
+   if(phase===4){
      fill.color.setHex(0xcad8eb).lerp(color.setHex(0xff924b),embers*.81).lerp(color.setHex(0xe5e9ff),east);
      fill.groundColor.setHex(0x958574).lerp(color.setHex(0xe3693e),embers*.57);
      fill.intensity=.39+setting*.64+embers*.22+east*.57;
@@ -186,7 +187,7 @@ function makeGardenDusk(T,engine){
      fill.intensity=1.65;fill.color.setHex(0xbcdbff);fill.groundColor.setHex(0xe4b592);
      scene.fog.color.setHex(0x6484a0)
    }
-   ink={mark,setting,embers,east,fog:scene.fog.color.getHex(),fill:fill.visible?fill.intensity:0}
+   ink={mark,setting,embers,east,fog:scene.fog.color.getHex(),fill:fill.intensity}
  }
  return {set,clear,glare(x,z,power){lake.value.set(x,z,power,lake.value.w)},get status(){return ink}}
 }
