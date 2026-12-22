@@ -7,7 +7,7 @@ module.exports=function handset(byId,width,height,story){
  const el=k=>byId('st'+k),root=byId('storyUI');
  const buttons={KeyW:'Stick',KeyQ:'Auto',KeyX:'Mount',KeyC:'Duck',KeyR:'Reload',KeyL:'Guard',
   Aim:'Aim',KeyF:'Focus',KeyE:'Prompt',Fire:'Shoot',Space:'Leap',KeyB:'Butt',KeyZ:'Dodge'};
- const clicks={KeyG:'Smoke',Escape:'Pause',KeyV:'View'};
+ const clicks={SwapGun:'Switch',KeyG:'Smoke',Escape:'Pause',KeyV:'View'};
  const contacts=new Set(),holds=new Map(),used={},unavailable={},missing=[],hops=new Set();
  let seq=3000,peak=0,down=0,up=0,slides=0,eyes=0,drops=0,layout='',state;
  function emit(btn,type,pointerId,clientX=0,clientY=0){

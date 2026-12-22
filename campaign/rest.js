@@ -1,0 +1,76 @@
+// A low stance, a deliberate press to look over the timber, then down
+// again. Survey the same solids as a ball. No camera rotation or target
+// is involved. A low crate with an open sight needs no extra movement.
+function makeGardenRest(T,reach){
+ const {abs,min,max,sin,cos,hypot}=Math;
+ const a=new T.Vector3(),b=new T.Vector3(),low=1.04;
+ const smooth=v=>v*v*(3-2*v);
+ const upper=1.735;
+ function lip(p,yaw){
+   const s=sin(yaw),c=cos(yaw);
+   const run=(h,d,w=0)=>{
+     a.set(p.x+w*c,p.y+h,p.z+w*s);
+     b.set(a.x+s*d,a.y,a.z-c*d);
+     return reach(a,b)
+   };
+   const near=run(low,2.7);
+   if(near<.27||near>2.6)return null;
+   const test=near+.96;
+   // Ignore a post, a fence with gaps and the thin edge of a jamb.
+   if(run(low,test,.12)>test-.04||run(low,test,-.12)>test-.04)return null;
+   let top=upper-.064,bottom=low;
+   if(run(top,test)<test-.04)return null;
+   for(let i=0;i<6;i++){
+     const h=(bottom+top)*.5;
+     if(run(h,test)<test-.04)bottom=h;else top=h
+   }
+   const eye=min(upper,max(1.32,top+.152));
+   a.set(p.x,p.y+low,p.z);b.set(p.x,p.y+eye+.085,p.z);
+   if(reach(a,b)<eye+.085-low-.04)return null;
+   return {x:p.x,y:p.y,z:p.z,yaw,near,top,eye}
+ }
+ let at=null,post=null,pending=false,phase=0,height=low,check=0,previous=null;
+ const changed=(p,yaw)=>!previous||hypot(previous.x-p.x,previous.z-p.z)>.11||
+   abs(p.y-previous.y)>.045||cos(yaw-previous.yaw)<.997;
+ function reset(){
+   post=at=previous=null;pending=false;phase=check=0;height=low
+ }
+ function survey(p,yaw){
+   previous={x:p.x,y:p.y,z:p.z,yaw};
+   at=lip(p,yaw);check=.12
+ }
+ // The aim and trigger can both arrive between two paints, even
+ // directly after crouching. Decide if the trigger needs to wait now.
+ function ask(p,yaw){
+   if(p.speed>.68)return;
+   survey(p,yaw);pending=!!at
+ }
+ function lower(){post=null;pending=false}
+ function tick(p,yaw,dt,allowed,holding){
+   if(!allowed){reset();return}
+   check-=dt;
+   if(p.speed>.68){at=previous=null;lower()}
+   else if(!post&&(pending||check<=0)&&changed(p,yaw))survey(p,yaw);
+   if(pending&&holding&&at)post=at;
+   pending=false;
+   if(!holding||post&&(cos(yaw-post.yaw)<.79||hypot(p.x-post.x,p.z-post.z)>.34))lower();
+   if(post){
+     // Keep the same shoulder height for this aim, even when the
+     // muzzle slides past the corner. No lurching as the view pans.
+     height=post.eye;phase=min(1,phase+dt/.30)
+   }else phase=max(0,phase-dt/.213)
+ }
+ function status(){
+   return {near:at?.near||0,edge:at?.top||0,eye:low+(height-low)*smooth(phase),up:!!post,phase}
+ }
+ return {reset,ask,lower,tick,lip,status,
+   get available(){return !!at},
+   get active(){return !!post},
+   get preparing(){return pending||!!post&&phase<1},
+   get weight(){return smooth(phase)},
+   get waiting(){return !!post&&phase<1},
+   get moving(){return phase>0},
+   get lift(){return (height-low)*smooth(phase)},
+   get straight(){return min(1,(height-low)*smooth(phase)/.59)}
+ }
+}

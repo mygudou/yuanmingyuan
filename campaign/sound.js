@@ -328,6 +328,11 @@ function makeStorySound() {
         tone(t+.041,1820,2226,.185,.013*v,x,.028,true);
         break
       }
+      case 'shoulder':
+        // A sleeve brushing the stock. Keep it low and dull so that
+        // the bright clink of an approaching sling remains distinct.
+        hiss(t,624,.118,.043,x,.63,.012);
+        tone(t+.016,179*k,109,.106,.024,x,.006);break;
       case 'boot':case 'closingBoot':case 'scrape':case 'cock':{
         const v=1/(1+.103*(info.distance||0));
         if(name==='boot'||name==='closingBoot'){

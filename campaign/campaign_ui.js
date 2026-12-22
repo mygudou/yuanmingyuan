@@ -1834,6 +1834,8 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
          ['看地上的印子',choose('按 K 看落叶，长按向前路看一眼','点「辨路」看落叶，长按看前路')],
          ['绕障','慢行时长按辨路，近处拐角会收一步。转头、横移或加速可接手。']]],
        ['避哨',[
+         ['木障后探身',choose('对着横木按 C 蹲下，再按右键','对着横木点「蹲伏」，再按「瞄准」')+
+           (actions.toggle?'，再按一次缩回。':'，松开缩回。')+'露头时敌人也看得见你。'],
          ['掷碎瓷',choose('J，朝落点引开守兵','点「投瓷片」')],
          ['让马出声',choose('枣红在附近时按 N','点「马嘶」')],
          ['掩藏',choose('按住 H，倒地者身边装死，水边潜水九秒','长按「装死」或「潜水」，九秒内浮起')],
@@ -2503,7 +2505,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     }
     weapon = d.weapon;
     const weaponName = weapon==='pistol'?'短铳':d.improved?'线膛枪':'鸟枪';
-    dataText('Position',d.boating?'摇橹':d.ride?'骑乘':d.crouch?'蹲伏':'步行');
+    dataText('Position',d.boating?'摇橹':d.ride?'骑乘':d.peeking?'探身':d.crouch?'蹲伏':'步行');
     el('Pose').classList.toggle('riding',!!d.ride);
     drawSight(d);
     const viewTitle = d.fps?'切换第三人称':'切换第一人称';
@@ -2515,9 +2517,9 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       setButton('Mount',action);
       dataText('HorseVerb',action==='赶来'?'枣红赶来中':action)
     }
-    setButton('Duck',d.ride?(d.shield>0?'伏低中':d.shieldRest>0?Math.ceil(d.shieldRest)+'秒':'伏低'):d.crouch?'起身':'蹲伏');
+    setButton('Duck',d.ride?(d.shield>0?'伏低中':d.shieldRest>0?Math.ceil(d.shieldRest)+'秒':'伏低'):d.peeking?'缩回':d.crouch?'起身':'蹲伏');
     visibility('Duck',!!d.practice||d.shieldRest!=null);
-    el('Duck').classList.toggle('onHold',d.ride&&d.shield>0);
+    el('Duck').classList.toggle('onHold',!!d.peeking||d.ride&&d.shield>0);
     // On horseback only the pistol is usable. On foot changing guns
     // remains independent of the passenger's question.
     visibility('Guard',!!d.ride&&!!d.escort);
