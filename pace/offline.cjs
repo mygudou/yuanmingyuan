@@ -93,7 +93,7 @@ return (async()=>{
  const scene=new z5,cam=new W8(48,innerWidth/innerHeight,.08,7500);
  scene.fog=new wl(15068391,.00146);
  XAA(MeA,BeA,GeA);feA(veA);DtA(e);
- const top=ZfA(e,scene),palace=HzA(Db,scene,top.land),court=GuA(scene,Db,top.land);
+ const top=ZfA(e,scene),palace=await HzA(Db,scene,top.land),court=GuA(scene,Db,top.land);
  Q1A(palace.western);
  palace.gateTrunks=YeA(scene).trunks;
  const nav=JaA(Db,palace,top,court,new Uint16Array(A.buffer));
