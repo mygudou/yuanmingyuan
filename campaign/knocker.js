@@ -1,0 +1,383 @@
+// The prisoner by the gate is the same man who let his weapon fall.
+// His number determines his coat and face. Once his old unit is out of
+// sight he and a watchman share a single corner on the way to the bell.
+const GardenKnocker=(()=>{
+ const {sin,cos,exp,hypot,atan2,PI,min,max,abs}=Math;
+ const x=681.47,z=1174.73,azimuth=.989;
+ const c=cos(azimuth),s=sin(azimuth),u=x+.883*c+.417*s,w=z-.883*s+.417*c;
+ const home=-1.85+azimuth;
+ const source={x:653.8,z:1139.1};
+ // Place the pin on a full paving slab south of both actors. Grid
+ // rounding must not point the final stride through the helper's boot.
+ const spot={x:(x+u)*.5,z:(z+w)*.5};
+ const desk={px:683,py:1176,garden:'圆明园',name:'西配房东侧 · 值更人',
+       aliases:['门班','门房','梆子','放下枪的人','让路','值更腰签','冯六'],lantern:'值更人'};
+ const range=t=>{t=max(0,min(1,t));return t*t*(3-2*t)};
+ const diff=a=>atan2(sin(a),cos(a));
+ const gone=(kit,n)=>kit.fallen?.some(v=>(v&~1)===n);
+ function number(kit){
+   const first=kit?.disarmed?.find(n=>n>=0&&n<=4);
+   return first!=null&&!gone(kit,first)?first:undefined
+ }
+ function page(kit){
+   if(!kit?.watchman)return null;
+   const kept=kit.watchman==='road';
+   const dead=kit.disarmed.some(n=>n<=4&&gone(kit,n));
+   const a=kept?'我替他们看着路口，梆子从他手里滚出去。':'我替他把撕下来的袖口抻平。他一使劲，疼得直吸气。';
+   return {place:'西配房 · 门班还在',company:kept?'守路':'搭手',words:
+     '值更的冯六教过我，三下梆子，是自己人。'+a+
+     (dead?'冯六叫我收枪。那人撕下的那条袖子，还是缠在他胳膊上。':'我认出布边上那条线。宫门口，我叫他举起手来。到这儿，轮到我给他搭把手。')}
+ }
+ // Shunzi pulls the two ends of the torn cuff taut, then doubles
+ // the cloth over. Use the contact points on the solved hands both in
+ // the garden and through the short first-person lens.
+ function ribbon(T,parent,own=v=>v){
+   const count=18,cols=4;
+   const geometry=own(new T.BufferGeometry()),colors=[],indices=[];
+   const attr=new T.Float32BufferAttribute(new Float32Array(3*cols*(count+1)),3);
+   for(let i=0;i<=count;i++)for(let j=0;j<cols;j++){
+     const n=cols*i+j;
+     colors.push(...(j===0||j===3?[.37,.19,.108]:[.91,.81,.644]));
+     if(i&&j)indices.push(n-5,n-1,n-4,n-1,n,n-4)
+   }
+   geometry.setAttribute('position',attr.setUsage(T.DynamicDrawUsage));
+   geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));geometry.setIndex(indices);
+   const cloth=new T.Mesh(geometry,own(new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.94})));
+   cloth.name='顺子 · 抻平撕开的袖口';cloth.frustumCulled=cloth.visible=false;parent.add(cloth);
+   const a=new T.Vector3(),b=a.clone();
+   function pull(left,right,t,wearer=false){
+      cloth.visible=true;
+      if(wearer){
+         parent.worldToLocal(left.localToWorld(a.set(0,-.063,0)));
+         parent.worldToLocal(right.localToWorld(b.set(0,-.063,0)))
+      }else{
+         a.set(-.057,-.071,.005).applyQuaternion(left.quaternion).add(left.position);
+         b.set(.057,-.071,.005).applyQuaternion(right.quaternion).add(right.position)
+      }
+      const d=a.distanceTo(b),drop=.013+.079*(1-range((d-.09)/.193));
+      for(let i=0;i<=count;i++){
+         const u=i/count,s=sin(PI*u),roll=sin(7*u+4*t);
+         const x=a.x+u*(b.x-a.x);
+         const y=a.y+u*(b.y-a.y)-drop*s;
+         const z=a.z+u*(b.z-a.z)+.021*roll*s;
+         for(let j=0;j<cols;j++){
+            const width=(j===0?-1:j===1?-.88:j===2?.88:1)*(.014+.011*s);
+            attr.setXYZ(cols*i+j,x+.27*width*roll,y+width,z+width*.73*roll)
+         }
+      }
+      attr.needsUpdate=true;geometry.computeVertexNormals()
+   }
+   return {hide(){cloth.visible=false},pull}
+ }
+ function create(T,layer,nav,streets,actors,field,ear,sound,remember){
+   const root=new T.Group(),suede=new T.Group();
+   root.name='西配房 · 门班还在';root.visible=false;layer.add(root);
+   const y=nav.floor(x,z),V=(...a)=>new T.Vector3(...a);
+   let current=null,active=false,response=null,actor=null,ready=false;
+   let dist=Infinity,nearby=false,atRisk=false,work=null;
+   let seen=false,due=0,elapsed=0,shock=0,stop=0,raised=0,stretch=0;
+   let rolling=0,talk=0,fear=0,settled=0,once=false,after=false;
+   let roller,mallet,thread,band,cloth,shades,buckle,strip;
+   const both=new Map(),sleeve=V(),free=V(),palm=V(),fist=V(),wrist=V(),p0=V(),p1=V();
+   const where=p=>hypot(p.x-spot.x,p.z-spot.z);
+   // Brass bands, a hardwood watchman's clapper, a bundle and the
+   // frayed strip of a coat. No new materials are made during play.
+   function createProps(){
+     const make=(color,metalness=0)=>new T.MeshStandardMaterial({color,metalness,roughness:metalness?.48:.87});
+     const horn=make(0x301c15),wood=make(0xb47243),gold=make(0xc49a50,.51),pad=make(0x504336);
+     const weave=make(0xe6d6b3),selvedge=make(0x704333),knot=make(0x484739);
+     const box=new T.BoxGeometry(1,1,1),rod=new T.CylinderGeometry(1,1,1,12);
+     function mesh(g,geo,m,u,v,w,a,b,c){
+       const o=new T.Mesh(geo,m);g.add(o);o.position.set(u,v,w);o.scale.set(a,b,c);
+       o.castShadow=o.receiveShadow=true;return o
+     }
+     const beam=(g,m,...a)=>mesh(g,box,m,...a);
+     function stick(g,m,u,v,w,r,length,angle=0){
+       const b=mesh(g,rod,m,u,v,w,r,length,r);b.rotation.z=angle;return b
+     }
+     const post=new T.Group();root.add(post);post.position.set(x-.77*c-.064*s,y,z+.77*s-.064*c);post.rotation.y=.27+azimuth;
+     beam(post,horn,0,.69,0,.096,1.38,.099);
+     beam(post,pad,0,.088,0,.233,.176,.255);
+     for(const h of [.266,1.264,1.397])beam(post,gold,0,h,0,.102,.034,.104);
+     beam(post,wood,.025,1.346,0,.166,.068,.41);
+     // A square horn lantern. A single open face points towards the walk.
+     const paper=new T.MeshStandardMaterial({color:0xf2cf82,emissive:0xf5982c,emissiveIntensity:.42,roughness:.91});
+     beam(post,paper,.008,1.078,.216,.177,.323,.17);
+     for(const h of [.894,1.263])beam(post,horn,.008,h,.216,.232,.041,.22);
+     for(const k of [-1,1])for(const l of [-1,1])beam(post,horn,.008+k*.09,1.078,.216+l*.09,.011,.356,.011);
+     // Three horizontal strokes echo the watch signal.
+     for(let i=-1;i<=1;i++)beam(post,selvedge,.008,1.078+.048*i,.304,.088+.014*abs(i),.012,.007);
+     for(let i=-1;i<=1;i++)stick(post,wood,.126*i,.052,.26+.077*i,.0495,.43,-PI*.5);
+     beam(post,knot,0,.162,.29,.295,.139,.369);
+     for(const i of [-1,1])beam(post,selvedge,.093*i,.164,.29,.021,.151,.384);
+     shades=[field.shadow(root,x,z,.87,.58),field.shadow(root,u,w,.9,.55),field.shadow(root,post.position.x,post.position.z,.83,.93)];
+     for(const shade of shades)shade.position.y=y+.014;
+     root.add(suede);suede.position.set(x-.094,y+.068,z+.664);
+     roller=new T.Group();suede.add(roller);
+     stick(roller,wood,0,0,0,.063,.347,-PI*.5);
+     for(const d of [-1,1])stick(roller,horn,.137*d,0,0,.065,.035,-PI*.5);
+     beam(roller,horn,0,.057,.023,.215,.009,.024);
+     mallet=new T.Group();root.add(mallet);
+     stick(mallet,wood,0,-.03,0,.013,.262);
+     stick(mallet,horn,0,.105,0,.024,.075,PI/2);
+     stick(mallet,gold,0,.069,0,.014,.018);
+     band=new T.Group();root.add(band);
+     stick(band,weave,0,0,0,.068,.142);
+     for(const dx of [-.062,-.039,.021,.061])stick(band,weave,0,dx,0,.071,.011);
+     stick(band,selvedge,0,.046,0,.072,.006);
+     buckle=beam(band,wood,0,.038,.07,.036,.031,.014);
+     thread=new T.Group();root.add(thread);
+     cloth=new T.Mesh(new T.PlaneGeometry(1,1,2,18),weave.clone());
+     cloth.name='松开的袖口';cloth.material.side=T.DoubleSide;
+     cloth.geometry.attributes.position.setUsage(T.DynamicDrawUsage);
+     cloth.frustumCulled=false;thread.add(cloth)
+   }
+   function build(n){
+     if(!actor){
+        actor=field.visitor('geng');root.add(actor.g);actor.g.visible=true;
+        actor.g.position.set(x,y,z);actor.g.rotation.y=.372+azimuth;
+        createProps();
+        actor.g.userData.storyHold=(s,limb,pole)=>{
+          const w=limb.wrist;
+          if(s>0){
+            w.set(.251,1.147-.093*stretch+.015*sin(elapsed*1.8),.318);
+            pole.set(.71,-.83,-.43);wrist.copy(w)
+          }else{
+            w.set(-.096-.034*stretch,1.087+.158*stretch,.242+.139*stretch);
+            pole.set(-.71,-.58,-.24);free.copy(w)
+          }
+        }
+     }
+     const i=n>>1;
+     if(!both.has(i)){
+        const unit=actors.soldier(i);unit.root.visible=unit.barrel.visible=false;
+        both.set(i,unit)
+     }
+     const unit=both.get(i),ux=u,uz=w;
+     unit.barrel.visible=false;
+     return {unit,number:n,idx:i,x:ux,y:nav.floor(ux,uz,y),z:uz,dir:home,side:1,dist:Infinity,handed:i%2?1:-1,
+       hp:0,withdrewWith:100,disarmed:true,giver:true,departure:0,die:0,shedAt:0,
+       away:false,cover:0,knee:0,strafe:0,reload:0,move:0,warning:0,trigger:0,watchAim:0,bash:0,stun:0}
+   }
+   function lend(avatar,pose){
+     const u=avatar.g.userData,hold=u.storyHold,grip=u.storyGrip;
+     const t=work.progress||0,reach=range(t/.185)*(1-range((t-.795)/.205));
+     const pull=range((t-.16)/.28)*(1-range((t-.58)/.236));
+     const out=range((t-.524)/.261);
+     const down=V(0,-1,0),q=new T.Quaternion(),pivots=[];
+     u.storyHold=(s,arm,pole)=>{
+       hold?.(s,arm,pole);
+       arm.wrist.lerp(p0.set(s*(.113+.104*pull),1.026+.081*pull+.047*s*out,.339+.114*out),reach);
+       pole.set(.731*s,-.64,-.37)
+     };
+     u.storyGrip=(s,hand,support,index)=>{
+       grip?.(s,hand,support,index);
+       q.setFromUnitVectors(down,p0.set(-s*.69,-.24,.658).normalize());
+       hand.quaternion.slerp(q,reach);
+       const fingers=support.tools[index]?.mesh?.morphTargetInfluences;
+       if(fingers)fingers[4]+=(.76-fingers[4])*reach;
+       pivots[s>0?1:0]=hand
+     };
+     try{pose()}finally{u.storyHold=hold;u.storyGrip=grip}
+     if(pivots[0]&&pivots[1]&&t>.096&&t<.92){
+        strip??=ribbon(T,avatar.g);strip.pull(pivots[0],pivots[1],t,true)
+     }else strip?.hide()
+   }
+   function hide(){
+     strip?.hide();
+     root.visible=false;
+     if(current)current.unit.root.visible=false
+   }
+   function reset(task,kit,fresh){
+     const id=number(kit);
+     const allow=(task?.id===5||task?.id===6)&&id!=null;
+     if(!fresh&&allow&&active&&current?.number===id)return;
+     hide();response=kit?.watchman||null;active=allow;current=null;
+     work=null;nearby=atRisk=ready=seen=after=once=false;
+     elapsed=due=shock=stop=raised=talk=fear=rolling=0;
+     stretch=settled=response?1:0;dist=Infinity;
+     if(response){rolling=1;after=true}
+     if(actor)actor.g.rotation.y=.372+azimuth;
+     if(!active)return;
+     current=build(id);
+   }
+   function place(){
+     if(!active)return;
+     for(const [u,w,a,b] of [[x-.77*c-.064*s,z+.77*s-.064*c,.185,.31],[x,z,.277,.244],[current.x,current.z,.24,.235]])
+       streets.place({x:u,z:w,y:y+.661,h:.661,w:a,d:b,c:1,s:0,walkOnly:u===current.x})
+   }
+   const site=()=>active&&!response&&current&&!current.away?[desk]:[];
+   function help(){
+     if(!nearby||response||work||current.away)return false;
+     work={method:nearby===2?'road':'hands',age:0};
+     sound.play('rustle',-.22);
+     return true
+   }
+   function attacked(){
+     work=null;nearby=false;atRisk=false;current.away=true;
+     after=true;shock=2.2;talk=2.4;
+     return '冯六|我这一道口子，是他给摁住的。'
+   }
+   function gesture(t){
+     const lift=raised;
+     const turn=range((t-.13)/.36),tie=work?range(work.age/.7):settled;
+     const job=barrel=>{barrel.visible=false};
+     job.yaw=.18*(1-lift)-.08*sin(elapsed*2.21)*tie;
+     job.yaw+=.31*turn*(1-lift);
+     job.gaze=.48*(1-turn)-.06*lift;
+     job.palms=lift;job.relax=0;
+     job.hands=(s,w)=>{
+       const reach=s>0?.41:.389;
+       w.set(s>0?.119:-.084,1.118+stretch*.04+(s>0?.083:0)+.018*sin(3.68*elapsed+s),
+           reach-.061*tie-.11*stretch);
+       w.lerp(p0.set(s*.301,.904,.117),stretch);
+       w.lerp(p0.set(s*.372,1.46+.081*lift,.372),lift)
+     };
+     job.contact=(s,w)=>{if(s>0)palm.copy(w);else fist.copy(w)};
+     return job
+   }
+   // At one end the strip is already around Feng's arm. The other end
+   // follows the visitor's actual solved wrist, then falls after tying.
+   function bind(t){
+     const e=current,tail=1-range(stretch);
+     const bandage=actor.g.localToWorld(sleeve.copy(wrist));
+     const turn=e.unit.barrel.parent;
+     if(root.visible&&e.unit.root.visible&&turn&&palm.lengthSq()>.01){
+       turn.localToWorld(p0.copy(palm));turn.localToWorld(p1.copy(fist));p0.lerp(p1,.41)
+     }else p0.copy(bandage).add(p1.set(.26,.088,.061));
+     p1.set(.05+.036*sin(2.5*t),-.184+.028*sin(t),.053).add(bandage);
+     p0.lerp(p1,max(1-tail,raised,e.away?1:0));
+     band.position.copy(bandage);
+     band.rotation.set(.671,actor.g.rotation.y,-.21);
+     buckle.visible=stretch>.52;
+     const a=cloth.geometry.attributes.position;
+     const sag=min(.195,.72*p0.distanceTo(bandage));
+     for(let i=0;i<=18;i++){
+       const v=i/18,m=sin(PI*v);
+       const dx=.014*m*sin(t*2+v*4);
+       const dy=-sag*m*(1.24-.54*stretch)+.013*sin(PI*6*v+t*3)*m;
+       const dz=.046*m;
+       for(let k=0;k<3;k++){
+          const width=(k-1)*(.037-.012*v);
+          a.setXYZ(3*i+k,
+            bandage.x+(p0.x-bandage.x)*v+dx+width*(.81*v+stretch*.22),
+            bandage.y+(p0.y-bandage.y)*v+dy+width*.29*m,
+            bandage.z+(p0.z-bandage.z)*v+dz+width*(1-v*.65))
+       }
+     }
+     a.needsUpdate=true;cloth.geometry.computeVertexNormals()
+   }
+   function draw(dt,time){
+     if(!ready||!active||!root.visible)return;
+     const e=current,u=e.unit;
+     actor.pose({time,dt,phase:0,speed:0,lower:.177-.15*stretch+.13*fear,
+        look:.26+.051*sin(elapsed*2)-.17*stretch,speak:talk>0?.45+.37*sin(time*14):0});
+     u.root.visible=!!(!e.away||e.die<8||dist<24);
+     if(u.root.visible){
+       u.root.position.set(e.x,e.y,e.z);u.root.rotation.y=e.dir;
+       e.cover=(1-raised)*(.68-.52*stretch);
+       u.pose({time,ground:nav,who:e,move:0,cover:e.cover,down:min(e.die,1),work:e.away?null:gesture(stop),
+          trauma:e.away?time-e.traumaAt:8,high:e.high,handed:e.handed,wounded:e.wounded,pitch:0});
+       u.barrel.visible=false
+     }
+     const rot=range(rolling/.718);
+     const dx=-.123-.28*rot,dz=.632+.42*rot;
+     suede.position.set(x+dx*c+dz*s,y+.068+.028*sin(PI*2*rot)**2,z-dx*s+dz*c);
+     suede.rotation.y=azimuth-.37-.13*rot;roller.rotation.x=rot*7.36;
+     mallet.position.copy(actor.g.localToWorld(p0.copy(free)));
+     mallet.rotation.set(.63,.52+azimuth,.74+.15*sin(2.4*elapsed)+.25*fear,'YXZ');
+     bind(elapsed)
+   }
+   function tick(dt,p,yaw,time,action,say){
+     strip?.hide();
+     if(!active)return;
+     if(!ready){
+       // Do not show two copies if the old file is still walking away.
+       if(action.visible(current.number))return;
+       ready=true
+     }
+     current.dist=hypot(current.x-p.x,current.z-p.z);
+     dist=where(p);
+     root.visible=dist<79;
+     if(!root.visible){current.unit.root.visible=false;nearby=atRisk=false;work=null;return}
+     elapsed+=dt;talk=max(0,talk-dt);shock=max(0,shock-dt);
+     const blocked=dist>21||!nav.line(p.x,p.z,spot.x,spot.z,.13,p.y);
+     const angle=diff(atan2(spot.x-p.x,p.z-spot.z)-yaw);
+     const trained=action.aim&&abs(diff(atan2(current.x-p.x,p.z-current.z)-yaw))<atan2(.68,current.dist)+.162;
+     const attentive=dist<7.36&&!blocked&&!action.busy;
+     const canSee=dist<16.7&&!blocked&&(dist<5.5||abs(angle)<1.38);
+     if(current.away)current.die+=dt;
+     const speak=(s,n=3.4)=>{
+        say(s,n);talk=min(2.5,n*.83);due=elapsed+n+.43
+     };
+     if(!blocked&&!seen&&canSee&&!response&&!current.away&&!action.busy&&!action.talking){
+        seen=true;rolling=.001;
+        speak('冯六|先别开枪！他帮我摁着胳膊呢。',3.24)
+     }
+     if(rolling)rolling+=dt;
+     const alert=trained&&!blocked||shock>0&&dist<13;
+     if(alert&&!current.away)stop=1.53;
+     else stop=max(0,stop-dt);
+     raised+=((trained&&!blocked||shock>.6?1:0)-raised)*(1-exp(-dt*6.9));
+     if(!current.away){
+       const toward=atan2(p.x-current.x,p.z-current.z);
+       const released=max(raised,stretch*.68);
+       const target=home+diff(toward-home)*released;
+       const angle=diff(target-current.dir),limit=dt*4.96;
+       current.dir+=max(-limit,min(limit,angle));
+       if(actor)actor.g.rotation.y=.372+azimuth+.27*diff(atan2(p.x-x,p.z-z)-(.372+azimuth))*stretch
+     }
+     fear+=((alert?1:0)-fear)*(1-exp(-dt*6));
+     if(!alert&&attentive&&!action.talking&&!work&&!response&&seen&&!once&&!current.away&&elapsed>due){
+        once=true;
+        speak('冯六|顺子，替我把布头抻开。要不，帮我瞧着路口。',4.5)
+     }
+     atRisk=alert&&!current.away&&attentive;
+     const lane=action.aim&&abs(angle)>1.85&&dist<5.65&&action.speed<.78;
+     current.raised=raised;
+     const soft=attentive&&!response&&!current.away&&!action.shot&&!action.busy;
+     nearby=soft&&!work&&!alert&&!action.aim&&action.speed<3.7&&
+       (dist<2.62||abs(angle)<1.64)&&dist<(action.ride?6.04:4.19)?(action.ride?2:1):0;
+     if(work){
+       const near=work.method==='hands';
+       if(!soft||alert||action.speed>1.94||work.sight&&!lane||near&&(dist>4.42||action.aim||action.ride)){
+          work=null
+       }else{
+          work.age+=dt;
+          work.progress=min(1,work.age/(near?1.79:2.63));
+          if(work.progress>=1){
+            response=work.method;work=null;nearby=false;settled=1;
+            remember(response);
+            sound.play('wrap',.23);
+            speak(near?'冯六|昨儿还嘱咐你别拿袖子裹伤。瞧，今儿先撕了他的。':
+               '冯六|扎好了。劳你看着路口。替我跟他说……算了，他也听不懂。',4.33)
+          }
+       }
+     }
+     // Looking away to cover the lane is a real alternative to reaching
+     // down, even if the player never touches an interaction key.
+     if(soft&&!work&&!response&&seen&&!alert&&lane){
+        work={method:'road',age:0,progress:0,sight:true}
+     }
+     if(response&&!after&&elapsed>due&&!action.talking&&!action.busy&&canSee&&!current.away){
+        after=true;speak('冯六|过御桥，听三下梆子。你走东边，西墙那头交给我。',4.9)
+     }
+     stretch+=((work?range(work.progress||0):settled)-stretch)*(1-exp(-dt*6.8))
+   }
+   function hint(touch){
+     if(atRisk)return '他已经放下枪了　·　放低枪口';
+     if(!nearby)return '';
+     const title=nearby===2?'守路':'帮忙';
+     return (touch?'点「'+title+'」':('U '+title))+(nearby===2?'　·　停一停，让他扎紧':'　·　也可以转身瞄住路口')
+   }
+   return {reset,place,site,tick,draw,lend,help,hint,attacked,hide,
+     fire(){if(active&&ready)shock=1.68},
+     get target(){return active&&ready&&!current.away&&root.visible?current:null},
+     get key(){return nearby?(nearby===2?'守路':'帮忙'):null},
+     get work(){return work},
+     status(){return active&&ready?{x:desk.px,z:desk.py,id:current.number,visible:root.visible,nearby,seen,raised,stretch,
+       helper:[current.x,current.z],work:work?.method||'',response,dead:current.away}:null}
+   }
+ }
+ return {number,page,create,source,desk,ribbon}
+})();

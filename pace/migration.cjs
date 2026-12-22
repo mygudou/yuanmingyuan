@@ -118,6 +118,12 @@ module.exports=async function imports(story,api){
  for(const disarmed of [null,{},'0',[],[0,0],[1],[-2],[0,.6],[128],[(current.index+1)*256]]){
    assert(!await select(file(undefined,current.index,{disarmed})),JSON.stringify(disarmed))
  }
+ for(const watchman of [null,{},42,'','hands/road','road ','help','手','hands\\n']){
+   assert(!await select(file(undefined,current.index,{disarmed:[2],watchman})),JSON.stringify(watchman))
+ }
+ assert(!await select(file(undefined,current.index,{watchman:'hands'})));
+ assert(!await select(file(undefined,current.index,{disarmed:[256],watchman:'road'})));
+ assert(!await select(file(undefined,4,{disarmed:[2],watchman:'hands'})));
  for(const dial of [null,{},[],42,'','chen','luo/','luo/kept','cheng/hand/drop','luo/shot/kept/kept','cheng/word\n']){
    assert(!await select(file(undefined,current.index,{dial})),JSON.stringify(dial))
  }
@@ -131,12 +137,14 @@ module.exports=async function imports(story,api){
    {from:0,helped:true,method:'hand'},{from:1,helped:true,method:'shot'}]){
    const ink=a?.helped?'P0E1H2':undefined;
    const dial=a?.helped?(a.method==='hand'?'luo/word':'cheng/shot/kept'):a?.from===2?'cheng':undefined;
-   const hands=a?.from===2?{disarmed:[2],salvaged:5,improved:true}:{};
+   const watchman=a?.from===2?'hands':a?.method==='shot'?'road':undefined;
+   const hands=watchman?{disarmed:[2],salvaged:5,improved:true,watchman}:{};
    const theatre=a?.helped?(a.method==='hand'?'fly/ride':'skiff/ride/silk'):a?.from===2?'ride/silk':a?'skiff':undefined;
    const f=file(a,current.index,{...hands,...(theatre?{theatre}:{}),hits:Number(a?.method==='shot'),...(ink?{ink}:{}),...(dial?{dial}:{})});
    assert(await select(f));op('ApplySave');act.continue();act.next();
    const s=story.status();
    assert.equal(s.theatre,theatre);assert.equal(saved().slot.pack.theatre,theatre);
+   assert.equal(s.watchman,watchman);assert.equal(saved().slot.pack.watchman,watchman);
    assert.equal(s.dial,dial);assert.equal(saved().slot.pack.dial,dial);
    assert.deepEqual(s.kit.disarmed,hands.disarmed);assert.deepEqual(saved().slot.pack.disarmed,hands.disarmed);
    if(hands.disarmed){assert.equal(s.kit.salvaged,5);assert(s.kit.improved)}
@@ -144,7 +152,7 @@ module.exports=async function imports(story,api){
    assert.deepEqual([s.p.hp,s.ammo,s.stock,s.shotHits,s.shotCount,s.kit.cloth],[51,0,2,f.slot.pack.hits,1,1]);
    act.press('Escape',true);act.press('Escape',false);act.quit();
  }
- console.log('v6 原档、解缰前后、拔销、打销、西桥捎话、怀表、缴械及损坏记录的文件导入通过');
+ console.log('v6 原档、解缰前后、拔销、打销、西桥捎话、怀表、缴械、门班的两种帮法及损坏记录的文件导入通过');
  // Go through the same panel for every old position, not just the codec.
  // The fixtures are constructed locally. Version 2 has no outpost flag.
  const {royal}=require('./route.cjs').journey();

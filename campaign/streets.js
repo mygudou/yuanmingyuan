@@ -23,7 +23,7 @@ function makeStreets(T,layer,nav,path){
   }
   function reach(a,b,len=a.distanceTo(b)){
     let distance=len;
-    for(const o of obstacles)distance=min(distance,intersect(a,b,o,len));
+    for(const o of obstacles)if(!o.walkOnly)distance=min(distance,intersect(a,b,o,len));
     return distance;
   }
   function inside(x,z,r,o){

@@ -708,6 +708,16 @@ function makeEscortFPS(T,field,options={}){
         root.quaternion.premultiply(tool.quaternion);
         hand.morphTargetInfluences[4]=.84+.088*beg.pressure;
         elbow.set(side*(.39-.115*slim),-.356,-.062)
+      }else if(beg?.job==='sleeve'){
+        const t=beg.work,rise=range(t,0,.19),low=range(t,.805,1);
+        const pull=windowed(t,.16,.44,.58,.816),give=range(t,.524,.785);
+        const d=.068+.109*pull-.039*slim*pull;
+        root.rotation.set(-.86+.14*give,PI-side*.55,-side*(.874-.122*pull),'ZYX');
+        root.position.set(side*d,-.171-.037*slim-.204*(1-rise+low)+.038*pull+side*.042*give+bob,
+          -.467-.135*slim-.12*give+.08*(1-rise+low));
+        root.position.sub(ring.set(side*.057,-.071,.005).applyQuaternion(root.quaternion));
+        hand.morphTargetInfluences[4]=.542+.29*rise-.42*low;
+        elbow.set(side*(.357-.094*slim),-.367-.117*low,-.083)
       }else if(beg?.job==='bind'){
         const {work}=beg,k=range(work,.002,.169),low=.236*(1-k)+.049*range(work,.92,1);
         if(side<0){
@@ -1069,7 +1079,7 @@ function makeEscortFPS(T,field,options={}){
       attr.needsUpdate=true
     }
   }
-  let windLinen;
+  let windLinen,sleeveStrip;
   // A second pair of articulated hands wraps in from the edge of the
   // frame. Sleeves run to the elbow behind the viewer's shoulder.
   // Borrow the sheet that was just caught. Its geometry and print still
@@ -1399,6 +1409,10 @@ function makeEscortFPS(T,field,options={}){
     takeIron(beg,slim,bob);
     drape(beg);drawTail(beg);
     left.update(gun,reload,bob,load,beg,slim,improved);right.update(gun,reload,bob,load,beg,slim,improved);
+    if(beg?.job==='sleeve'){
+       sleeveStrip??=GardenKnocker.ribbon(T,actor,use);
+       sleeveStrip.pull(left.root,right.root,beg.work)
+    }else sleeveStrip?.hide();
     receiveWatch(beg,time);
     weaponMount.visible=!holster;
     coin.visible=beg?.sign===1&&!beg.band&&beg.age<1.14;

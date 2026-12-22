@@ -68,11 +68,13 @@ function validGardenRecord(r){
   }
   // The watch is a memory. Like margin notes it cannot change
   // checkpoint health or rounds. No dialogue is read from the record.
+  const answered=Object.hasOwn(r,'watchman');
+  if(answered&&(!['road','hands'].includes(r.watchman)||!r.disarmed?.some(n=>n<=4)))return false;
   const show=Object.hasOwn(r,'theatre');
   if(show&&(typeof r.theatre!=='string'||!/^(ride|(skiff|fly)(\/ride)?)(\/silk)?$/.test(r.theatre)))return false;
   const dial=Object.hasOwn(r,'dial');
   if(dial&&(typeof r.dial!=='string'||!/^(luo|cheng)(\/(word|hand|shot)(\/kept)?)?$/.test(r.dial)))return false;
-  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(show);
+  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(show)+Number(answered);
 }
 // The same offline file may be open in two windows. Compare against
 // the exact bytes this page last read or wrote before replacing a slot.
@@ -179,6 +181,7 @@ function makeCampaignTransfer({events,chapters,read,accept}){
     if(!integer(s.index,0,events.length-1))fail('存档的任务编号无效。');
     const e=events[s.index],arc=e.arc,c=chapters[arc];
     if(!validGardenRecord(s.pack)||s.pack.supplied>arc)fail('随身物品或伤势记录无效。');
+    if(s.pack.watchman&&s.index<5)fail('值更人还在宫门外。');
     if(s.pack.disarmed?.some(n=>(n>>8)>s.index))fail('缴械记录早于相遇。');
     if(s.pack.firstRide&&s.index<=events.findIndex(t=>t.id===4))fail('解缰的记载早于桥头。');
     if(!integer(s.leg,0,1)||s.leg&&!e.entry)fail('当前任务没有此前哨。');

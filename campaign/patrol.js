@@ -150,6 +150,7 @@ const GardenPatrol=(()=>{
     return job
  }
  function activity(e,time){
+    if(e.giver)return e.raised>.35?'举手':'已缴械';
     if(e.departure!=null&&e.disarmed)return time-e.departure<1.09?'举手':'空手撤走';
     if(e.departure!=null&&e.muster&&time-e.muster.start<e.muster.leave)return e.muster.call?'招手收队':'回看同伴';
     if(e.departure!=null)return e.quiet?'警戒':'撤走';

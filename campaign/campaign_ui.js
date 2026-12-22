@@ -1195,6 +1195,10 @@ body[data-rider-type] #storyUI #stPrompt{font-size:calc(clamp(13px,1.32vw,17px) 
 }
 #storyUI.atHorse :is(#stSmoke,#stWalkKeys,#stReticle),#storyUI.atHorse #stTouch>:not(#stMount){display:none!important}
 #storyUI #stPlay #stPrompt.hauling[aria-disabled=true]{top:26%;padding:6px 14px;min-height:31px;pointer-events:none}
+@media(orientation:portrait){
+ #storyUI.atKeeper.touch #stHand{left:auto;right:4%;top:27%;bottom:auto;transform:none}
+ #storyUI.atKeeper.touch #stHand button{background:#f4d593;color:#2f301e;min-height:46px;padding:7px 12px}
+}
 #storyUI.atHorse #stPlay #stPrompt{top:87%;padding-block:7px}
 #storyUI.atHorse #stTouch #stMount{left:var(--l);bottom:var(--base)}
 @media(orientation:portrait){
@@ -1667,19 +1671,24 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       '料门　我守到他们退开。门里却是实心的。'
     ].filter((s,i)=>details.found&(1<<i));
     const bridge=GardenWestBridge.page(kit?.dial,details.westOpen);
-    const surrender=GardenMercy.page(kit);
+    const surrender=GardenMercy.page(kit),watchman=GardenKnocker.page(kit);
+    if(surrender&&details.canChart&&!watchman){
+       const mark=actions.chartSites().find(p=>p===GardenKnocker.desk);
+       if(mark)surrender.mark=mark
+    }
     const theatre=GardenShadowPlay.page(kit?.theatre,details.westOpen);
     if(bridge||kit?.ink||surrender||theatre){
       put(notes,'h4','纸背小记','history-title');
       const leaves=kit?.ink?GardenInk.leaves(kit.ink).reverse():[];
       if(surrender)leaves.unshift(surrender);
+      if(watchman)leaves.unshift(watchman);
       if(bridge)leaves.unshift(bridge);
       if(theatre)leaves.unshift(theatre);
       for(const item of leaves){
         const card=put(notes,'article','','paper-note');
         const head=put(card,'div','','paper-head');
         put(head,'b',item.place);put(head,'span',item.company);
-        if(details.canChart&&item!==surrender&&(item!==bridge||item.mark)){
+        if(details.canChart&&item!==watchman&&((item!==surrender&&item!==bridge)||item.mark)){
           const x=item.mark?.px??item.x,z=item.mark?.py??item.z,title=item.mark?.name||item.place;
           const view=put(head,'button',item.mark?'找人':'看舆图');
           view.type='button';view.setAttribute('aria-label','在舆图上看'+title);
@@ -2545,8 +2554,9 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       dataText('Rings',d.practice.score);dataText('Targets',15-d.practice.total)
     }
     const prompt = d.catching?d.prompt:d.interaction || d.prompt || '';
-    const use = !d.hauling&&!!(d.use || d.interaction);
-    el('Prompt').classList.toggle('hauling',!!d.hauling);
+    const use = !d.hauling&&!d.helping&&!!(d.use || d.interaction);
+    el('Prompt').classList.toggle('hauling',!!(d.hauling||d.helping));
+    root.classList.toggle('atKeeper',!!d.atKeeper);
     if (prompt!==lastPrompt || use!==lastUse) renderPrompt(prompt,use);
     el('Prompt').classList.toggle('binding',!!d.binding&&interactionId===null);
     const progress = Math.round(bound(d.interactionProgress||0,0,1)*100)+'%';

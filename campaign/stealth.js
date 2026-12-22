@@ -14,7 +14,7 @@ const GardenVigil=Object.freeze({
    const change=level===2?(quiet&&!combat&&pace<1.8?1.7:.73):level===0?1.35:1;
    return Math.max(0,noise-dt*rate*change)
  },
- hears:(kind,d)=>d<=({step:6,gun:120,hooves:38,china:24,horse:38}[kind]||0),
+ hears:(kind,d)=>d<=({step:6,gun:120,hooves:38,china:24,horse:38,watchBlock:33}[kind]||0),
  sees({role,d,angle,clear,light,exposed,difficulty,hidden=false,alert=false}){
    if(!clear||hidden)return false;
    const distracted=role==='looting'&&!alert;
@@ -227,7 +227,7 @@ function makeGardenPost(task){
 function makeGardenEar(sound,options){
  const rows={
    boardBeat:['梆子响',15,1,1.06],deepDial:['铜片低响',64,3,1.16],brightDial:['铜片清响',64,3,1.16],
-   fallIn:['收队号',54,4,1.78],
+   watchBlock:['三声梆子',56,4,2.36],fallIn:['收队号',54,4,1.78],
    rammer:['装填声',16.3,2,1.14],rally:['一声尖哨',48,3,1.25],closingBoot:['靴声逼近',18.5,3,1.52],boot:['靴声',11,1,.95],scrape:['靴底一转',17,3,1.6],cock:['枪机一响',24,4,.87],
    enemy:['枪响',120,5,1.08],bronze:['钟声',42,2,1.5],clasp:['木箱响',24,2,1.32],
    stone:['碎瓷落地',24,2,1.44],rustle:['纸响',13,1,1.1],neigh:['马嘶',38,2,1.27]
@@ -242,7 +242,7 @@ function makeGardenEar(sound,options){
    if(kind==='scrape'){
      if(now<scraped)return;
      scraped=now+.48;
-     if(source.clear&&source.turnSound)source.remembered??=source.turnSound?.kind==='horse'?'neigh':'china'
+     if(source.clear&&source.turnSound)source.remembered??=source.turnSound?.kind==='horse'?'neigh':source.turnSound?.kind==='watchBlock'?'watchBlock':'china'
    }
    const a=atan2(x,-z)-yaw,s=sin(a),front=cos(a);
    sound.play(kind,(kind==='enemy'?.85:kind==='boot'?.88:1)*s,{...info,back:-front,distance:d});
@@ -257,7 +257,7 @@ function makeGardenEar(sound,options){
  // A shard can land silently behind a wall. Wait for the sentry's body
  // to turn or start moving toward the sound before playing the scuff.
  function notice(e,kind,now){
-   if(kind==='china'||kind==='horse')e.turnSound={kind,dir:e.dir,x:e.x,z:e.z,until:now+1.42};
+   if(kind==='china'||kind==='horse'||kind==='watchBlock')e.turnSound={kind,dir:e.dir,x:e.x,z:e.z,until:now+1.42};
    else if(kind==='gun')e.turnSound=null
  }
  function moved(e,p,yaw,now){

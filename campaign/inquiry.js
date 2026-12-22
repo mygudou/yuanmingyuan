@@ -36,12 +36,12 @@ function makeGardenInquiry(nav,streets){
    for(const e of list){
      const old=e.inquiry;
      if(e.hp<=0||e.approach==='waiting'||e===fixed||e.bash||e.stun||e.reload||
-        e.fire||e.signal||e.alarm||e.warning||e.inspectBody||e.role==='looting')continue;
+        e.fire||e.signal||e.alarm||e.warning||e.inspectBody||e.role==='looting'&&kind!=='watchBlock')continue;
      const home=old?.home||[e.x,e.z];
      const post=old?.post||e.street;
      const distance=hypot(e.x-spot.x,e.z-spot.z);
      const exit=post&&!post.opened&&gap(e,home)<.4?[post.q.px,post.q.pz]:null;
-     const cost=distance+(exit?gap(e,exit):0)+(e.order==='support'?1.5:0);
+     const cost=distance+(exit?gap(e,exit):0)+(e.order==='support'?1.5:0)+(e.role==='looting'?34:0);
      const q={start:now,x:spot.x,z:spot.z,home,post,exit,cost,kind,heard:e.search,
        from:old?.from??e.dir,phase:'look',time:0,lead:false,wasOut:old?.wasOut||false};
      people.push({e,q})
@@ -54,7 +54,7 @@ function makeGardenInquiry(nav,streets){
      if(q.lead)q.partner=people.slice(1).find(other=>visible(e,other.e))?.e;
      if(q.lead){q.wasOut=true;e.street=null}
      q.after=.32+min(.19,q.cost*.007);
-     q.holdFor=kind==='horse'?5.9:4.7;
+     q.holdFor=kind==='watchBlock'?11.75:kind==='horse'?5.9:4.7;
      drill.stop(e)
    }
  }
@@ -105,7 +105,7 @@ function makeGardenInquiry(nav,streets){
    }else if(q.phase==='watch'){
      drill.stop(e);
      // See what the first man does, then check the original road.
-     const a=angle(point-q.from),back=ease((at-1.15)/1.9);
+     const a=angle(point-q.from),back=ease((at-(q.kind==='watchBlock'?8.35:1.15))/1.9);
      drill.face(e,q.from+a*(1-back*.81)+.15*sin(e.pattern+at*1.9),dt,3.3);
      if(age>q.holdFor)home(e,q,now)
    }else if(q.phase==='inspect'){
@@ -160,7 +160,7 @@ function makeGardenInquiry(nav,streets){
    if(q.phase==='approach'){
      const watch=pack.some(e=>e!==scout&&e.hp&&e.inquiry?.phase==='watch'&&visible(e));
      if(watch)return '一个出来了　·　还有人留守';
-     return q.kind==='horse'?'他循着马嘶声去了':'他往瓷响那边去了'
+     return q.kind==='watchBlock'?'他往西墙找打梆子的人去了':q.kind==='horse'?'他循着马嘶声去了':'他往瓷响那边去了'
    }
    if(q.phase==='inspect')return q.close?'他正低头找碎瓷':'他在四下张望';
    return q.phase==='return'?'他要回去了':''

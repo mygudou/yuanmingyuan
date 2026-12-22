@@ -109,6 +109,35 @@ module.exports=function inspect(engine,{document}){
   }
   console.log('掌中套绳',trials,'帧，画面偏差',dev.toFixed(5),'像素，手掌最近点上限',+(air*1000).toFixed(2),'毫米');
   assert(dev<.002);assert(air<.011);
+  let hands=0,edge=0,highest=-1,lowest=1,nearest=0;
+  for(const [w,h] of sizes){
+    renderer.getSize=v=>v.set(w,h);
+    for(const work of [.17,.26,.41,.53,.65,.72,.83]){
+      gun.render(renderer,{time:work*1.79,holster:true,beg:{job:'sleeve',work}});
+      scene.updateMatrixWorld(true);cam.updateMatrixWorld(true);
+      const strip=scene.getObjectByName('顺子 · 抻平撕开的袖口');
+      assert(strip?.visible);
+      const xy=strip.geometry.attributes.position;
+      for(const side of [-1,1]){
+         const palm=scene.getObjectByName(side<0?'左手 · 护木':'右手 · 扳机');
+         assert(palm.visible);
+         const pt=cam.position.clone(),k=side<0?0:xy.count-4;
+         const a=pt.clone().fromBufferAttribute(xy,k);
+         a.lerp(pt.fromBufferAttribute(xy,k+3),.5).applyMatrix4(strip.matrixWorld);
+         const ctrl=palm.localToWorld(pt.set(side*.057,-.071,.005));
+         assert(a.distanceTo(ctrl)<.000001);
+         const mesh=palm.children[0];let gap=Infinity;
+         for(let i=0;i<mesh.geometry.attributes.position.count;i++)
+           gap=Math.min(gap,mesh.getVertexPosition(i,pt).applyMatrix4(mesh.matrixWorld).distanceTo(a));
+         nearest=Math.max(nearest,gap);
+         a.project(cam);edge=Math.max(edge,Math.abs(a.x));highest=Math.max(highest,a.y);lowest=Math.min(lowest,a.y);
+         hands++;
+      }
+    }
+    gun.render(renderer,{ride:false,holster:false});assert(!scene.getObjectByName('顺子 · 抻平撕开的袖口').visible)
+  }
+  console.log('两手抻布',hands,'次，半屏宽',edge.toFixed(3),'高',highest.toFixed(3),'低',lowest.toFixed(3),'手指距布心最远',(nearest*1e3).toFixed(1),'毫米');
+  assert(highest<-.19&&lowest>-.97&&edge<.968&&nearest<.022);
   gun.dispose();
   if(folder){
     fs.writeFileSync(path.join(folder,'loading.json'),JSON.stringify(frames));

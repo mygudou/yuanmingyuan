@@ -40,12 +40,12 @@ for(const [file,...args] of [['tools/loader_test.cjs'],['tools/inscriptions_test
 if(replay){
  console.log(node('pace/offline.cjs','displaycheck').trim());
  console.log(run(process.execPath,['pace/offline.cjs','displaycheck'],{LOW:'1'}).trim());
- for(const mode of ['opencheck','roadcheck','inputcheck','sightcheck','listencheck','forkcheck','westcheck','cornercheck','restcheck','mercycheck','showcheck','rideshotcheck','reliefcheck','snagcheck','courtcheck','loadcheck','comfortcheck','companycheck','talkcheck','bearingcheck','guardcheck','reincheck','fieldcheck','savecheck','archivecheck','tourcheck','mapcheck','saddlecheck'])console.log(node('pace/offline.cjs',mode).trim());
+ for(const mode of ['opencheck','roadcheck','inputcheck','sightcheck','listencheck','forkcheck','westcheck','cornercheck','restcheck','mercycheck','showcheck','rideshotcheck','reliefcheck','snagcheck','answercheck','courtcheck','loadcheck','comfortcheck','companycheck','talkcheck','bearingcheck','guardcheck','reincheck','fieldcheck','savecheck','archivecheck','tourcheck','mapcheck','saddlecheck'])console.log(node('pace/offline.cjs',mode).trim());
  console.log(run(process.execPath,['pace/offline.cjs','roamcheck'],{SADDLE:'1',LONGRIDE:'1'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','roamcheck'],{TOUCH:'1',PORTRAIT:'1',MARK:'1172,1438',NOTE:'R0',INTERRUPT:'1'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','fightcheck'],{BOOT_TEST:'1'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','westcheck'],{TOUCH:'1',PORTRAIT:'1',WEST_CASES:'0word,1shot,1hand,0shot,0bridge'}).trim());
- for(const check of ['fightcheck','listencheck','cornercheck','restcheck','mercycheck','showcheck','rideshotcheck','reliefcheck','snagcheck','forkcheck','saddlecheck']){
+ for(const check of ['fightcheck','listencheck','cornercheck','restcheck','mercycheck','showcheck','rideshotcheck','reliefcheck','snagcheck','answercheck','forkcheck','saddlecheck']){
    console.log(run(process.execPath,['pace/offline.cjs',check],{TOUCH:'1',PORTRAIT:'1',...(check==='fightcheck'?{BOOT_TEST:'1'}:{})}).trim())
  }
  for(const [name,mode,flags] of records){

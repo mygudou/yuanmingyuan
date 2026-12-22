@@ -351,6 +351,21 @@ function makeStorySound() {
         }
         break
       }
+      case 'watchBlock':{
+        // Hardwood with an open slit. Two level strikes, a gap, then
+        // the tip of the stick near one end of the block.
+        const v=1/(1+.027*(info.distance||0));
+        for(const [delay,hz,g] of [[0,636,1],[.319,633,.91],[1.01,745,1.16]]){
+          const a=t+delay;
+          hiss(a,1330,.037,.145*v*g,x,.64,.002);
+          tone(a,208,127,.123,.103*v*g,x,.005);
+          for(const [n,l,d] of [[1,.124,.292],[1.51,.039,.19],[2.9,.028,.173]]){
+             tone(a+.002,hz*n*1.03,hz*n,d,l*v*g,x,.002,true);
+             tone(a+.111,hz*n,hz*n,d*.73,l*.187*v,-x*.42,.009,true)
+          }
+        }
+        break
+      }
       case 'rammer':{
         // A short scrape inside the bore, then two dull taps. Keep the
         // distinct, bright snap of the lock for the pre-shot warning.
