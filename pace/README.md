@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 收队号
+
+```sh
+node pace/behindboard.cjs
+node pace/offline.cjs reliefcheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs reliefcheck
+```
+
+转动地面与遮挡，检查临时借用木障的藏身点、回身点、同伴占位、开火方向和间距。另测撤离时一人抬手、同伴分路的顺序。战役内从宫门步行进场，用不同的停步位置观察守兵先放枪再借位，核对装填、视线、胸口的高度变化和停火。声音字幕的距离、方位和优先顺序由 `pace/stealth.cjs` 检查。
+
 ## 鞍上双枪
 
 ```sh
