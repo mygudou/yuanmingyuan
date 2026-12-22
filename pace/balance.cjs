@@ -19,7 +19,7 @@ for(const [level,dir] of dirs.entries()){
     assert.equal(end.chapter,24);
     assert.equal(end.deaths,run.deaths.length);
     assert.equal(end.stops,run.returns.length);
-    assert.equal(end.totalRounds,60);
+    assert.equal(end.totalRounds,60+end.refill+end.salvaged);
     assert.ok(end.cloth>=0&&end.cloth<=6&&end.lowHP>=0&&end.lowHP<=100);
     assert.equal(events[0].cloth,[5,3,2][level]);
     hashes.add(hash);

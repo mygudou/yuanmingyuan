@@ -2,7 +2,7 @@
 // kit at the preserved checkpoint, even when entering from a local backup.
 function gardenRecord(difficulty=1){
   return {smokeWait:0,roadBook:'-'.repeat(11),recall:0,moments:'-'.repeat(24),tooth:0,royal:{fear:.27,strength:.91,trust:.21,hand:0,slips:0,mounts:0,answers:'-'.repeat(18),firstPerson:-1,rested:-1,guarded:-1},
-    hp:100,loadLong:1,loadShort:1,reserve:0,cloth:[5,3,2][difficulty],supplied:-1,improved:false,shots:0,hits:0,clean:0,reinforced:-1,noise:0,fallen:[],witness:[],silver:3,horse:{trust:.19,panic:0,tired:0,injury:0,wood:false,memories:0}};
+    hp:100,loadLong:1,loadShort:1,reserve:0,refill:0,salvaged:0,cloth:[5,3,2][difficulty],supplied:-1,improved:false,shots:0,hits:0,clean:0,reinforced:-1,noise:0,fallen:[],witness:[],silver:3,horse:{trust:.19,panic:0,tired:0,injury:0,wood:false,memories:0}};
 }
 function validGardenRecord(r){
   if(!r||typeof r!=='object'||Array.isArray(r))return false;
@@ -26,11 +26,18 @@ function validGardenRecord(r){
   const h=r.horse;
   if(!h||Object.keys(h).length!==6||!['trust','panic','tired','injury'].every(k=>Number.isFinite(h[k])&&h[k]>=0&&h[k]<=1)||
      typeof h.wood!=='boolean'||!Number.isSafeInteger(h.memories)||h.memories<0||h.memories>127)return false;
-  const limits={silver:3,loadLong:1,loadShort:1,reserve:60,cloth:10,supplied:23,shots:60,hits:r.shots,clean:r.hits};
+  // The original 60 rounds are still tied to the two loaded guns, chapter
+  // rations and named stores. Extra rounds must have a source. No more than
+  // one top-up per chapter and one packet per recorded soldier.
+  if(!Number.isSafeInteger(r.supplied)||r.supplied< -1||r.supplied>23||
+     !Number.isSafeInteger(r.refill)||r.refill<0||r.refill>14*(r.supplied+1)||
+     !Number.isSafeInteger(r.salvaged)||r.salvaged<0||r.salvaged>6*r.fallen.length)return false;
+  const issued=60+r.refill+r.salvaged;
+  const limits={silver:3,loadLong:1,loadShort:1,reserve:issued,cloth:10,shots:issued,hits:r.shots,clean:r.hits};
   if(!Number.isSafeInteger(r.reinforced)||r.reinforced< -1||r.reinforced>23||!Number.isFinite(r.noise)||r.noise<0||r.noise>100)return false;
   if(!Number.isFinite(r.hp)||r.hp<=0||r.hp>100||typeof r.improved!=='boolean')return false;
-  for(const [k,limit] of Object.entries(limits))if(!Number.isSafeInteger(r[k])||r[k]<(k==='supplied'?-1:0)||r[k]>limit)return false;
-  if(r.shots+r.reserve+r.loadShort+r.loadLong>60)return false;
+  for(const [k,limit] of Object.entries(limits))if(!Number.isSafeInteger(r[k])||r[k]<0||r[k]>limit)return false;
+  if(r.shots+r.reserve+r.loadShort+r.loadLong>issued)return false;
   return Object.keys(r).length===Object.keys(gardenRecord()).length;
 }
 // The same offline file may be open in two windows. Compare against
@@ -51,7 +58,7 @@ function makeCampaignStorage(key,layout){
       if(!data||typeof data!=='object'||Array.isArray(data)||(!data.slot&&!data.backup)){
         protect();return null
       }
-      if((data.version!=null&&![2,3,4,5].includes(data.version))||(data.layout&&data.layout!==layout)){
+      if((data.version!=null&&![2,3,4,5,6].includes(data.version))||(data.layout&&data.layout!==layout)){
         protect('本机存档版本不同，已保留原件。');return null
       }
       return data
@@ -67,7 +74,7 @@ function makeCampaignStorage(key,layout){
   function write(slot,best,backup){
     if(!unchanged())return false;
     try{
-      const next=JSON.stringify({slot,best,backup,layout,version:5});
+      const next=JSON.stringify({slot,best,backup,layout,version:6});
       localStorage.setItem(key,next);
       last=next;issue='';return true
     }catch{issue=denied;return false}
@@ -77,7 +84,7 @@ function makeCampaignStorage(key,layout){
 
 // One portable campaign slot. The local backup and preferences stay on this device.
 function makeCampaignTransfer({events,chapters,read,accept}){
-  const game='圆明三园·最后一骑',version=5,maxSize=131072;
+  const game='圆明三园·最后一骑',version=6,maxSize=131072;
   const fields=['index','found','elapsed','kills','saved','loot','safe','marks','ride','weapon','streak','chapterTime','completed','leg','pack'];
   const envelope=['game','version','chapter','best','slot'];
   const fail=message=>{throw new Error(message)};
@@ -126,6 +133,11 @@ function makeCampaignTransfer({events,chapters,read,accept}){
     if(file.version===4&&isRecord(file.slot)&&!Object.hasOwn(file.slot,'pack')){
       file={...file,version,slot:{...file.slot,pack:gardenRecord()}};
     }
+    if(file.version===5&&isRecord(file.slot?.pack)){
+      const old=file.slot.pack;
+      if(Object.hasOwn(old,'refill')||Object.hasOwn(old,'salvaged'))fail('旧版弹药记录有误。');
+      file={...file,version,slot:{...file.slot,pack:{...old,refill:0,salvaged:0}}}
+    }
     if(file.version!==version)fail('存档版本不兼容，请使用相同版本的游戏。');
     const withAdvantage=isRecord(file.slot)&&file.slot.advantage===1;
     if(!exact(file,envelope)||!exact(file.slot,withAdvantage?[...fields,'advantage']:fields))fail('存档字段缺失或包含多余项目，无法读取。');
@@ -152,7 +164,7 @@ function makeCampaignTransfer({events,chapters,read,accept}){
     let raw=file?.[name];
     if(!raw)return null;
     if(!isRecord(raw))fail('本机进度不完整。');
-    const legacy=file.version!==5;
+    const legacy=file.version!==5&&file.version!==version;
     // Version 4 local saves predate the version field. They already
     // carry a route label and must not be translated a second time.
     if(legacy&&!file.layout&&file.version!==4){
@@ -173,7 +185,7 @@ function makeCampaignTransfer({events,chapters,read,accept}){
     }
     const copy=clean(raw);
     if(!Object.hasOwn(raw,'found'))copy.found=0;
-    return check({game,version,chapter:e.arc+1,best,slot:copy})
+    return check({game,version:file.version===5?5:version,chapter:e.arc+1,best,slot:copy})
   }
   function encode(){
     const {slot,best}=read();

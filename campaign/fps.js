@@ -332,8 +332,8 @@ function makeEscortFPS(T,field,options={}){
     box(p,black,x,y,z+.0036,.007*s,.0009,.00036,0,0,s*.61);
   }
   const sightHeight=.011;
-  function weapon(pistol){
-    const p=group(weaponMount,pistol?"短火铳":"长火枪"),front=pistol?.691:1.154,
+  function weapon(pistol,captured=false){
+    const p=group(weaponMount,pistol?"短火铳":captured?"线膛枪":"长火枪"),front=pistol?.691:1.154,
       rear=pistol?.433:.295,barrel=-.037,c=rear-.076;
     const ironLine=(m,z,r,len)=>metalwork(p,m,z,barrel,r,len);
     // A low, filed V in a single iron leaf. Both profiles are centred on
@@ -356,7 +356,7 @@ function makeEscortFPS(T,field,options={}){
     ]);
     box(p,brass,0,tip-.0014,-front+.006,blade*2,.0036,.0014);
     const end=front+.024;
-    profile(p,iron,[[c-.049,barrel,.022],[c-.047,barrel,.028],[c-.043,barrel,.028],[c-.041,barrel-.007,.025,.016],
+    profile(p,captured?blued:iron,[[c-.049,barrel,.022],[c-.047,barrel,.028],[c-.043,barrel,.028],[c-.041,barrel-.007,.025,.016],
       [c+.045,barrel-.007,.025,.016],[c+.048,barrel,.027],[rear+.035,barrel,.025],
       [rear+.051,barrel,.022],[front-.005,barrel,pistol?.019:.015],[end,barrel,pistol?.02:.016]],32);
     if(!pistol){
@@ -371,58 +371,83 @@ function makeEscortFPS(T,field,options={}){
       bead(p,brass,.027,-.174,.087,.025,.062,.009);
       bead(p,darkGold,.027,-.174,.091,.022,.056,.004);
       screw(p,.027,-.132,.094,.87);screw(p,.027,-.216,.094,.87);
-      // Fit the cloud inlay to the rounded walnut wrist of the stock.
-      function at(x,z){
-        let j=1;while(j<stock.length-1&&stock[j][0]<z)j++;
-        let a=stock[j-1],b=stock[j],t=(z-a[0])/(b[0]-a[0]);
-        let y=mix(a[1],b[1],t),w=mix(a[2],b[2],t),h=mix(a[3],b[3],t),m=mix(a[4],b[4],t);
-        return [x+mix(a[5]||0,b[5]||0,t),y+h*pow(max(0,1-pow(abs(x)/w,2/m)),m/2),-z];
-      }
-      for(let side of [-1,1]){
-        const scroll=(points,r,m)=>wire(p,m,points.map(([x,z])=>at(side*x/1000,z/1000)),r);
-        scroll([[0,62],[11,83],[15,113],[11,131],[4,141],[0,156]],.00125,darkGold);
-        scroll([[0,62],[11,83],[15,113],[11,131],[4,141],[0,156]],.00085,gold);
-        scroll([[0,80],[4,94],[10,101],[10,118],[6,122],[4,114],[7,110]],.00081,brass);
-        scroll([[0,120],[5,130],[9,128],[7,125]],.00079,gold);
-        scroll([[17,-12],[17,39],[16,75],[16,104],[16,131],[18,161],[16,180]],.0011,brass);
-      }
-      // Engraved iron tang, retaining bands and escutcheon at the breech.
-      profile(p,iron,[[.136,-.061,.024,.022,.66,.004],[.147,-.058,.025,.025,.66,.003],
-        [.174,-.058,.028,.033,.68],[.195,-.061,.031,.034,.7]],38);
-      for(const z of [.149,.174]){
-        const near=z<.16;
-        const row=dz=>[z+dz,near?-.058:-.061,near?.0258:.03,near?.027:.035,.68,near?.002:0];
-        profile(p,brass,[row(0),row(.004)],42);
-      }
-      // Individually rolled leather edges above the right shoulder.
-      function bound(z,r){
-        const a=stock[z<.003?0:1],b=stock[z<.003?1:2],t=(z-a[0])/(b[0]-a[0]);
-        return [z,mix(a[1],b[1],t),mix(a[2],b[2],t)+r,mix(a[3],b[3],t)+r,mix(a[4],b[4],t),mix(a[5],b[5],t)];
-      }
-      for(let z=-.078;z<.054;z+=.022){
-        profile(p,leather,[bound(z,.001),bound(z+.002,.0027),bound(z+.019,.0028),bound(z+.022,.001)],36);
-      }
-      for(const z of [-.079,.053])profile(p,brass,[bound(z,.003),bound(z+.004,.003)],36);
-      for(let n=0;n<10;n++){
-        const z=-.065+n*.012;
-        for(let sign of [-1,1]){
-          const a=at(sign*.013,z),b=at(sign*.013,z+.005);a[1]+=.0036;b[1]+=.0036;
-          pin(p,darkGold,a,b,.00051,.00049,6);
+      if(captured){
+        // Service gun. Slim iron bands, rectangular leaf with a brass
+        // witness stripe, pinned sling eyes and worn edges. The sight
+        // opening and barrel axis stay at the same eye-space height.
+        for(const sign of [-1,1]){
+          box(p,blued,sign*.0155,-.012,-rear-.048,.005,.011,.089);
+          box(p,silver,sign*.0155,-.0059,-rear-.048,.003,.001,.066);
+          for(let n=0;n<5;n++)box(p,black,sign*.0155,-.005,-rear-.023-n*.011,.004,.001,.0018);
+          pin(p,iron,[sign*.013,-.005,-rear-.092],[sign*.021,-.005,-rear-.092],.0032);
         }
+        box(p,brass,0,-.011,-rear-.119,.032,.006,.006);
+        box(p,iron,0,-.014,-rear-.052,.028,.004,.097);
+        for(const z of [.413,.75,.982]){
+          const w=z<.5?.031:.023,h=z<.5?.042:.035,y=z<.5?-.054:-.05;
+          profile(p,blued,[[z,y,w,h,.73],[z+.003,y,w+.002,h+.001,.73],
+            [z+.022,y,w+.002,h+.001,.73],[z+.025,y,w,h,.73]]);
+          profile(p,silver,[[z+.020,y,w+.0024,h+.0013,.73],[z+.021,y,w+.0024,h+.0013,.73]]);
+          ironLine(iron,z+.001,z<.5?.024:.020,.021);
+          pin(p,iron,[-w-.003,y,-z-.012],[w+.003,y,-z-.012],.0037)
+        }
+        wire(p,leather,[[.021,-.145,-.014],[.038,-.201,-.334],[.044,-.169,-.674],[.014,-.083,-.988]],.007);
+        pin(p,iron,[0,-.089,-.343],[0,-.076,-1.082],.0046,.0033);
+        ironLine(blued,1.11,.018,.022);
+      }else{
+        // Fit the cloud inlay to the rounded walnut wrist of the stock.
+        function at(x,z){
+          let j=1;while(j<stock.length-1&&stock[j][0]<z)j++;
+          let a=stock[j-1],b=stock[j],t=(z-a[0])/(b[0]-a[0]);
+          let y=mix(a[1],b[1],t),w=mix(a[2],b[2],t),h=mix(a[3],b[3],t),m=mix(a[4],b[4],t);
+          return [x+mix(a[5]||0,b[5]||0,t),y+h*pow(max(0,1-pow(abs(x)/w,2/m)),m/2),-z];
+        }
+        for(let side of [-1,1]){
+          const scroll=(points,r,m)=>wire(p,m,points.map(([x,z])=>at(side*x/1000,z/1000)),r);
+          scroll([[0,62],[11,83],[15,113],[11,131],[4,141],[0,156]],.00125,darkGold);
+          scroll([[0,62],[11,83],[15,113],[11,131],[4,141],[0,156]],.00085,gold);
+          scroll([[0,80],[4,94],[10,101],[10,118],[6,122],[4,114],[7,110]],.00081,brass);
+          scroll([[0,120],[5,130],[9,128],[7,125]],.00079,gold);
+          scroll([[17,-12],[17,39],[16,75],[16,104],[16,131],[18,161],[16,180]],.0011,brass);
+        }
+        // Engraved iron tang, retaining bands and escutcheon at the breech.
+        profile(p,iron,[[.136,-.061,.024,.022,.66,.004],[.147,-.058,.025,.025,.66,.003],
+          [.174,-.058,.028,.033,.68],[.195,-.061,.031,.034,.7]],38);
+        for(const z of [.149,.174]){
+          const near=z<.16;
+          const row=dz=>[z+dz,near?-.058:-.061,near?.0258:.03,near?.027:.035,.68,near?.002:0];
+          profile(p,brass,[row(0),row(.004)],42);
+        }
+        // Individually rolled leather edges above the right shoulder.
+        function bound(z,r){
+          const a=stock[z<.003?0:1],b=stock[z<.003?1:2],t=(z-a[0])/(b[0]-a[0]);
+          return [z,mix(a[1],b[1],t),mix(a[2],b[2],t)+r,mix(a[3],b[3],t)+r,mix(a[4],b[4],t),mix(a[5],b[5],t)];
+        }
+        for(let z=-.078;z<.054;z+=.022){
+          profile(p,leather,[bound(z,.001),bound(z+.002,.0027),bound(z+.019,.0028),bound(z+.022,.001)],36);
+        }
+        for(const z of [-.079,.053])profile(p,brass,[bound(z,.003),bound(z+.004,.003)],36);
+        for(let n=0;n<10;n++){
+          const z=-.065+n*.012;
+          for(let sign of [-1,1]){
+            const a=at(sign*.013,z),b=at(sign*.013,z+.005);a[1]+=.0036;b[1]+=.0036;
+            pin(p,darkGold,a,b,.00051,.00049,6);
+          }
+        }
+        bead(p,brass,...at(0,.102),.005,.00185,.0085);
+        bead(p,jade,...at(0,.102),.0036,.0024,.0061);
+        for(let sign of [-1,1]){
+          let x=.022*sign;
+          wire(p,brass,[[.025*sign,-.043,-.39],[.022*sign,-.045,-.57],[.019*sign,-.04,-.78],[.017*sign,-.04,-.963]],.0013);
+        }
+        pin(p,silver,[0,-.086,-.333],[0,-.074,-1.033],.005,.0038);
+        for(let z of [.351,.728,.934]){
+          let w=z<.5?.031:.022,h=z<.5?.041:.033,y=z<.5?-.055:-.050;
+          profile(p,brass,[[z,y,w,h,.8],[z+.004,y,w+.0012,h+.0009,.8],[z+.024,y,w+.0012,h+.0009,.8],[z+.026,y,w,h,.8]]);
+          profile(p,darkGold,[[z+.008,y,w+.0015,h+.0013,.8],[z+.011,y,w+.0015,h+.0013,.8]]);
+        }
+        ironLine(brass,1.105,.0175,.011);ironLine(gold,1.121,.0175,.004);
       }
-      bead(p,brass,...at(0,.102),.005,.00185,.0085);
-      bead(p,jade,...at(0,.102),.0036,.0024,.0061);
-      for(let sign of [-1,1]){
-        let x=.022*sign;
-        wire(p,brass,[[.025*sign,-.043,-.39],[.022*sign,-.045,-.57],[.019*sign,-.04,-.78],[.017*sign,-.04,-.963]],.0013);
-      }
-      pin(p,silver,[0,-.086,-.333],[0,-.074,-1.033],.005,.0038);
-      for(let z of [.351,.728,.934]){
-        let w=z<.5?.031:.022,h=z<.5?.041:.033,y=z<.5?-.055:-.050;
-        profile(p,brass,[[z,y,w,h,.8],[z+.004,y,w+.0012,h+.0009,.8],[z+.024,y,w+.0012,h+.0009,.8],[z+.026,y,w,h,.8]]);
-        profile(p,darkGold,[[z+.008,y,w+.0015,h+.0013,.8],[z+.011,y,w+.0015,h+.0013,.8]]);
-      }
-      ironLine(brass,1.105,.0175,.011);ironLine(gold,1.121,.0175,.004);
     }else{
       profile(p,wood,[[c-.117,-.173,.007,.018],[c-.098,-.159,.034,.048],[c-.058,-.124,.029,.056],
         [c-.023,-.094,.026,.059],[c+.018,-.07,.028,.043],[rear,-.063,.03,.036],[.608,-.054,.023,.025],[.612,-.056,.007,.006]]);
@@ -435,8 +460,9 @@ function makeEscortFPS(T,field,options={}){
       profile(p,brass,[[.575,-.045,.025,.033],[.58,-.045,.028,.035],[.611,-.045,.027,.034],[.619,-.045,.024,.028]]);
       ironLine(brass,.647,.022,.015);ironLine(gold,.666,.022,.006);
     }
-    ironLine(brass,rear+.049,.025,.017);ironLine(gold,rear+.071,.023,.004);
-    ironLine(brass,end-.014,pistol?.022:.018,.014);
+    if(captured)ironLine(iron,rear+.049,.024,.01);
+    else{ironLine(brass,rear+.049,.025,.017);ironLine(gold,rear+.071,.023,.004)}
+    ironLine(captured?iron:brass,end-.014,pistol?.022:.018,.014);
     // Lock, hinged breech, engraved brass surround and screws.
     pin(p,brass,[0,barrel,-c+.0505],[0,barrel,-c+.047],.024,.028,32);
     pin(p,darkGold,[0,barrel,-c+.052],[0,barrel,-c+.0505],.015);
@@ -444,6 +470,11 @@ function makeEscortFPS(T,field,options={}){
     screw(p,0,barrel,-c+.055,1.12);
     for(let s of [-1,1]){
       const x=s*.031;
+      if(captured){
+        box(p,iron,x,-.056,-c-.022,.008,.039,.142);
+        for(const dz of [-.052,.052])pin(p,blued,[x,-.057,-c-.021+dz],[x*1.17,-.057,-c-.021+dz],.0047);
+        continue
+      }
       bead(p,brass,x,-.057,-c-.021,.006,.027,.085);
       bead(p,darkGold,x*1.14,-.057,-c-.021,.003,.019,.061);
       bead(p,brass,x*1.15,-.056,-c-.021,.003,.016,.057);
@@ -461,7 +492,7 @@ function makeEscortFPS(T,field,options={}){
       const g=new T.TorusGeometry(r,.00059,6,34);
       g.rotateY(t);mesh(p,g,gold,x,y,z)
     }
-    for(let side of [-1,1]){
+    if(!captured)for(let side of [-1,1]){
       const x=side*.0398;
       const shaft=-c-.022;
       relief(x,-.056,shaft,.024,.0162,0,side*PI/2);
@@ -493,7 +524,7 @@ function makeEscortFPS(T,field,options={}){
       bead(p,darkGold,0,-.14,-c+.118,.011,.018,.0047);
       bead(p,jade,0,-.14,-c+.12,.0087,.015,.004);
       screw(p,0,-.184,-c+.137,.89);
-    }else{
+    }else if(!captured){
       // Fold the rim of the tang plate around the wrist and burnish the
       // outer edges where the stock meets the leather.
       for(let s of [-1,1]){
@@ -538,11 +569,18 @@ function makeEscortFPS(T,field,options={}){
     profile(latch,iron,[[-.048,-.008,.018,.015,.63,-.025],[-.046,-.008,.023,.016,.62,-.025],[.043,-.008,.023,.016,.62,-.025],[.046,-.008,.018,.015,.63,-.025]]);
     for(let z of [-.047,.045])box(latch,brass,-.025,.002,z,.038,.006,.004);
     box(latch,blued,-.025,-.006,0,.04,.024,.092);
-    for(let x of [-.039,-.011])box(latch,gold,x,.0073,0,.0012,.001,.087);
-    box(latch,brass,-.025,.008,0,.011,.0012,.08);
-    bead(latch,darkGold,-.025,.009,0,.007,.0017,.012);
-    bead(latch,jade,-.025,.01,0,.005,.002,.009);
-    for(let z of [-.028,.028])bead(latch,gold,-.025,.0088,z,.003,.001,.005);
+    if(captured){
+      box(latch,iron,-.025,.007,0,.031,.002,.081);
+      for(const z of [-.028,.028])bead(latch,black,-.025,.009,z,.003,.001,.003);
+      for(const x of [-.034,-.016])box(latch,silver,x,.0082,0,.001,.0007,.065);
+      pin(latch,brass,[-.006,.001,0],[.003,.001,0],.0042);
+    }else{
+      for(let x of [-.039,-.011])box(latch,gold,x,.0073,0,.0012,.001,.087);
+      box(latch,brass,-.025,.008,0,.011,.0012,.08);
+      bead(latch,darkGold,-.025,.009,0,.007,.0017,.012);
+      bead(latch,jade,-.025,.01,0,.005,.002,.009);
+      for(let z of [-.028,.028])bead(latch,gold,-.025,.0088,z,.003,.001,.005);
+    }
     bake(latch);
     const trigger=group(p,"扳机",0,-.085,-c-.021);
     wire(trigger,blued,[[0,0,0],[0,-.027,.012],[0,-.037,.01]],.004);
@@ -551,6 +589,8 @@ function makeEscortFPS(T,field,options={}){
     return {root:p,lever,cap,trigger,front,end,rear,c,pistol};
   }
   const rifle=weapon(false),pistol=weapon(true);
+  let service=null;
+  const fieldGun=()=>service??(service=weapon(false,true));
   // Borrow the garden's articulated fingers, hand shader and nail details.
   function arm(side){
     const root=group(actor,side<0?"左手 · 护木":"右手 · 扳机");
@@ -1107,11 +1147,12 @@ function makeEscortFPS(T,field,options={}){
     }
   }
   function render(renderer,{dt=.016,time=0,move=0,ride=false,duck=0,weapon="rifle",aim=0,pitch=0,fire=0,reload=0,dodge=0,bash=0,parry=0,elapsedShot,confirm=0,improved=false,escort=null,beg=null,holster=false,folio=null,watching=false,wall=null}={}){
-    const gun=weapon==="pistol"?pistol:rifle;
+    const gun=weapon==="pistol"?pistol:improved?fieldGun():rifle;
     if(gun.pistol)improved=false;
     if(previous&&previous!==gun)draw=0;
     previous=gun;draw=min(1,draw+dt*4.45);
     pistol.root.visible=gun===pistol;rifle.root.visible=gun===rifle;
+    if(service)service.root.visible=gun===service;
     const W=renderer.getSize(screen);eye.aspect=W.x/max(1,W.y);
     const slim=1-range(eye.aspect,.55,1.46);
     const load=windowed(reload,0,.19,.8,1),ready=1-load;

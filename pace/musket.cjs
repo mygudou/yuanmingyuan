@@ -17,7 +17,7 @@ for(const type of ['rifle','pistol'])for(const improved of [true,false])for(cons
  if(difficulty===2){
    if(type==='rifle')assert(seconds>=7&&seconds<=9);else assert.equal(seconds,6)
  }else{
-   assert(seconds>=2.5&&seconds<=4.6);
+   assert(seconds>=2.4&&seconds<=4.6);
    assert(seconds<rules.duration(type,improved,difficulty+1));
  }
  for(const dt of [.016,.04,.078])for(const still of [true,false]){
@@ -43,8 +43,11 @@ for(const d of [4,15,30,44,69]){
  assert(!rules.body(.07,.84,2.06,d,false,false,1));
  assert(!rules.body(0,-.9,-.02,d,false,false,1));
 }
+assert.equal(rules.wounded(100,0,true),81);
+assert.equal(rules.wounded(100,2,true),51);
+assert.equal(rules.wounded(51,2,true),2);
 let health=100;
-for(const expected of [51,2,0]){
+for(const expected of [68,36,4,0]){
  health=rules.wounded(health,1,true);assert.equal(health,expected);
  for(const difficulty of [1,2])assert.equal(rules.recover(health,120,difficulty,120),health)
 }
@@ -84,6 +87,20 @@ assert(rules.recover(51,30,0,10)>51);
 assert.equal(rules.bind(2.95,.04,true).done,false);
 assert.equal(rules.bind(2.98,.04,true).done,true);
 assert.equal(rules.bind(2.95,.04,false).elapsed,0);
+for(const difficulty of [0,1,2]){
+  for(let reserve=0;reserve<=32;reserve++){
+    const added=rules.topUp(reserve,difficulty);
+    assert.equal(reserve+added,Math.max(reserve,[14,10,6][difficulty]));
+    assert.equal(rules.topUp(reserve+added,difficulty),0);
+    for(const improved of [false,true])for(const rifle of [0,1])for(const reloading of [false,true]){
+      const grant=rules.salvage({improved,rifle,reserve,reloading,difficulty});
+      assert.equal(grant.rifle+grant.reserve,reserve+rifle+grant.gain);
+      assert.equal(grant.rifle,improved&&reloading?rifle:1);
+      assert.ok(grant.gain>=0&&grant.gain<=6&&grant.reserve>=reserve);
+      if(improved)assert.ok(grant.reserve<=Math.max(24,reserve))
+    }
+  }
+}
 const rounds=Array.from({length:24},(_,i)=>rules.ration(i));
 assert(rounds.every(n=>n>=2&&n<=6));
 const {events,chapters}=require('./route.cjs').journey();
@@ -105,4 +122,4 @@ for(const [c,{first,limit}] of chapters.entries()){
 assert.equal(seen.size,Object.keys(rules.packets).length);
 assert.equal(2+opening+recovered,60);
 console.log('初装 2 发，分章带入',opening,'发，',seen.size,'处沿路拾取',recovered,'发，含铜锁',locks,'处');
-console.log('四步装填、轻微吸附边界、两枪倒地／三枪失败、停步包扎、标准不回血通过，24 章补给共',rounds.reduce((a,b)=>a+b),'发');
+console.log('四步装填、轻微吸附边界、标准三枪重伤／四枪失败、停步包扎、标准不回血通过，24 章补给共',rounds.reduce((a,b)=>a+b),'发');

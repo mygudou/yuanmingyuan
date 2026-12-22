@@ -177,7 +177,7 @@ function balance(s){
  return k.loadLong+k.loadShort+k.reserve+k.shots
 }
 function summarize(s){
- return {cloth:s.kit?.cloth,totalRounds:balance(s),recall:s.kit?.recall,moments:s.kit?.moments,tooth:s.kit?.tooth,royal:s.kit?.royal,safe:s.safe,horse:s.kit?.horse,ears:s.horse?.earCount,appeared:witnesses.size,peakMen,register:s.kit?.fallen?.length,pass:valid,why,mode:s.mode,chapter:s.chapter+1,index:s.index,leg:s.leg||0,kills:s.kills,elapsed:rounds(s.elapsed),play:rounds(playTicks*dt),cinema:rounds(cutTicks*dt),
+ return {cloth:s.kit?.cloth,totalRounds:balance(s),refill:s.kit?.refill,salvaged:s.kit?.salvaged,recall:s.kit?.recall,moments:s.kit?.moments,tooth:s.kit?.tooth,royal:s.kit?.royal,safe:s.safe,horse:s.kit?.horse,ears:s.horse?.earCount,appeared:witnesses.size,peakMen,register:s.kit?.fallen?.length,pass:valid,why,mode:s.mode,chapter:s.chapter+1,index:s.index,leg:s.leg||0,kills:s.kills,elapsed:rounds(s.elapsed),play:rounds(playTicks*dt),cinema:rounds(cutTicks*dt),
    shots:s.shotCount??shotCount,hits:s.shotHits,clean:s.cleanShots,deaths:result.deaths.length,lowHP:lowest,ticks,stops:result.returns.length,events:result.events.length,wall:wall()}
 }
 function persist(s){result.end=summarize(s);send({kind:'progress',result})}
@@ -356,7 +356,7 @@ for(;ticks<1000000;){
  }
 
  if(task!==lastTask){
-  record={cloth:s.kit?.cloth,totalRounds:balance(s),index:s.index,leg:s.leg||0,chapter:s.chapter+1,location:s.task,order:s.objectiveMode,elapsed:rounds(s.elapsed),gameTime:rounds(playTicks*dt),kills:s.kills,
+  record={cloth:s.kit?.cloth,totalRounds:balance(s),refill:s.kit?.refill,salvaged:s.kit?.salvaged,index:s.index,leg:s.leg||0,chapter:s.chapter+1,location:s.task,order:s.objectiveMode,elapsed:rounds(s.elapsed),gameTime:rounds(playTicks*dt),kills:s.kills,
    shots:s.shotCount??shotCount,hits:s.shotHits,clean:s.cleanShots,foes:s.foes?.length||0,objects:s.objects?.length||0,ride:s.ride};
   result.events.push(record);
   lastTask=task;stalled=0;lastPos=null;
@@ -367,7 +367,7 @@ for(;ticks<1000000;){
    if(hp<lastHP||s.safe<lastSafe){
      costs.wounds.push({chapter:s.chapter+1,index:s.index,task:s.id,location:s.task,hp:rounds(hp),loss:rounds(Math.max(0,lastHP-hp)),rear:rounds(Math.max(0,lastSafe-s.safe)),mounted:s.ride,noise:rounds(s.kit.noise)});
    }
-   if(cloth<lastCloth&&hp===70&&lastHP<70)costs.dressings++;
+   if(cloth<lastCloth&&hp>lastHP&&lastHP<70)costs.dressings++;
    if(cloth<lastCloth&&s.safe>lastSafe)costs.passenger++;
    if(hp<52)costs.hurt+=dt;
    if(s.hot)costs.noisy+=dt;

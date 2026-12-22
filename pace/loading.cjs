@@ -42,7 +42,7 @@ module.exports=function inspect(engine,{document}){
       scene.updateMatrixWorld(true);cam.updateMatrixWorld(true);
       // Cast through the geometry as seen by the eye, including the cock
       // and breech. The middle of the V must reveal the distant blade.
-      const body=scene.getObjectByName(ride||weapon==='pistol'?'短火铳':'长火枪');
+      const body=scene.getObjectByName(ride||weapon==='pistol'?'短火铳':type==='improved'?'线膛枪':'长火枪');
       const parts=[],ray=new engine.Raycaster(),scale=Math.tan(cam.fov*Math.PI/360);
       body.traverseVisible(o=>{if(o.isMesh)parts.push(o)});
       const depth=(x,y)=>{

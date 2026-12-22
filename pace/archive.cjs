@@ -12,7 +12,7 @@ module.exports=function archive(api,storage){
    source+'\n;({gardenRecord,makeCampaignStorage,makeCampaignTransfer})',{localStorage:api.localStorage});
  const current=makeSlot(23,{...gardenRecord(),hp:53,cloth:1,loadLong:0,smokeWait:11,roadBook:'l----------'});
  const previous=makeSlot(5,gardenRecord());
- const data={layout,version:5,slot:current,backup:previous,best:1};
+ const data={layout,version:6,slot:current,backup:previous,best:1};
  const bad=JSON.stringify({...data,slot:{...current,pack:{...current.pack,hp:0}}});
  const codec=makeCampaignTransfer({events,chapters,read:()=>data,accept:()=>assert.fail()});
  const original=JSON.stringify(data),portable=codec.decode(codec.encode());
@@ -28,7 +28,7 @@ module.exports=function archive(api,storage){
  assert.throws(()=>codec.local(JSON.parse(bad),'slot',1));
  assert.equal(codec.local(JSON.parse(bad),'backup',1).slot.index,previous.index);
  assert.equal(portable.slot.pack.hp,53);
- for(const line of ['{','null','{}',JSON.stringify({...data,version:6}),JSON.stringify({...data,layout:'route-500'})]){
+ for(const line of ['{','null','{}',JSON.stringify({...data,version:7}),JSON.stringify({...data,layout:'route-500'})]){
    storage.set(key,line);
    const book=makeCampaignStorage(key,layout);
    assert.equal(book.open(),null);
@@ -60,7 +60,7 @@ module.exports=function archive(api,storage){
  async function exported(){
    file=null;click('ExportSave');assert(file,by('SaveStatus').textContent);
    const result=await file.text();
-   assert.equal(JSON.parse(result).version,5);assert.doesNotMatch(result,/"backup"/);
+   assert.equal(JSON.parse(result).version,6);assert.doesNotMatch(result,/"backup"/);
    return codec.decode(result).slot
  }
  return async function verify({story,scene,cam}){

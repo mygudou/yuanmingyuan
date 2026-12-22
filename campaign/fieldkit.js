@@ -1301,6 +1301,8 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
       }}
     }
     let dot=0,idea=0,waiting=0,destination,alarm=0,pause=0,defend=null,exit=null,ending=false;
+    const gateGuard=guard&&id===0;
+    let routeToCover=null;
     const canStep=(X,Z,Y)=>nav.clear(X,Z,Y,.27)&&(!streets||streets.free(X,Z,.29));
     function pathEnd(a,d,r){
       let Y=a.y,b=a;
@@ -1321,7 +1323,7 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
         const b=pathEnd(a,c,r),len=distance(a,b);
         // Before the exchange all jobs stay within earshot on the same side
         // of the wall. The original route remains a valid place to call out.
-        if(!ending&&!q.done&&(distance(b,origin)>2.53||
+        if(!ending&&!q.done&&(distance(b,origin)>(gateGuard&&foe?8.1:2.53)||
            !nav.line(origin.x,origin.z,b.x,b.z,.23,origin.y)))continue;
         let points=len*(.72+.28*cos(c-d))-.035*k;
         if(foe&&len>.45){
@@ -1335,6 +1337,28 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
         if(!foe&&len>=r-.01)break;
       }
       return {x:top.x,y:top.y,z:top.z};
+    }
+    function escapeLane(frame){
+      // Go around the short end of a barricade. A direct line to its
+      // sheltered side would hit the very obstacle we mean to use.
+      if(!streets)return null;
+      let best=null,least=Infinity;
+      for(const b of streets.frames)if(b.player){
+        for(const side of [-b.side,b.side])for(const width of [1.84,2.31,2.83]){
+          const line=[{x:b.x+side*width,z:b.z-1.9},{x:b.x+side*width,z:b.z+1.44},
+            {x:b.x,z:b.z+1.42}];
+          let a=q,total=0,ok=true;
+          for(const target of line){
+            const d=distance(a,target);
+            const next=pathEnd(a,bearing(a,target),d);
+            if(distance(next,target)>.1||!nav.line(origin.x,origin.z,next.x,next.z,.2,origin.y)){ok=false;break}
+            total+=d+(distance(frame,target)<1.45?5:0);
+            Object.assign(target,next);a=next
+          }
+          if(ok&&total<least){best=line;least=total}
+        }
+      }
+      return best
     }
     const handTool=tool.children.length>0;
     const trail=[origin];
@@ -1390,7 +1414,7 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
               if(!ending&&!q.done){
                 if(distance(q,origin)<.14)trail.length=1;
                 else if((tempo===1||tempo===0)&&distance(q,trail[trail.length-1])>.21){
-                  if(trail.length===80)trail.splice(1,1);
+                  if(trail.length===112)trail.splice(1,1);
                   trail.push({x:q.x,z:q.z,y:q.y});
                 }
               }
@@ -1430,7 +1454,7 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
       if(fright||discharge&&!chat&&!q.done&&near<19)alarm=1.54;
       else alarm=max(0,alarm-dt);
       if(cleared&&siteDist<7)alarm=0;
-      const hurry=alarm>0&&siteDist>3.15&&!frame.progress;
+      const hurry=alarm>0&&(gateGuard&&!cleared||siteDist>3.15)&&!frame.progress;
       const alert=alarm>0&&!q.done&&!frame.progress;
       const approach=!chat&&!q.done&&!hurry&&(siteDist<7.1||near<5.1||frame.progress);
       const speakTime=guard&&id===0?1.93:1.52;
@@ -1439,7 +1463,7 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
       const look=bearing(q,frame);
       let direction=look;
       if(role!==tempo||!destination){
-        if(tempo!==role)retrace=false;
+        if(tempo!==role){retrace=false;routeToCover=null}
         destination=null;waiting=0;tempo=role;defend=null;
       }
       if(role===4){
@@ -1467,11 +1491,17 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
           let threat=null;
           for(const f of foes)if(f.hp>0&&(!threat||distance(f,q)<distance(threat,q)))threat=f;
           const away=threat?bearing(threat,q):yaw+PI;
-          defend=findPath(q,away+side*.37,hurt?.62:2.43,threat);
-          if(distance(defend,origin)>2.53)defend=origin;
+          if(gateGuard&&threat){
+            routeToCover=escapeLane(frame);
+            defend=routeToCover?.shift()||findPath(q,away+side*.67,6.78,threat)
+          }else{
+            defend=findPath(q,away+side*.37,hurt?.62:2.43,threat);
+            if(distance(defend,origin)>2.53)defend=origin
+          }
         }
+        if(routeToCover?.length&&distance(q,defend)<.18)defend=routeToCover.shift();
         destination=defend;idea=hurt?.59:3.97;
-        direction=q.dir+1.03*side*cos(q.age*.94)*dt;
+        direction=gateGuard?toWork+side*.32*sin(q.age*1.36):q.dir+1.03*side*cos(q.age*.94)*dt;
         if(distance(q,defend)<.18)q.action=hurt?'忍痛蜷身':'低身避火';
       }else{
         q.action=action;
@@ -1490,7 +1520,10 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
       const walking=destination&&step(dt);
       if(!walking){
         q.velocity=0;
-        q.dir+=wrap(direction-q.dir)*(1-exp(-dt*(role===3?5:3.3)));
+        // step() already turned toward the next footfall. Do not turn
+        // back to the player on the same frame and fight that turn.
+        if(!destination||distance(q,destination)<.05)
+          q.dir+=wrap(direction-q.dir)*(1-exp(-dt*(role===3?5:3.3)));
       }
       const steer=wrap(look-q.dir),beat=sin(q.age*4.48+id),recover=1-exp(-dt*6.5);
       if(id===134){
@@ -1501,7 +1534,8 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
       }
       q.fear+=(+alert-q.fear)*recover;
       q.work+=(+(role===0&&!walking)-q.work)*recover;
-      q.signal+=((role===3?ease((q.done-.27)/.5):role===2?clamp((near-2)*.48)*(.76+.21*beat):0)-q.signal)*recover;
+      const beckon=gateGuard&&role===1&&!walking&&distance(q,defend)<.18&&near>3.2;
+      q.signal+=((beckon?.5+.31*beat:role===3?ease((q.done-.27)/.5):role===2?clamp((near-2)*.48)*(.76+.21*beat):0)-q.signal)*recover;
       q.talk+=((role===3?.45+.29*sin(17*q.done)*sin(6*q.done):0)-q.talk)*recover;
       const run=clamp(q.velocity/4),limp=hurt?.28+.036*beat:0,twist=sin(TAU*q.phase);
       torso.lean=(guard?.036:.176)*q.work+.313*q.fear+.057*run+limp+.041*q.signal;
@@ -1509,7 +1543,7 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
       torso.twist=-.15*q.signal+.087*q.turn+.044*run*twist+.03*beat;
       torso.bank=.025*beat+.058*run*twist+side*(limp*.44+.068*q.fear);
       torso.lower=.17*q.work+.21*q.fear+limp*.8;
-      dip+=(.21*q.fear*(1-run*.68)+(hurt?.11+.037*beat:0)-dip)*recover;
+      dip+=((gateGuard?.39:.21)*q.fear*(1-run*.68)+(hurt?.11+.037*beat:0)-dip)*recover;
       q.eye=human.size*(1.479-.14*torso.lean-dip);
       body.rotation.y=q.dir;body.position.set(q.x,q.y,q.z);foot.position.copy(body.position);body.position.y-=human.size*dip;
       if(accrued>=clothInterval(near*near)||q.age===dt){

@@ -86,6 +86,27 @@ function makeStoryActors(T,scene,glbData,config={}){
       }
     });
   }
+  // A dropped weapon is independent of the fallen soldier. His unit can
+  // be reused for a later patrol or crawl away without carrying it along.
+  function fieldArm(){
+    const root=group(stage,"遗落的线膛枪"),barrel=rifle(root,false);
+    barrel.position.z=-.676;
+    const pouch=part(root,"皮盒与纸包弹",({box,rod})=>{
+      box(0x453126,.163,.072,.12,.198,.106,.144);
+      box(0x845538,.164,.123,.12,.204,.016,.146);
+      box(0x623d24,.164,.089,.193,.05,.076,.013);
+      rod(brass,[.164,.093,.192],[.164,.093,.211],.014);
+      for(let i=0;i<4;i++){
+         const z=.026+i*.037;
+         rod(0xe2d6b0,[.207,.134,z],[.32,.094,z+.005],.015);
+         rod(0xaf8760,[.252,.118,z],[.26,.115,z],.016)
+      }
+    });
+    const gleam=new T.Sprite(keep(new T.SpriteMaterial({map:glow,color:0xffca72,transparent:true,
+      depthWrite:false,blending:T.AdditiveBlending,toneMapped:false})));
+    root.add(gleam);gleam.position.set(0,.021,.21);
+    root.visible=false;return {root,barrel,pouch,gleam}
+  }
   const muzzleOf=gun=>()=>gun.localToWorld(V(0,0,1.366));
   function gun(){
     const root=group(stage,"小太监 · 火器"),long=rifle(root,true),
@@ -103,7 +124,7 @@ function makeStoryActors(T,scene,glbData,config={}){
         cord(gold,[[0,-.051,.241],[0,-.084,.268],[0,-.076,.32],[0,-.038,.332]],.005);
         rod(steel,[0,-.043,.29],[0,-.075,.274],.005);
       });
-    let barrel=long,loading=0;
+    let barrel=long,service=null,loading=0;
     short.visible=false;
     const grip=V(),axis=V(),q=new T.Quaternion(),local=new T.Quaternion();
     function bind(...actors){
@@ -137,15 +158,18 @@ function makeStoryActors(T,scene,glbData,config={}){
     }
     const ramp=(x,a,b)=>ease(max(0,min(1,(x-a)/(b-a))));
     const windowed=(x,a,b,c,d)=>ramp(x,a,b)*(1-ramp(x,c,d));
-    function pose({fire=0,pitch=0,time=0,move=0,reload=0,weapon="rifle",bash=0,parry=0}={}){
+    function pose({fire=0,pitch=0,time=0,move=0,reload=0,weapon="rifle",improved=false,bash=0,parry=0}={}){
       loading=reload;
-      long.visible=weapon!=="pistol";short.visible=!long.visible;
-      barrel=long.visible?long:short;
+      short.visible=weapon==="pistol";
+      if(!short.visible&&improved&&!service)service=rifle(root,false);
+      long.visible=!short.visible&&!improved;
+      if(service)service.visible=!short.visible&&improved;
+      barrel=short.visible?short:improved?service:long;
       const load=sin(PI*loading);
-      barrel.rotation.set(-pitch-(long.visible?.118:.206)*fire*fire+.013*move*cos(time*8.3)-.52*load,
+      barrel.rotation.set(-pitch-(!short.visible?.118:.206)*fire*fire+.013*move*cos(time*8.3)-.52*load,
         .39*load,-.61*load,"XYZ");
       barrel.position.set(.064*load,.006*sin(time*2)+move*.021*sin(time*10)-.132*load,
-        (long.visible?.015:.259)-.084*fire);
+        (!short.visible?.015:.259)-.084*fire);
       if(bash>0||parry>0){
         // Match the first-person anticipation, contact and recovery. The
         // outward arc turns the stock forward while both wrists follow it.
@@ -163,7 +187,7 @@ function makeStoryActors(T,scene,glbData,config={}){
           barrel.rotation.z-.267*wind+.194*swing-.358*block,"YXZ");
       }
     }
-    return {root,pose,bind,muzzle:()=>barrel.localToWorld(V(0,0,long.visible?1.366:.562))};
+    return {root,pose,bind,muzzle:()=>barrel.localToWorld(V(0,0,short.visible?.562:1.366))};
   }
   function uniform(parent,french){
     const coat=french?navy:red,trim=french?red:navy;
@@ -331,7 +355,10 @@ function makeStoryActors(T,scene,glbData,config={}){
       const u=min(1,max(0,(down-(high?.079:.14))/(high?.722:.655)));
       const fall=u*u*(1.62-.62*u);
       const land=ramp(down,.793,.866)*(1-ramp(down,.866,.998));
-      Object.assign(reaction,{flinch,buckle,twist,fall,land,side:handed,plead,work});
+      // A wounded man braces on his elbows. Do not lever the entire
+      // skeleton off the ground around an ankle as the shoulders rise.
+      const pull=wounded?ramp(trauma,.78,1.17)*(1-ramp(trauma,4.8,6.14))*(.64+.36*sin(time*4.2)):0;
+      Object.assign(reaction,{flinch,buckle,twist,fall,land,side:handed,plead,work,pull});
       const phase=(time-(down>0?trauma:0))*9.15+index*3.76;
       const kneel=kneePhase(reload)*(1-fall);
       cover*=1-kneel;cover*=1-fall;
@@ -353,17 +380,12 @@ function makeStoryActors(T,scene,glbData,config={}){
         }
       }
       grounded=down>=.795;
-      pivot.rotation.set(-1.556*fall-force*flinch+.054*land,
+      pivot.rotation.set(-(imported?1.573:1.556)*fall-force*flinch+.054*land,
         handed*(sweep*ramp(down,.19,.91)+.105*twist),
         handed*(.081*fall+.137*buckle+.041*flinch),"YXZ");
       pivot.position.set(-handed*(.075*buckle+.043*twist+.14*fall),
-        (imported?.231:.249)*fall+.024*land,-.049*twist-.071*buckle-.14*fall);
-      if(wounded&&down>=1){
-         const pull=(.5+.5*sin(time*4.2))*(1-ramp(trauma,5,6.35));
-         pivot.rotation.x+=.17+.108*pull;
-         pivot.rotation.z+=handed*(.09+.084*pull);
-         pivot.position.y+=.028*pull
-      }
+        (imported?.207:.231)*fall+.024*land,-.049*twist-.071*buckle-.14*fall);
+      pivot.rotation.z+=.051*handed*pull;
       // Compensate for the planted boot's arc. The two models have different stances.
       const ground=imported?.025+.025*cos(phase*2)-.011*sin(phase*2)-.040*sin(phase)-.004*cos(phase)-.008*sin(phase*3)
                            :-.009+.020*cos(phase*2)-.005*sin(phase*2)-.005*cos(phase*4);
@@ -400,7 +422,7 @@ function makeStoryActors(T,scene,glbData,config={}){
       right(phase,run,barrel,fall,kneel,cover,step,load,reaction);
     }
     pose();
-    return {root,pose,chest,muzzle:imported?imported.muzzle:muzzleOf(barrel)};
+    return {root,pose,chest,barrel:imported?.barrel||barrel,muzzle:imported?imported.muzzle:muzzleOf(barrel)};
   }
   // A seamless robe map in the original costume's coordinates, front at u=.5.
   function silk(sleeve){
@@ -669,5 +691,5 @@ function makeStoryActors(T,scene,glbData,config={}){
     for(let object of own)object.dispose();
     own.clear();shapes.clear();
   }
-  return {soldier,emperor,gun,shot,hit,tick,effects,dispose,get tripoReady(){return tripoReady}};
+  return {soldier,emperor,gun,fieldArm,shot,hit,tick,effects,dispose,get tripoReady(){return tripoReady}};
 }

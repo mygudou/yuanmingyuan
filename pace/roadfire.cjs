@@ -139,7 +139,7 @@ module.exports=async function check(world,api){
    Object.assign(pack,{hp:1,cloth:2,supplied:6,smokeWait:17});
    const index=events.findIndex(t=>t.id===75);
    const slot={index,leg:0,found:0,elapsed:180,chapterTime:4,kills:0,saved:0,loot:0,safe:99,marks:0,ride:false,weapon:'pistol',streak:0,completed:false,pack};
-   assert.ok(await select({game:'圆明三园·最后一骑',version:5,chapter:7,best:23,slot}));
+   assert.ok(await select({game:'圆明三园·最后一骑',version:6,chapter:7,best:23,slot}));
    op('ApplySave');a.continue();a.next();
    const tick=n=>{while(n-->0)story.advance(.04);return story.status()};
    const tap=k=>{a.press(k,true);a.press(k,false)};
@@ -158,8 +158,8 @@ module.exports=async function check(world,api){
    a.press('KeyE',true);tick(42);check(1,2,true,false);
    a.press('KeyE',false);tick(8);check(1,2,false,true);
    tap('KeyC');tick(11);a.press('KeyE',true);tick(43);check(1,2,true,false);
-   tick(42);a.press('KeyE',false);tick(5);check(70,1,false,false);
-   tap('KeyC');tick(16);check(70,1,false,true);
+   tick(42);a.press('KeyE',false);tick(5);check(100,1,false,false);
+   tap('KeyC');tick(16);check(100,1,false,true);
    tap('Escape');a.quit();
    console.log('裹伤站姿中断、蹲姿扎紧后起身，布条、火器和余布通过')
  }
@@ -170,7 +170,7 @@ module.exports=async function check(world,api){
    const pack=vm.runInNewContext(fs.readFileSync(__dirname+'/../campaign/checkpoints.js','utf8')+'\ngardenRecord()');
    Object.assign(pack,{hp:21,cloth:0,supplied:chapter});
    const slot={index,leg:0,found:0,elapsed:180,chapterTime:4,kills:0,saved:0,loot:0,safe:99,marks:0,ride,weapon:'pistol',streak:0,completed:false,pack};
-   assert.ok(await select({game:'圆明三园·最后一骑',version:5,chapter:chapter+1,best:23,slot}));
+   assert.ok(await select({game:'圆明三园·最后一骑',version:6,chapter:chapter+1,best:23,slot}));
    op('ApplySave');a.continue();a.next();
    const tick=n=>{while(n-->0)story.advance(.04);return story.status()};
    const state=()=>[story.status().kit.hp,story.status().kit.cloth,story.status().ride];
@@ -196,7 +196,7 @@ module.exports=async function check(world,api){
    const code=dress?'KeyE':'KeyW';
    a.press(code,true);tick(dress?80:27);a.press(code,false);tick(10);
    assert.equal(story.status().index,index+1);
-   const result=dress?[70,0,ride]:[21,1,ride];
+   const result=dress?[100,0,ride]:[21,1,ride];
    assert.deepEqual(state(),result);
    const saved=JSON.parse(api.localStorage.getItem('threeGardens.rider.1860.solo')).slot;
    assert.equal(saved.index,index+1);

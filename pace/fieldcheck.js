@@ -88,12 +88,12 @@ for(let i=0;i<2400&&state().mode==='play';i++){
  if(v.combat&&seen){
    assert(v.road.access);assert(!v.latched.includes('KeyQ'));assert.equal(v.auto,false);blocked++
  }
- if(v.p.hp===2&&v.p.hp!==prev){
+ if(v.p.hp===4&&v.p.hp!==prev){
    press('Aim',false);press('KeyW',false);press('KeyQ',false);
    press('KeyH',true);press('KeyC',true);
    for(let n=0;n<54;n++){
      const crouched=step();
-     assert.equal(crouched.p.hp,2);
+     assert.equal(crouched.p.hp,4);
      lowEye=Math.min(lowEye,world.cam.position.y-crouched.p.y)
    }
    assert.equal(state().plea?.dip,1);assert(lowEye>=.149);
@@ -134,10 +134,10 @@ assert.match(dressing.textContent,/烟里.*包扎/);
 press('KeyE',true);for(let i=0;i<36;i++)step();press('KeyE',false);step();
 assert.equal(state().kit.cloth,cloth);assert.equal(state().bandage,0);
 press('KeyE',true);for(let i=0;i<76;i++)step();press('KeyE',false);
-assert.equal(state().p.hp,70);assert.equal(state().kit.cloth,cloth-1);
+assert.equal(state().p.hp,100);assert.equal(state().kit.cloth,cloth-1);
 for(let i=0;i<260;i++)step();
-assert.equal(state().p.hp,70);
-console.log('控制器 · 中断不耗布，完整包扎后十秒仍为 70，余布',state().kit.cloth);
+assert.equal(state().p.hp,100);
+console.log('控制器 · 中断不耗布，完整包扎后十秒仍为 100，余布',state().kit.cloth);
 
 // From the last safe position, make sure changing perspective cannot
 // skip the gesture or spend silver a second time.

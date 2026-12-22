@@ -249,6 +249,7 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
       face?.(phase,run,kick,fall,draw,thrust,stun,reaction);
       const flinch=reaction?.flinch||0,twist=reaction?.twist||0,buckle=reaction?.buckle||0,land=reaction?.land||0;
       const hitSide=reaction?.side||side,breath=.0036*sin(phase*.23+.51*index);
+      const pull=reaction?.pull||0;
       const stride=sin(phase),cycle=cos(phase),covering=.107*kneel+.113*cover,pace=run+abs(step)*.48;
       const relax=min(1,max(0,(fall-.082)*1.14)),free=relax*relax*(3-2*relax);
       const hipDrop=-.028-.028*pace-.021*cover-.035*buckle;
@@ -267,16 +268,23 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
       chest.rotation.set(lean,wind,hitSide*.15*twist+.124*load-.054*stride*pace+.04*step+.087*draw,'YXZ');
       chest.position.y+=breath-.005*run-.67*covering-.016*flinch;
       chest.position.z+=lean*.22-.037*kick+.051*thrust-.044*draw;
+      if(fall){
+        chest.rotation.x+=pull*.43;
+        chest.position.z+=pull*.126;
+        waist.rotation.x+=pull*.18;
+        waist.position.z+=pull*.025
+      }
       branch(3,2);branch(5,2);branch(8,2);
       neck.rotation.set(.114+.045*run-.62*pitch+.114*load-.13*flinch,wind*.34,.146-.11*run,'YXZ');
       const sight=(1-run)*(1-kneel)*(1-draw)*(1-thrust)*(1-stun)*(1-fall);
       neck.position.x-=.027*(1-run)-.022*load+.011*sight;
       neck.position.y-=.016*sight;
       neck.position.z+=.016*sight;
-      neck.position.z+=.028;
+      neck.position.z+=.028-.044*fall;
       branch(4,3);
       head.position.x-=.009*(1-run);
-      head.rotation.set(.079+(reaction?.work?.gaze||0)+.052*run-.86*pitch+.39*load+.117*cover+.046*kick-.19*flinch+.21*buckle-.225*stun+.26*fall-.129*land,
+      head.position.z-=.052*fall;
+      head.rotation.set(.079+(reaction?.work?.gaze||0)+.052*run-.86*pitch+.39*load+.117*cover+.046*kick-.19*flinch+.21*buckle-.225*stun+.09*fall+.34*pull-.129*land,
         (reaction?.work?.yaw||0)+.025*sin(phase*.23)-.05*draw-.17*load+hitSide*(.24*twist+.14*fall),
         .178-.134*run-.105*kneel+hitSide*(.22*flinch+.18*fall),'YXZ');
       // Butt seated at the right collarbone, gun clear of face and belt during reload.
@@ -306,10 +314,10 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
         wrist.copy(palm).applyQuaternion(barrel.quaternion).add(barrel.position).addScaledVector(dir,-.078);
         if(free>0){
           const flank=i?-1:1;
-          wrist.lerp(loose.set(flank*(.34+.065*flank*hitSide),.978+.072*flank*hitSide,-.142),free);
+          wrist.lerp(loose.set(flank*(.34+.065*flank*hitSide),.978+.072*flank*hitSide,-.105+.048*pull),free);
           roll.setFromEuler(dropEuler.set(.07,-flank*.27,flank*.63));
           h.quaternion.slerp(roll,free);
-          bend.lerp(loose.set(flank*.57,.07,-.74),free);
+          bend.lerp(loose.set(flank*.85,.07,-.32),free);
         }
         if(reaction?.plead){
           // He has already let the musket fall. On his back, local +Z
@@ -346,7 +354,9 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
         const tipDown=.26*raised+.196*lift*run+.53*kneel*i;
         ankle.set(x,R[n+2].y+.002+raised+.162*sin(tipDown),z);
         if(i)ankle.z-=.27*kneel;
-        old.copy(ankle);old.y+=.059*fall;old.z-=.12*fall;
+        // Once on his back both heels are on the floor. The standing
+        // forward/back stagger would lift one leg and bury the other.
+        old.set(s*(.177+s*hitSide*.026),R[n+2].y+.051+.037*(1+s*hitSide)+.064*pull,-.099+.003*s);
         ankle.sub(parent.position).applyQuaternion(inverse).lerp(old,fall);
         bend.set(s*.12+.092*step,-.07,1);
         solve(n,ankle,bend);
@@ -354,6 +364,6 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
         B[n+2].quaternion.premultiply(inverse);
       }
     }
-    return {pose,muzzle};
+    return {pose,muzzle,barrel};
   };
 }

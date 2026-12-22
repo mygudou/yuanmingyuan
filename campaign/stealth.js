@@ -4,8 +4,8 @@ const GardenVigil=Object.freeze({
  // Noise pressure is independent of the local hearing radius. Smoke
  // breaks a sightline as it billows, but cannot take back a rifle report.
  levels:[
-   {rifle:31,pistol:24,veil:14,escape:38,cloth:2,warning:1.17,mercy:1.15},
-   {rifle:38,pistol:31,veil:26,escape:29,cloth:4,warning:.81,mercy:.43},
+   {rifle:31,pistol:24,veil:14,escape:38,cloth:2,warning:1.48,mercy:1.8},
+   {rifle:38,pistol:31,veil:26,escape:29,cloth:4,warning:1.04,mercy:1.22},
    {rifle:62,pistol:49,veil:39,escape:14,cloth:9,warning:.81,mercy:.43}
  ],
  shot(noise,weapon,level){return Math.min(100,noise+this.levels[level][weapon])},

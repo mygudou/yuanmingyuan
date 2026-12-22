@@ -34,7 +34,7 @@ module.exports=async function imports(story,api){
    op('CancelSave');assert.deepEqual(saved(),before);
    assert.equal(await select(data),true);op('ApplySave');
    const current=saved();
-   assert.equal(current.version,5);assert.equal(current.slot.index,at);
+   assert.equal(current.version,6);assert.equal(current.slot.index,at);
    if(before)assert.deepEqual(current.backup,before.slot);
    act.continue();assert.equal(story.mode,'brief');act.next();
    const s=story.status();
@@ -44,12 +44,13 @@ module.exports=async function imports(story,api){
    assert.equal(s.taken,id>185);assert.equal(s.ride,id>185);
    assert.equal(s.kit.hp,100);assert.equal(s.kit.shots,0);
    assert.equal(s.kit.loadLong,1);assert.equal(s.kit.loadShort,1);
-   assert.equal(s.kit.supplied,ch);assert.ok(s.stock>=2&&s.stock<=6);
+   assert.equal(s.kit.supplied,ch);assert.equal(s.stock,10);
    assert.equal(s.kit.recall,0);assert.equal(s.kit.moments,'-'.repeat(24));
    console.log('旧版进度',version,index,'→ 第',ch+1,'章',s.task,'前哨',leg,'备弹',s.stock);
    act.press('Escape',true);act.press('Escape',false);act.quit()
  }
  const good=saved(),profile={...good.slot,pack:{...good.slot.pack,hp:51,cloth:1,loadShort:0,shots:1,reserve:2,supplied:15}};
+ delete profile.pack.refill;delete profile.pack.salvaged;
  const record={game:'圆明三园·最后一骑',version:5,best:15,chapter:16,slot:profile};
  assert.equal(await select({...record,slot:{...profile,pack:{...profile.pack,loadLong:8}}}),false);
  assert.deepEqual(saved(),good);
@@ -103,7 +104,7 @@ module.exports=async function imports(story,api){
        ['play',arc,at,+post,point,at>royal,at>royal,base.elapsed,base.safe],key);
      assert.deepEqual([s.kit.supplied,s.kit.hp,s.kit.loadLong,s.kit.loadShort,s.kit.shots,s.kit.recall],
        [arc,100,1,1,0,0],key);
-     assert.ok(s.stock>=0&&s.stock<=3,key);
+     assert.equal(s.stock,10,key);
      assert.equal(s.kit.moments,'-'.repeat(24),key);
      assert.equal(s.kit.royal.answers,'-'.repeat(18),key);
      story.advance(.04);story.after();assert.equal(story.mode,'play',key);
@@ -139,7 +140,7 @@ module.exports.roundtrip=function roundtrip(entries){
  const unique=new Set();
  const check=make({events,chapters,read:()=>data,accept:()=>assert.fail('observer attempted a write')});
  for(const line of entries){
-   data=JSON.parse(line);assert.equal(data.version,5);
+   data=JSON.parse(line);assert.equal(data.version,6);
    const s=data.slot;if(!s)continue;
    const text=check.encode(),restored=check.decode(text);
    const local=check.local(data,'slot',1);
@@ -197,9 +198,13 @@ module.exports.reopen=async function reopen(world,api,entries){
        assert.equal(after.index,s.index,key);assert.equal(after.leg,s.leg,key);
        assert.equal(after.pack.supplied,task.arc,key);
        assert.equal(after.elapsed,s.elapsed,key);
-       assert.ok(after.pack.reserve>=kit.reserve&&after.pack.reserve<=kit.reserve+3,key);
+       const refill=after.pack.refill-kit.refill;
+       assert.ok(refill>=0&&refill<=10&&after.pack.reserve>=10,key);
+       const portion=after.pack.reserve-kit.reserve-refill;
+       assert.ok(portion>=1&&portion<=3,key);
+       assert.equal(refill,Math.max(0,10-kit.reserve-portion),key);
        assert.ok(after.pack.cloth>=kit.cloth&&after.pack.cloth<=kit.cloth+1,key);
-       kit={...kit,supplied:task.arc,reserve:after.pack.reserve,cloth:after.pack.cloth};
+       kit={...kit,supplied:task.arc,reserve:after.pack.reserve,cloth:after.pack.cloth,refill:kit.refill+refill};
        assert.deepEqual(kit,after.pack,key+' chapter');
        starts.add(task.arc)
      }

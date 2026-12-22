@@ -1735,7 +1735,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
          ['低头',choose('别处按住 H，1 递钱，2 指路，3 装哑','长按「低头」，再点要做的事')],
          ['来枪','往旁边闪，伏低身子，或借烟藏身']]],
        ['照料与护驾',[
-         ['包扎',choose('下马停步按住 E 三秒','下马停步长按包扎提示三秒')+'，用一条布恢复到七成'],
+         ['包扎',choose('下马停步按住 E 三秒','下马停步长按包扎提示三秒')+'，用一条布恢复体力。险境最多恢复到七成'],
          ['照顾枣红',choose('到它颈边，按住 E','到它颈边，长按提示')],
          ['一起上马',choose('靠近按 X，按住 E 跪稳','点「上马」，长按跪稳提示')],
          ['下马搀扶',choose('按住 E 和 W 慢行，松开停步','长按搀扶提示，推摇杆慢行')],
@@ -1746,7 +1746,9 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
          ['应声',choose('1 / 2 回话，也可以不答','点想说的那句话，也可以不答')]]],
        ['前哨与补给',[
          ['过哨',choose('靠近，按住 E','靠近，长按交互提示')],
-         ['装药','鸟枪约 8.6 秒，线膛枪约 7.4 秒，短铳约 6 秒。装到一半停了，得从头来。'],
+         ['缴枪',choose('步行靠近掉落的长枪，按 1 换枪','步行靠近掉落的长枪，点「拾枪」')+'。换过后路过弹包自动补弹。'],
+         ['装药','标准难度下，鸟枪约 4.6 秒，线膛枪约 3 秒，短铳约 3.3 秒。站定或蹲下会快一些。'],
+         ['备弹','换章时，低、标准、险境分别补到 14、10、6 发。箱里的药子另外算。'],
          ['蓝穗灯','靠近取烟药，可绕过本章一队增援'],
          ['号灯和铜锣','掐灭灯芯潜行，或鸣锣引开守兵'],
          ['旗扣和铜锁','提前落旗截住后哨，撬开铜锁放行'],
@@ -2212,7 +2214,9 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const reloadHint=d.reserve===0?'':root.classList.contains('touch')?'点装填':'R 装填';
     const waiting=d.boating||busy?'':reload?('一二三四'[Math.min(3,Math.floor(d.reload*4))]+' · '+d.loadStep):
       d.loadStop?d.loadStop+' · 装填中断':d.ammo===0?[d.swap,reloadHint].filter(Boolean).join('　')||'无药子':'';
-    const distance=(d.ads>.63&&d.aimRange>0&&!d.hiddenShot&&d.sightTime-d.sightShot>.24)?(d.aimDevice?d.aimDevice+'　':'')+Math.ceil(d.aimRange)+' 米':'';
+    const name=d.aimDevice||d.sightName;
+    const distance=(d.ads>.63&&d.aimRange>0&&d.sightTime-d.sightShot>.24)?
+      (d.hiddenShot?d.sightName||'':(name?name+'　':'')+Math.ceil(d.aimRange)+' 米'):'';
     dataText('Track',d.parry&&!d.loadStop?'格挡中':waiting||distance);
     el('Ammo').classList.toggle('low',!reload&&!d.ammo);
     if(Number.isFinite(d.sightTime)){

@@ -40,7 +40,8 @@ for(const [file,...args] of [['campaign/verify.cjs'],['pace/forward.cjs','--all'
 if(replay){
  console.log(node('pace/offline.cjs','displaycheck').trim());
  console.log(run(process.execPath,['pace/offline.cjs','displaycheck'],{LOW:'1'}).trim());
- for(const mode of ['opencheck','roadcheck','inputcheck','loadcheck','comfortcheck','companycheck','talkcheck','bearingcheck','guardcheck','reincheck','fieldcheck','savecheck','archivecheck','tourcheck'])console.log(node('pace/offline.cjs',mode).trim());
+ for(const mode of ['opencheck','roadcheck','inputcheck','sightcheck','fightcheck','loadcheck','comfortcheck','companycheck','talkcheck','bearingcheck','guardcheck','reincheck','fieldcheck','savecheck','archivecheck','tourcheck'])console.log(node('pace/offline.cjs',mode).trim());
+ console.log(run(process.execPath,['pace/offline.cjs','fightcheck'],{TOUCH:'1',PORTRAIT:'1'}).trim());
  for(const [name,mode,flags] of records){
    console.log('复跑',name);
    const summary=run(process.execPath,['pace/offline.cjs',mode,path.join(directory,name)],flags);
@@ -96,7 +97,7 @@ for(const [name,mode,opts] of campaigns){
  if(opts.REHEARSAL)assert(r.trial.grip>.4&&r.trial.lowered===0&&r.trial.finishedAt===100);
  assert.equal(r.skies.length,24);
  assert.deepEqual(r.resumes,stations,name+' 恢复进度顺序有误');
- assert.equal(end.totalRounds,60);
+ assert.equal(end.totalRounds,60+end.refill+end.salvaged);
  assert.deepEqual(r.events.filter(e=>e.filmed).map(e=>[e.index,e.leg]),crossings,name+' 过路镜头与交接点不符');
  if(opts.INPUTS||opts.TOUCH){
    // Key/mouse delivery and pointer delivery can take different numbers

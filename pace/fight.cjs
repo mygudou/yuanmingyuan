@@ -1,0 +1,141 @@
+'use strict';
+// Walk to the first courtyard with real key, mouse and touch listeners.
+// The simulation is never told which man to hit or where to put the rider.
+const assert=require('node:assert/strict');
+module.exports=function fight({story,cam,inputDevice:keys,scene},{document,innerWidth,innerHeight}){
+ const state=()=>story.status(),front=()=>story.encounter();
+ const find=id=>document.getElementById(id),by=id=>find('st'+id);
+ const touch=!!process.env.TOUCH;
+ const pad=touch&&require('./handset.cjs')(find,innerWidth,innerHeight,story);
+ const opening=touch&&require('./tap.cjs')(find,innerWidth,innerHeight,story);
+ const {press,look}=pad||keys;
+ const tap=code=>{
+   if(pad&&code==='Digit2'){by('Switch').click();return}
+   press(code,true);press(code,false)
+ };
+ let active=false,previous,steps=0,returning=0,changes=0,planted=0,noticed=0;
+ const step=()=>{
+   story.advance(.04);
+   const s=state();if(pad)pad.context(s);if(!active)return s;
+   const now=front().soldiers;
+   for(const o of now){
+     const a=previous?.find(p=>p.id===o.id);
+     if(!o.hp||!o.visible||!a?.visible||a.leaving!==o.leaving)continue;
+     const dx=o.x-a.x,dz=o.z-a.z,d=Math.hypot(dx,dz);
+     if(o.aiming||o.shot===1){
+       assert(d<.0001,'firing on the move');planted++
+     }
+     if(o.notice>.15)noticed++;
+     if(d<.0001)continue;
+     assert(d<.156,'instant change of position '+d);
+     assert((Math.sin(o.dir)*dx+Math.cos(o.dir)*dz)/d>.864,'walking sideways');
+     if(o.activity==='退回掩体')returning++;
+     if(o.activity==='出掩体')changes++;
+     steps++
+   }
+   previous=now;return s
+ };
+ const run=(seconds,until=()=>false)=>{
+   for(let i=0;i<seconds/.04-1e-7&&!until();i++)step();
+   return state()
+ };
+ function start(){
+   if(pad)pad.stats();else keys.release();active=false;previous=null;
+   story.actions.start();story.actions.next();run(20,()=>state().mode==='play');
+   if(pad){
+     for(let i=0;i<185&&state().moment;i++){
+       const m=state().moment;opening.perform(m,m.phase==='reach'?['KeyE']:[]);step()
+     }
+     opening.perform(null,[])
+   }else{press('KeyE',true);run(7,()=>!state().moment);press('KeyE',false)}
+   run(.2);
+   const s=state();
+   assert.equal(s.index,0);assert(!s.moment);
+   assert.deepEqual([s.stock,s.kit.loadLong,s.kit.loadShort,s.kit.improved],[10,1,1,false]);
+   assert.equal(front().drops.length,0);
+   active=true
+ }
+ const arrive=()=>{
+   press('KeyW',true);run(1.7);tap('KeyC');run(6,()=>state().dist<42);tap('KeyC');
+   run(9,()=>state().dist<28);press('KeyW',false);
+   assert(state().dist<28&&state().p.hp>0)
+ };
+ function shoot(short=false){
+   const o=front().soldiers.find(x=>x.hp&&x.visible&&x.seen);
+   assert(o,'no enemy in sight');
+   const before=state();
+   assert.equal(before.ammo,1);
+   press('Aim',true);
+   for(let i=0;i<18;i++){
+     const e=front().soldiers.find(x=>x.id===o.id);
+     const pt=cam.position.clone().set(e.x,e.y+(e.reload?.98:1.19),e.z);
+     const screen=pt.project(cam),k=Math.tan(cam.fov*Math.PI/360);
+     const dx=Math.atan(screen.x*k*cam.aspect),dy=Math.atan(.1*k)-Math.atan(screen.y*k);
+     const q=1-state().ads*(short?.49:.63);
+     look(dx/(q*.00255),dy/(q*.00226));step();
+     if(state().target&&state().ads>.95&&i>=10)break
+   }
+   assert(state().target);
+   assert.match(by('Track').textContent,/英军|法军/);
+   tap('Fire');const fired=step();press('Aim',false);
+   assert.equal(fired.shotCount,before.shotCount+1);
+   assert.equal(fired.shotHits,before.shotHits+1);
+   assert.equal(fired.kills,before.kills+1);
+   assert.equal(fired.ammo,0);
+   assert.equal(front().drops.length,before.kills+1-(before.kit.improved?1:0));
+   return fired
+ }
+ function cross(d,until){
+   press('KeyW',true);
+   for(let i=0;i<400&&state().mode==='play'&&!until();i++){
+     const s=state(),angle=Math.atan2(d.x-s.p.x,s.p.z-d.z)-s.yaw;
+     look(Math.atan2(Math.sin(angle),Math.cos(angle))/.00255,0);step()
+   }
+   press('KeyW',false);assert.equal(state().mode,'play');
+   assert(until(),'could not reach the dropped weapon')
+ }
+ start();arrive();shoot();run(.85);
+ assert(!front().drops[0].landed||front().withinReach===null);
+ if(!pad)tap('Digit1');else assert(!by('Hand').children.some(b=>!b.hidden&&b.dataset.key==='Digit1'));
+ run(.2);assert(!state().kit.improved);
+ tap('Digit2');run(.52);shoot(true);run(.9);
+ const first=front().drops[0];
+ assert(first.landed);assert.equal(front().withinReach,null);
+ const gun=scene.getObjectByName('遗落的线膛枪');
+ assert(gun.visible&&gun.getObjectByName('皮盒与纸包弹').visible);
+ cross(first,()=>front().withinReach===first.id);
+ assert.match(by('Prompt').textContent,/拾.*枪/);
+ if(process.env.TOUCH){
+   const action=by('Hand').children.find(x=>x.dataset.key==='Digit1'&&!x.hidden);
+   assert(action&&action.textContent==='拾枪');
+   for(const type of ['pointerdown','pointerup']){
+     action.fire({type,pointerId:34,pointerType:'touch',button:0,clientX:50,clientY:80,currentTarget:action,target:action,stopPropagation(){},preventDefault(){}})
+   }
+ }else tap('Digit1');
+ run(.45);
+ const taken=state();
+ assert.deepEqual([taken.kit.improved,taken.ammo,taken.stock,taken.kit.salvaged],[true,1,14,5]);
+ assert(!gun.visible);assert(!front().drops.some(d=>d.id===first.id));
+ if(!pad)tap('Digit1');run(.55);assert.equal(state().kit.salvaged,5);
+ shoot();run(.92);
+ const other=front().drops[0];
+ cross(other,()=>!front().drops.some(o=>o.id===other.id));
+ const found=state();
+ assert.deepEqual([found.ammo,found.stock,found.kit.salvaged],[1,17,9]);
+ assert.equal(found.kit.shots+found.kit.loadLong+found.kit.loadShort+found.stock,12+9);
+ assert(changes&&planted&&steps>35);
+ console.log('宫门实战 · 鸟枪、短铳、缴来的线膛枪各命中一次，换枪后备弹',taken.stock,'，经过第二只弹包后膛内',found.ammo,'备弹',found.stock,'，体力',found.p.hp);
+ console.log('卫兵移动',steps,'帧，出掩体',changes,'帧，举枪或开火时站稳',planted,'帧，未见横移');
+ tap('Escape');story.actions.quit();start();arrive();
+ const before=state().p.hp;
+ run(24,()=>state().p.hp<before&&returning>10);
+ assert(returning>8,'sentry never took cover');
+ assert.equal(front().drops.length,0);
+ assert(!state().kit.improved);
+ assert(state().p.hp<before&&state().p.hp>0);
+ if(pad){
+    const stats=pad.stats();assert.equal(stats.down,stats.up);assert.deepEqual(stats.unavailable,{});
+    console.log('触屏实战 · 手势',stats.down,'次，瞄准',stats.eyes,'次')
+ }
+ console.log('重新开局恢复配给，敌军退回木障',returning,'帧，未凭空掉落物品')
+}

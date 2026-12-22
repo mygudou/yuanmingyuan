@@ -90,7 +90,7 @@ for(const [id,e] of events.entries()){
 }
 slot.completed=true;verifySave();
 assert.equal(slot.saved,0);
-assert.equal(JSON.parse(check.encode()).version,5);
+assert.equal(JSON.parse(check.encode()).version,6);
 function legacySlot(){const {pack,...old}=slot;return old}
 const example=JSON.parse(check.encode());
 for(const patch of [{leg:1},{leg:-1},{found:64},{index:-1},{elapsed:-1},{safe:101},{saved:9999},{kills:1e9},{weapon:'invalid'},{unknown:1}]){
@@ -154,7 +154,11 @@ const v4={...example,version:4,slot:legacySlot()};
 const migrated=check.decode(JSON.stringify(v4)).slot;
 assert.equal(migrated.index,210);assert.equal(migrated.completed,true);
 assert.deepEqual(migrated.pack,record());
-for(const patch of [{smokeWait:40},{smokeWait:-.1},{smokeWait:null},{recall:-1},{recall:16777216},{reserve:100},{loadLong:2},{loadShort:-1},{cloth:99},{hp:-2},{shots:1,hits:2},{supplied:99},{unknown:1},{fallen:[-1]},{fallen:['1']},{fallen:[0],witness:[['not-found']]},{fallen:[0],witness:[['scroll','tug',2]]},{silver:-1},{noise:101},{reinforced:24}]){
+const oldKit={...slot.pack};delete oldKit.refill;delete oldKit.salvaged;
+const oldFile={...example,version:5,slot:{...slot,pack:oldKit}};
+assert.deepEqual(check.decode(JSON.stringify(oldFile)).slot.pack,slot.pack);
+assert.throws(()=>check.decode(JSON.stringify({...oldFile,slot:{...slot,pack:{...oldKit,salvaged:100}}})));
+for(const patch of [{refill:-1},{refill:337},{refill:2.5},{salvaged:1},{salvaged:-1},{smokeWait:40},{smokeWait:-.1},{smokeWait:null},{recall:-1},{recall:16777216},{reserve:100},{loadLong:2},{loadShort:-1},{cloth:99},{hp:-2},{shots:1,hits:2},{supplied:99},{unknown:1},{fallen:[-1]},{fallen:['1']},{fallen:[0],witness:[['not-found']]},{fallen:[0],witness:[['scroll','tug',2]]},{silver:-1},{noise:101},{reinforced:24}]){
  assert.throws(()=>check.decode(JSON.stringify({...example,slot:{...slot,pack:{...slot.pack,...patch}}})));
 }
 // Visit every historical index. Both branches of every remaining v4
@@ -179,8 +183,9 @@ for(let i=0;i<=282;i++){
 for(let i=0;i<events.length;i++){
  importOld(4,i,0,i);if(events[i].entry)importOld(4,i,1,i)
 }
-console.log('第 5 版存档读取第 2、3、4 版并重置新状态通过，共',migratedCount,'组旧版位置');
+console.log('第 6 版存档兼容第 2、3、4、5 版，保留第 5 版物品，共',migratedCount,'组旧版位置');
 require('../pace/musket.cjs');
+require('../pace/patrol.cjs');
 
 require('../pace/stealth.cjs');
 require('../pace/encounters.cjs');

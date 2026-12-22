@@ -63,7 +63,7 @@ const GardenPatrol=(()=>{
  function order(e,others,now,reloading){
     if(e.warning||e.bash||e.reload||e.stun||e.street||e.dist<2.35)return '';
     if(e.reform>now)return 'reform';
-    if(e.nextOrder>now||e.covering||e.dist>32||others.some(o=>o!==e&&o.hp&&o.bound))return '';
+    if(e.nextOrder>now||e.dist>32||others.some(o=>o!==e&&o.hp&&o.bound))return '';
     const covered=others.some(o=>o!==e&&o.hp&&o.clear&&o.alarm&&(o.warning>0||o.fire>.35));
     if(e.stalker&&e.dist<13&&(reloading||covered||e.dist<6.5))return 'rush';
     if(e.order!=='flank'&&e.order!=='scout')return '';
@@ -82,10 +82,14 @@ const GardenPatrol=(()=>{
     return e.notice>=1
  }
  function activity(e,time){
-    if(e.departure!=null)return '撤走';
+    if(e.departure!=null)return e.quiet?'警戒':'撤走';
+    if(!e.hp)return '倒地';
+    if(e.approach==='waiting')return '待命';
     if(e.stun||e.pinUntil>time)return '躲避';
     if(e.bash)return '扑来';
     if(e.bound)return e.bound.kind==='rush'?'逼近':'换位';
+    if(e.street?.returning)return '退回掩体';
+    if(e.street?.moving&&!e.street.opened)return '出掩体';
     if(e.reload)return '装填';
     if(e.warning>0)return '瞄准';
     if(e.alarm&&e.clear)return '举枪';

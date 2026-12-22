@@ -1,16 +1,26 @@
 // Rules use simulation seconds. Only the last step spends a round, so a
 // parry, a change of weapon or a checkpoint cannot duplicate ammunition.
 const GardenMusket=Object.freeze({
- // The loose round is already wrapped in the coat. Other portions
- // belong to named stores, including the eight locked chests. Receipt
- // occurs on reaching the store itself, even if its lock was shot earlier.
+ // Named supplies remain at the original stops, including eight chests.
+ // Once per chapter, bring reserve up to the minimum after loose rounds.
+ // A full pouch never loses a round. A retry uses the same inventory.
+ topUp:(reserve,difficulty)=>Math.max(0,[14,10,6][difficulty]-reserve),
+ // The first gun has a cartridge at the breech. An existing chambered
+ // round goes back into the pouch. A later pickup can fill an empty rifle
+ // but won't disturb the player loading either weapon.
+ salvage({improved,rifle,reserve,reloading,difficulty}){
+   const count=[5,4,3][difficulty]+Number(!improved);
+   const chamber=Number(!rifle&&(!improved||!reloading));
+   const gain=improved?Math.min(count,Math.max(0,24-reserve)+chamber):count;
+   return {gain,rifle:rifle+chamber,reserve:reserve+gain-chamber}
+ },
  packets:Object.freeze({2:2,524:1,25:1,47:1,56:1,569:1,80:2,87:1,108:1,
    613:1,113:1,131:1,646:1,157:1,166:1,684:1,692:1,200:1,204:1,
    217:1,223:1,228:1,744:1,246:1,253:1,266:2,771:2,276:2}),
  // The four hand contacts are fractions of one cycle. Standard gives
  // time for a return shot while the man across the gate is reloading.
  duration(type,improved,difficulty=1){
-   return (type==='pistol'?[2.6,3.25,6]:improved?[3.2,3.95,7.4]:[3.65,4.6,8.6])[difficulty]
+   return (type==='pistol'?[2.6,3.25,6]:improved?[2.4,2.95,7.4]:[3.65,4.6,8.6])[difficulty]
  },
  // The sight lies above the optical centre. Optical zoom must be about
  // that ray. A change of FOV otherwise lowers the point of aim ~36 mm/m.
@@ -42,7 +52,7 @@ const GardenMusket=Object.freeze({
    }
    return n
  },
- wounded:(hp,difficulty,shot)=>Math.max(0,hp-(shot?difficulty===0?32:49:23)),
+ wounded:(hp,difficulty,shot)=>Math.max(0,hp-(shot?[19,32,49][difficulty]:[14,19,23][difficulty])),
  downed:hp=>hp>0&&hp<=5,
  // Current supplies for a wound, checkpoint supplies for a fresh attempt.
  aid({rear,safe,ride,cloth,shieldRest,smokeWait,busy}){

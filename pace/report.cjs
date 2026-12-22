@@ -106,9 +106,29 @@ const parse=file=>{
      balances.set(t.seq+':'+t.leg,issued);
      issued+=rules.packets[t.id]||0
    }
-   for(const e of events)assert.equal(e.totalRounds,balances.get(e.index+':'+e.leg),e.location+' 药子有出入');
-   assert.equal(end.totalRounds,60);assert.equal(end.totalRounds,issued);
-   console.log('各补给点弹药核对通过，全程',issued,'发，余',issued-end.shots,'发（含膛内）')
+   assert.equal(issued,60);
+   let refill=0,salvaged=0,chapter=0;
+   for(const e of events){
+     const base=balances.get(e.index+':'+e.leg);
+     if(e.refill!=null){
+       // Both weapons' chamber flags are carried in the checkpoint. This
+       // independent bound catches a second issue on the same segment.
+       if(e.chapter!==chapter){
+         const minimum=rules.topUp(0,settings.difficulty??1);
+         const available=base+refill+salvaged-e.shots;
+         const added=e.refill-refill;
+         assert.ok(added>=Math.max(0,minimum-available)&&added<=Math.max(0,minimum+2-available),e.location+' 换章补给');
+         chapter=e.chapter
+       }else assert.equal(e.refill,refill,e.location+' 重复补给');
+       assert.ok(e.salvaged>=salvaged&&e.salvaged<=6*e.kills);
+       refill=e.refill;salvaged=e.salvaged
+     }
+     assert.equal(e.totalRounds,base+refill+salvaged,e.location+' 药子有出入')
+   }
+   assert.equal(end.refill??0,refill);
+   assert.ok((end.salvaged??0)>=salvaged&&(end.salvaged??0)<=6*end.kills);
+   assert.equal(end.totalRounds,issued+refill+(end.salvaged??0));
+   console.log('各补给点弹药核对通过，全程',end.totalRounds,'发，余',end.totalRounds-end.shots,'发（含膛内）')
  }
  if(run.hearing){
    const {frames,quiet,counts,directions}=run.hearing;
