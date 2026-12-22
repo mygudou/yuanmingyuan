@@ -2,7 +2,7 @@
 // The first courtyard, live shots and a live weapon. Neither a scene
 // selector nor a saved inventory is used to put the player in position.
 const assert=require('node:assert/strict');
-module.exports=function mercy(engine,api,onAcquire){
+module.exports=function mercy(engine,api,onAcquire,onGround){
  const {story,cam}=engine;
  const {start,step,play,state,press,tap,find,look,pad,reset,dt,walk}=require('./roam.cjs').pilot(engine,api);
  const front=()=>story.encounter(),team=()=>front().soldiers,by=id=>team().find(e=>e.id===id);
@@ -43,7 +43,7 @@ module.exports=function mercy(engine,api,onAcquire){
  }
  function take(){
    const id=approach();level(id);
-   if(!onAcquire){
+   if(!onAcquire&&!onGround){
      play(1.32);
      assert(state().mayDisarm&&!by(id).disarmed,'出现提示后容许停下来读字');
      if(pad)assert(find('stHand').children.some(b=>!b.hidden&&b.dataset.key==='KeyU'&&b.textContent==='缴械'))
@@ -67,6 +67,7 @@ module.exports=function mercy(engine,api,onAcquire){
    move(true);
    for(let i=0;i<90&&front().withinReach!==id;i++){face(gun);step()}
    move(false);assert.equal(front().withinReach,id,'落枪可以走近');
+   if(onGround)return onGround({step,play,state,press,tap,find,look,pad,reset,walk,gun,face,by});
    tap('Digit1');play(.4);
    const q=state();
    assert.deepEqual([q.kit.improved,q.ammo,q.stock,q.kit.salvaged,q.kit.loadShort,q.kills,q.shotCount],[true,1,15,5,1,0,0]);
@@ -126,6 +127,6 @@ module.exports=function mercy(engine,api,onAcquire){
    assert(!state().kit.disarmed);assert.equal(front().drops.length,0);
    console.log('让路',tag,'守兵',id,'转身走开',span.toFixed(2),'米，移动',frames,'帧，没有横移、开枪或掉落')
  }
- if(onAcquire)return take();
+ if(onAcquire||onGround)return take();
  take();reset();leave();reset();close();reset()
 };

@@ -4,6 +4,21 @@
 function makeGardenSalvage(T,actors,nav,streets){
  const {sin,cos,hypot,abs,PI,min,max}=Math;
  const pool=[],items=[];
+ let serial=0;
+ // Keep twelve physical articles in the current expedition. Travelling to
+ // a different courtyard hides the meshes, but leaves the brass on the map.
+ const has=number=>items.some(d=>d.number===number);
+ function sites(improved,plan){
+    return items.filter(d=>d.landed).map(d=>{
+      let garden='三园',limit=Infinity;
+      for(const q of plan){
+         const gap=hypot(q.px-d.x,q.py-d.z);
+         if(gap<limit){limit=gap;garden=q.garden||garden}
+      }
+      return {px:d.x,py:d.z,name:improved?'落下的弹包':'落下的线膛枪',drop:d.number,garden,
+        lantern:improved?'弹包':'落枪',aliases:['落枪','长枪','拾枪','挑枪','线膛枪','枪械','枪支','缴获','补给','弹包','弹药','子弹']}
+    })
+ }
  const v=(...a)=>new T.Vector3(...a);
  const distance=(p,d)=>hypot(p.x-d.x,p.z-d.z);
  const reset=()=>{for(const item of items)item.prop.root.visible=false;items.length=0};
@@ -12,12 +27,12 @@ function makeGardenSalvage(T,actors,nav,streets){
    if(i<0)return false;
    item.prop.root.visible=false;items.splice(i,1);return true
  }
- function spill(e,time,p){
+ function spill(e,time,p,keep){
    if(e.shedAt!=null||!e.unit?.barrel)return;
    // Keep the close drops if a later group arrives while the player is
    // exploring the same courtyard. Weapons share geometry and materials.
-   if(items.length>=12)remove(items.reduce((a,b)=>distance(p,a)>distance(p,b)?a:b));
-   let prop=pool.find(a=>!a.root.visible);
+   if(items.length>=12)remove(items.filter(d=>d.number!==keep).reduce((a,b)=>distance(p,a)>distance(p,b)?a:b));
+   let prop=pool.find(a=>!a.root.visible&&!items.some(d=>d.prop===a));
    if(!prop){prop=actors.fieldArm();pool.push(prop)}
    let x=e.x,z=e.z,y=e.y,angle=e.dir+e.handed*1.24;
    // Look for room for *both* ends of the gun. A full-length musket at
@@ -44,13 +59,14 @@ function makeGardenSalvage(T,actors,nav,streets){
    gun.visible=false;
    prop.root.visible=true;prop.root.position.copy(start);prop.root.quaternion.copy(q);
    prop.barrel.rotation.z=0;prop.pouch.visible=prop.gleam.visible=false;
-   items.push({x,z,y,at:time,id:e.number,prop,start,q,dest,side:e.handed,landed:false})
+   items.push({x,z,y,number:++serial,at:time,id:e.number,prop,start,q,dest,side:e.handed,landed:false})
  }
  function tick(time,p,flash){
    for(let i=items.length-1;i>=0;--i){
      const d=items[i],age=time-d.at,dist=distance(p,d);
-     if(dist>94){remove(d);continue}
      const {root,barrel,pouch,gleam}=d.prop;
+     root.visible=dist<=94;
+     if(!root.visible&&d.landed)continue;
      if(!d.landed){
        const a=min(1,max(0,age/.48)),b=min(1,max(0,(age-.48)/.19));
        const bounce=.057*sin(PI*b);
@@ -68,22 +84,26 @@ function makeGardenSalvage(T,actors,nav,streets){
      }
    }
  }
+ // A moving rider must still be able to reach the same article at
+ // handoff. A new drop closer to the horse cannot replace it mid-pull.
+ function within(p,d,r){
+   if(!d?.landed||!items.includes(d)||abs(p.y-d.y)>.87)return false;
+   const range=distance(p,d);
+   if(range>r||!nav.line(p.x,p.z,d.x,d.z,.14,p.y))return false;
+   const n=Math.ceil(range/.22);
+   for(let k=1;k<=n;k++)if(!streets.free(p.x+(d.x-p.x)*k/n,p.z+(d.z-p.z)*k/n,.14))return false;
+   return true
+ }
  function nearest(p,r,accessible){
    let selected=null;
    for(const d of items){
      if(!d.landed)continue;
      const range=distance(p,d);
      if(range>r)continue;
-     if(accessible){
-       if(abs(p.y-d.y)>.87||!nav.line(p.x,p.z,d.x,d.z,.14,p.y))continue;
-       const n=Math.ceil(range/.22);
-       let pass=true;
-       for(let k=1;k<=n&&pass;k++)pass=streets.free(p.x+(d.x-p.x)*k/n,p.z+(d.z-p.z)*k/n,.14);
-       if(!pass)continue
-     }
+     if(accessible&&!within(p,d,r))continue;
      selected=d;r=range
    }
    return selected
  }
- return {reset,spill,remove,nearest,tick,report:()=>items.map(({id,x,y,z,landed})=>({id,x,y,z,landed}))}
+ return {reset,spill,remove,nearest,within,tick,sites,has,report:()=>items.map(({id,x,y,z,landed})=>({id,x,y,z,landed}))}
 }

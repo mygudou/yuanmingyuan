@@ -73,6 +73,42 @@ module.exports=function inspect(engine,{document}){
     }
   }
   console.log('瞄准线无遮挡，缺口可见准星柱，长枪、换枪、短铳、马背，横竖屏共 8 组');
+  // Compare the real rope endpoint projected by the field camera
+  // with the returning fist from the narrower weapon view.
+  let trials=0,dev=0,air=-Infinity;
+  const sizes=[[1280,720],[390,844],[844,390],[810,1080],[1366,480],[320,754]];
+  const field=engine.cam.clone();
+  for(const [w,h] of sizes)for(const side of [-1,1])for(const degrees of [-149,-52,0,86,165]){
+    renderer.getSize=v=>v.set(w,h);
+    field.position.set(681.2,2.07,1180);
+    field.rotation.set(-.46,degrees*Math.PI/180,.017,'YXZ');
+    field.fov=w/h<1?78:61;field.aspect=w/h;
+    field.updateProjectionMatrix();field.updateMatrixWorld(true);
+    for(const t of [.154,.28,.38,.475,.53,.644]){
+      const beg=gun.haul(field,t,side);
+      gun.render(renderer,{time:t,ride:true,holster:true,beg});
+      scene.updateMatrixWorld(true);cam.updateMatrixWorld(true);
+      const tail=scene.getObjectByName('挑枪 · 掌下余绳');
+      const cuff=scene.getObjectByName(side<0?'左手 · 护木':'右手 · 扳机');
+      const hidden=scene.getObjectByName(side>0?'左手 · 护木':'右手 · 扳机');
+      assert(tail?.visible&&cuff.visible&&!hidden.visible);
+      const a=beg.world.clone().project(field),b=tail.getWorldPosition(cam.position.clone()).project(cam);
+      dev=Math.max(dev,Math.hypot(w*(a.x-b.x),h*(a.y-b.y))/2);
+      assert(Math.max(Math.abs(a.x),Math.abs(a.y))<.91);
+      if(!degrees){
+        const mesh=cuff.children[0],pt=cam.position.clone();
+        let d=Infinity;
+        for(let i=0;i<mesh.geometry.attributes.position.count;i++)
+          d=Math.min(d,mesh.getVertexPosition(i,pt).applyMatrix4(mesh.matrixWorld).distanceTo(beg.grip));
+        air=Math.max(air,d-.0057)
+      }
+      trials++
+    }
+    gun.render(renderer,{ride:true,holster:false});
+    assert(!scene.getObjectByName('挑枪 · 掌下余绳').visible)
+  }
+  console.log('掌中套绳',trials,'帧，画面偏差',dev.toFixed(5),'像素，手掌最近点上限',+(air*1000).toFixed(2),'毫米');
+  assert(dev<.002);assert(air<.011);
   gun.dispose();
   if(folder){
     fs.writeFileSync(path.join(folder,'loading.json'),JSON.stringify(frames));

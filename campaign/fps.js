@@ -726,6 +726,13 @@ function makeEscortFPS(T,field,options={}){
           root.position.copy(spool).sub(ring.set(.057,-.071,.005).applyQuaternion(root.quaternion));
           hand.morphTargetInfluences[4]=.787
         }
+      }else if(beg?.job==='haul'){
+        // Curl the knuckles around the returning leather, then flex the
+        // elbow. The ferrule, live line and closed fist use one grip.
+        root.rotation.set(-1.49+.31*beg.pull,PI-side*(1.03-.38*beg.pull),side*(.56-.51*beg.pull),'ZYX');
+        root.position.set(-.031*side,.079,-.002).applyQuaternion(root.quaternion).add(beg.grip);
+        hand.morphTargetInfluences[4]=.73+.23*beg.clasp;
+        elbow.set(side*(.47-.207*slim),-.41-.057*slim,-.049)
       }else if(beg?.job==='reins'){
         root.rotation.set(-1.53,PI-side*1.17,side*.42,'ZYX');
         root.position.set(-.031*side,.079,-.002).applyQuaternion(root.quaternion).add(side<0?beg.left:beg.right);
@@ -837,6 +844,41 @@ function makeEscortFPS(T,field,options={}){
       p.needsUpdate=true;o.geometry.computeVertexNormals()
     }
     return visible?palmJob:null
+  }
+  const haulJob={job:'haul',grip:V(),world:V()};
+  function haul(cam,t,side){
+    const slim=1-range(cam.aspect,.55,1.46);
+    const open=range(t,0,.167),clasp=range(t,.19,.312),pull=range(t,.305,.651);
+    const settle=range(t,.587,.77);
+    const d=.46+.058*slim+.144*open-.207*pull;
+    const view=Math.tan((54+16*slim)*PI/360)*d;
+    const grip=haulJob.grip;
+    grip.set(side*view*cam.aspect*(.56-.184*open+.152*pull),
+      -view*(1.39-.94*open+.076*clasp-.31*pull+1.2*settle),-d);
+    const scale=cam.projectionMatrix.elements;
+    // Both lenses see the same palm, including on a narrow phone.
+    const z=.757+.091*open-.14*pull;
+    haulJob.world.set(z*grip.x/(scale[0]*view*cam.aspect),z*grip.y/(scale[5]*view),-z);
+    cam.localToWorld(haulJob.world);
+    Object.assign(haulJob,{side,clasp,pull});
+    return haulJob
+  }
+  let tailLoop;
+  function drawTail(beg){
+    if(beg?.job!=='haul'){
+      if(tailLoop)tailLoop.visible=false;
+      return
+    }
+    if(!tailLoop){
+      tailLoop=group(actor,'挑枪 · 掌下余绳');
+      wire(tailLoop,leather,[[.014,.082,-.036],[.008,.044,-.012],[0,0,0],[-.009,-.053,.002],
+        [-.043,-.131,-.025],[-.076,-.16,-.01],[-.091,-.135,.021],[-.071,-.08,.037],[-.015,-.044,.018]],.0057);
+      pin(tailLoop,brass,[.009,.04,-.009],[.012,.066,-.025],.0086);
+      pin(tailLoop,brass,[-.009,-.047,.004],[-.017,-.062,-.001],.009);
+      bake(tailLoop)
+    }
+    tailLoop.visible=true;tailLoop.position.copy(beg.grip);tailLoop.scale.x=beg.side;
+    tailLoop.rotation.z=beg.side*(.19-.51*beg.pull)
   }
   let reinLoop;
   function drape(beg){
@@ -1355,7 +1397,7 @@ function makeEscortFPS(T,field,options={}){
     const binding=beg?.job==='bind';
     if(!binding)winding?.hide();
     takeIron(beg,slim,bob);
-    drape(beg);
+    drape(beg);drawTail(beg);
     left.update(gun,reload,bob,load,beg,slim,improved);right.update(gun,reload,bob,load,beg,slim,improved);
     receiveWatch(beg,time);
     weaponMount.visible=!holster;
@@ -1371,7 +1413,7 @@ function makeEscortFPS(T,field,options={}){
     if(knot&&!windLinen)windLinen=linenStrip();
     if(windLinen)windLinen(beg,slim);
     if(coin.visible)coin.position.set(.044,-.059,.007);
-    const brace=beg?.job==='guard'?(beg.side||1):0;
+    const brace=beg?.job==='haul'?beg.side:beg?.job==='guard'?(beg.side||1):0;
     right.root.visible=right.sleeve.visible=brace>=0&&(!!beg||!holster);
     left.root.visible=left.sleeve.visible=brace<=0&&(!!beg||!holster&&!(ride&&escort&&gun.pistol&&reload>0));
     if(heldPage)heldPage.visible=false;
@@ -1380,7 +1422,7 @@ function makeEscortFPS(T,field,options={}){
     else if(heldPage){heldPage.removeFromParent();heldPage=null}
     // While Shunzi has both arms raised the passenger is still
     // holding his belt, below the lower edge of this close view.
-    for(const grip of passengerHands)grip(binding||beg?.job==='reins'?null:escort,ride,gun.pistol?load:0,slim,S,pick);
+    for(const grip of passengerHands)grip(binding||beg?.job==='reins'||beg?.job==='haul'?null:escort,ride,gun.pistol?load:0,slim,S,pick);
     particles(gun,age,newShot,S);
     const clear=renderer.autoClear;
     try{
@@ -1391,7 +1433,7 @@ function makeEscortFPS(T,field,options={}){
   // Compile both guns, hands, flash and embers without advancing a pose,
   // consuming ammunition or painting a gun on the chapter page.
   function prepare(renderer){renderer.compile(scene,eye)}
-  return {render,gather,dispose,clearSmoke,discharge,driftSmoke,prepare};
+  return {render,gather,haul,dispose,clearSmoke,discharge,driftSmoke,prepare};
 }
 
 // The two wrist targets and the roll use the same local axes as the

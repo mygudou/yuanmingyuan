@@ -75,6 +75,7 @@ function makeStoryUI(actions, config = {}) {
             <button type="button" id="stMarkBack">取消</button>
             <button type="button" id="stMarkGo">去这里</button>
           </div>
+          <button type="button" id="stTrace" hidden>找落枪</button>
           <section id="stPlaceBook" hidden aria-label="查地名">
             <div id="stPlaceBar">
               <input id="stPlaceName" type="search" placeholder="找地名、别名" maxlength="36" autocomplete="off" enterkeyhint="search" aria-label="搜索三园地名和别名"/>
@@ -565,6 +566,13 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stLegend span:before{content:'';width:12px;height:12px;border-radius:50%;background:#18665b;border:2px solid #ffedb6;box-sizing:border-box}
 #stLegend span:first-child:before{width:14px;height:15px;border:0;border-radius:0;clip-path:polygon(50% 0,100% 100%,50% 75%,0 100%);background:#b7faff}
 #stLegend span:nth-child(2):before{background:#a5462e}
+#stTrace{position:absolute;bottom:12px;left:12px;z-index:3;border:1px solid #e5be7a;border-radius:3px;
+ padding:0 13px 0 9px;box-sizing:border-box;min-height:41px;font:500 15px var(--f);color:#ffe5ac;
+ background:#163837f7;cursor:pointer;box-shadow:0 3px 12px #0b181c52}
+#stTrace::before{content:'';display:inline-block;width:9px;height:9px;margin:0 10px 1px 5px;transform:rotate(45deg);
+ border:1px solid #ebc777;background:#c3873b;box-shadow:inset 0 0 0 2px #26392c}
+#stTrace:hover,#stTrace:focus-visible{background:#22584e}
+#stTrace[hidden],#stMarkTray:not([hidden])~#stTrace,#stMapBox:has(#stPlaceBook:not([hidden])) #stTrace{display:none}
 #stPlaceBook{position:absolute;z-index:6;inset:8px auto 8px 8px;width:min(347px,calc(100% - 16px));display:flex;flex-direction:column;padding:9px;border-radius:5px;border:1px solid #d8b97b99;background:linear-gradient(160deg,#173e32fc,#0d241ff9);color:#f7edcf;box-shadow:0 7px 20px #07160e88;gap:6px;text-shadow:none}
 #stPlaceBook[hidden]{display:none}
 #stPlaceBar,#stPlaceGardens{display:flex;gap:5px}
@@ -582,6 +590,7 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stPlaceGardens button[aria-pressed=true]{background:#f5d599;color:#132e25}
 #stPlaceList{overflow:auto;touch-action:pan-y;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#9e9573 #163b31;flex:1;min-height:0}
 #stPlaceList button{width:100%;min-height:45px;padding:5px 8px;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;border-bottom:1px solid #e5dcb028}
+#stPlaceList .arm{color:#ffe39e;background:#314335}
 #stPlaceList button:hover,#stPlaceBook #stPlaceDone:hover{background:#315949}
 #stPlaceList small{color:#cfdbc6;font:13px/1.4 var(--ui);white-space:nowrap}
 #stPlaceList p{padding:.6em;color:#e9dcb2;font:14px/1.5 var(--ui)}
@@ -1185,6 +1194,7 @@ body[data-rider-type] #storyUI #stPrompt{font-size:calc(clamp(13px,1.32vw,17px) 
  }
 }
 #storyUI.atHorse :is(#stSmoke,#stWalkKeys,#stReticle),#storyUI.atHorse #stTouch>:not(#stMount){display:none!important}
+#storyUI #stPlay #stPrompt.hauling[aria-disabled=true]{top:26%;padding:6px 14px;min-height:31px;pointer-events:none}
 #storyUI.atHorse #stPlay #stPrompt{top:87%;padding-block:7px}
 #storyUI.atHorse #stTouch #stMount{left:var(--l);bottom:var(--base)}
 @media(orientation:portrait){
@@ -1531,6 +1541,22 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
   function openAtlas() {
     preview=cursor=plot=null;pinError='';fingers.clear();
     el('Places').hidden=!details.canChart;
+    const arms=details.canChart?actions.chartSites().filter(s=>s.drop!=null):[];
+    el('Trace').hidden=!arms.length;
+    if(arms.length){
+      const find=arms[0].lantern;
+      dataText('Trace','找'+find+' · '+arms.length);
+      el('Trace').onclick=()=>{
+        if(arms.length===1){
+          const a=arms[0];
+          centerMap(a.px,a.py,Math.max(4.6,map.zoom));
+          previewPoint(a.px,a.py,a.name,true)
+        }else{
+          el('Places').onclick();bookQuery.value=find;paintNames();
+          if(!root.classList.contains('touch'))bookQuery.select()
+        }
+      }
+    }
     closeNames(false);
     scene.hidden = true;
     atlas.hidden = false;
@@ -1881,6 +1907,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
        ['前哨与补给',[
          ['过哨',choose('靠近，按住 E','靠近，长按交互提示')],
          ['缴械',choose('举枪瞄住正在装填的守兵。见他犹豫，按 U','按住「瞄准」对着正在装填的守兵。见他犹豫，点「缴械」')+'。走到他放下的枪旁再拾。近旁有人掩护时，他不肯松手。'],
+         ['马背挑枪',choose('放慢马步靠近长枪，U 挑起。U 另有用处时按 3','放慢马步靠近长枪，点「挑枪」或「收弹包」')+'。举枪、换枪或跳跃会松绳。'],
          ['缴枪',choose('步行靠近掉落的长枪，按 1 换枪','步行靠近掉落的长枪，点「拾枪」')+'。换过后路过弹包自动补弹。'],
          ['装药','标准难度下，鸟枪约 4.6 秒，线膛枪约 3 秒，短铳约 3.3 秒。站定或蹲下会快一些。'],
          ['备弹','换章时，低、标准、险境分别补到 14、10、6 发。箱里的药子另外算。'],
@@ -1985,6 +2012,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     for(const [i,{place,alias,d}] of places.entries()){
       const row=put(bookRows,'button');
       row.type='button';row.tabIndex=i?-1:0;
+      if(place.drop!=null)row.className='arm';
       put(row,'span',place.name+(alias?' · '+alias:''));
       put(row,'small',place.garden+'　直线 '+Math.round(d)+' 米');
       row.onclick=()=>{
@@ -2264,7 +2292,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       const flag=pinned?mapPoint(pinned.x,pinned.z):null;
       // One warm light at the bridge is enough at this scale. The two
       // banks remain individually searchable even if labels would collide.
-      const candidates=actions.chartSites().filter(s=>map.zoom>=3.4||s.forty||s.key)
+      const candidates=actions.chartSites().filter(s=>map.zoom>=3.4||s.forty||s.key||s.drop!=null)
         .sort((a,b)=>Number(!!b.lantern)-Number(!!a.lantern));
       for(const site of candidates){
         const [x,y]=mapPoint(site.px,site.py);
@@ -2277,7 +2305,15 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
         if(map.marks.some(v=>Math.abs(y-v.y)<54&&Math.abs(x-v.x)<width/2+(site.lantern?34:58)))continue;
         if(map.sites.some(v=>Math.abs(y-v.y)<(small?39:47)&&Math.abs(x-v.x)<(width+v.width)/2+17))continue;
         map.sites.push({x,y,width,site});
-        if(site.lantern){
+        if(site.drop!=null){
+          // Brass eye on the sling, distinct from the bridge lantern.
+          const u=x-width/2+13;
+          ctx.fillStyle='#183938f2';ctx.fillRect(x-width/2,y-13,width,26);
+          ctx.strokeStyle='#f1d699';ctx.lineWidth=1;ctx.strokeRect(x-width/2,y-13,width,26);
+          ctx.fillStyle='#d29d4a';ctx.beginPath();
+          ctx.moveTo(u-6,y);ctx.lineTo(u,y-6);ctx.lineTo(u+6,y);ctx.lineTo(u,y+6);ctx.closePath();ctx.fill();
+          ctx.stroke();ctx.fillStyle='#fff1c7';ctx.fillText(text,x+8,y+.5)
+        }else if(site.lantern){
           // A local story always previews a real walk, just like a monument.
           const u=x-width/2+12;
           ctx.fillStyle='#4a2015ea';ctx.fillRect(x-width/2,y-12,width,24);
@@ -2509,7 +2545,8 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       dataText('Rings',d.practice.score);dataText('Targets',15-d.practice.total)
     }
     const prompt = d.catching?d.prompt:d.interaction || d.prompt || '';
-    const use = !!(d.use || d.interaction);
+    const use = !d.hauling&&!!(d.use || d.interaction);
+    el('Prompt').classList.toggle('hauling',!!d.hauling);
     if (prompt!==lastPrompt || use!==lastUse) renderPrompt(prompt,use);
     el('Prompt').classList.toggle('binding',!!d.binding&&interactionId===null);
     const progress = Math.round(bound(d.interactionProgress||0,0,1)*100)+'%';

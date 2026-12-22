@@ -91,7 +91,11 @@ function makeStoryActors(T,scene,glbData,config={}){
   function fieldArm(){
     const root=group(stage,"遗落的线膛枪"),barrel=rifle(root,false);
     barrel.position.z=-.676;
-    const pouch=part(root,"皮盒与纸包弹",({box,rod})=>{
+    const pouch=part(root,"皮盒与纸包弹",({box,rod,cord})=>{
+      // The shoulder sling is the visible catch point for the spare line.
+      cord(0x6b3922,[[0,.022,-.349],[.064,.094,-.18],[.074,.134,.013],[.046,.087,.182],[0,.02,.392]],.016);
+      cord(brass,[[.043,.128,.005],[.044,.152,.013],[.08,.16,.014],[.096,.135,.013],[.074,.116,.013],[.043,.128,.005]],.008,8);
+      rod(0x422c21,[.065,.119,.013],[.135,.108,.119],.016);
       box(0x453126,.163,.072,.12,.198,.106,.144);
       box(0x845538,.164,.123,.12,.204,.016,.146);
       box(0x623d24,.164,.089,.193,.05,.076,.013);

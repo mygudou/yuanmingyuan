@@ -1,0 +1,95 @@
+'use strict';
+const assert=require('node:assert/strict');
+// Leave a real weapon on the paving. Ride back from the bridge without
+// reloading the checkpoint, then collect it with the spare line.
+module.exports=(engine,api)=>require('./mercy.cjs')(engine,api,null,({play,state,press,tap,pad,find,step,walk,gun,face,by})=>{
+ const {story}=engine;
+ require('./saddlegear.cjs')(engine.slingTestKit);
+ const {select}=require('./roam.cjs').pilot(engine,api);
+ const tag=pad?'触屏':'键鼠';
+ const battle=()=>story.encounter();
+ const show=title=>{
+   const q=state(),b=battle();
+   console.log(title,q.p.x.toFixed(2),q.p.z.toFixed(2),q.p.speed.toFixed(2),q.ride,q.kit.improved,q.stock,q.mode,b.drops.length,b.saddleReach,b.line?.t,find('stPrompt').textContent);
+ };
+ const near=s=>Math.hypot(s.p.x-gun.x,s.p.z-gun.z);
+ // Use the pistol against another armed man so that there is a
+ // second, different pouch waiting when we return.
+ const rival=battle().soldiers.filter(e=>e.hp&&e.seen&&e.visible&&!e.disarmed).sort((a,b)=>a.dist-b.dist)[0];
+ assert(rival,'no second opponent');
+ tap(pad?'SwapGun':'Digit2');play(.44);assert.equal(state().weapon,'pistol');
+ press('Aim',true);
+ for(let i=0;i<48;i++){
+   face(by(rival.id),true);step();
+   if(i>=10&&state().ads>.974&&state().target)break
+ }
+ tap('Fire');step();press('Aim',false);play(.86);
+ assert.equal(state().shotHits,1);assert.equal(state().kills,1);
+ play(1.2,()=>battle().drops.filter(d=>d.landed).length>=2);
+ let second=battle().drops.find(d=>d.id!==gun.id);
+ assert(second?.landed);
+ const reserve=state().stock;
+ tap('KeyX');play(.46);assert(state().fork);
+ walk(q=>q.tied,43);assert(state().tied);
+ tap(pad?'SwapGun':'Digit1');play(.41);
+ tap('KeyX');play(1.15);tap('KeyX');play(2.44);show('桥头');
+ assert(state().ride&&!state().kit.improved&&battle().drops.some(d=>d.id===gun.id));
+ assert.equal(battle().saddleReach,null);
+ const mapGuns=()=>story.actions.chartSites().filter(a=>a.drop!=null);
+ assert.equal(mapGuns().length,2);
+ const onMap=d=>mapGuns().find(a=>a.px===d.x&&a.py===d.z);
+ assert.equal(onMap(gun)?.lantern,'落枪');
+ const back=select(gun.x,gun.z,onMap(gun).name);
+ assert.equal(back.name,'落下的线膛枪');assert.equal(back.drop,onMap(gun).drop);
+ const length=walk(q=>near(q)<2.93,39);
+ play(.61);show('回到宫门');
+ assert(near(state())<=3.16);
+ if(battle().saddleReach===second.id){[gun,second]=[second,gun]}
+ assert.equal(battle().saddleReach,gun.id);
+ assert.equal(battle().withinReach,null);
+ assert.match(find('stPrompt').textContent,/挑枪/);
+ const take=()=>tap('Digit3');
+ const onPad=()=>find('stHand').children.filter(o=>!o.hidden).map(o=>o.dataset.key+' '+o.textContent);
+ if(pad)assert(onPad().includes('Digit3 挑枪'),onPad().join(' / '));
+ const unspent=()=>{
+   const q=state(),b=battle();
+   assert(q.ride&&!q.kit.improved&&q.stock===reserve&&q.shotCount===1&&!q.kit.salvaged);
+   assert.equal(b.drops.length,2);
+   assert(b.drops.some(d=>d.id===gun.id));assert.equal(b.line,null)
+ };
+ // No action, aim or weapon button may accidentally collect the gun.
+ tap(pad?'SwapGun':'Digit2');play(.39);unspent();assert.equal(state().weapon,'pistol');
+ take();play(.17);assert(battle().line);
+ press('Aim',true);play(.33);press('Aim',false);play(.53);
+ unspent();
+ tap('KeyV');play(.46);assert(!state().fps);take();play(.4);
+ const cast=battle().line;assert(cast?.hooked);
+ tap('Escape');assert.equal(state().mode,'pause');play(2);
+ assert.deepEqual(battle().line,cast);story.actions.resume();step();
+ tap(pad?'SwapGun':'Digit1');play(.39);unspent();
+ assert.equal(state().weapon,'rifle');
+ take();play(.41);assert(!state().kit.improved&&battle().line.hooked);
+ play(.53);show('收到鞍前');
+ const q=state(),b=battle();
+ assert(!b.line&&b.drops.length===1&&b.drops[0].id===second.id);
+ assert.deepEqual([q.ride,q.kit.improved,q.ammo,q.stock,q.kit.salvaged,q.shotCount,q.kills],[true,true,1,reserve+5,5,1,1]);
+ assert.equal(mapGuns().length,1);assert.equal(onMap(second).lantern,'弹包');
+ assert(!onMap(gun));
+ const distance=s=>Math.hypot(s.p.x-second.x,s.p.z-second.z);
+ if(distance(q)>2.97){
+   select(second.x,second.z,onMap(second).name);
+   walk(s=>distance(s)<2.73,23)
+ }
+ play(.58);show('再收弹包');
+ assert.equal(battle().saddleReach,second.id);
+ tap(pad?'SwapGun':'Digit2');play(.56);
+ assert.equal(state().weapon,'pistol');
+ if(pad)assert(onPad().includes('Digit3 收弹包'),onPad().join(' / '));
+ else assert.match(find('stPrompt').textContent,/收弹包/);
+ take();play(.54);assert.equal(state().stock,reserve+5);
+ play(.57);show('收好');
+ assert.deepEqual([state().weapon,state().stock,state().kit.salvaged,battle().drops.length],['pistol',reserve+9,9,0]);
+ assert(!mapGuns().length);
+ if(!pad){take();play(.45);assert.equal(state().stock,reserve+9)}
+ console.log('套绳',tag,'骑回',Math.round(length),'米，瞄准和换枪能中断，暂停绳圈不动，收绳后只结算一次')
+});
