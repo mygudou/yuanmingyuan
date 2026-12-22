@@ -4,7 +4,7 @@
 const GardenThresholds=Object.freeze({
  1:{name:'拦轿杠',at:8.9,half:2.54,reach:4.6,role:'duty',action:'报马号',span:1.47,
     call:'侍卫|来的是谁？报个马号！',answer:'顺子|上驷院，枣红！先把人撤出去！',
-    soft:'身后脚步还乱着　·　低头进门',talk:'侍卫先把人撤了　·　前院少守六秒',
+    known:'杠抬起来了　·　跟着侍卫找掩护',soft:'身后脚步还乱着　·　低头进门',talk:'侍卫先把人撤了　·　前院少守六秒',
     lure:'侍卫去看碎瓷了　·　守军还在门里',gun:'门内的人听见了枪声',wide:'没碰横杠　·　两边小门也能进'},
  3:{name:'药架',at:4.12,half:1.71,reach:2.14,role:'attendant',action:'扶药架',span:1.98,
     call:'小太监|快搭把手！别让药罐滚下台阶！',answer:'顺子|我托底，你扶住罐子。',
@@ -387,7 +387,7 @@ function makeGardenStart(T,scene,nav,sound,person){
  function outcome(move){
    if(!r||r.move)return;
    r.move=move;r.reply=r.c[move];r.work=0;r.blocked=false;
-   if(move==='talk')sound.play(r.n===7?'rustle':'ready',r.n===7?.29:0);
+   if(move==='talk'||move==='known')sound.play(r.n===7?'rustle':'ready',r.n===7?.29:0);
    else if(move==='rush')sound.play(r.n===7?'bellString':'horn');
    else if(move==='lure'||move==='gun')sound.play('dodge',r.side||0);
    return {move,reply:r.reply,x:r.x,z:r.z,ch:r.n}
@@ -468,6 +468,13 @@ function makeGardenStart(T,scene,nav,sound,person){
    if(r.blocked){
      r.snag+=dt;
      if(!r.knock){r.knock=true;sound.play(n===7?'step':'block')}
+     // The porter knows the stable boy. A player who keeps walking
+     // through the first gate can get his help without learning a key.
+     // Taking the time to call back still buys the guard six seconds.
+     if(n===1&&r.snag>.86&&r.close&&controls.push&&!ask&&!low&&!aiming&&!ride&&!air&&!r.work){
+       speak('侍卫|顺子？好小子，快进来！贴着木障走！');
+       return outcome('known')
+     }
      if(n===7&&low&&!r.safe&&r.snag>.21&&!r.work)return outcome('rush');
    }else r.snag=0;
    r.blocked=false
@@ -517,7 +524,12 @@ function makeGardenStart(T,scene,nav,sound,person){
    if(n===7&&r.work>0)return r.work<.45?'拢住铜舌　·　'+talk:r.work<.82?'缠紧　·　'+talk:'打上结　·　'+talk;
    if(r.work>0&&n!==22)return c.action+'　'+Math.floor(100*r.work)+'%　·　'+(n===13?touch?'按着推车，摇杆向前':'按住 U 和 W 往前推':'再坚持一下');
    const when=(s)=>close?s:'靠近'+c.action;
-   if(n===1)return (ride?'下马':duck)+' 低头钻过横杠　·　'+when(talk)+'，也能绕两侧';
+   if(n===1){
+     if(r.low)return '从杠下钻过去';
+     if(r.work)return talk+'　·　侍卫能提前撤走';
+     if(close)return '往前走等他抬杠　·　或'+talk;
+     return '直走进门　·　'+duck+' 可钻过横杠'
+   }
    if(n===3)return (ride?'下马从右边钻':(touch?'往右蹲行':'D 靠右，C 钻帘'))+'　·　'+when(talk);
    if(n===7)return ride?'下马，等铃提起':r.under?'贴着绳底走':(opening()?'绳高了　'+duck+' 低头走':r.phase>2.64&&r.phase<3.8?'绳要放了　·　先等一等':'停！等铃提起来再伏身')+'　·　'+(r.cloth?when(talk+'（布一条）'):'没布了');
    if(n===13)return when(touch?'长按推车并向前走':'U + W 推车')+'　·　'+(ride?'下马绕车辕':duck+' 贴右车辕，或向路旁投瓷');

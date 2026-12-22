@@ -93,6 +93,12 @@ module.exports=async function test({story,top,nav,scene},{document}){
               if(ch===16)assert(acted.kit.horse.panic>before.kit.horse.panic&&s.ride);
               if(ch===22)assert(acted.intel)
            }
+           if(how==='known'){
+             assert.equal(ch,1);
+             assert(stopped>.69&&stopped<2.3,'gate should lift for a player holding forward');
+             assert.equal(acted.holdFor,before.holdFor);
+             assert.equal(acted.kit.noise,before.kit.noise)
+           }
            if(ch===22&&how==='soft')assert(stopped>7,'pressing forward never opened the gate');
            if(ch===16&&how==='shield')assert.equal(acted.p.hp,before.p.hp-12);
            if(how==='rush'&&ch!==10)assert(acted.hot)
@@ -162,7 +168,7 @@ module.exports=async function test({story,top,nav,scene},{document}){
  }
  for(let ch=1;ch<=24;ch++){
    if(subset&&!subset.includes(ch))continue;
-   const cases=six.includes(ch)?['talk','lure','gun',...([1,7,16,22].includes(ch)?['soft']:[]),...(ch===16?['shield']:[]),...([7,22].includes(ch)?['rush']:[])]:ch===10?['soft','rush','gun']:['road'];
+   const cases=six.includes(ch)?['talk','lure','gun',...(ch===1?['known']:[]),...([1,7,16,22].includes(ch)?['soft']:[]),...(ch===16?['shield']:[]),...([7,22].includes(ch)?['rush']:[])]:ch===10?['soft','rush','gun']:['road'];
    console.log('第'+ch+'章',cases.map(method=>play(ch,method)).join(' / '))
  }
  if(!subset||subset.includes(1)){

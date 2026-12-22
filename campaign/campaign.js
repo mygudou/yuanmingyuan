@@ -2663,13 +2663,16 @@ function wardrobe(king,rider){
      abs(norm(atan2(p.x-e.x,p.z-e.z)-e.dir))<.36
  }
  function dressLine(){
-   if(arrived||clock-lastVolley<.45||foes.some(e=>e.hp&&e.warning>0))return;
-   const early=index<2,span=early?max(1.12,level().warning):level().warning;
+   // The first file takes turns. A new player should have time to
+   // register the cock of the lock, find the shooter and return fire.
+   const opening=!index&&options.difficulty!==2;
+   if(arrived||clock-lastVolley<(opening?1.56:.45)||foes.some(e=>e.hp&&e.warning>0))return;
+   const early=index<2,span=opening?1.53:early?max(1.12,level().warning):level().warning;
    let lead=null;
    for(const e of foes)if(inLine(e)&&e.trigger<=span&&(!lead||e.trigger<lead.trigger))lead=e;
    if(!lead)return;
    lead.warning=lead.trigger=span;ear.play('cock',lead,p,yaw,clock);
-   if(lead.dist<7||lead.stalker&&lead.dist<12)return;
+   if(opening||lead.dist<7||lead.stalker&&lead.dist<12)return;
    // Don't shortcut the stun/pause earned by shooting a lamp, banner or gong.
    const mate=foes.find(e=>e!==lead&&e.dist>=7&&e.trigger<span+1.07&&
      !e.bounding&&!(e.stalker&&e.dist<12)&&inLine(e)&&dist(lead,e.x,e.z)<21);
@@ -2685,7 +2688,7 @@ function wardrobe(king,rider){
    const to=pt(p.x+sin(p.dir)*p.speed*lead,eye()-.20,p.z-cos(p.dir)*p.speed*lead);
    const base=e.rifle?.71:e.dist>23?.44:.61;
    const brace=crouch?.57:p.speed>3?.67:1;
-   const accuracy=base*brace*[.76,1,1.21][options.difficulty];
+   const accuracy=base*brace*[.76,1,1.21][options.difficulty]*(!index&&options.difficulty!==2&&e.dist>12?.75:1);
    if(random()>accuracy){
      const miss=(random()<.5?-1:1)*(.80+random()*.68);
      to.x+=cos(e.dir)*miss;to.z-=sin(e.dir)*miss;to.y+=random()*.87
@@ -2807,7 +2810,7 @@ function wardrobe(king,rider){
          if(!e.alarm){
            const posted=!e.pathIn?.length&&!wave&&index>0;
            const firstWarning=index===0&&options.difficulty!==2&&!e.alerted;
-           const raise=(firstWarning?(loud?2.35:3.6)+e.idx*.41:posted?(running?1.06:1.26)+.13*e.idx:1.52+.19*e.idx)+
+           const raise=(firstWarning?(loud?3.35:4.85)+e.idx*.41:posted?(running?1.06:1.26)+.13*e.idx:1.52+.19*e.idx)+
              (options.difficulty===0?.53:0);
            if(!e.alerted&&posted&&!e.reload&&!e.stun&&(!leg||signals.aim?.hp)&&!task.dark)e.trigger=raise;
            else e.trigger=max(e.trigger,raise);
@@ -3684,7 +3687,7 @@ function wardrobe(king,rider){
    }
    const offer=task.watch?.parley&&!cleared;
    const concealKey=ride||arrived||pickup||leap.air||leg&&ready&&!activeCombat||signals.lamp.reach?''
-     :offer?'示意':canDive()?'潜水':byBody()?'装死':
+     :offer?'示意':canDive()?'潜水':byBody()?'装死':!index&&crossingWatch.gate?'示弱':
        !cleared&&!ready||foes.some(e=>e.hp>0&&e.approach!=='waiting'&&e.dist<19)?'低头':'';
    const hand=kneeling?[]:veil.pose==='bow'?[...(switches.has('KeyH')?[['KeyH','起身']]:[]),...(offer?task.watch.site.hands.map((label,i)=>['Digit'+(i+1),label]):[['KeyC','跪叩'],['Digit1','递钱'],['Digit2','指路'],['Digit3','装哑']])]:[
      ...(crossingWatch.action?[['KeyU',crossingWatch.action]]:passage.visit?.available?[['KeyU','拉绳']]:[]),
