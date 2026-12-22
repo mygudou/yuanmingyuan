@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
   <a href="https://mygudou.github.io/yuanmingyuan/"><strong>▶ 在线试玩</strong></a>　／　<a href="https://github.com/mygudou/yuanmingyuan/releases/latest/download/Yuanmingyuan-1860.zip"><strong>下载离线版</strong></a>　／　<a href="docs/PLAY.md">操作指南</a>　／　<a href="campaign/README.md">分章攻略（含剧透）</a>
 </p>
 
-> 在线试玩和离线包均为 [v2.1.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v2.1.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
+> 在线试玩和离线包均为 [v2.2.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v2.2.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
 
 咸丰十年，英法联军入园。你是御马厩当差的小太监顺子，十九岁。
 
@@ -57,15 +57,18 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 
 推荐用支持 WebGL 2 的桌面浏览器和键鼠。先去「演武场」试枪，或直接点「新战役」。第一场交火如果卡在中门，沿墙往两边找小门。
 
+还可以在宫门外就按 X，或点「寻马」，去东石桥找枣红。解开缰绳，听见东头两声短哨，先勒住马听听。往西有一口钟，往东有个马夫在等人。
+
 | 动作 | 键鼠 |
 | --- | --- |
 | 行走、加速、越障 | <kbd>WASD</kbd>　<kbd>Shift</kbd>　<kbd>空格</kbd> |
+| 左右转身 | 鼠标或 <kbd>←</kbd>　<kbd>→</kbd> |
 | 辨路、收起提示 | <kbd>K</kbd> 或点「辨路」 |
 | 翻舆图、查看物件、下马停步包扎 | <kbd>Esc</kbd> 或 <kbd>M</kbd>　按提示用 <kbd>E</kbd>　按住 <kbd>E</kbd> 三秒 |
 | 掷碎瓷、放烟、藏身 | <kbd>J</kbd>　<kbd>G</kbd>　按住 <kbd>H</kbd> |
 | 举枪、屏息、射击、装填或中断 | 右键　按住 <kbd>F</kbd>　左键　<kbd>R</kbd> |
 | 长枪、近处缴枪或换短铳 | <kbd>1</kbd> 换长枪或缴枪　<kbd>2</kbd> 换短铳 |
-| 唤马或上下马、熟路松缰、伏低 | <kbd>X</kbd>　按住 <kbd>Q</kbd>　<kbd>C</kbd> |
+| 寻马、唤马或上下马，熟路松缰，伏低 | <kbd>X</kbd>　按住 <kbd>Q</kbd>　<kbd>C</kbd> |
 | 让身边的枣红出声、在岸边歇脚 | <kbd>N</kbd>　东湖门岸按 <kbd>U</kbd> |
 | 跪稳或搀扶、护住、转肩 | 按住 <kbd>E</kbd>　按住 <kbd>L</kbd>　护住时按 <kbd>A</kbd> 或 <kbd>D</kbd> |
 

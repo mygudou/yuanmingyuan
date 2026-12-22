@@ -233,6 +233,10 @@ async function run(){
    return
  }
  const company=process.env.COMPANY&&require('./companions.cjs').observe(engine);
+ if(process.env.BRIDGE){
+   if(!inputs||scenario||process.env.TOUCH)throw Error('BRIDGE needs a keyboard campaign with INPUTS=1');
+   engine.bridgeStart=()=>require('./fork.cjs')(engine,api,process.env.BRIDGE)
+ }
  const pilot=read('pilot');
  const expr=scenario?'('+read('horse')+')(async(settings,window)=>{'+pilot+'},'+JSON.stringify(scenario)+')':
   '(async(settings)=>{'+pilot+'})('+JSON.stringify(settings)+')';
@@ -240,7 +244,7 @@ async function run(){
  if(inputs){engine.inputDevice.release();out.inputs=engine.inputDevice.stats();console.log('键鼠控制器及绘制回调',out.inputs)}
  if(engine.inputPad){engine.inputPad.lift();out.touch=engine.inputPad.stats();if(engine.handset)out.touch.road=engine.handset.stats()}
  if(out.end?.mode==='won'&&!scenario){
-   out.saves=require('./migration.cjs').roundtrip(saves);
+   out.saves=require('./migration.cjs').roundtrip(saves,out.firstRide);
    if(engine.rehearsal)out.trial=engine.rehearsal.finish();
    const check=new Function('story','world','assert','byId','localStorage','out',read('postcheck'));
    out.post=check(engine.story,engine,require('node:assert/strict'),byId,localStorage,out);
@@ -249,7 +253,7 @@ async function run(){
  if(hearing)out.hearing=hearing();
  if(profile)out.profile=profile();
  // Opening every file is a separate pass. Keep it out of play timings.
- if(process.env.RESTORE_ALL&&out.saves)out.restored=await require('./migration.cjs').reopen(engine,api,saves);
+ if(process.env.RESTORE_ALL&&out.saves)out.restored=await require('./migration.cjs').reopen(engine,api,saves,out.firstRide);
  if(output){
    const surface={width:innerWidth,height:innerHeight,horse:api.testHorseMesh?'mesh':'base'};
    fs.writeFileSync(output+'.json',JSON.stringify({hash,surface,...out}))

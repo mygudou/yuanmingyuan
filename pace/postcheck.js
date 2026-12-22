@@ -12,14 +12,19 @@ assert.equal(story.mode,'won');
 assert.equal(world.day.id,4);assert.equal(world.scene.userData.night,1);
 assert.ok(byId('stDay').hidden);
 assert.equal(JSON.parse(saved).slot.completed,true);
+const helped=out.firstRide?.helped;
+assert.deepEqual(JSON.parse(saved).slot.pack.firstRide,out.firstRide);
+assert.equal(out.epilogue.echoes.filter(row=>row[0]==='官道东边').length,Number(!!helped));
+if(helped)assert.equal(out.epilogue.echoes[0][0],'官道东边');
+const echoes=out.epilogue.echoes.slice(helped?1:0);
 assert.equal(out.end.recall,0xffffff);
 assert.deepEqual(out.epilogue.stages,['embers','register','history','ruins']);
 assert.equal(out.epilogue.entries,out.end.register);
 assert.equal(out.epilogue.captions.length,6);
 assert.equal(out.epilogue.echoes.at(-1)[1],['','有。','有……','回万岁爷，有。'][out.end.moments[22]]);
-assert.equal(out.epilogue.echoes[0][0],out.end.tooth===1?'衣襟里':'福海');
-assert.equal(out.epilogue.echoes[1][1].includes('沉了底'),out.end.moments[19]==='2');
-assert.equal(out.epilogue.echoes[2][1].includes('没敢'),out.end.royal.hand===2);
+assert.equal(echoes[0][0],out.end.tooth===1?'衣襟里':'福海');
+assert.equal(echoes[1][1].includes('沉了底'),out.end.moments[19]==='2');
+assert.equal(echoes[2][1].includes('没敢'),out.end.royal.hand===2);
 assert.equal(out.epilogue.echoes.some(row=>row[0]==='马背上'),out.end.royal.answers[out.end.royal.firstPerson]==='2');
 assert.match(byId('stSaveNote').textContent,/虚构/);
 assert.equal(byId('stWalk').hidden,false);
@@ -49,6 +54,9 @@ find(page,'擦肩的人').click();
 const met=page.children.filter(n=>n.className==='passer record');
 const latest=out.events.filter(e=>e.passer?.seen&&e.passer.away).map(e=>e.passer);
 const pages=new Map(met.map(n=>[Number(n.dataset.id),n.dataset.meeting]));
+if(helped){
+  assert.equal(pages.get(3),out.firstRide.method);pages.delete(3)
+}
 assert.deepEqual([...pages.keys()],Array.from(new Set(latest.map(b=>b.id))));
 for(const b of latest){
   const mode=b.modes.at(-1);
@@ -57,7 +65,9 @@ for(const b of latest){
 const book=JSON.parse(saved).slot.pack.roadBook;
 if(out.meetings)for(const [i,line] of out.meetings.entries()){
    const expected=out.events.filter(e=>e.chapter===i+1&&e.passer?.seen&&e.passer.away);
-   assert.equal(line,[...new Set(expected.map(e=>e.passer.id+pages.get(e.passer.id)))].join(' '));
+   const seen=new Set(expected.map(e=>e.passer.id+pages.get(e.passer.id)));
+   const first=i===0&&helped?['3'+out.firstRide.method]:[];
+   assert.equal(line,[...first,...seen].join(' '));
 }
 assert.equal(book.replaceAll('-',''),[...pages.values()].join(''));
 assert.ok(!text(page).includes('undefined'));

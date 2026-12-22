@@ -162,7 +162,7 @@ function transferCodec(){
 // The script-level tests exercise plausible slots. Re-export every real
 // save written during the run too, without touching the active profile.
 module.exports.filePicker=filePicker;
-module.exports.roundtrip=function roundtrip(entries){
+module.exports.roundtrip=function roundtrip(entries,departure){
  const make=transferCodec();
  const {events,chapters}=require('./route.cjs').journey();
  let data,peak=0;
@@ -178,16 +178,21 @@ module.exports.roundtrip=function roundtrip(entries){
    const expected={...s};if(expected.advantage!==1)delete expected.advantage;
    assert.deepEqual(JSON.parse(JSON.stringify(restored.slot)),expected);
    assert.equal(restored.best,data.best);
+   if(departure){
+     assert.equal(departure.from,0);
+     assert.ok(s.index===0||s.index>=5);
+     if(s.index>5)assert.deepEqual(s.pack.firstRide,departure)
+   }else assert.equal(s.pack.firstRide,undefined);
    peak=Math.max(peak,Buffer.byteLength(text));
    unique.add([s.index,s.leg,s.completed].join('/'))
  }
- assert.equal(unique.size,245);assert.ok(peak<131072);
+ assert.equal(unique.size,departure?240:245);assert.ok(peak<131072);
  return {writes:entries.length,unique:unique.size,maxBytes:peak}
 };
 
 // Go past validation of the JSON. Mount every distinct real checkpoint
 // through the file picker, then start the scene and advance the engine.
-module.exports.reopen=async function reopen(world,api,entries){
+module.exports.reopen=async function reopen(world,api,entries,departure){
  const {story,cam}=world,{actions:act}=story;
  const {select,op}=filePicker(story,api);
  const make=transferCodec();
@@ -253,7 +258,7 @@ module.exports.reopen=async function reopen(world,api,entries){
    }
    act.quit();assert.equal(story.mode,'intro')
  }
- assert.equal(posts,33);assert.equal(unique.size,245);assert.ok(completed);
+ assert.equal(posts,departure?32:33);assert.equal(unique.size,departure?240:245);assert.ok(completed);
  assert.equal(starts.size,23);assert.equal(visits,sample.length);
  const result={visits,stops:unique.size,posts,mounted,completed,starts:starts.size};
  console.log('逐份从进度面板进入新场景',result);

@@ -2,7 +2,7 @@
 // An actual walk and ride. The controller only reads the indicated route
 // and visible positions, then sends keyboard/mouse or touch events.
 const assert=require('node:assert/strict');
-module.exports=function exercise({story,cam,inputDevice,scene},{document,innerWidth,innerHeight}){
+module.exports=function exercise({story,cam,inputDevice,scene},{document,innerWidth,innerHeight},departure=''){
  const state=()=>story.status(),find=id=>document.getElementById(id);
  const touch=!!process.env.TOUCH,dt=Number(process.env.DT||.04);
  const pad=touch&&require('./handset.cjs')(find,innerWidth,innerHeight,story);
@@ -124,6 +124,10 @@ module.exports=function exercise({story,cam,inputDevice,scene},{document,innerWi
        assert.equal(again.shotHits,1);assert.equal(again.ammo,0)
      }
    }
+   if(departure){
+     assert.equal(state().id,5);
+     reset();return {...state().firstRide}
+   }
    for(let i=0;i<2&&state().id!==12;i++){
      const task=state().id;
      walk(s=>s.ready||s.arrived||s.id!==task);
@@ -185,6 +189,10 @@ module.exports=function exercise({story,cam,inputDevice,scene},{document,innerWi
    const again=resume();assert.deepEqual(again.firstRide,a.firstRide);assert.deepEqual(earned(again),earned(a));
    assert.equal(!!again.paddock,id!==504);
    console.log(q.task,'转道 ·',Math.round(bridge.elapsed-q.elapsed)+'s 到桥头，保留线索',q.marks,'备弹',q.stock)
+ }
+ if(departure){
+   assert(['hand','shot','west'].includes(departure));
+   return ride(departure)
  }
  for(const choice of ['hand','shot','west'])ride(choice);
  if(!pad)for(const id of [1,2,3,504])halfway(id);

@@ -284,7 +284,13 @@ function reading(s){
    if(!sheet.hidden)for(const line of sheet.lastChild.children)row.sheet+=length(line.lastChild)
  }
 }
-act.start();
+// For a separate route check, actually walk to the horse, save, reload,
+// and make a decision at the paddock. Timings then start on the west road.
+if(world.bridgeStart){
+ result.firstRide=world.bridgeStart();
+ previous=4; // this departure skips exactly positions 1–4 (including the barn post)
+ result.departureElapsed=state().elapsed
+}else act.start();
 for(;ticks<1000000;){
  const s=state();
  act.context?.(s);
