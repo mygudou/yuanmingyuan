@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
   <a href="https://mygudou.github.io/yuanmingyuan/"><strong>▶ 在线试玩</strong></a>　／　<a href="https://github.com/mygudou/yuanmingyuan/releases/latest/download/Yuanmingyuan-1860.zip"><strong>下载离线版</strong></a>　／　<a href="docs/PLAY.md">操作指南</a>　／　<a href="campaign/README.md">分章攻略（含剧透）</a>
 </p>
 
-> 在线试玩和离线包均为 [v2.4.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v2.4.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
+> 在线试玩和离线包均为 [v2.5.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v2.5.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
 
 咸丰十年，英法联军入园。你是御马厩当差的小太监顺子，十九岁。
 
@@ -47,6 +47,7 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 
 ## 有些时候，得忍住不开枪
 
+- **第一章 · 宫门前**　把半片青花掷到墙根。等一个人低头拨草，再看看谁还守着门。
 - **第五章 · 白马少一钉**　满坡都是蹄印。顺子认得那匹白马，左前掌少了一颗铜钉。换线踏中两处朱砂蹄印，就能从楼后直穿过去。
 - **第十章 · 无弦**　渡福海时，起桨、回桨，听见岸枪就压舵。船里进了水。有什么掉进了船板缝，捡不捡，得先决定要不要停桨。
 - **第十八章 · 南墙**　看清旗上的金纹，手指先别扣下去。等换岗的空隙，带着身后的人过门。

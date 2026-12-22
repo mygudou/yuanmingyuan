@@ -43,6 +43,18 @@ done
 
 弹药核对同时计入长短枪膛里的弹、共用备弹、已打出的子弹、纸包和沿路补给、每章补足、战场缴获。未拾取的枪、退让的敌人和重试前作废的弹药不写入存档。
 
+## 听声和步态
+
+```sh
+node pace/inquiry.cjs
+node pace/stepcheck.cjs
+node pace/offline.cjs listencheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs listencheck
+BOOT_TEST=1 node pace/offline.cjs fightcheck
+```
+
+宫门前朝左、直前和朝右投瓷。逐步记录谁先转身、谁走到落点、谁留守，检查探查未果后原路归岗、听枪放弃搜查和弯腰、起身时的命中。枪测按画面中胸部的投影对准，验证的是姿势与受击位置的一致性，不能当作玩家命中率。步态先分别输入直走、转弯等移动轨迹，再在实战里跟踪靴底网格接地时的横向位移。设 `DUMP_BOOTS` 为输出路径可保留样本。
+
 ## 东石桥和御河马厩
 
 ```sh
