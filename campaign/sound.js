@@ -340,6 +340,30 @@ function makeStorySound() {
         // the bright clink of an approaching sling remains distinct.
         hiss(t,624,.118,.043,x,.63,.012);
         tone(t+.016,179*k,109,.106,.024,x,.006);break;
+      case 'fallIn':{
+        // Two descending notes from the departing file. Neither the
+        // rising contact whistle nor the answering groom's melody.
+        const v=1/(1+.041*(info.distance||0));
+        for(const [off,f,d] of [[0,520,.19],[.204,391,.47]]){
+          hiss(t+off,935,d*.76,.012*v,x,.68,.028);
+          for(const [n,g] of [[1,.048],[2,.022],[3,.012],[4,.006]])
+            tone(t+off,(f-10)*n,f*n,d,g*v,x,.022,true)
+        }
+        break
+      }
+      case 'rammer':{
+        // A short scrape inside the bore, then two dull taps. Keep the
+        // distinct, bright snap of the lock for the pre-shot warning.
+        const v=1/(1+.094*(info.distance||0));
+        hiss(t,782,.22,.071*v,x,.66,.019);
+        for(const b of [t+.16,t+.385]){
+          const g=b<t+.2?1:.68;
+          tone(b,342*k,193,.113,.064*v*g,x,.004);
+          tone(b+.003,694*k,503,.09,.021*v*g,x,.005,true);
+          hiss(b+.004,516,.066,.059*v*g,x,.57,.003)
+        }
+        break
+      }
       case 'boot':case 'closingBoot':case 'scrape':case 'cock':{
         const v=1/(1+.103*(info.distance||0));
         if(name==='boot'||name==='closingBoot'){

@@ -336,7 +336,18 @@ function makeStoryActors(T,scene,glbData,config={}){
       left=gait(body,french,-1);right=gait(body,french,1);
     }
     pivot.scale.setScalar(.98+.044*(index*.619%1));
-    const kneePhase=reload=>ease(min(1,max(0,min(reload/.233,(1-reload)/.215))));
+    const charge=reload=>min(1,max(0,min(reload/.233,(1-reload)/.215)));
+    const kneePhase=reload=>ease(charge(reload));
+    function drill(e,reload,dt){
+      // Knees take a little time to unfold after a call, a surrender,
+      // a sudden retreat or a run to the next barricade. The same pose
+      // drives the shot query even on frames without a visible mesh.
+      if(!e.hp&&e.departure==null)return;
+      const lower=e.retreat||e.relief?.state==='look'?0:charge(reload);
+      const t=e.kneeDepth??lower;
+      e.kneeDepth=max(t-2.92*dt,min(t+2.35*dt,lower));
+      e.knee=ease(e.kneeDepth)
+    }
     function torsoShift(kneel,cover){
       const lift=(1-cos(1.34*kneel))/(1-cos(1.34));
       return -(imported?.358:.341)*lift+(imported?
@@ -344,8 +355,8 @@ function makeStoryActors(T,scene,glbData,config={}){
         .042*sin(kneel*PI)**2+.027*cover-.158*cover*cover);
     }
     // Stable center of mass for targeting, independent of footfall and kick.
-    function chest(reload=0,cover=0,stoop=0){
-      const kneel=max(stoop,kneePhase(reload));
+    function chest(reload=0,cover=0,stoop=0,knee=kneePhase(reload)){
+      const kneel=max(stoop,knee);
       cover*=1-kneel;
       return 1.22+torsoShift(kneel,cover)+(imported?shoulderShift(kneel,cover):0);
     }
@@ -375,7 +386,7 @@ function makeStoryActors(T,scene,glbData,config={}){
       // next step is a turn on the spot, or a shortened final stride.
       const idle=reaction.idle=(time-(down>0?trauma:0))*9.15+index*3.76;
       const phase=feet?feet.phase:idle;
-      const kneel=max(stoop,kneePhase(reload))*(1-fall);
+      const kneel=max(stoop,who?.knee??kneePhase(reload))*(1-fall);
       cover*=1-kneel;cover*=1-fall;
       const planted=1-ramp(down,0,.32);
       const load=kneel*sin(reload*PI)**2,step=strafe*planted*(1-kneel);
@@ -437,7 +448,7 @@ function makeStoryActors(T,scene,glbData,config={}){
       right(phase,run,barrel,fall,kneel,cover,step,load,reaction);
     }
     pose();
-    return {root,pose,chest,get footfall(){return reaction.feet?.contact},get hasSoles(){return !!boots},barrel:imported?.barrel||barrel,muzzle:imported?imported.muzzle:muzzleOf(barrel)};
+    return {root,pose,chest,drill,get footfall(){return reaction.feet?.contact},get hasSoles(){return !!boots},barrel:imported?.barrel||barrel,muzzle:imported?imported.muzzle:muzzleOf(barrel)};
   }
   // A seamless robe map in the original costume's coordinates, front at u=.5.
   function silk(sleeve){

@@ -67,7 +67,7 @@ function makeCornerWatch(nav,streets,visible){
  }
  function available(e,now){
    return e.hp&&e.approach!=='waiting'&&!e.departure&&!e.forward&&!e.bound&&!e.pathIn?.length&&
-     !e.stun&&!e.reload&&!e.bash&&!e.warning&&!e.fire&&!e.inquiry&&!e.signal&&
+     !e.stun&&!e.reload&&!e.bash&&!e.warning&&!e.fire&&!e.inquiry&&!e.signal&&!e.relief&&
      e.role!=='looting'&&!(e.drawnTo>now)&&!(e.traceAfter>now)
  }
  function plan(group,now,level){

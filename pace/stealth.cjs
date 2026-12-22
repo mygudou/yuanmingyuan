@@ -105,6 +105,16 @@ console.log('近处让路与拒绝条件、跪、叩、松手、走动、举枪�
    assert.equal(name,'boot');assert.equal(distance,4);
    assert.ok(Math.abs(x-.88*Math.sin(a))<1e-8&&Math.abs(back+Math.cos(a))<1e-8)
  }
+ ear.clear();const previous=calls.length;
+ ear.play('rammer',{x:p.x+17,z:p.z},p,0,2);assert.equal(calls.length,previous);
+ ear.play('rammer',{x:p.x+10,z:p.z},p,0,2.1);
+ assert.equal(ear.read(2.2),'右边　装填声');
+ ear.play('cock',e,p,0,2.25);ear.play('rammer',{x:p.x+7,z:p.z},p,0,2.31);
+ assert.equal(ear.read(2.35),'前头　枪机一响');
+ ear.play('fallIn',{x:p.x+9,z:p.z},p,0,2.36);
+ assert.equal(ear.read(2.37),'前头　枪机一响');
+ ear.play('fallIn',{x:p.x+9,z:p.z},p,0,3.2);
+ assert.equal(ear.read(3.3),'右边　收队号');
  ear.clear();ear.notice(e,'china',4);const n=calls.length;
  ear.moved(e,p,0,4.08);assert.equal(calls.length,n);
  e.dir=.64;ear.moved(e,p,0,4.21);
@@ -115,7 +125,7 @@ console.log('近处让路与拒绝条件、跪、叩、松手、走动、举枪�
  assert.equal(ear.read(4.6),'右边　枪机一响');
  ear.play('enemy',e,p,0,4.84);assert.equal(ear.read(4.96),'右边　枪响');
  assert.equal(ear.read(6),'');
- for(const [kind,range] of [['boot',11],['scrape',17],['cock',24]]){
+ for(const [kind,range] of [['boot',11],['scrape',17],['cock',24],['rammer',16.3],['fallIn',54]]){
    ear.clear();const before=calls.length;
    ear.play(kind,{x:p.x,z:p.z+range+.01},p,1,8);assert.equal(calls.length,before);
    ear.play(kind,{x:p.x,z:p.z+range},p,1,9);assert.equal(calls.length,before+1)
