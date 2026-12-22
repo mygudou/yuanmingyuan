@@ -12,13 +12,17 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
   <a href="https://mygudou.github.io/yuanmingyuan/"><strong>▶ 在线试玩</strong></a>　／　<a href="https://github.com/mygudou/yuanmingyuan/releases/latest/download/Yuanmingyuan-1860.zip"><strong>下载离线版</strong></a>　／　<a href="docs/PLAY.md">操作指南</a>　／　<a href="campaign/README.md">分章攻略（含剧透）</a>
 </p>
 
-> 在线试玩和离线包均为 [v2.2.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v2.2.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
+> 在线试玩和离线包均为 [v2.3.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v2.3.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
 
 咸丰十年，英法联军入园。你是御马厩当差的小太监顺子，十九岁。
 
 昨天你回话慢了一拍，在满殿王公面前挨了掌嘴。今天殿里空了，御案上的茶还是温的。没人差你回来。可东石桥上拴着枣红，它认得你的哨声。
 
 **你从地上捡起一支枪，转身往园子深处走。**
+
+听到一声尖哨，看看门里举手的人。两边的兵正要回头。趁这片刻穿过侧门，还是靠住木障，等第一枪？
+
+![宫门内，哨兵举手向两侧示警。游戏内实拍](docs/images/courtyard.png)
 
 ## 一匹马，一条穿过三园的路
 
@@ -57,6 +61,8 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 
 推荐用支持 WebGL 2 的桌面浏览器和键鼠。先去「演武场」试枪，或直接点「新战役」。第一场交火如果卡在中门，沿墙往两边找小门。
 
+想试试枪，先停稳，按住右键，再按住 F。准星旁亮起「凝神」时，战场会慢下来。对准衣襟开枪，按 2 换短铳。靠近掉落的枪，按 1 拾取。触屏停步举枪就能凝神。
+
 还可以在宫门外就按 X，或点「寻马」，去东石桥找枣红。解开缰绳，听见东头两声短哨，先勒住马听听。往西有一口钟，往东有个马夫在等人。
 
 | 动作 | 键鼠 |
@@ -81,6 +87,8 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 <div align="center">
   <a href="https://mygudou.github.io/yuanmingyuan/"><img src="docs/images/cover.jpg" width="100%" alt="圆明三园 · 最后一骑。都说皇上去了热河。可他的马，怎么还拴在桥头？"></a>
 </div>
+
+在线试玩第一次进入要加载整座园林。浏览器允许保存资源时，下次打开会复用已校验的文件。出门前可以先下载离线包，在原浏览器的设置里导出本地进度，再从离线版读入。
 
 ## 从源码开始
 
