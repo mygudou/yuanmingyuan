@@ -16,7 +16,7 @@ module.exports=function hearing({story,scene,cam},{document}){
  // The horse is rarely called on the escort route. Its only call can
  // coincide with a bell and the guard turning towards the sound.
  const press=story.actions.press,reactions=[];
- const caption=()=>node.hidden?'':node.textContent.split('　')[1];
+ const caption=()=>node.hidden?'':node.textContent.split('　·　').at(-1).split(/[　 ]/)[1];
  const heard=s=>s.sentries.filter(e=>e[1]==='horse').length;
  let pending=null;
  story.actions.press=function(key,on,...extra){
@@ -49,16 +49,31 @@ module.exports=function hearing({story,scene,cam},{document}){
    if(node.hidden)return;
    const msg=node.textContent;
    assert(el('Trail').hidden);
-   const [side,noise]=msg.split('　');
-   assert.ok(['左前','左边','左后','右前','右边','右后','身后','近处','前头'].includes(side),msg);
-   assert.ok(['一声尖哨','靴底一转','枪机一响','枪响','靴声','钟声','木箱响','纸响','马嘶'].includes(noise),msg);
+   const segments=msg.split('　·　');
+   assert(segments.length===1||segments.length===2,msg);
+   const pair=segments.length===2;
    frames++;before=msg;
-   if(old===msg)return;
-   directions[side]=(directions[side]||0)+1;
-   counts[noise]=(counts[noise]||0)+1;
-   if(out&&counts[noise]===1){
-     const shot=require('./lens.cjs').capture(scene,cam,path.join(out,'sound-'+noise+'.png'));
-     pictures.push({msg,file:shot.file,id:story.status().id})
+   for(const [i,words] of segments.entries()){
+     const line=words.split(i?' ':'　');
+     assert.equal(line.length,2,msg);
+     const [side,noise]=line;
+     assert.ok(['左前','左边','左后','右前','右边','右后','身后','近处','前头'].includes(side),msg);
+     if(pair)assert.equal(noise,i?'靴底一转':'瓷响',msg);
+     else assert.ok(['一声尖哨','靴底一转','枪机一响','枪响','靴声','钟声','木箱响','纸响','马嘶','碎瓷落地'].includes(noise),msg);
+     // A boot can turn while the shard is still on screen. The first
+     // segment keeps its direction, even if the player has since turned.
+     if(old===msg)continue;
+     if(pair&&!i&&old){
+       assert.equal(old,side+'　碎瓷落地',msg);
+       continue
+     }
+     const label=noise==='瓷响'?'碎瓷落地':noise;
+     directions[side]=(directions[side]||0)+1;
+     counts[label]=(counts[label]||0)+1;
+     if(out&&counts[label]===1){
+       const shot=require('./lens.cjs').capture(scene,cam,path.join(out,'sound-'+label+'.png'));
+       pictures.push({msg,file:shot.file,id:story.status().id})
+     }
    }
  };
  return ()=>{
