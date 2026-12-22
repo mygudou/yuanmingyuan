@@ -2547,7 +2547,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const distance=(d.ads>.63&&d.aimRange>0&&d.sightTime-d.sightShot>.24)?
       (d.hiddenShot?d.sightName||'':(name?name+'　':'')+Math.ceil(d.aimRange)+' 米'):'';
     const focus=d.concentration>0?'凝神':'';
-    dataText('Track',d.parry&&!d.loadStop?'格挡中':waiting||(d.muzzleCovered?'枪口被挡':focus&&distance?focus+'　'+distance:focus||distance));
+    dataText('Track',d.onPalm?'':d.parry&&!d.loadStop?'格挡中':waiting||(d.muzzleCovered?'枪口被挡':focus&&distance?focus+'　'+distance:focus||distance));
     el('Ammo').classList.toggle('low',!reload&&!d.ammo);
     if(Number.isFinite(d.sightTime)){
       const gap=d.sightTime-strikeAt;

@@ -820,8 +820,13 @@ function createCampaign(T,engine,modelBytes,map){
    if(!leg&&task.device==='flag'&&task.noReinforce)return '旗已落　·　避开守兵';
    return task.caption+(!task.rush&&!task.command&&!task.holdFor?stage:'')
  }
+ function showWatch(taking=false){
+   return watchAt>=0&&clock-watchAt<3.16&&mode==='play'&&fps&&!ride&&!taking&&!held('Fire')&&
+       !held('Aim')&&!ads&&!reload&&!bash&&!parry&&!bandage&&!bond.action&&!steed.motion&&!handsFull()&&
+       !threat&&!activeCombat&&!pickup&&!evade&&!leap.active&&!veil.pose&&p.speed<1.2;
+ }
  function actionTip(fallback,pickGun){
-   if(watchAt>=0&&clock-watchAt<3.16&&!threat)return '';
+   if(showWatch())return '';
    const mobile=storyUI.touching;
    if(kneeling)return steed.motion?'翻身上马':steed.near(p)?'按住 E 跪稳　·　让他踩着背上马'+(taken?'　·　X 停下':''):'等枣红靠近';
    if(steed.motion)return ride?'翻身下马':'踩镫上马';
@@ -4111,7 +4116,7 @@ function wardrobe(king,rider){
      sightName:target?.unit&&options.difficulty!==2?(target.idx%3===1?'法军':'英军')+' · '+GardenPatrol.activity(target,clock):'',sightTime:clock,sightShot:firedAt,blocked:triggerBlocked(),sightSpeed:p.speed/speed(),
      binding:!!bandage||crossingWatch.assisting?.job==='shelf',feeding:bond.action==='bean'||bond.action==='drink',catching:ride&&taken&&royal.sliding,guarding:handsFull(),holstered:watchAt>=0&&clock-watchAt<3.16||lowerAtBridge()||!!passage.visit?.pulling||handsFull()||!!bond.action||!!steed.motion||pickup>0||!gliding()&&(arrived||interact>0)||(inspecting()&&!held('Fire')&&!held('Aim'))||(ready&&['rally','royal'].includes(task.obj)),
      nearby:foes.some(e=>e.hp>0&&e.approach!=='waiting'),hp:p.hp,ammo:clip[weapon],reload:progress(),loadStop:loadUntil>clock?loadStop:'',escort:taken,
-     swap:otherLoaded()?swapHint():'',canTake:!!fallenGun&&!threat&&!ready&&!offerBandage(),
+     onPalm:showWatch(),swap:otherLoaded()?swapHint():'',canTake:!!fallenGun&&!threat&&!ready&&!offerBandage(),
      objective:goal,reading:roadReading(road),noise:ear.read(clock),mini:aids.mini,line:aids.line,access:!!options.access,conceal:veil.pose,breath:veil.age,prompt:actionTip(prompt,fallenGun),loadStep:loadStep(),improved:pack.improved,cloth:pack.cloth,shield,shieldRest,distance,angle,road,auto:looseRein,aim:!!target,use:!!(task.watch?.reach&&!cleared)||kneeling||carrying()||ready&&!arrived||offerBandage()||!!careHint,focus:aimed,ads,dodge,timer,melee,parry:parry>.42,smoke:pack.smokeWait,goal:destination?.name||task.name,near,hiddenShot:!options.aid,
      stool:kneeling&&!!atFlank,interaction:interactionWords(),interactionProgress:kneeling?royal.mountProgress:royal.care?royal.care/(safe<70&&pack.cloth?3:2.45):bond.action?bond.progress:bandage?bandage/3:interact,
      allies:taken?(pursuit>=55?'追兵迫近 · ':'')+(royal.faint?'接住他':safe<70?'衣背带伤':ride?'同骑':'搀扶'):task.obj==='royal'&&task.performed?'接驾':'寻驾'})
@@ -4280,9 +4285,7 @@ function wardrobe(king,rider){
     const taking=clock-ironAt<1.26&&mode==='play'&&fps&&!held('Fire')&&!held('Aim')&&!ads&&!reload&&
        !bash&&!parry&&!bandage&&!bond.action&&!steed.motion&&!handsFull()&&!threat&&!pickup&&!supporting()&&!evade;
     if(!taking)ironAt=-10;
-    const receiving=watchAt>=0&&clock-watchAt<3.16&&mode==='play'&&fps&&!ride&&!taking&&!held('Fire')&&
-       !held('Aim')&&!ads&&!reload&&!bash&&!parry&&!bandage&&!bond.action&&!steed.motion&&!handsFull()&&
-       !threat&&!activeCombat&&!pickup&&!evade&&!leap.active&&!veil.pose&&p.speed<1.2;
+    const receiving=showWatch(taking);
     if(!receiving)watchAt=-10;
     const beg=receiving?{job:'watch',age:clock-watchAt}:taking?{job:'iron',age:clock-ironAt}:bandage?{job:'bind',work:bandage/3}:handsFull()?{job:'guard',side:royal.side,strain:royal.strain}:veil.pose==='bow'?{knee:veil.knee,dip:veil.dip,sign:task.watch?.choice,band:task.id===169,age:task.watch?.wait}:ride?gathered:!reload&&!ads&&!held('Fire')&&crossingWatch.assisting;
     if(beg?.job==='shelf')beg.camera=cam;
