@@ -100,6 +100,13 @@
     const files = new Map();
     const disk = await openFiles(plan);
     let reused = 0;
+    // Keep the large model and textures bounded. Once the queue is down
+    // to short scripts, fill the round trips with more independent files.
+    // Back off on slow connections and after any failed request.
+    const connection = globalThis.navigator?.connection;
+    const slow = connection?.saveData || /^(slow-2g|2g)$/.test(connection?.effectiveType);
+    let limit = slow ? 4 : connection?.effectiveType === '3g' ? 6 : 16;
+    const laneCount = bytes => Math.min(limit, bytes > 1_000_000 ? 6 : bytes > 160_000 ? 10 : 16);
     const queue = Object.keys(plan.sizes).sort((a, b) => plan.sizes[b] - plan.sizes[a]);
     const total = Object.values(plan.sizes).reduce((x, y) => x + y, 0);
     const base = published && plan.sha256 === version ? mirror : '';
@@ -162,6 +169,7 @@
         await Promise.all([keep(path, data), disk?.put(path, data)]);
         return;
       } catch (e) {
+        limit = Math.min(limit, 6);
         if (attempt + 1 === urls.length || signal.aborted) throw e;
         progress(path, 0);
       } finally {
@@ -170,10 +178,23 @@
       }
       return read(path, attempt + 1);
     }
-    async function worker() {
-      while (queue.length && !signal.aborted) await read(queue.shift());
-    }
-    await Promise.all(Array.from({ length: 6 }, worker));
+    await new Promise((resolve, reject) => {
+      let active = 0, failed = false;
+      function fail(error) {
+        failed = true;
+        reject(error);
+      }
+      function refill() {
+        if (failed) return;
+        if (signal.aborted) return fail(signal.reason);
+        while (queue.length && active < laneCount(plan.sizes[queue[0]])) {
+          active++;
+          read(queue.shift()).then(() => { active--; refill(); }, fail);
+        }
+        if (active === 0) resolve();
+      }
+      refill();
+    });
     meter.value = 100;
     tell('展开舆图，正在核对游戏文件…');
     const expand = str => str.replace(/@@FILE:([\w./-]+)@@/g, (_, path) => files.get(path));
@@ -199,6 +220,7 @@
     el('meter').hidden = false;
     meter.value = 0;
     tell('正在载入三园…');
+    globalThis.RiderParcel?.show(document.querySelector('main'), 'site');
     const offline = el('fallback');
     offline.href = el('get').href;
     const slow = host ? setTimeout(() => { offline.hidden = false; }, 9000) : null;
@@ -208,6 +230,7 @@
     } catch (err) {
       controller.abort();
       if (host) offline.hidden = false;
+      globalThis.RiderParcel?.hide(document.querySelector('main'));
       console.error(err);
       el('start').textContent = '重新载入';
       el('start').hidden = false;
