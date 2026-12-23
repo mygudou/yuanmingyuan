@@ -462,6 +462,8 @@ function makeDistraction(T,layer,nav,streets){
 function makeFallenGuard(T,layer,nav,person,journey,streets,shadow){
  const {sin,cos,abs,atan2,PI,hypot}=Math,{route:path,traveled}=journey;
  const men=[],from=new T.Vector3(),to=new T.Vector3();
+ let early=false;
+ const hand={age:0,up:0,bend:0,wave:0,called:null};
  const pile=new T.Group();pile.name='弃刀的守门人';layer.add(pile);pile.visible=false;
  // Search back along the actual approach. The final stretch at the
  // doorway may be less than a metre long. A centre test there leaves
@@ -485,7 +487,16 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow){
    }
    return h
  }
- function set(task,leg){
+ function set(task,leg,carry=false){
+   // Keep the same two men on the ground while the witness completes
+   // his run, even when Shunzi has already reached the next landmark.
+   if(carry&&early&&hand.called&&pile.visible&&task.id!==0)return;
+   early=task.id===0&&!task.roam&&!leg;
+   if(men[1]&&hand.age){
+     hand.age=hand.up=hand.bend=hand.wave=0;
+     men[1].man.pose({time:2,dt:.016,phase:.53,speed:0,turn:0,look:.75})
+   }
+   hand.called=null;hand.last=0;
    pile.visible=false;
    if(leg||![0,30,62,89,154,214].includes(task.id))return;
    for(const d of [8,6,10,5,12,9,7,14,4,16,18,20,22,24,26,28]){
@@ -513,14 +524,21 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow){
                leg.yaw=.51*s;leg.roll=-.13;pole.set(.43*s,0,1)
              };
              man.g.userData.storyHold=(s,arm,pole)=>{
-               if(s===sign)arm.wrist.set(s*.085,1.043,.142);
+               if(i&&s===sign&&early){
+                 const {up,bend,wave}=hand;
+                 // If the guard comes from behind his head, Yang reaches
+                 // past his cheek. From his side the arm folds across his chest.
+                 const over=hand.called?.behind?1:0;
+                 arm.wrist.set(.085+.137*up+.063*wave+(-.154+.128*over)*bend,
+                   1.043+.256*up+(.175+.402*over)*bend,.142+.402*up+.27*bend)
+               }else if(s===sign)arm.wrist.set(s*.085,1.043,.142);
                else arm.wrist.set(s*.306,.891,-.089);
                pole.set(.53*s,-.37,-.22)
              };
              man.pose({time:i+1,dt:.016,phase:.13+i*.4,speed:0,turn:0,look:.75*sign});
              pile.add(man.g);
              const shade=shadow(pile,sign*.397,0,1.04,2.53);
-             men.push({g:man.g,shade})
+             men.push({g:man.g,shade,man})
            }
            const {g,shade}=men[i],sign=i?1:-1,ground=(i?right:left)-y;
            shade.position.y=ground+.014;
@@ -533,11 +551,11 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow){
    }
  }
  // Only a body the player can actually reach affords cover.
- function near(p){
+ function near(p,radius=2.3){
    if(!pile.visible)return false;
    const {x,y,z}=pile.position;
    const d=hypot(p.x-x,p.z-z);
-   if(d>=2.3||abs(p.y-y)>.66||!nav.line(p.x,p.z,x,z,.14,p.y))return false;
+   if(d>=radius||abs(p.y-y)>.66||!nav.line(p.x,p.z,x,z,.14,p.y))return false;
    return streets.reach(from.set(p.x,p.y+.21,p.z),to.set(x,y+.21,z),d)>=d
  }
  // Find a place for shoulders, boots and (after the reunion) a second
@@ -592,7 +610,94 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow){
    }
    return best
  }
- return {set,near,lie}
+ // The living man is on the right, with his head toward the mouth
+ // of the gate. Find the short side of the pair from which the witness
+ // can reach him. A shoulder, rather than a point, must clear both men.
+ function route(q,p){
+    if(!pile.visible||!q||!early||hand.called)return;
+    const {x,y,z}=pile.position,s=sin(pile.rotation.y),c=cos(pile.rotation.y);
+    const spot=(u,v)=>({x:x+c*u+s*v,z:z-s*u+c*v});
+    const distance=(a,b)=>hypot(b.x-a.x,b.z-a.z);
+    const torso=spot(.37,.458);
+    // The last three points are alternate approaches to the shoulder.
+    const turns=[spot(1.21,-1.43),spot(-1.21,-1.43),spot(-1.22,1.42),spot(1.13,1.47)];
+    const ends=[spot(1.034,.535),spot(.667,1.291),spot(.165,1.288)];
+    function blocked(X,Z){
+       return abs((X-x)*c-(Z-z)*s)<.934&&abs((X-x)*s+(Z-z)*c)<1.203
+    }
+    function line(a,b){
+       const n=Math.ceil(distance(a,b)/.122),free=!blocked(a.x,a.z);
+       let clear=free,h=nav.floor(a.x,a.z,y),reluctance=0;
+       for(let i=1;i<=n;i++){
+          const X=a.x+(b.x-a.x)*i/n,Z=a.z+(b.z-a.z)*i/n;
+          if(!nav.clear(X,Z,h,.303)||!streets.free(X,Z,.316))return;
+          const Y=nav.floor(X,Z,h);
+          if(!(abs(Y-h)<.199))return;
+          if(!blocked(X,Z))clear=true;
+          else if(clear)return;
+          if(hypot(X-p.x,Z-p.z)<.78)reluctance+=.426;
+          h=Y
+       }
+       return distance(a,b)+reluctance
+    }
+    // A call is rare. Solve it once, so circling the two men won't
+    // pull their helper left or right in the middle of his approach.
+    const nodes=[q,...turns,...ends];
+    const cost=[0],prior=[],done=new Set();
+    let k=-1,total=Infinity;
+    for(let n=0;n<nodes.length;n++){
+       let i=-1,best=Infinity;
+       for(let j=0;j<nodes.length;j++){
+          if(!done.has(j)&&cost[j]<best){i=j;best=cost[j]}
+       }
+       if(i<0||best>total)break;
+       done.add(i);
+       if(i>turns.length){
+          const score=best+(i-1-turns.length)*.48;
+          if(score<total){total=score;k=i}
+          continue
+       }
+       for(let j=1;j<nodes.length;j++){
+          if(done.has(j))continue;
+          const length=line(nodes[i],nodes[j]);
+          if(length==null)continue;
+          const value=cost[i]+length+.2;
+          if(value<(cost[j]??Infinity)){prior[j]=i;cost[j]=value}
+       }
+    }
+    if(k<0)return null;
+    const steps=[];
+    for(let i=k;i>0;i=prior[i])steps.unshift(nodes[i]);
+    return {steps,torso,behind:k>turns.length+1,arrived:false,
+       handAt:out=>men[1].man.rightHand.localToWorld(out.set(0,-.062,0))}
+ }
+ function wave(p,dt,quiet,hidden,carry){
+   if(!early||!pile.visible||!dt)return;
+   if(hand.called&&!carry){pile.visible=false;return}
+   const {x,z}=pile.position;
+   if(hypot(x-p.x,z-p.z)>13)return;
+   // He lifts his hand twice over his breast, with a longer pause
+   // between calls. When Shunzi hides beside him, he goes still.
+   const t=hand.age+=dt;
+   const worry=hand.called;
+   if(!quiet||hidden)hand.last=t;
+   const age=(t-(hand.last||0))%3.32;
+   const up=quiet&&!hidden&&!worry?Math.max(0,Math.min(1,age/.63,(2.14-age)/.85)):0;
+   const lift=up*up*(3-2*up);
+   const ease=1-Math.exp(-dt*13);
+   const before=hand.up+hand.bend;
+   hand.up+=(lift-hand.up)*ease;
+   hand.wave=Math.sin(7.61*age)*hand.up;
+   hand.bend+=((worry?.arrived?.91:worry?.28:0)-hand.bend)*ease;
+   if(before<.001&&hand.up+hand.bend<.001)return;
+   men[1].man.pose({time:2+.15*t,dt,phase:.53,speed:0,turn:0,
+      look:.75-.95*hand.up-.77*hand.bend,speak:.118*hand.up});
+   if(worry?.held)men[1].man.rightHand.userData.grasp?.(2)
+ }
+ return {set,near,lie,route,wave,
+   get called(){return hand.called},
+   signal(plan){hand.called=plan},
+   get arm(){return early&&pile.visible?hand.up:0}}
 }
 
 function storyTunic(g){

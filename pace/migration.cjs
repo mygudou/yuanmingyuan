@@ -126,6 +126,15 @@ module.exports=async function imports(story,api){
    {first:0,held:7,used:4,extra:1},{first:2,held:7,used:'2'}]){
    assert(!await select(file(undefined,current.index,{parcel})),JSON.stringify(parcel))
  }
+ for(const ninth of [null,{},[],0,'','hand ','HAND','hush/hush','<b>','杨九','word\\n']){
+   assert(!await select(file(undefined,current.index,{ninth})),JSON.stringify(ninth))
+ }
+ for(const ninth of ['hand','hush','road','word']){
+   assert(!await select(file(undefined,0,{ninth})));
+   const delivered=['word','road'].includes(ninth);
+   assert(!await select(file(undefined,delivered?2:current.index,{ninth})));
+   if(delivered)assert(!await select(file({from:3,helped:false},current.index,{ninth})))
+ }
  for(const watchman of [null,{},42,'','hands/road','road ','help','手','hands\\n']){
    assert(!await select(file(undefined,current.index,{disarmed:[2],watchman})),JSON.stringify(watchman))
  }
@@ -175,7 +184,8 @@ module.exports=async function imports(story,api){
    const theatre=a?.helped?(a.method==='hand'?'fly/ride':'skiff/ride/silk'):a?.from===2?'ride/silk':a?'skiff':undefined;
    const parcel=a?.helped?{first:a.method==='hand'?1:4,held:7,used:a.method==='shot'?6:4}:
      a?.from===2?{first:2,held:2,used:2}:undefined;
-   const f=file(a,current.index,{...hands,...(album?{album}:{}),...(parcel?{parcel}:{}),...(theatre?{theatre}:{}),hits:Number(a?.method==='shot'),...(ink?{ink}:{}),...(dial?{dial}:{})});
+   const ninth=a?.from===2?'hush':a?.from===0?'hand':a?.from===504?'word':undefined;
+   const f=file(a,current.index,{...hands,...(ninth?{ninth}:{}),...(album?{album}:{}),...(parcel?{parcel}:{}),...(theatre?{theatre}:{}),hits:Number(a?.method==='shot'),...(ink?{ink}:{}),...(dial?{dial}:{})});
    assert(await select(f));op('ApplySave');act.continue();act.next();
    const s=story.status();
    if(parcel){
@@ -186,6 +196,7 @@ module.exports=async function imports(story,api){
    assert.equal(s.kit.album,album);assert.equal(saved().slot.pack.album,album);
    assert.deepEqual(s.kit.parcel,parcel);assert.deepEqual(saved().slot.pack.parcel,parcel);
    assert.equal(s.theatre,theatre);assert.equal(saved().slot.pack.theatre,theatre);
+   assert.equal(s.kit.ninth,ninth);assert.equal(saved().slot.pack.ninth,ninth);
    assert.equal(s.watchman,watchman);assert.equal(saved().slot.pack.watchman,watchman);
    assert.equal(s.dial,dial);assert.equal(saved().slot.pack.dial,dial);
    assert.deepEqual(s.kit.disarmed,hands.disarmed);assert.deepEqual(saved().slot.pack.disarmed,hands.disarmed);

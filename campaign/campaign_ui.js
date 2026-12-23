@@ -1992,11 +1992,18 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const baggage=GardenParcel.notes(kit?.parcel,details.westOpen);
     const oil=GardenLampman.page(kit?.wick,details.canChart?(details.isle?GardenLampman.site:GardenWaters.piers[0]):null);
     const shoe=GardenSole.page(kit?.shoe,details.canChart&&!details.isle);
-    if(shoe||oil||bridge||kit?.ink||surrender||theatre||baggage.length){
+    const ninth=kit?.ninth;
+    if(ninth||shoe||oil||bridge||kit?.ink||surrender||theatre||baggage.length){
       put(notes,'h4','纸背小记','history-title');
       const leaves=kit?.ink?GardenInk.leaves(kit.ink).reverse():[];
       if(surrender)leaves.unshift(surrender);
       if(watchman)leaves.unshift(watchman);
+      if(ninth)leaves.unshift({place:'大宫门前',company:'杨九',carried:true,words:{
+        hand:'我喊了一声。侍卫掉头往回跑，一路喊他杨九。到这时我才知道他叫什么。',
+        hush:'挨着他趴下时，他小声教我装死。叫我把手指头松开，自己却还在招手。',
+        road:'我追上马夫，本来要问马。头一句问的却是杨九。马夫说他让人架走了，帽子还戴得好好的。',
+        word:'马夫说，杨九叫人架着，走到河边还回头看。说那小子装得还成。'
+      }[ninth]});
       if(bridge)leaves.unshift(bridge);
       if(theatre)leaves.unshift(theatre);
       if(oil)leaves.unshift(oil);

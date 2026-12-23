@@ -79,6 +79,10 @@ function createCampaign(T,engine,modelBytes,map){
  let seatEye=0,seatDelta=0,roadside='',slacken=false,bullet=null,buttHit=false,tapped=-1,gait=0,advantage=0;
  const handling=()=>{
     const op=gardenAction(task,leg,signals.aim?.hp);
+    // Don't let the automatic half-second greeting consume the
+    // choice beside the wounded guard. E is still immediate.
+    if(op==='listen'&&task.id===0&&!leg&&cleared&&!ramble.active&&
+       (task.byStone||task.ninth||shelter.near(p)))return 'tap';
     return task.detouring&&['pass','listen','look'].includes(op)?'tap':op
  };
  const gliding=()=>!task.evidence&&(task.flow||task.inStride);
@@ -1101,7 +1105,7 @@ function createCampaign(T,engine,modelBytes,map){
    activeCombat=melee=threat=false;target=lock=null;cleared=true;delay=0
  };
  function setOrders(){
-   task.started=clock;task.holdTime=0;task.underWay=false;task.flanked=false;task.gateCall=null;
+   task.started=clock;task.holdTime=0;task.underWay=false;task.flanked=false;task.gateCall=null;task.ninth=null;task.quietWord=task.raisedHand=task.byStone=false;
    task.siegeMode??='sign';
    task.gain=gardenConsequence(task,advantage);
    if(task.gain){
@@ -1115,6 +1119,12 @@ function createCampaign(T,engine,modelBytes,map){
    if(task.siegeMode==='hunt')task.command=true;
    if(task.siegeMode==='slip')silent=true;
    if(task.id===3)task.tip='马厩那班人认蓝穗，沿路留心点儿。';
+   if(!leg&&pack.ninth){
+     if(task.id===1)task.line='顺子|两排脚印，夹着一道鞋尖拖的。……马蹄印呢？';
+     if(task.id===3)task.line=pack.ninth==='hush'?
+       '马夫|杨九说你装得还成。御驾往热河去了，东哨还有马叫！':
+       '马夫|杨九叫人架出去了，帽子还戴着。御驾往热河去了，东哨还有马叫！'
+   }
    if(task.id===24&&(found&2))task.tip=pack.firstRide?.helped?'东头有人牵着追兵。趁这会儿，把船叫过来。':'岸边还没人举旗，船工能靠过来。';
    if(!task.gain&&taken&&task.siegeMode==='slip'&&pursuit>=55)task.tip='刚才那几枪把人引过来了，先绕开。';
    if(task.id===12&&(found&1))task.tip='侍卫指的那面旗。打断旗绳，别让援兵过门。';
@@ -1280,6 +1290,9 @@ function createCampaign(T,engine,modelBytes,map){
    }
    if(kettle.busy&&!threat&&!activeCombat)return kettle.title;
    if(mayDisarm())return mobile?'他犹豫了　·　点「缴械」':'他犹豫了　·　U 让他放下枪';
+   if(canCallGuard())return (mobile?'点「救人」':'U 救人')+'　·　招呼侍卫';
+   if(task.ninth&&!task.ninth.answered&&field.speaker?.returning&&shelter.near(p,6.35)&&!held('Aim')&&!reload&&!ready&&!veil.pose)
+     return '侍卫在赶来　·　也可以迎上去';
    if(dressingCue==='take')return mobile?'点「拾布」取回':'U 拾回裹伤布';
    if(dressingCue==='give')return (mobile?'点「抛布」':'U 抛布')+'　·　用一条，现有 '+pack.cloth+' 条';
    const parcel=reachParcel();
@@ -1589,7 +1602,7 @@ function createCampaign(T,engine,modelBytes,map){
    theatre.reset(chapter<2,pack.theatre,!!reset);bundles.reset(chapter<2,pack.parcel);
    spawn(reset);
    paddock.reset(!!(task.id===5&&pack.firstRide&&!pack.firstRide.helped&&pack.firstRide.from!==504));
-   shelter.set(task,leg);passage.reset(task,checkpoint(),p);blue.style.display="none";wayside.reset(task,checkpoint(),p);
+   shelter.set(task,leg,field.tending&&!reset);passage.reset(task,checkpoint(),p);blue.style.display="none";wayside.reset(task,checkpoint(),p);
  }
  // One squad remains in the world as the next crosses into the scene.
  // No second copy of the mesh or its materials is made here.
@@ -1849,6 +1862,60 @@ function createCampaign(T,engine,modelBytes,map){
  // dressing across the lane. The man must be visible, within throwing
  // distance, and still there to take it. No new inventory is created.
  let dressingCue=null;
+ // A quiet hand in the first courtyard. A dropped roll and a man's
+ // surrender always keep their own control. No medicine is spent.
+ function canCallGuard(){
+   return task.id===0&&!leg&&!ramble.active&&mode==='play'&&cleared&&field.speaker&&
+     !task.ninth&&!shelter.called&&!arrived&&!ride&&!taken&&!range.active&&!cut&&!moment&&
+     !leap.active&&!evade&&!veil.pose&&!pickup&&!bandage&&!reload&&!bash&&!melee&&
+     !handsFull()&&!activeCombat&&!threat&&!interact&&!held('Aim')&&!held('Fire')&&
+     ads<.2&&p.speed<2.35&&clock-firedAt>.42&&!dressingCue&&!crossingWatch.action&&
+     !passage.visit?.available&&!keeper.key&&!keeper.work&&shelter.near(p,task.byStone?6.35:2.3)
+ }
+ function callGuard(){
+   const plan=shelter.route(field.speaker,p);
+   if(!plan||!field.returnFor(plan)){
+      storyUI.toast('隔着木障　·　走近侍卫问路');return
+   }
+   switches.drop('KeyU');takeReins();shelter.signal(plan);
+   task.ninth={answered:false,from:clock};
+   task.line='侍卫|杨九！这就来。顺子，你去河边问马夫！';
+   task.interact='问侍卫';task.caption='留在石板边，或迎上侍卫';
+   sound.play('rustle');say(dist(p,field.speaker.x,field.speaker.z)<3.35?
+     '顺子|他动了！大哥，搭把手！':'顺子|这儿还有个活的！劳驾，搭把手！',2.73)
+ }
+ function guardReply(dt){
+   if(!dt)return;
+   const calling=task.id===0&&!leg&&!ramble.active;
+   const quiet=calling&&cleared&&!arrived&&!activeCombat&&!threat&&!held('Aim')&&!held('Fire');
+   shelter.wave(p,dt,quiet,veil.pose||clock-firedAt<.6,field.tending);
+   if(!calling||!quiet||moment||cut||range.active||ride)return;
+   // Once the player has seen the offer, walking two steps too far
+   // must not let the witness automatically answer and turn the camera.
+   // Calling carries further than lying down beside the man.
+   if(!task.byStone&&shelter.near(p)&&(crouch||p.speed<.65||shelter.arm>.53)){
+      task.byStone=true;
+      if(!held('KeyE'))interact=0
+   }
+   const note=task.ninth;
+   if(note){
+      if(!note.answered&&shelter.called?.held){
+         note.answered=true;task.caption='在石板边问路';
+         task.line='侍卫|杨九交给我。顺子，你去河边问马夫！';
+         if(shelter.near(p,6.35))storyUI.toast('侍卫在伤兵身旁蹲下了')
+      }
+      if(note.answered&&!note.spoken&&clock-note.from>1.91&&shelter.near(p,6.35)&&!veil.pose){
+         note.spoken=true;say('侍卫|杨九，攥我的手。……好，还有劲儿。',3.05)
+      }
+      return
+   }
+   if(captionTime||!shelter.near(p))return;
+   if(veil.pose==='fallen'&&!task.quietWord){
+       task.quietWord=true;say('伤兵|别绷着……手指头松开。',2.92)
+   }else if(!veil.pose&&shelter.arm>.53&&!task.raisedHand){
+       task.raisedHand=true;say('伤兵|小兄弟……帮我喊一声。',3.13)
+   }
+ }
  function rollOffer(){
    if(mode!=='play'||ride||taken||cut||moment||arrived||range.active||veil.pose||
       pickup||reload||bandage||interact||leap.active||evade||bash||kneeling||melee||
@@ -2551,12 +2618,19 @@ function createCampaign(T,engine,modelBytes,map){
    // A held Q must not pull the rider past the saddle.
    reinPause=clock+.9;manualPan=0
  }
+ // Record the call when leaving. Walking straight to the horse
+ // leaves the answer at the river unheard. The ordinary route and
+ // earlier records have no additional fields.
+ function rememberNinth(){
+   if(task.id===0&&task.ninth)pack.ninth=task.quietWord?'hush':'hand';
+ }
  function freeEarly(){
    if(!canSeekHorse()||!steed.tied(p))return;
    if(leap.active||evade||bash||held('Aim')||held('Fire')||veil.pose||threat){
       storyUI.toast('站稳，腾出手来解缰');return
    }
    interrupt('解缰');switches.drop('KeyE');tapped=-1;
+   rememberNinth();
    pack.firstRide={from:task.id,helped:false};
    ownHorse();
    // Do not synthesize any earlier completions, loot, intel or kills.
@@ -2628,6 +2702,8 @@ function createCampaign(T,engine,modelBytes,map){
      steed.release(p,path,task.i);
      storyUI.toast('枣红沿岸先行　·　柳岸会合')
    }
+   if(!leg)rememberNinth();
+   if(!leg&&task.id===3&&pack.ninth)pack.ninth=pack.ninth==='hush'?'word':'road';
    if(task.id===0&&task.flanked)found|=1;
    if(task.id===283&&(task.covered||shield>0))found|=16;
    if(task.id===12&&task.noReinforce)found|=2;
@@ -3170,6 +3246,7 @@ function wardrobe(king,rider){
        return
     }
     if(code==='KeyU'&&dressingCue&&passRoll())return;
+    if(code==='KeyU'&&canCallGuard()){callGuard();return}
     if(code==='KeyU'&&canRest()){stopByWater();return}
     if(code==='KeyU'&&canAnswerWhistle()){answerWhistle();return}
     if(ride&&(code==='Digit3'||code==='KeyU'&&!useThird())&&snag()){
@@ -5491,6 +5568,7 @@ function wardrobe(king,rider){
     }
     const reach=atKeg();
     field.tick(dt,{time:clock,shot:task.rung,diverted:task.diverted,attending:reach>.001?{reach,camera:cam}:null,signal:task.id===134&&!cleared?task.watch?.open:undefined,done:arrived||!!task.rung||!!task.extinguished,progress:interact,underFire:activeCombat,x:p.x,z:p.z,view:yaw,aim:ads>.4||held('Aim'),foes,cleared,ride,discharge:clock-firedAt<.24});
+    if(mode==='play')guardReply(dt);
     actors.tick(dt);
     stagecraft.handleHorse(mode==='play'&&!ride&&!mount&&!taken&&!activeCombat&&!arrived&&!ready&&!panShot.active?bond:null,clock)
  }
@@ -5531,6 +5609,7 @@ function wardrobe(king,rider){
    }
    if(royal.care)return '扶住肩膀';
    if(!ready||arrived)return '';
+   if(canCallGuard())return storyUI.touching?'按 E　问路':'U 招呼侍卫救人　·　E 问路';
    if(task.obj==='royal'&&!ride&&steed.phase==='coming')return '枣红正在赶来';
    const action=leg&&signals.aim.hp?signals.byHand:task.id===287&&!ride?'扶他进去':task.interact;
    if(task.releaseSupport)return (storyUI.touching?'松手再点':'松开 E 再按')+'　·　'+action;
@@ -5685,6 +5764,7 @@ function wardrobe(king,rider){
    const hand=kneeling||saddleLine.active?[]:veil.pose==='bow'?[...(switches.has('KeyH')?[['KeyH','起身']]:[]),...(offer?task.watch.site.hands.map((label,i)=>['Digit'+(i+1),label]):[['KeyC','跪叩'],['Digit1','递钱'],['Digit2','指路'],['Digit3','装哑']])]:[
      ...(disarmable?[['KeyU','缴械']]:crossingWatch.action?[['KeyU',crossingWatch.action]]:passage.visit?.available?[['KeyU','拉绳']]:[]),
      ...(dressingCue?[['KeyU',dressingCue==='take'?'拾布':'抛布']]:[]),
+     ...(canCallGuard()?[['KeyU','救人']]:[]),
      ...(!disarmable&&parcel?[['KeyU',parcel.order]]:[]),
      ...(!parcel&&!ride&&atDock?[['KeyU','登船']]:mayVisitLight()?[['KeyU','问灯']]:[]),
      ...(!disarmable&&!parcel&&canRest()?[['KeyU','歇脚']]:[]),
@@ -5997,7 +6077,7 @@ function wardrobe(king,rider){
       transit:panShot.distance,packed,road:roadState(),combat:activeCombat,visibleMen:foes.concat(rearGuard).filter(e=>e.unit.root.visible&&e.approach!=='waiting').map(e=>e.number),
       sentries:foes.map(e=>[e.alarm||e.alertUntil>clock?'alert':e.role,e.heard||'',e.searchTime>clock&&e.search?e.search.slice():null,e.reserveMan]),
       bandage,loadStep:loadStep(),pendingFire:!!finishingPress,loadCue,loadFrom,raiseLeft,loadProgress:progress(),nextGrip:nextGrip(),loadStop:loadUntil>clock?loadStop:'',canBind:canBind(),smoke:pack.smokeWait,horse:{...steed.status(p),earCount:tracks.earCount,opportunity:careHint,care:bond.action,handling:stagecraft.care,stroke:bond.progress,led,refusal,earBack,scared:bond.scared,buck:bond.buck,pace:bond.pace},action:handling(),roadside,advantage,benefit:task.gain,roadLeft:passage.remaining,trial:!!task.wonTrial,gait,objectiveMode:task.siegeMode,flanked:task.flanked,unseen:task.unseen,hold:task.holdTime,shield,shieldRest,
-      steadySight:[frontSight.x,frontSight.y],mayDisarm:mayDisarm(),rest:gunRest.status(),eye:eye(),crouch,intel,clue:wayside.clue(cam),hot:pursuit>=55,locked:!!lock,leader:task.command?task.leader??0:-1,broken:task.broken,signalCut:!!task.noReinforce,warning:foes.filter(e=>e.hp&&e.warning).length,last:events.length-1,waiting:guide.waiting,route:guide.points(step,task.i),speaker:field.speaker?{...field.speaker}:null,airborne:leap.air,elevated:leap.active,mode,chapter,index,step,at,kills,boating:ford.active,elapsed,weapon,ammo:clip[weapon],stock,reload,yaw,pitch,cleared,taken,auto:looseRein,p:{...p},fps,ride,ads,bash,parry,navBlock,ready,near,arrived,interact,task:task.name,kind:task.kind,obj:task.obj,wave,meters:journey.traveled[at],dist:goalDist(),target:!!target,melee,aimed,timer,saved,found,loot,marks,safe,stamina,tripo:actors.tripoReady,
+      steadySight:[frontSight.x,frontSight.y],mayDisarm:mayDisarm(),rest:gunRest.status(),eye:eye(),crouch,intel,clue:wayside.clue(cam),hot:pursuit>=55,locked:!!lock,leader:task.command?task.leader??0:-1,broken:task.broken,signalCut:!!task.noReinforce,warning:foes.filter(e=>e.hp&&e.warning).length,last:events.length-1,waiting:guide.waiting,route:guide.points(step,task.i),speaker:field.speaker?{...field.speaker}:null,ninth:task?.id===0?{hand:shelter.arm,call:!!canCallGuard(),called:!!task.ninth,byStone:!!task.byStone,heard:!!task.quietWord,arrived:!!shelter.called?.arrived,held:!!shelter.called?.held,behind:!!shelter.called?.behind}:null,airborne:leap.air,elevated:leap.active,mode,chapter,index,step,at,kills,boating:ford.active,elapsed,weapon,ammo:clip[weapon],stock,reload,yaw,pitch,cleared,taken,auto:looseRein,p:{...p},fps,ride,ads,bash,parry,navBlock,ready,near,arrived,interact,task:task.name,kind:task.kind,obj:task.obj,wave,meters:journey.traveled[at],dist:goalDist(),target:!!target,melee,aimed,timer,saved,found,loot,marks,safe,stamina,tripo:actors.tripoReady,
     leg,practice:range.active?range.result():null,shotCount,shotHits,cleanShots,braced,focusLeft:concentration.left,focusRate:concentration.rate,exchange:concentration.answering,objects:signals.aim?[[!!signals.aim.hp,signals.aim.dist,signals.aim.clear]]:[],
     confirm,settle,foes:foes.map(e=>[e.hp,e.dist,e.clear,e.x,e.z,e.alarm,e.trigger,e.bash,e.order,e.approach,e.move,e.pathIn?.length||0,e.street?.opened||false])}},
    

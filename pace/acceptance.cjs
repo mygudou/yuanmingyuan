@@ -50,6 +50,8 @@ if(replay){
  console.log(run(process.execPath,['pace/offline.cjs','drycheck'],{TOUCH:'1',PORTRAIT:'1',DT:'.043'}).trim());
  console.log(node('pace/offline.cjs','quickcheck').trim());
  console.log(run(process.execPath,['pace/offline.cjs','quickcheck'],{TOUCH:'1',PORTRAIT:'1'}).trim());
+ console.log(run(process.execPath,['pace/offline.cjs','ninthcheck'],{DT:'.04'}).trim());
+ console.log(run(process.execPath,['pace/offline.cjs','ninthcheck'],{TOUCH:'1',PORTRAIT:'1',DT:'.064'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','gatecheck'],{DT:'.04'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','gatecheck'],{TOUCH:'1',PORTRAIT:'1',DT:'.064'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','teareservecheck'],{DT:'.073'}).trim());

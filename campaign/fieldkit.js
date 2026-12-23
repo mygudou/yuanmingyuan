@@ -1314,7 +1314,15 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
     }
     let dot=0,idea=0,waiting=0,destination,alarm=0,pause=0,defend=null,exit=null,ending=false;
     const gateGuard=guard&&id===0;
-    let routeToCover=null;
+    // This is the witness who ran to cover, with his existing position
+    // and gait. The caller cannot manufacture another guard or move him.
+    let routeToCover=null,aid=null;
+    function returnFor(plan){
+       if(!gateGuard||!plan?.steps.length||aid||q.done||ending)return false;
+       aid=plan;q.returning=true;q.care=0;
+       alarm=0;exit=destination=null;
+       return true
+    }
     const canStep=(X,Z,Y)=>nav.clear(X,Z,Y,.27)&&(!streets||streets.free(X,Z,.29));
     function pathEnd(a,d,r){
       let Y=a.y,b=a;
@@ -1390,11 +1398,20 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
     const handTool=tool.children.length>0;
     const trail=[origin];
     let dip=0,duck=0;
-    body.userData.storyFoot=(sign,leg)=>{
+    body.userData.storyFoot=(sign,leg,pole)=>{
       leg.foot.y+=dip;
       leg.foot.z+=dip*(sign===side?.33:-.48);
+      if(q.care>0){
+        const f=q.care;
+        leg.foot.lerp(aim.set(sign*.184,dip+(sign>0?.081:.171),sign>0?.287:-.663),f);
+        if(sign<0){
+          leg.roll+=1.18*f;
+          pole.set(-.23,-f,.85)
+        }
+      }
     };
-    body.userData.storyHold=(sign,l)=>{
+    const palm=vec(),elbow=vec();
+    body.userData.storyHold=(sign,l,pole)=>{
       const w=l.wrist,s=l.shoulder,beat=sin(4*q.age+id),step=sin(TAU*q.phase);
       const reach=(x,y,z,f)=>w.lerp(aim.set(x,y,z),clamp(f));
       if(hurt){
@@ -1419,6 +1436,23 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
         if(sign<0)reach(-.066-.276*listen,1.417-.304*listen+.062*listen*beat,.22+.256*listen,open);
         else reach(.248,.975+.36*listen,.196+.187*listen,open)
       }
+      if(q.care>0){
+        if(sign<0){
+           // Meet palm to palm. The rig ends at the wrist, so solve to
+           // a point 62 mm further along the same forearm, then back up
+           // to the wrist before handing the pose to the sleeve rig.
+           body.worldToLocal(aid.handAt(palm));
+           const upper=.291,lower=.276+.062;
+           length.subVectors(palm,s);
+           const d=min(.607,max(.062,length.length()));
+           length.normalize();
+           const along=(upper*upper-lower*lower+d*d)/(2*d);
+           elbow.copy(pole).addScaledVector(length,-pole.dot(length)).normalize();
+           elbow.multiplyScalar(sqrt(max(0,upper*upper-along*along))).addScaledVector(length,along).add(s);
+           aim.copy(s).addScaledVector(length,d).lerp(elbow,.062/lower);
+           w.lerp(aim,q.care);
+        }else reach(.193,1.033+.014*beat,.392,q.care)
+      }
       length.subVectors(w,s).clampLength(0,.549);w.copy(s).add(length);
     };
     const ground=(x,z)=>{
@@ -1430,15 +1464,15 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
       let dir=bearing(q,destination),err=wrap(dir-q.dir),walk=0;
       if(d>.048){
         q.dir+=min(5.7*dt,max(-5.7*dt,err));
-        if(abs(err)<.65){
+        if(abs(err)<(aid?.187:.65)){
           const v=min(idea,sqrt(8.8*d));
           const speed=min(v,q.velocity+dt*6.6),m=min(d,speed*dt);
           const X=q.x+m*sin(dir),Z=q.z+m*cos(dir);
-          if(canStep(X,Z,q.y)&&(ending||q.done||nav.line(origin.x,origin.z,X,Z,.19,origin.y))){
+          if(canStep(X,Z,q.y)&&(aid||ending||q.done||nav.line(origin.x,origin.z,X,Z,.19,origin.y))){
             const y=nav.floor(X,Z,q.y);
             if(abs(y-q.y)<.252){
               q.x=X;q.z=Z;q.y=y;walk=m;
-              if(!ending&&!q.done){
+              if(!ending&&!q.done&&!aid){
                 if(distance(q,origin)<.14)trail.length=1;
                 else if((tempo===1||tempo===0)&&distance(q,trail[trail.length-1])>.21){
                   if(trail.length===112)trail.splice(1,1);
@@ -1486,14 +1520,26 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
       const approach=!chat&&!q.done&&!hurry&&(siteDist<7.1||near<5.1||frame.progress);
       const speakTime=guard&&id===0?1.93:1.52;
       const leave=q.done>speakTime||ending&&near>5;
-      const role=leave?4:chat?3:approach?2:hurry?1:0;
+      const role=aid?5:leave?4:chat?3:approach?2:hurry?1:0;
       const look=bearing(q,frame);
       let direction=look;
       if(role!==tempo||!destination){
         if(tempo!==role){retrace=false;routeToCover=null}
         destination=null;waiting=0;tempo=role;defend=null;
       }
-      if(role===4){
+      if(role===5){
+        const points=aid.steps;
+        while(points.length>1&&distance(q,points[0])<.078)points.shift();
+        const bedside=points.length===1&&distance(q,points[0])<.068;
+        destination=points[0];idea=bedside?0:3.31;
+        direction=bedside?bearing(q,aid.torso):bearing(q,destination);
+        q.action=bedside?'照看杨九':'赶来接人';
+        if(bedside){
+          destination={x:q.x,z:q.z};
+          aid.arrived=true;
+          q.returning=false
+        }
+      }else if(role===4){
         q.action=hurt?'扶伤避乱':guard?'离开火线':'转往避难处';
         if(!exit||distance(q,exit)<.12&&!pause){
           const dir=exit?q.dir:toWork+PI+side*.68;
@@ -1573,7 +1619,8 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
       q.work+=(+(role===0&&!walking)-q.work)*recover;
       const beckon=gateGuard&&role===1&&!walking&&distance(q,defend)<.18&&near>3.2;
       q.signal+=((beckon?.5+.31*beat:role===3?ease((q.done-.27)/.5):role===2?clamp((near-2)*.48)*(.76+.21*beat):0)-q.signal)*recover;
-      q.talk+=((role===3?.45+.29*sin(17*q.done)*sin(6*q.done):0)-q.talk)*recover;
+      if(aid)q.care+=(+!!(aid.arrived&&abs(wrap(direction-q.dir))<.31)-q.care)*recover;
+      q.talk+=((role===3||aid&&chat&&q.done<2.32?.45+.29*sin(17*q.done)*sin(6*q.done):0)-q.talk)*recover;
       const run=clamp(q.velocity/4),limp=hurt?.28+.036*beat:0,twist=sin(TAU*q.phase);
       torso.lean=(guard?.036:.176)*q.work+.313*q.fear+.057*run+limp+.041*q.signal;
       if(q.hush)torso.lean+=(.102+.18*q.listen)*q.hush;
@@ -1587,17 +1634,23 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
         const gap=lateral*ahead<0?0:min(abs(ahead),abs(lateral));
         const cross=role===1&&frame.aim&&front>.49&&front<16.8&&gap<1.67;
         duck+=((cross?1:0)-duck)*(1-exp(-dt*(cross?13.5:6.4)));
-        torso.lean+=.274*duck;torso.lower+=.122*duck;
+        torso.lean+=.274*duck+.744*(q.care||0);torso.lower+=.122*duck;
       }
       const headroom=gateGuard?.39*q.fear*(1-run*.68)+duck*(.11+.217*run):.21*q.fear*(1-run*.68);
-      dip+=(headroom+(hurt?.11+.037*beat:0)-dip)*recover;
+      dip+=(headroom+(hurt?.11+.037*beat:0)+.587*(q.care||0)-dip)*recover;
       q.eye=human.size*(1.479-.14*torso.lean-dip);
       body.rotation.y=q.dir;body.position.set(q.x,q.y,q.z);foot.position.copy(body.position);body.position.y-=human.size*dip;
       if(accrued>=clothInterval(near*near)||q.age===dt){
         human.pose({time:q.age,dt:accrued,speed:q.velocity,phase:q.phase,turn:q.turn,ground,
           greet:q.signal*.27,attention:role===3?.95:role===2?.6:0,speak:q.talk,
           look:role===2||role===3?min(.57,max(-.57,steer)):.23*sin(q.age*1.73+id)+.17*twist*run,
-          lower:(ride&&role===2?-.246:0)+.082*beat*q.work});
+          lower:(ride&&role===2?-.246:0)+.082*beat*q.work+.49*(q.care||0)});
+        if(q.care>0){
+          const {wrist,elbow}=human.legs[0];
+          aim.subVectors(wrist,elbow).setLength(.062).add(wrist);
+          q.gap=human.size*aim.distanceTo(palm);
+          aid.held=q.care>.91&&q.gap<.03
+        }
         if(handTool){
           tool.position.copy(human.rightHand.position);
           tool.rotation.set(.107*run*twist+.046*beat,.21*twist,.027*beat-.05*run);
@@ -1605,7 +1658,7 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
         accrued=0;
       }
     }
-    return {tick,q,props,retreat(){ending=true},dispose(){props.removeFromParent();body.removeFromParent();tool.removeFromParent();delete body.userData.storyHold;delete body.userData.storyFoot;delete body.userData.pillion}};
+    return {tick,q,props,returnFor,retreat(){ending=true},dispose(){props.removeFromParent();body.removeFromParent();tool.removeFromParent();delete body.userData.storyHold;delete body.userData.storyFoot;delete body.userData.pillion}};
   }
   function wheel(p,x,y,z){
     const w=group(p,"辐轮",x,y,z),axis=vec(1,0,0);
@@ -2294,7 +2347,7 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
   }
   function hide(reset=true){
     if(present){
-      if(!reset&&present.q.done){present.retreat();leaving.push(present)}
+      if(!reset&&(present.q.done||present.q.returning||present.q.care!=null)){present.retreat();leaving.push(present)}
       else present.dispose();
       present=null;
     }
@@ -2395,7 +2448,10 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
     const q=anchor.worldToLocal(probe.set(x,anchor.position.y,z)),r=ride?1.36:.42;
     return q.z>-1.42+r||q.z< -6.43-r||abs(q.x)>4.54+r;
   }
-  return {place,tick,hide,dispose,free,shadow,get bandages(){return current&&active.bandages},get evidence(){return current&&active.evidence},get keg(){return current&&active.keg},linen:parent=>riderLinen(T,parent,own),castMember:actor,visitor:id=>castActor(id,true),get speaker(){return present?.q||null},get patient(){return present?.patient},get focusY(){return focusY},
+  return {place,tick,hide,dispose,free,shadow,
+    returnFor:plan=>present?.returnFor?.(plan),
+    get tending(){return present?.q.care!=null||leaving.some(a=>a.q.care!=null)},
+    get bandages(){return current&&active.bandages},get evidence(){return current&&active.evidence},get keg(){return current&&active.keg},linen:parent=>riderLinen(T,parent,own),castMember:actor,visitor:id=>castActor(id,true),get speaker(){return present?.q||null},get patient(){return present?.patient},get focusY(){return focusY},
     get identity(){
       return current&&(bystander.root.visible||["guard","rescue","rally"].includes(active.type))?active.identity:null;
     }
