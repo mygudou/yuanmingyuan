@@ -170,7 +170,7 @@ const GardenPatrol=(()=>{
  // The whistle gets attention, the arm gives direction. Only the first
  // observer leads it, and a scout repeats the point he actually saw.
  function responder(e,mate,now){
-    return mate!==e&&mate.hp>0&&!mate.alarm&&!mate.stun&&!mate.bash&&!mate.reload&&
+    return mate!==e&&mate.hp>0&&!mate.buddy&&!mate.tarry&&!mate.alarm&&!mate.stun&&!mate.bash&&!mate.reload&&
       mate.approach!=='waiting'&&!(mate.alertUntil>now||mate.drawnTo>now)&&
       hypot(mate.x-e.x,mate.z-e.z)<22
  }
@@ -279,7 +279,11 @@ const GardenPatrol=(()=>{
     if(e.departure!=null&&e.disarmed)return time-e.departure<1.09?'举手':'空手撤走';
     if(e.departure!=null&&e.muster&&time-e.muster.start<e.muster.leave)return e.muster.call?'招手收队':'回看同伴';
     if(e.departure!=null)return e.quiet?'警戒':'撤走';
-    if(!e.hp)return '倒地';
+    if(!e.hp)return e.wounded&&e.fellow?.buddy?.clasp>.65?'有人照看':e.wounded&&e.die>1&&e.die<3.82&&e.restSince==null?'招手':'倒地';
+    if(e.tarry)return '放低枪口';
+    if(e.buddy?.accepted&&e.buddy.wave>.45)return '示意停火';
+    if(e.buddy?.accepted&&e.buddy.phase==='hand')return '照看同伴';
+    if(e.buddy)return ({look:'回头看',go:'赶去救人',turn:'俯身',kneel:'俯身',hand:'握住同伴',up:'起身'})[e.buddy.phase];
     if(e.approach==='waiting')return '待命';
     if(e.duck)return '低头避弹';
     if(e.stun||e.pinUntil>time)return '躲避';

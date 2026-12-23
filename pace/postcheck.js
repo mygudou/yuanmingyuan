@@ -72,7 +72,10 @@ if(out.meetings)for(const [i,line] of out.meetings.entries()){
 assert.equal(book.replaceAll('-',''),[...pages.values()].join(''));
 assert.ok(!text(page).includes('undefined'));
 out.roadBook=book;
-find(page,'亡者录').click();
+const expectedTitle=JSON.parse(saved).slot.pack.fallen.some(n=>n&1)?'倒下的人':'亡者录';
+const register=find(page,expectedTitle);
+assert(register,'随行簿应保留「'+expectedTitle+'」入口');
+register.click();
 const names=page.children.filter(n=>n.className.startsWith('record')).map(text);
 assert.equal(names.length,out.end.register);
 const roll=byId('roll-call-cinema').children.find(n=>n.className==='scroll');

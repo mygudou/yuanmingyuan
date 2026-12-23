@@ -767,6 +767,21 @@ function makeEscortFPS(T,field,options={}){
         root.rotateY(-side*.87*reach);
         hand.morphTargetInfluences[4]=.57+.21*tail;
         elbow.set(side*(.37-.13*slim),-.36,-.083)
+      }else if(beg?.job==='offer'){
+        // The roll itself is rendered in the garden. Project the palm
+        // into the weapon lens and open the fingers on the release.
+        const {weight,open,camera}=beg;
+        contact.copy(beg.grip).project(camera);
+        if(contact.z>0&&contact.z<1&&Number.isFinite(contact.x+contact.y)){
+          const span=.444+.081*slim,yScale=Math.tan(eye.fov*PI/360)*span;
+          const k=weight*(1-range(Math.abs(contact.x),1.05,2.2));
+          reachTurn.setFromEuler(fetching.set(-.876+.458*open,PI+.163,1.31+.134*open,'ZYX'));
+          pinch.set(contact.x*yScale*eye.aspect,max(-.438,min(.213,contact.y*yScale))-.019,-span);
+          pinch.sub(ring.set(-.057,-.063,.004).applyQuaternion(reachTurn));
+          root.position.lerp(pinch,k);root.quaternion.slerp(reachTurn,k);
+          hand.morphTargetInfluences[4]+=(.68-.617*open-grip)*k;
+          elbow.lerp(out.set(-.372+.113*slim,-.372+.146*open,-.11),k)
+        }
       }else if(beg?.job==='shelf'){
         const {reach,work,camera}=beg;
         const span=.548+.045*slim;
@@ -1319,7 +1334,7 @@ function makeEscortFPS(T,field,options={}){
     }
   }
   const baseIron=V(),movedIron=V();
-  function render(renderer,{frontSight=null,dt=.016,time=0,move=0,ride=false,duck=0,weapon="rifle",aim=0,pitch=0,fire=0,reload=0,dodge=0,bash=0,parry=0,elapsedShot,confirm=0,improved=false,escort=null,beg=null,holster=false,folio=null,watching=false,lowered=false,wall=null,present=null}={}){
+  function render(renderer,{toss=null,frontSight=null,dt=.016,time=0,move=0,ride=false,duck=0,weapon="rifle",aim=0,pitch=0,fire=0,reload=0,dodge=0,bash=0,parry=0,elapsedShot,confirm=0,improved=false,escort=null,beg=null,holster=false,folio=null,watching=false,lowered=false,wall=null,present=null}={}){
     const gun=weapon==="pistol"?pistol:improved?fieldGun():rifle;
     if(gun.pistol)improved=false;
     if(previous&&previous!==gun)draw=0;
@@ -1418,11 +1433,16 @@ function makeEscortFPS(T,field,options={}){
       weaponMount.position.y-=.106*t;weaponMount.rotation.x-=.39*t;
       weaponMount.rotation.y+=.14*t
     }
+    if(toss&&!beg){
+       weaponMount.position.y-=.126*toss.weight;
+       weaponMount.rotation.x-=.41*toss.weight;
+       weaponMount.rotation.y-=.16*toss.weight
+    }
     const binding=beg?.job==='bind';
     if(!binding)winding?.hide();
     takeIron(beg,slim,bob);
     drape(beg);drawTail(beg);
-    left.update(gun,reload,bob,load,beg,slim,improved);right.update(gun,reload,bob,load,beg,slim,improved);
+    left.update(gun,reload,bob,load,beg||toss,slim,improved);right.update(gun,reload,bob,load,beg,slim,improved);
     if(beg?.job==='sleeve'){
        sleeveStrip??=GardenKnocker.ribbon(T,actor,use);
        sleeveStrip.pull(left.root,right.root,beg.work)

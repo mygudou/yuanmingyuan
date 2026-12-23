@@ -59,6 +59,30 @@ for(const witness of [null,[],[null],['stare','stare'],[null,[]],[null,['__proto
    [null,['scroll','scroll',3]],[null,['stare','stare',-1]],[null,['case','case',.1]]]){
   assert.equal(valid({...visible,witness}),false,JSON.stringify(witness))
 }
+// Add the action to what was already seen and heard. A nearby hand
+// can only belong to a second soldier from that same file.
+const joined={...visible},patient=place*256+2,second=patient+2;
+mem.joined(joined,{number:patient},{number:second});
+mem.joined(joined,{number:patient},{number:second});
+assert.equal(joined.reached.length,1);assert(valid(joined));assert(!visible.reached);
+assert.equal(mem.names(joined,events)[1],mem.names(visible,events)[1]+'一只红袖子伸过来，攥住了他的手。');
+assert.equal(mem.names(joined,events)[0],mem.names(old,events)[0]);
+const offered={...joined};
+mem.joined(offered,{number:patient},{number:second},true);
+assert(valid(offered));assert.equal(offered.reached.length,1);
+assert.equal(joined.reached[0].length,2);
+assert.equal(mem.names(offered,events)[1],mem.names(joined,events)[1]+'我扔过去的那卷布，他接住了。');
+assert.equal(mem.heading(old),'亡者录');
+assert.equal(mem.heading(joined),'倒下的人');
+assert(mem.echo(joined).some(([name,text])=>name==='手背'&&text.includes('两只手')));
+assert(mem.echo(offered).some(([name,text])=>name==='一卷布'&&text.includes('接着')));
+assert(mem.echo({...offered,fallen:offered.fallen.concat(second)}).some(([name,text])=>name==='一卷布'&&text.includes('簿子')));
+const read={...offered,moments:'1'.repeat(24)};
+assert.equal(mem.leaf(read,events,events[place].arc).footnote,mem.names(read,events)[1]+'　这一页还有1人。');
+for(const reached of [null,{},[false],[[1,0]],[[0,second]],[[1,patient]],[[1,second+1]],[[1,second+16]],
+   [[2,second]],[[1,second],[1,second]],[[1,second,0]],[['1',second]],[[1,second+8]],[[1,-2]]]){
+  assert(!valid({...visible,reached}),JSON.stringify(reached))
+}
 const now=clean();now.moments='1'.repeat(24);
 const probe=(state={},close=false)=>{
  const slot={...now};mem.record(slot,{number:place*256,wounded:false,dist:12,...state},close,false,10);

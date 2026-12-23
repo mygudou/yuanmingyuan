@@ -1770,7 +1770,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const rows=put(node,'div','');
     node.dataset.met=data.met.map(m=>m.id+m.code).join(' ');
     const seen=data.met.map(m=>['擦肩',m.who+'。'+m.line]);
-    for(const [title,line] of [['同路',data.carried],['记下',data.traceText],...seen,['亡者录',data.footnote]]){
+    for(const [title,line] of [['同路',data.carried],['记下',data.traceText],...seen,[data.wounded?'倒下的人':'亡者录',data.footnote]]){
       const row=put(rows,'span','');put(row,'i',title);put(row,'strong',line)
     }
   }
@@ -1783,7 +1783,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     put(notes,'h3','顺子手记');
     gallery.shelf(notes,kit,details.canChart);
     const row=put(notes,'div','','leaves');
-    for(const [id,label] of [['met','擦肩的人'],['dead','亡者录'],['lost','失物录'],['memo','顺子记得的事']]){
+    for(const [id,label] of [['met','擦肩的人'],['dead',GardenMemory.heading(kit)],['lost','失物录'],['memo','顺子记得的事']]){
       const leaf=put(row,'button',label);
       leaf.type='button';leaf.setAttribute('aria-pressed',String(id===journal));
       leaf.onclick=()=>{journal=id;displayPage();notes.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true})}
@@ -2859,7 +2859,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     el('Track').classList.toggle('loading',reload);
     if(reload)el('Pips').style.setProperty('--empty',Math.ceil(100-d.reload*100)+'%');
     const reloadHint=d.reserve===0?'':root.classList.contains('touch')?'点装填':'R 装填';
-    const waiting=d.boating||busy||d.canTake&&!reload?'':reload?('一二三四'[Math.max(0,GardenMusket.cue(d.reload))]+' · '+d.loadStep):
+    const waiting=d.boating||busy||d.quietHands||d.canTake&&!reload?'':reload?('一二三四'[Math.max(0,GardenMusket.cue(d.reload))]+' · '+d.loadStep):
       d.loadStop?d.loadStop+' · 装填中断':d.ammo===0?[d.swap,reloadHint].filter(Boolean).join('　')||'无药子':'';
     const name=d.aimDevice||d.sightName;
     const distance=(d.ads>.63&&d.aimRange>0&&d.sightTime-d.sightShot>.24)?

@@ -382,7 +382,7 @@ function makeCoda(T,engine,sound,options={}){
    readButton=document.createElement('button');
    readButton.type='button';readButton.className='skip-coda read-ledger';readButton.hidden=true;
    readButton.setAttribute('data-story-control','');readButton.textContent='停下读';
-   readButton.title='暂停或继续亡者录（空格）';
+   readButton.title='暂停或继续读手记（空格）';
    readButton.onpointerdown=button.onpointerdown;
    readButton.onclick=e=>{e.stopPropagation();toggleReading()};
    dom.append(readButton)
@@ -407,7 +407,7 @@ function makeCoda(T,engine,sound,options={}){
    const echoes=GardenMemory.echo(pack),dt=34.2/echoes.length;
    script=echoes.map(([title,text],i)=>[39+i*dt,38.5+(i+1)*dt,title,text]);
    script.push([74.1,78.65,'','顺子。'],[80.55,85.3,'','奴才在。']);
-   const title=document.createElement('h3');title.textContent='亡者录';linesOfNames.append(title);
+   const title=document.createElement('h3');title.textContent=GardenMemory.heading(pack);linesOfNames.append(title);
    const lines=GardenMemory.names(pack,events);
    const inscription=lines.length?lines:['这一页还是空的。'];
    for(const text of inscription){

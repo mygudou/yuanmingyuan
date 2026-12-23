@@ -204,6 +204,30 @@ for(const m of ['spatial','stereo','mono']){
     assert(word.until-current.currentTime<.09);
  }
  sound.whisper(null);assert(lung.until-current.currentTime<.11);
+ // Separate the two calls from an intentionally saturated mix.
+ current.currentTime+=10;
+ for(const [name,n] of [['hailLow',1],['grasp',3],['palmCall',1]]){
+   const index=graph.length,was=started;
+   sound.play(name,-.63,{distance:8,back:.47});assert.equal(started-was,n);
+   if(m==='spatial'){
+      const source=graph.slice(index).find(f=>f.kind==='Panner');
+      assert.equal(source.positionX.value,-.63);assert.equal(source.positionZ.value,.47)
+   }
+   if(name==='grasp')continue;
+   const clip=graph.slice(index).find(node=>node.kind==='BufferSource').buffer;
+   const data=clip.getChannelData(0),rate=clip.sampleRate;
+   const peak=(a,b)=>data.slice(Math.floor(a*rate),Math.floor(b*rate)).reduce((p,x)=>Math.max(p,Math.abs(x)),0);
+   assert(peak(0,.16)>.3&&peak(0,.56)<.65);assert(peak(.23,.32)>.08);
+   if(name==='palmCall')assert(peak(.174,.191)<.042,'两声间留出气口');
+   assert.equal(Math.abs(data.at(-1)),0);
+   current.currentTime+=.62
+ }
+ current.currentTime+=5;
+ const burst=started;
+ for(let n=0;n<50;n++)sound.play('palmCall',.32,{distance:4,back:.3});
+ assert.equal(started-burst,36);
+ current.currentTime+=.61;
+ sound.play('hailLow');assert.equal(started-burst,37);
  sound.pause(true);muted=started;sound.play('command');assert.equal(started,muted);
  assert.ok(buffers.every(a=>a.every(Number.isFinite)));
  sound.stop();assert.equal(current.state,'closed')

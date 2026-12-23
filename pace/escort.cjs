@@ -2,7 +2,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const read=name=>fs.readFileSync(__dirname+'/../campaign/'+name+'.js','utf8');
 const {GardenEscort:E,GARDEN_CONVERSATIONS:lines,gardenRecord:record,validGardenRecord:valid}=
- vm.runInNewContext(['escort','checkpoints'].map(read).join('\n')+
+ vm.runInNewContext(['escort','memory','checkpoints'].map(read).join('\n')+
  '\n;({GardenEscort,GARDEN_CONVERSATIONS,gardenRecord,validGardenRecord})');
 const base=record().royal,unit=patch=>E.create({...base,...patch});
 for(const patch of [{hand:3},{mounts:-1},{strength:NaN},{trust:1.01},{answers:'---'},{firstPerson:12},{guarded:24},{wrong:true}]){

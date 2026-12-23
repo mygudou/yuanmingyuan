@@ -303,7 +303,7 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
       head.position.x-=.009*(1-run);
       head.position.z-=.052*fall;
       head.rotation.set(.079+(reaction?.work?.gaze||0)+.052*run-.86*pitch+.39*load+.117*cover+.046*kick-.19*flinch+.21*buckle-.225*stun+.09*fall+.34*pull-.129*land,
-        (reaction?.work?.yaw||0)+.025*sin(idle*.23)-.05*draw-.17*load+hitSide*(.24*twist+.14*fall),
+        (reaction?.work?.yaw||0)+(reaction?.glance||0)+.025*sin(idle*.23)-.05*draw-.17*load+hitSide*(.24*twist+.14*fall),
         .178-.134*run-.105*kneel+hitSide*(.22*flinch+.18*fall),'YXZ');
       // Butt seated at the right collarbone, gun clear of face and belt during reload.
       const gunY=chest.position.y+.079+.043*sight-.18*run-.105*cover-.113*kneel-.039*load-.023*buckle-.125*fall;
@@ -347,12 +347,20 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
           h.quaternion.copy(roll)
         }
         const job=reaction?.work;
-        if(job?.point!=null){
+        if(typeof job?.point==='number'){
           if(!i){
             job.hands(1,wrist);
             bend.set(.85,-.61,-.46);
             orient(roll,dir.set(.17,.96-job.sweep,job.sweep+.13).normalize(),hint.set(.64,.46,-.59)).multiply(origHand[i]);
             h.quaternion.slerp(roll,job.point)
+          }
+        }else if(job?.reachSide!=null){
+          const side=i?-1:1;
+          if(side===job.reachSide){
+            job.hands(side,wrist);
+            bend.set(.68*side,-.87,job.prone?-.56:-.23);
+            orient(roll,job.axis,hint.set(side*.47,job.prone?.34:-.87,-.04)).multiply(origHand[i]);
+            h.quaternion.slerp(roll,job.letGo)
           }
         }else if(job?.hands){
           const side=i?-1:1;
@@ -370,7 +378,14 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
           }
         }
         solve(n,wrist,bend);
-        if(job?.contact)job.contact(i?-1:1,h.position);
+        if(job?.contact){
+          // Test the palm after skinning the wrist. A valid wrist alone
+          // does not tell us whether the fingers made it to the other hand.
+          if(art.palm[i])palm.set(...art.palm[i]).sub(R[n+2]);
+          else palm.copy(handDirs[i]).multiplyScalar(.077);
+          palm.applyQuaternion(h.quaternion).add(h.position);
+          job.contact(i?-1:1,h.position,palm)
+        }
       }
       if(free>0){
         barrel.position.lerp(loose.set(hitSide*.363,.963,-.189),free);

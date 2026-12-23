@@ -349,12 +349,12 @@ function makeStoryActors(T,scene,glbData,config={}){
     pivot.scale.setScalar(.98+.044*(index*.619%1));
     const charge=reload=>min(1,max(0,min(reload/.233,(1-reload)/.215)));
     const kneePhase=reload=>ease(charge(reload));
-    function drill(e,reload,dt){
+    function drill(e,reload,dt,help=null){
       // Knees take a little time to unfold after a call, a surrender,
       // a sudden retreat or a run to the next barricade. The same pose
       // drives the shot query even on frames without a visible mesh.
       if(!e.hp&&e.departure==null)return;
-      const lower=e.retreat||e.relief?.state==='look'?0:charge(reload);
+      const lower=help??(e.retreat||e.relief?.state==='look'?0:charge(reload));
       const t=e.kneeDepth??lower;
       e.kneeDepth=max(t-2.92*dt,min(t+2.35*dt,lower));
       e.knee=ease(e.kneeDepth)
@@ -387,8 +387,8 @@ function makeStoryActors(T,scene,glbData,config={}){
       const land=ramp(down,.793,.866)*(1-ramp(down,.866,.998));
       // A wounded man braces on his elbows. Do not lever the entire
       // skeleton off the ground around an ankle as the shoulders rise.
-      const pull=wounded?ramp(trauma,.78,1.17)*(1-ramp(trauma,4.8,6.14))*(.64+.36*sin(time*4.2)):0;
-      Object.assign(reaction,{flinch,buckle,twist,fall,land,side:handed,plead,work,pull});
+      const pull=wounded&&!work?.prone?ramp(trauma,.78,1.17)*(1-ramp(trauma,4.8,6.14))*(.64+.36*sin(time*4.2)):0;
+      Object.assign(reaction,{flinch,buckle,twist,fall,land,side:handed,plead,work,pull,glance:who?.hailYaw||0});
       const strideAllowed=terrain&&who&&down===0&&trauma>.38&&bash<.01&&stun<.01;
       if(boots&&!strideAllowed)boots.clear();
       const feet=reaction.feet=boots&&strideAllowed?
@@ -440,7 +440,7 @@ function makeStoryActors(T,scene,glbData,config={}){
       body.rotation.y+=sign*(.17*draw-.12*thrust);
       if(imported){imported.pose(phase,run,kick,fall,pitch,kneel,cover,step,load,draw,thrust,stun,reaction);return}
       head.position.set(-.031,1.552+nod,.039);
-      head.rotation.set(.07-pitch*.55+(work?.gaze||0)+.052*fire+.17*fall+.36*load+.208*cover,(work?.yaw||0)+.031*sin(idle*.23),.065);
+      head.rotation.set(.07-pitch*.55+(work?.gaze||0)+.052*fire+.17*fall+.36*load+.208*cover,(work?.yaw||0)+reaction.glance+.031*sin(idle*.23),.065);
       barrel.position.set(-.131,1.412+nod-.14*run-.21*fall,.069-.057*kick);
       barrel.rotation.set(-pitch+.25*run-.124*kick+.29*fall+nod,.031+.37*run+sign*.72*fall,.015*run);
       barrel.position.y-=.181*kneel+.129*cover;
@@ -459,7 +459,9 @@ function makeStoryActors(T,scene,glbData,config={}){
       right(phase,run,barrel,fall,kneel,cover,step,load,reaction);
     }
     pose();
-    return {root,pose,chest,drill,get footfall(){return reaction.feet?.contact},get hasSoles(){return !!boots},barrel:imported?.barrel||barrel,muzzle:imported?imported.muzzle:muzzleOf(barrel)};
+    return {root,pose,chest,drill,fallScale:pivot.scale.y,
+            localContact:q=>body.worldToLocal(q),worldContact:q=>body.localToWorld(q),
+            get footfall(){return reaction.feet?.contact},get hasSoles(){return !!boots},barrel:imported?.barrel||barrel,muzzle:imported?imported.muzzle:muzzleOf(barrel)};
   }
   // A seamless robe map in the original costume's coordinates, front at u=.5.
   function silk(sleeve){

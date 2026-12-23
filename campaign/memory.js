@@ -101,6 +101,9 @@ const GardenMemory=(()=>{
    neigh:'马嘶声里，他的靴底也响了一下。',
    watchBlock:'第三声梆子还没落下，他就往西边看了。',
    friend:'他正往倒下的那个人跟前去。',
+   hand:'他半跪着，攥住了另一个人的手。',
+   received:'我往这人手里扔过一卷布。',
+   held:'我认得那只袖口。刚才是他，伸手接住了同伴。',
    ram:'他单膝跪着，枪还没装好。',
    load:'他那支枪还没装好。',
    smoke:'他那一枪的烟还没散。',
@@ -148,6 +151,8 @@ const GardenMemory=(()=>{
  function observe(e,close,ride,clock,p){
    // A seen gesture survives the alarm, even when the first shot
    // drives him away from the thing he was carrying.
+   if(e.buddy?.met&&e.buddy.clasp>.94)return 'hand';
+   if(e.buddy?.phase==='go')return 'friend';
    if(e.remembered)return e.remembered;
    if(close)return 'stock';
    if(e.bash)return 'thrust';
@@ -203,8 +208,45 @@ const GardenMemory=(()=>{
    const quote=row?.length===3?'「'+GardenPlunder.words[row[1]][row[2]]+'」':'';
    return name+'，'+coat+'。'+seen+quote+(code&1?'倒下时还有气。':'')
  }
+ // Keep both observations. The earlier detail or the words overheard
+ // are still his even after another soldier reaches his side.
+ function joined(kit,f,e,cloth=false){
+   const index=kit.fallen.lastIndexOf(f.number+1);
+   if(index<0)return;
+   const row=cloth?[index,e.number,1]:[index,e.number];
+   if(kit.reached?.some(a=>a[0]===index)){
+      if(cloth)kit.reached=kit.reached.map(a=>a[0]===index?row:a);
+      return
+   }
+   kit.reached=[...(kit.reached||[]),row]
+ }
+ function validPairs(kit){
+   if(!Object.hasOwn(kit,'reached'))return true;
+   if(!Array.isArray(kit.reached)||kit.reached.length>kit.fallen.length)return false;
+   let last=-1;
+   for(const row of kit.reached){
+      if(!Array.isArray(row)||row.length!==2&&!(row.length===3&&row[2]===1))return false;
+      const [i,n]=row,first=kit.fallen[i];
+      if(!Number.isInteger(i)||i<=last||!(first&1)||!Number.isSafeInteger(n)||n<0||n>=211*256||
+         (n&1)||n+1===first||(n&15)>10||(first>>4)!==(n>>4))return false;
+      last=i
+   }
+   return true
+ }
+ function account(kit,events,i){
+   const n=kit.fallen[i],line=gravestone(n,events,kit.witness?.[i]);
+   const companion=kit.reached?.find(q=>q[0]===i);
+   if(!companion)return line;
+   const sleeve=((companion[1]>>1)&7)%3===1?'蓝':'红';
+   return line+'一只'+sleeve+'袖子伸过来，攥住了他的手。'+
+     (companion[2]?'我扔过去的那卷布，他接住了。':'')
+ }
+ // He cannot write a man's death from the sight of a raised hand.
+ function heading(kit){
+   return kit?.fallen?.some(n=>n&1)?'倒下的人':'亡者录'
+ }
  function names(kit,events){
-   return kit.fallen.map((n,i)=>gravestone(n,events,kit.witness?.[i]))
+   return kit.fallen.map((_,i)=>account(kit,events,i))
  }
  // On returning to chapter one, use what the player actually knows.
  // The original manuscript remains available separately after the chapter.
@@ -259,6 +301,12 @@ const GardenMemory=(()=>{
  }
  function echo(kit){
    const rows=[];
+   const given=kit.reached?.find(row=>row[2]);
+   if(given){
+     const down=kit.fallen.some((n,i)=>i>given[0]&&(n&~1)===given[1]);
+     rows.push(['一卷布',down?'接住布的那个人，后来也让我写进了这本簿子。':
+       '「接着！」顺子到这会儿才想，他听得懂这两个字么？'])
+   }else if(kit.reached?.length)rows.push(['手背','人脸没看清。记得两只手，合在一处，轻轻晃了晃。']);
    if(kit.disarmed?.length){
      const broken=kit.fallen.some(n=>(n&~1)===kit.disarmed[0]);
      rows.push(['掌心',broken?'他把枪放下了。我那一枪却没收住。':'那人举着两只空手。我也把手张开看了看。'])
@@ -302,12 +350,13 @@ const GardenMemory=(()=>{
    const relics=GARDEN_RELICS.filter(row=>row[0]===i+1).map(row=>row[1]);
    let footnote='这一页，没添新行。';
    if(people.length){
-     const line=gravestone(people[0],events,kit.witness?.[kit.fallen.indexOf(people[0])]);
+     const offered=kit.reached?.find(row=>row[2]&&events[kit.fallen[row[0]]>>8]?.arc===i);
+     const line=account(kit,events,offered?.[0]??kit.fallen.indexOf(people[0]));
      footnote=line+(people.length>1?'　这一页还有'+(people.length-1)+'人。':'')
    }
    const met=GardenEncounters.leaves(kit.roadBook).filter(m=>events.find(e=>e.id===m.id)?.arc===i);
    if(i===0&&groom(kit))met.unshift(groom(kit));
    return {carried,traceText,footnote,relics,met,count:people.length,wounded:witnesses.length}
  }
- return {recalled,record,validWitness,names,gravestone,trace,passage,echo,leaf,groom,bridgeBrief}
+ return {recalled,record,validWitness,joined,validPairs,heading,names,gravestone,trace,passage,echo,leaf,groom,bridgeBrief}
 })();

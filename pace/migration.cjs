@@ -60,6 +60,9 @@ module.exports=async function imports(story,api){
  for(const witness of [[['stare','stare',3]],[],[['a']],{x:1}]){
    assert.equal(await select({...record,slot:{...profile,pack:{...pack,witness}}}),false)
  }
+ for(const reached of [false,[[0,profile.pack.fallen[0]]],[[0,4]],[[1,8]]]){
+   assert.equal(await select({...record,slot:{...profile,pack:{...pack,reached}}}),false)
+ }
  for(const roadBook of ['not-a-page!','qlp-','-----------x',null]){
    assert.equal(await select({...record,slot:{...profile,pack:{...pack,roadBook}}}),false)
  }
@@ -144,6 +147,24 @@ module.exports=async function imports(story,api){
  const bridge=events.findIndex(t=>t.id===4);
  assert(!await select(file({from:0,helped:false},bridge)));
  assert.deepEqual(saved(),kept);
+ // The bandage costs one cloth at launch. A later chapter must
+ // carry forward exactly the same witness, helper, and cloth count.
+ const number=pack.fallen[0],helper=number+4;
+ for(const wrong of [[[0,helper,0]],[[0,helper,2]],[[0,helper,1,1]],[[0,helper],[0,helper,1]],
+     [[0,number,1]],[[0,helper+16]],[[0,helper+1]],[[0,number+12]],[[0,helper+.5]]]){
+   assert(!await select(file(undefined,current.index,{fallen:[number+1],reached:wrong})),JSON.stringify(wrong))
+ }
+ assert.deepEqual(saved(),kept);
+ for(const reached of [[[0,helper]],[[0,helper,1]]]){
+   const offer=file(undefined,current.index,{fallen:[number+1],reached});
+   assert(await select(offer));op('ApplySave');act.continue();act.next();
+   for(const r of [story.status().kit,saved().slot.pack]){
+      assert.deepEqual(r.reached,reached);assert.equal(r.cloth,1);
+      assert.deepEqual(r.fallen,[number+1]);assert.deepEqual(r.witness,profile.pack.witness)
+   }
+   act.press('Escape',true);act.press('Escape',false);act.quit()
+ }
+ console.log('握手或抛布后换章，地上的人、来人、余布和原有见闻都随档保存');
  for(const a of [undefined,{from:2,helped:false},{from:504,helped:false},
    {from:0,helped:true,method:'hand'},{from:1,helped:true,method:'shot'}]){
    const ink=a?.helped?'P0E1H2':undefined;

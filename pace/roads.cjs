@@ -2,7 +2,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const read=name=>fs.readFileSync(__dirname+'/../campaign/'+name+'.js','utf8');
 const {GardenDay:day,GardenRoad:road,GardenBridle:care,GARDEN_TRACKS:tracks,gardenRecord,validGardenRecord}=
- vm.runInNewContext(['roads','bridle','checkpoints'].map(read).join('\n')+
+ vm.runInNewContext(['roads','bridle','memory','checkpoints'].map(read).join('\n')+
  '\n;({GardenDay,GardenRoad,GardenBridle,GARDEN_TRACKS,gardenRecord,validGardenRecord})');
 const journey=require('./route.cjs').journey(),{events,route,spans,meters,survey,traveled}=journey;
 const stages=events.flatMap(e=>e.entry?[e.entry,e]:[e]);

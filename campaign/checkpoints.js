@@ -19,6 +19,7 @@ function validGardenRecord(r){
   if(!Number.isInteger(r.recall)||r.recall<0||r.recall>0xffffff)return false;
   if(typeof r.moments!=='string'||!/^[-123]{24}$/.test(r.moments)||![0,1,2].includes(r.tooth))return false;
   if(!Array.isArray(r.fallen)||r.fallen.length>250||r.fallen.some(v=>!Number.isSafeInteger(v)||v<0||v>=211*256))return false;
+  if(!GardenMemory.validPairs(r))return false;
   if(!Object.hasOwn(r,'witness'))r={...r,witness:r.fallen.map(()=>null)};
   if(!Array.isArray(r.witness)||r.witness.length!==r.fallen.length||
      r.witness.some(v=>!GardenMemory.validWitness(v)))return false;
@@ -102,7 +103,7 @@ function validGardenRecord(r){
   if(show&&(typeof r.theatre!=='string'||!/^(ride|(skiff|fly)(\/ride)?)(\/silk)?$/.test(r.theatre)))return false;
   const dial=Object.hasOwn(r,'dial');
   if(dial&&(typeof r.dial!=='string'||!/^(luo|cheng)(\/(word|hand|shot)(\/kept)?)?$/.test(r.dial)))return false;
-  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(show)+Number(answered)+Number(hasParcel)+Number(album)+Number(wick)+Number(shoe);
+  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(show)+Number(answered)+Number(hasParcel)+Number(album)+Number(wick)+Number(shoe)+Number(Object.hasOwn(r,'reached'));
 }
 // The same offline file may be open in two windows. Compare against
 // the exact bytes this page last read or wrote before replacing a slot.
