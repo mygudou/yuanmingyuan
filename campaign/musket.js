@@ -1,6 +1,33 @@
 // Rules use simulation seconds. Only the last step spends a round, so a
 // parry, a change of weapon or a checkpoint cannot duplicate ammunition.
 const GardenMusket=Object.freeze({
+ // The shoulder camera is above and behind the hand. A dot over wood
+ // or masonry must converge there, just as a dot on a coat already does.
+ // Do not use a wall behind the muzzle as a destination for the ball.
+ surface(origin,tip,dir,end,trace){
+   const at=trace(origin,end,82);
+   if(at>=82-.045)return false;
+   const ahead=(tip.x-origin.x)*dir.x+(tip.y-origin.y)*dir.y+(tip.z-origin.z)*dir.z;
+   if(at<ahead+.022)return false;
+   end.copy(origin).addScaledVector(dir,at);
+   return true
+ },
+ shotPath(camera,eye,tip,dir,mark,trace){
+   // Only the hand and barrel can actually fire. An obstruction at
+   // either end wins even if the player can see around the corner.
+   const neck=trace(eye,tip);
+   if(neck<eye.distanceTo(tip)-.018){
+     const to=tip.clone().sub(eye).setLength(neck).add(eye);
+     return {from:eye,aim:to,blocked:true}
+   }
+   const aim=mark?mark.clone():camera.clone().addScaledVector(dir,82);
+   let blocked=!mark&&this.surface(camera,tip,dir,aim,trace);
+   const reach=trace(tip,aim);
+   if(reach<aim.distanceTo(tip)-.045){
+     aim.sub(tip).setLength(reach).add(tip);blocked=true
+   }
+   return {from:tip,aim,blocked}
+ },
  // The reservoir uses real seconds. A held button can spend one breath,
  // never refill it. Releasing the sights or reloading restores it.
  concentration(){

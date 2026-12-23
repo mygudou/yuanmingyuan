@@ -25,6 +25,7 @@ module.exports=function display(engine,{document}){
  assert.equal(palace.details,hall.children[0].userData.hall);
  palace.update(cam);
  console.log('预备建筑不替换当前场景，转入西夹道和焚园复用实物');
+ if(!low)require('./porch.cjs')(engine);
  const menu=document.createElement('div');a.options(menu);
  function option(el){return el.dataset.rule==='vis'?el:el.children.map(option).find(Boolean)}
  const quality=option(menu);

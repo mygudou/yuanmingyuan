@@ -76,6 +76,8 @@ for(const m of ['spatial','stereo','mono']){
  }
  const descending=params.slice(beforeWhistle).filter(([k,v])=>v>1350&&v<1780);
  assert(descending.length>=6,'长哨由高到低');
+ const chips=started;
+ sound.play('splinter',-.16,{distance:8.4});assert.equal(started-chips,1);
  const boards=started;
  sound.play('slats',-.46,{distance:19});assert.equal(started-boards,1);
  const coast=started;

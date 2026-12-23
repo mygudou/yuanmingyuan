@@ -50,7 +50,8 @@ function createCampaign(T,engine,modelBytes,map){
  let leg=0,queued=-1,braced=0,impactOffset=0,aimPoint=null,stance=0,shotCount=0,shotHits=0,cleanShots=0;
  const field=makeFieldKit(T,props,nav,personFactory,options);
  const surfaces=new Map(),houseNight=makeWatchhouse(T,layer,null,cam,surfaces);
- const streets=makeStreets(T,layer,nav,path);
+ const veranda=eastVeranda();
+ const streets=makeStreets(T,layer,nav,path,veranda);
  const gunRest=makeGardenRest(T,shotReach);
  let risingShot=false,stockRequest=-1;
  let finishingPress=null,wrapAfter=-1;
@@ -71,7 +72,7 @@ function createCampaign(T,engine,modelBytes,map){
  });
  const bundles=GardenParcel.create(T,layer,nav);
  const theatre=GardenShadowPlay.create(T,layer,nav,streets,field,ear,horse,theatre=>margin({theatre}));
- const paddock=makeEastPaddock(T,layer,nav,streets,personFactory,sound);
+ const paddock=makeEastPaddock(T,layer,nav,streets,personFactory,sound,veranda);
  const guide=makeGardenTrail(nav,streets,path,engine.plan),panShot=makeGardenCrossing(T,journey,cam,nav,scene);
  const passage=makePassage({T,props,nav,path,streets,cam,sound,options,personFactory},journey);
  let hoofAt=-1;
@@ -1295,9 +1296,19 @@ function createCampaign(T,engine,modelBytes,map){
      if(hint)return hint
    }
    if(paddock.pin&&!threat){
-     if(target===paddock.pin&&ads>.22)return mobile?'瞄准红布　·　点「射击」打落闸销':'左键打落红布下的闸销';
-     if(paddock.near)return mobile?'点「拔销」解开驮马':'E 拔销　·　也能开枪打断';
-     if(paddock.pin.dist<20)return '走近拔销　·　或瞄准红布开枪'
+     const pin=paddock.pin;
+     if(target===pin&&ads>.22&&!boreObstructed&&!triggerBlocked())
+        return mobile?'点「射击」打落闸销':'左键打落红布下的闸销';
+     if(paddock.near)return mobile?'点「拔销」解开驮马':
+        !reload&&clip[weapon]&&pin.dist>1.4?'E 拔销　·　也能瞄红布':'E 拔销　·　解开驮马';
+     if(pin.dist<20){
+        if(ads>.42&&abs(norm(bearing(pin.x-p.x,pin.z-p.z)-yaw))<.65){
+          const lane=pinOpening(pin);
+          if(lane)return lane
+        }
+        if(!clip[weapon]||reload)return '走近红布　·　可以徒手拔销';
+        if(!ads)return '走近拔销　·　或瞄准红布开枪'
+     }
    }
    if(!saddleDrop&&!saddleLine.active&&canAnswerWhistle()&&!guide.mark&&!guide.goal&&paddock.prompt&&clock>horseHint&&!held('Aim')&&!held('Fire'))
      return mobile?'西行撞钟　·　也能点「回哨」找田叔':'西行撞钟　·　或按 U 回哨找田叔';
@@ -2321,7 +2332,7 @@ function createCampaign(T,engine,modelBytes,map){
      interrupt('拔销')
    }
    if(!paddock.release(shot?'shot':'hand'))return;
-   if(shot){shotHits++;confirm=1;storyUI.objectHit('闸销',clock);vfx.impact(aimPoint,.34)}
+   if(shot){shotHits++;confirm=1;storyUI.objectHit('击落闸销',clock);vfx.impact(aimPoint,.34)}
    guide.select(null);roadWind.hide();takeReins();
    target=lock=null;pack.firstRide={...pack.firstRide,helped:true,method:shot?'shot':'hand'};
    retryStats={...retryStats,pack:carry(),ride,weapon,elapsed,chapterTime};save();
@@ -3624,6 +3635,34 @@ function wardrobe(king,rider){
    const lift=ads*ads*(3-2*ads);
    return out.set(frontSight.x+.15*(1-lift),frontSight.y-.12+.22*lift,.5).unproject(cam).sub(cam.position).setLength(.64).add(cam.position)
  }
+ // A rider can see the paddock through a colonnade but lose the
+ // actual ring behind a pillar. Check the shot, not a movement ray.
+ // Suggest a side only if the player can get there and see the pin.
+ function pinOpening(pin){
+    const centre=pt(pin.x,pin.y,pin.z),from=pt(p.x,eye(),p.z);
+    if(vfx.blocked(from,centre))return '烟里看不清红布';
+    if(clearShot(from,centre)&&clearShot(cam.position,centre)&&!boreObstructed)return '';
+    const sideX=cos(yaw),sideZ=sin(yaw),height=from.y-p.y;
+    for(const gap of [.76,1.44,2.28])for(const k of [1,-1]){
+       const x=p.x+sideX*gap*k,z=p.z+sideZ*gap*k;
+       if(!nav.line(p.x,p.z,x,z,.42,p.y)||!streets.free(x,z,.41)||!veranda.path(p,x,z))continue;
+       const y=nav.floor(x,z,p.y);
+       if(!Number.isFinite(y)||abs(y-p.y)>.44)continue;
+       from.set(x,y+height,z);
+       if(!vfx.blocked(from,centre)&&clearShot(from,centre))return k>0?'红布被挡　·　往右挪':'红布被挡　·　往左挪'
+    }
+    return '红布被挡　·　绕到木桩前'
+ }
+ // The moving gun already points at a soldier or a red knot. Give
+ // nearby timber the same pose. Only test the small set of props here,
+ // reserving the full garden cast (including terrain) for the shot.
+ function sightMark(){
+   if(target&&aimPoint)return aimPoint;
+   const dir=wallEnd.set(frontSight.x,.1+frontSight.y,.5).unproject(cam).sub(cam.position).normalize();
+   const end=wallFrom.copy(cam.position).addScaledVector(dir,82);
+   GardenMusket.surface(cam.position,gun.root.position,dir,end,streets.reach);
+   return end
+ }
  function muzzleCovered(){
    if(ads<.5||!clip[weapon]||reload||bash||leap.air||pickup||arrived||handsFull()||gunRest.waiting)return false;
    if(fps&&!gunRest.active&&!target){
@@ -3837,10 +3876,11 @@ function wardrobe(king,rider){
     // down that segment. This never starts movement or changes its direction.
     const follows=fwd>0&&!right&&abs(norm(heading-bearing(x-p.x,z-p.z)))<.012&&d>.001;
     const wanted=follows&&!evade?min(stride,d/dt):stride,a=p.x,b=p.z;
-    const actual=roadWind.checkStride(clock,dt,p,heading,wanted,fwd>0,
+    const desired=roadWind.checkStride(clock,dt,p,heading,wanted,fwd>0,
        right||fwd<0||sprint||activeCombat||rounds.length||evade||looseRein||leap.active||!!reload||guarding());
+    const actual=paddock.settle(p,heading,desired,dt,ride,clock);
     const move=(x,z)=>{
-      if(!roadFree(x,z,p.y,ride,ride?shield>0:crouch,guarding())||!nav.clear(x,z,p.y,.4)||!streets.free(x,z,.38)||(lastStand&&z<houseNight.Z-2.26))return false;
+      if(!roadFree(x,z,p.y,ride,ride?shield>0:crouch,guarding())||!nav.clear(x,z,p.y,.4)||!streets.free(x,z,.38,p)||(lastStand&&z<houseNight.Z-2.26))return false;
       p.x=x;p.z=z;p.y=nav.floor(x,z,p.y);return true
     };
     const length=actual*dt,n=max(1,Math.ceil(length/.105));
@@ -3858,7 +3898,7 @@ function wardrobe(king,rider){
     const advance=((p.x-a)*sin(heading)-(p.z-b)*cos(heading))/dt;
     const stuck=fwd>0&&!right&&advance<.16*velocity&&v<.47*velocity&&
       !streets.free(p.x+.14*sin(heading),p.z-.14*cos(heading),.38);
-    if(velocity>.28&&(v<.11||stuck)&&!roadWind.turningPoint&&!crossingWatch.waitingForSpace)navBlock+=dt;else navBlock=0;
+    if(velocity>.28&&!paddock.braking&&(v<.11||stuck)&&!roadWind.turningPoint&&!crossingWatch.waitingForSpace)navBlock+=dt;else navBlock=0;
     // A blocked path is replanned. Only T deliberately returns to the last marker.
  }
  // The garden ray cast reserves 30 cm of camera clearance. A ball stops at
@@ -3876,6 +3916,7 @@ function wardrobe(king,rider){
     const len=a.distanceTo(b);
     if(len<.04)return len;
     let range=min(len,nav.cameraReach(a,b)+.30,streets.reach(a,b,len));
+    range=veranda.reach(a,b,range,len);
     range=gardenReach(a,b,range,len);
     const n=Math.ceil(range/.53);
     for(let i=1;i<=n;i++){
@@ -5011,17 +5052,9 @@ function wardrobe(king,rider){
     onPress=null;parry=perfect=0;
     flash=1;
     const dir=pt(frontSight.x,.1+frontSight.y,.5).unproject(cam).sub(cam.position).normalize();
-    const from=shotOrigin(pt());
-    const aim=target?aimPoint.clone():cam.position.clone().addScaledVector(dir,82);
-    const eyePoint=pt(p.x,eye(),p.z),neck=shotReach(eyePoint,from);
-    let blocked=neck<eyePoint.distanceTo(from)-.018;
-    if(blocked){
-      aim.subVectors(from,eyePoint).setLength(neck).add(eyePoint);
-      from.copy(eyePoint)
-    }else{
-      const reach=shotReach(from,aim);
-      if(reach<aim.distanceTo(from)-.045){aim.sub(from).setLength(reach).add(from);blocked=true}
-    }
+    const {from,aim,blocked}=GardenMusket.shotPath(cam.position,pt(p.x,eye(),p.z),
+      shotOrigin(pt()),dir,target?aimPoint:null,shotReach);
+    const timber=blocked&&paddock.woodAt(aim);
     if(blocked&&target&&target.object){target.masked=clock+1.15;lock=null}
     if(blocked&&target&&!target.object&&target.dist>4.2){
        // The first hit on a parapet gives away the position. The soldier
@@ -5073,14 +5106,17 @@ function wardrobe(king,rider){
          if(giver)say(keeper.attacked(),4.1)
        }
     }else if(blocked){
-       vfx?.impact(aim);sound.play('stone',0,{distance:from.distanceTo(aim)})
+       if(timber){
+          vfx?.impact(aim,.8,from);
+          sound.play('splinter',sin(bearing(aim.x-p.x,aim.z-p.z)-yaw),{distance:from.distanceTo(aim)})
+       }else{vfx?.impact(aim);sound.play('stone',0,{distance:from.distanceTo(aim)})}
     }
     if(!confirm){
        if(!range.active)passingBall(from,aim);
        const nearWall=blocked&&from.distanceTo(aim)<3;
        const wall=blocked&&aim.y>nav.floor(aim.x,aim.z,aim.y)+.16;
-       let label=nearWall?'枪口被挡':wall?'打中掩体':'未命中';
-       if(missed&&!nearWall&&options.difficulty!==2&&(!blocked||cam.position.distanceTo(aim)>missed.along-.42||missed.label==='偏低')){
+       let label=timber?'打中'+timber:nearWall?'枪口被挡':wall?'打中掩体':'未命中';
+       if(!timber&&missed&&!nearWall&&options.difficulty!==2&&(!blocked||cam.position.distanceTo(aim)>missed.along-.42||missed.label==='偏低')){
          const e=missed.e,body=pt(e.x,chest(e),e.z);
          if(e.unit.root.visible&&clearShot(cam.position,body)&&!vfx.blocked(cam.position,body))label='未中 · '+missed.label
        }
@@ -5183,14 +5219,14 @@ function wardrobe(king,rider){
       const cheek=eye()-.055+.068*ads-.002*setHigh,across=.195-.074*weight+.047*setHigh;
       gun.root.position.set(stand.x+side*across,shoulder+(cheek-shoulder)*weight,stand.z+front*across);
       if(!ride&&(frontSight.x||frontSight.y)&&gun.root.visible){
-        const mark=target&&aimPoint?aimPoint:wallEnd.set(frontSight.x,.1+frontSight.y,.5).unproject(cam).sub(cam.position).setLength(82).add(cam.position);
+        const mark=sightMark();
         const o=gun.root.position,dx=mark.x-o.x,dz=mark.z-o.z;
         gunPitch=atan2(mark.y-o.y,max(.1,hypot(dx,dz)));
         gun.root.rotation.y=PI-bearing(dx,dz)
       }else if(weight>0){
         // The visible gun and the outgoing round share a muzzle. Raise
         // the butt with the cheek before lining up over the timber.
-        const mark=target&&aimPoint?aimPoint:wallEnd.set(frontSight.x,.1+frontSight.y,.5).unproject(cam).sub(cam.position).setLength(82).add(cam.position);
+        const mark=sightMark();
         const o=gun.root.position,dx=mark.x-o.x,dz=mark.z-o.z;
         gunPitch+=weight*(atan2(mark.y-o.y,max(.1,hypot(dx,dz)))-gunPitch);
         gun.root.rotation.y-=weight*clamp(norm(bearing(dx,dz)-yaw),-.33,.33)
@@ -5200,8 +5236,7 @@ function wardrobe(king,rider){
       // horse's flank while the ball went out towards the tail.
       const raising=ride&&!reload&&!bash&&!bandage&&!handsFull()&&!pickup&&!stool?
         (held('Fire')||queued>=clock||clock-firedAt<.26?1:min(1,ads*1.35)):0;
-      const mark=raising?(target&&aimPoint?aimPoint:
-        wallEnd.set(frontSight.x,.1+frontSight.y,.5).unproject(cam).sub(cam.position).setLength(82).add(cam.position)):null;
+      const mark=raising?sightMark():null;
       const aimSeat=seatTurn(mark?norm(bearing(mark.x-stand.x,mark.z-stand.z)-p.dir):0,dt,raising,taken);
       if(aimSeat){
         const o=gun.root.position,a=aimSeat.right,b=aimSeat.back;

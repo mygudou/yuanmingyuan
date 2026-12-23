@@ -1,6 +1,6 @@
 // 清末巷战。局部 +Z 朝向来路，X 轴沿掩体。正面矮箱可作依托，另一边是高木障。
 // 伏兵走到矮箱后开火，转身走回木障后装填。绕行时先离开这个岗。
-function makeStreets(T,layer,nav,path){
+function makeStreets(T,layer,nav,path,veranda){
   const {abs,min,max,hypot,sin,cos,atan2}=Math;
   const unit=t=>max(0,min(t,1)),smooth=t=>(t=unit(t),t*t*(3-2*t));
   const root=new T.Group(),obstacles=[],frames=[];
@@ -32,7 +32,10 @@ function makeStreets(T,layer,nav,path){
     const dx=max(0,abs(i*o.c-j*o.s)-o.w),dz=max(0,abs(i*o.s+j*o.c)-o.d);
     return dx*dx+dz*dz<r*r;
   }
-  function free(x,z,r=.34){
+  function free(x,z,r=.34,from=null){
+    // The hand-held map, the reins and ordinary steps must see the
+    // same edge. A saved position can walk back out of a column.
+    if(veranda&&!veranda.step(from,x,z,r))return false;
     for(const o of obstacles)if(inside(x,z,r,o))return false;
     return true;
   }

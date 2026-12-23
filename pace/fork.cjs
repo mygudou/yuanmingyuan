@@ -2,7 +2,8 @@
 // An actual walk and ride. The controller only reads the indicated route
 // and visible positions, then sends keyboard/mouse or touch events.
 const assert=require('node:assert/strict');
-module.exports=function exercise({story,cam,inputDevice,scene},{document,innerWidth,innerHeight},departure=''){
+module.exports=function exercise({story,cam,inputDevice,scene,Group,Vector3},{document,innerWidth,innerHeight},departure=''){
+ if(!departure||departure==='close')require('./impact.cjs')({Group,Vector3});
  const state=()=>story.status(),find=id=>document.getElementById(id);
  const touch=!!process.env.TOUCH,dt=Number(process.env.DT||.04);
  const pad=touch&&require('./handset.cjs')(find,innerWidth,innerHeight,story);
@@ -51,7 +52,74 @@ module.exports=function exercise({story,cam,inputDevice,scene},{document,innerWi
    }
    reset();assert(done(q),'no arrival');return play(.28)
  };
- const aimPin=()=>{
+ // Come down the side of the east room, not just down the
+ // recommended centre line. The first sliver of grass is out of reach.
+ function behindPillar(){
+   const d=(x,z)=>q=>Math.hypot(q.p.x-x,q.p.z-z);
+   function aim(){
+     for(let i=0;i<20;i++){
+       const q=state(),t=Math.atan2(780.67-q.p.x,q.p.z-1182.15)-q.yaw;
+       const h=Math.atan2(Math.sin(t),Math.cos(t));
+       if(Math.abs(h)<.007)break;
+       look(Math.max(-94,Math.min(94,h/.00255)),0);step()
+     }
+     press('Aim',true);play(.71);
+     for(let j=0;j<22;j++){
+       const q=state(),v=cam.position.clone().set(...q.paddock.pin).project(cam);
+       const k=Math.tan(cam.fov*Math.PI/360),scale=1-q.ads*.63;
+       look(Math.atan(v.x*k*cam.aspect)/(.00255*scale),(Math.atan(.1*k)-Math.atan(v.y*k))/(.00226*scale));
+       step()
+     }
+     return find('stPrompt').textContent
+   }
+   walk(s=>d(780.67,1182.15)(s)<14);
+   walk(s=>d(769.87,1180.82)(s)<.19,[769.87,1180.82]);
+   walk(s=>d(769.87,1179.59)(s)<.19,[769.87,1179.59]);
+   const start=aim();
+   const q=state();
+   assert(!q.target&&q.ads>.91&&q.shotCount===0,JSON.stringify([q.p,q.yaw,q.ads,start]));
+   assert.match(start,/红布被挡.*往右挪/,'廊角 '+start+JSON.stringify(q.p));
+   press('Aim',false);play(.55);
+   const x=q.p.x+1.54*Math.cos(q.yaw),z=q.p.z+1.54*Math.sin(q.yaw);
+   walk(s=>d(x,z)(s)<.24,[x,z]);
+   const clear=aim();
+   const s=state();
+   assert(s.target&&s.shotCount===0&&s.firstRide&&!s.firstRide.helped,
+      '沿提示绕柱 '+clear+JSON.stringify(s.p));
+   assert.match(clear,/打落.*闸销/);
+   console.log('廊角',touch?'触屏':'键鼠',start,'→',d(q.p.x,q.p.z)(s).toFixed(2),'米',clear);
+   press('Aim',false);play(.55);
+   // Return to the centre of the path without holding the reins for the game.
+   walk(s=>d(771.6,1182.15)(s)<.36,[771.6,1182.15])
+ }
+ function stopAtPost(){
+   // Keep the original input held after the horse reaches the red pin.
+   // Let go only after the view has settled, and do not recenter it.
+   walk(s=>Math.hypot(s.p.x-780.67,s.p.z-1182.15)<9);
+   const face=()=>{
+     const q=state(),t=Math.atan2(781-q.p.x,q.p.z-1182.15)-q.yaw;
+     const a=Math.atan2(Math.sin(t),Math.cos(t));
+     look(Math.max(-120,Math.min(120,a/.00255)),0)
+   };
+   play(.53);assert(state().paddock.signal>.35,'田叔腾出一只手指路');
+   for(let j=0;j<7;j++){face();step()}
+   press('KeyW',true);if(!pad)press('ShiftLeft',true);
+   const d=q=>Math.hypot(q.p.x-781,q.p.z-1182.15);
+   const first=play(5,q=>q.paddock.braking);
+   assert(first.paddock.braking&&first.paddock.near,'正对马桩收步 '+JSON.stringify(first.p));
+   const stop=play(1.4);
+   assert(stop.paddock.near&&stop.ride);
+   assert(d(stop)>1.65&&d(stop)<2.3,'桩前停稳');
+   assert(Math.abs(stop.yaw-first.yaw)<.001);
+   assert(Math.abs(d(stop)-d(first))<.03&&stop.navBlock<.2);
+   assert.match(find('stPrompt').textContent,/拔销/);
+   assert(stop.paddock.signal<.08);
+   reset();play(.32);
+   const still=state();
+   assert.equal(still.shotCount,0);
+   console.log('马桩',touch?'触屏':'键鼠','停了',d(stop).toFixed(3),'米，视角不变，可以徒手或开枪')
+ }
+ const aimPin=(close=false)=>{
    press('Aim',true);play(.63);
    for(let i=0;i<20;i++){
      const s=state(),o=cam.position.clone().set(...s.paddock.pin).project(cam);
@@ -60,7 +128,18 @@ module.exports=function exercise({story,cam,inputDevice,scene},{document,innerWi
      const q=step();if(q.target&&i>=6)break
    }
    assert(state().target,'red pin not sighted');
-   tap('Fire');play(.14);press('Aim',false);play(1.17)
+   tap('Fire');play(.14);press('Aim',false);
+   if(close){
+     const hit=state();
+     assert.equal(hit.shotHits,1,'骑马贴近准星仍对着红布');
+     assert.equal(find('stCallout').textContent,'击落闸销');
+     // The very first shot slows the simulation. Observe the actual
+     // raise within 0.2 seconds of scene time on either side of a step.
+     const q=play(.54,x=>x.paddock.flinch>.73);
+     assert(q.paddock.flinch>.73&&q.elapsed-hit.elapsed<.2,
+       '枪响后田叔抬手掩面 '+JSON.stringify(q.paddock))
+   }
+   play(1.17)
  };
  const resume=()=>{
    reset();story.actions.quit();story.actions.continue();
@@ -68,7 +147,7 @@ module.exports=function exercise({story,cam,inputDevice,scene},{document,innerWi
    assert.doesNotMatch(find('stOrderText').textContent,/先去东石桥/);
    story.actions.next();return play(1.1)
  };
- function ride(choice){
+ function ride(choice,close=false){
    const beginning=start();
    if(!pad){
      // Turning on an unlocked mouse must be possible without taking a step.
@@ -106,19 +185,49 @@ module.exports=function exercise({story,cam,inputDevice,scene},{document,innerWi
    if(choice==='west'){
      tap('KeyU');play(.55);assert(!state().fork&&!state().firstRide.helped)
    }else{
-     if(choice==='hand'){
+     if(close){
+       behindPillar();
+       stopAtPost();
+       if(!pad){tap('KeyV');play(.51);assert(!state().fps)}
+     }
+     else if(choice==='hand'){
        press('KeyQ',true);play(.33);assert(state().auto);
        play(40,s=>s.paddock?.near);press('KeyQ',false);play(.25);
        assert(state().paddock.near&&!state().auto)
      }else walk(s=>Math.hypot(s.p.x-780.67,s.p.z-1182.15)<14);
      const before=state();assert(before.paddock.found);
      assert(scene.getObjectByName('挂着红布的闸销'));
-     if(choice==='shot')aimPin();else{assert(before.paddock.near);tap('KeyU');play(.36)}
+     if(choice==='shot')aimPin(close);else{assert(before.paddock.near);tap('KeyU');play(.36)}
      const after=state();assert(!after.fork&&after.firstRide.helped);
      assert.equal(after.paddock.freed,choice);assert.equal(after.firstRide.method,choice);
      assert.match(find('rideSub').lastChild.textContent,/回你两下/);
      assert.deepEqual([after.shotCount,after.shotHits],[+ (choice==='shot'),+ (choice==='shot')]);
      play(1.92);assert(state().paddock.horse[0]>before.paddock.horse[0]+3);
+     assert.equal(state().paddock.flinch,0);
+     if(close){
+       tap(pad?'SwapGun':'Digit2');play(.42);
+       assert.equal(state().weapon,'pistol');
+       press('Aim',true);play(.52);
+       const mark=cam.position.clone();
+       let error=1;
+       for(let j=0;j<34;j++){
+          const t=mark.set(780.82,1.82,1182.15).project(cam),q=state();
+          const k=Math.tan(cam.fov*Math.PI/360),scale=1-q.ads*.49;
+          const x=Math.atan(t.x*k*cam.aspect),y=Math.atan(.1*k)-Math.atan(t.y*k);
+          error=Math.hypot(x,y);
+          if(error<.007)break;
+          look(x/(.00255*scale),y/(.00226*scale));step()
+       }
+       assert(error<.037,'短铳对着木桩 '+error);
+       tap('Fire');step();
+       const q=state();
+       assert.equal(q.shotCount,2);assert.equal(q.shotHits,1);
+       assert.equal(find('stCallout').textContent,'打中木桩');
+       assert.deepEqual(q.firstRide,after.firstRide);
+       console.log(touch?'触屏':'键鼠','枪响掩面、闸销解绳、再射木桩，不重复计算');
+       if(!pad){tap('KeyV');play(.5);assert(state().fps)}
+       reset();return after.firstRide
+     }
      if(choice==='shot'){
        const again=resume();assert(again.firstRide.helped&&!again.paddock&&!again.fork);
        assert.equal(again.shotHits,1);assert.equal(again.ammo,0)
@@ -190,11 +299,13 @@ module.exports=function exercise({story,cam,inputDevice,scene},{document,innerWi
    assert.equal(!!again.paddock,id!==504);
    console.log(q.task,'转道 ·',Math.round(bridge.elapsed-q.elapsed)+'s 到桥头，保留线索',q.marks,'备弹',q.stock)
  }
+ if(departure==='close')return ride('shot',true);
  if(departure){
    assert(['hand','shot','west'].includes(departure));
    return ride(departure)
  }
  for(const choice of ['hand','shot','west'])ride(choice);
+ ride('shot',true);
  if(!pad)for(const id of [1,2,3,504])halfway(id);
  console.log(touch?'触屏':'键鼠','提前解缰、撤销辨路、手动拔销、马上打销、独自西行和读档通过')
 }

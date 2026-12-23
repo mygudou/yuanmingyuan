@@ -181,6 +181,7 @@ function makeBattleEffects(T,scene,nav,cam,sound,options={}){
  c.globalCompositeOperation='destination-in';c.fillStyle=border;c.fillRect(0,0,192,192);
  const texture=new T.CanvasTexture(canvas),smoke=makePowderCloud(T,group,nav,cam,texture,options.vis===0);
  const debris=[],rock=new T.DodecahedronGeometry(.026,0),timber=new T.BoxGeometry(.071,.014,.025),cloud=new T.SpriteMaterial({map:texture,depthWrite:false,transparent:true,color:0xc2b19b});
+ const woodMats=[0xb37743,0xd9a963,0x915026,0xe9c889].map(color=>new T.MeshLambertMaterial({color}));
  const rockMats=[0xae9074,0x886c55,0x83796d,0x645448].map(color=>new T.MeshLambertMaterial({color}));
  for(let i=0;i<36;i++){
    const m=i%5===0?new T.Sprite(cloud.clone()):new T.Mesh(i%2?rock:timber,rockMats[i%4]);
@@ -189,14 +190,24 @@ function makeBattleEffects(T,scene,nav,cam,sound,options={}){
  const bank=makeGardenSmoke(),origin=v();
  const shine=makeBarrelLight(T,group,cam,options);
  let angle=0,shock=0,az=0,where=0;
- function impact(hit,scale=1){
+ function impact(hit,scale=1,woodFrom=null){
    if(cam.position.distanceTo(hit)>56)return;
    for(let j=0;j<11;j++){
       const a=debris[where++%debris.length];a.m.visible=true;a.m.position.copy(hit);a.base=hit.y-1.8;
       a.life=(a.i%5?.53:.88)*(.7+random()*.4);
       const r=random()*2*PI,d=scale*(.8+random()*3.2);
       a.v.set(cos(r)*d,.65+random()*2.18,sin(r)*d);if(!(a.i%5))a.v.multiplyScalar(.17);
-      a.m.material.rotation=r
+      if(a.i%5){
+         // Reuse the same pool. Reassign both material and geometry so
+         // the following stone impact cannot inherit the wood fragments.
+         a.m.geometry=woodFrom?timber:a.i%2?rock:timber;
+         a.m.material=(woodFrom?woodMats:rockMats)[a.i%4];
+         if(woodFrom){
+            const dx=woodFrom.x-hit.x,dz=woodFrom.z-hit.z;
+            const k=1.24/max(.4,Math.hypot(dx,dz));
+            a.v.x+=dx*k;a.v.z+=dz*k
+         }
+      }else a.m.material.rotation=r
    }
  }
  function warn(bearing,hit){

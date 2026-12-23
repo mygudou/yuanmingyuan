@@ -1340,6 +1340,13 @@ function makeStorySound() {
               wood(.078,.28,1741,1714,.049);
             }
             break;
+          case 'splinter':
+            // Sharp splitting grain, followed by the dull thump of
+            // a solid wood post. No shower of ringing stone chips.
+            grain(0,.057,978,6074,.77);grain(.004,.14,168,1450,.5);
+            wood(.002,.184,311,182,.45);wood(.007,.127,673,583,.16);
+            for(let i=0;i<4;i++)grain(.039+i*.023,.023,1304,5156,.127/(i+1));
+            break;
           case 'stone':
             grain(0,.104,671,4691,.504);wood(.006,.19,2112,663,.052);
             grain(.018,.226,249,1100,.394);
@@ -1662,6 +1669,9 @@ function makeStorySound() {
         case 'hit':
           playBuffer(cue(info.down?'down':'hit'),t+.053+Math.min(.084,d*.0024),
             .982,x,k*(info.high?1.09:1),0,0,true);
+          break;
+        case 'splinter':
+          playBuffer(cue(name),t+Math.min(.17,.034+d*.0038),.87/(1+.039*d),x,k,8480/(1+.029*d));
           break;
         case 'stone':
           playBuffer(cue(name),t+Math.min(.171,.013+d*.0039),.77/(1+.039*d),x,k,6520/(1+.065*d));
