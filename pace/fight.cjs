@@ -84,6 +84,15 @@ module.exports=function fight({story,cam,inputDevice:keys,scene},{document,inner
  function shoot(short=false){
    const o=front().soldiers.find(x=>x.hp&&x.visible&&x.seen);
    assert(o,'no enemy in sight');
+   // The closest guard can be behind the player after crossing
+   // the screens. Turn at walking speed before looking down the sights.
+   for(let i=0;i<18;i++){
+     const e=front().soldiers.find(x=>x.id===o.id),s=state();
+     const a=Math.atan2(e.x-s.p.x,s.p.z-e.z)-s.yaw;
+     const angle=Math.atan2(Math.sin(a),Math.cos(a));
+     if(Math.abs(angle)<.48)break;
+     look(Math.max(-130,Math.min(130,angle/.00255)),0);step()
+   }
    const before=state();
    assert.equal(before.ammo,1);
    press('Aim',true);
@@ -110,6 +119,18 @@ module.exports=function fight({story,cam,inputDevice:keys,scene},{document,inner
    press('KeyW',true);
    for(let i=0;i<400&&state().mode==='play'&&!until();i++){
      const s=state(),angle=Math.atan2(d.x-s.p.x,s.p.z-d.z)-s.yaw;
+     if(s.navBlock>.6){
+       const hint=by('Prompt').textContent;
+       console.log('受阻',s.p.x,s.p.z,s.yaw,hint);
+       if(/跳跃/.test(hint)&&!s.elevated){tap('Space');step();continue}
+       if(/向右|向左/.test(hint)){
+         const side=hint.includes('右')?1:-1,key=side>0?'KeyD':'KeyA';
+         if(pad)pad.steer(side,0);else{press('KeyW',false);press(key,true)}
+         run(.51);
+         if(pad)pad.steer(0,-1);else{press(key,false);press('KeyW',true)}
+         continue
+       }
+     }
      look(Math.atan2(Math.sin(angle),Math.cos(angle))/.00255,0);step()
    }
    press('KeyW',false);assert.equal(state().mode,'play');
@@ -119,7 +140,11 @@ module.exports=function fight({story,cam,inputDevice:keys,scene},{document,inner
  assert(!front().drops[0].landed||front().withinReach===null);
  if(!pad)tap('Digit1');else assert(!by('Hand').children.some(b=>!b.hidden&&b.dataset.key==='Digit1'));
  run(.2);assert(!state().kit.improved);
- tap('Digit2');run(.52);shoot(true);run(.9);
+ tap('Digit2');run(.52);
+ // Let a guard finish the last step out of cover before raising
+ // the second gun. The first volley is still on its original timer.
+ run(.56,()=>front().soldiers.some(e=>e.hp&&e.visible&&e.seen));
+ shoot(true);run(.9);
  const first=front().drops[0];
  assert(first.landed);assert.equal(front().withinReach,null);
  const gun=scene.getObjectByName('遗落的线膛枪');

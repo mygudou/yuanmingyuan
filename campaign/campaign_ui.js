@@ -185,7 +185,7 @@ function makeStoryUI(actions, config = {}) {
         <div id="stAssist">
           <span id="stRouteKeys"><span id="stWalkKeys"><kbd id="stStepKey">WASD</kbd> <span id="stStepVerb">行走</span>　<kbd>空格</kbd> 跳跃　</span><span id="stHorseKey"><kbd>X</kbd> <span id="stHorseVerb">上马</span>　</span><kbd>V</kbd> 视角</span>
           <span id="stCombatKeys" hidden><kbd>F</kbd> 屏息　<kbd>R</kbd> 装填　<kbd>1 / 2</kbd> 换枪</span>
-          <span id="stBrawlKeys" hidden><kbd>右键</kbd> 格挡　<kbd>B</kbd> 枪托　<kbd>Z</kbd> 闪避</span>
+          <span id="stBrawlKeys" hidden><kbd>右键</kbd> 格挡　<kbd>B</kbd> <span id="stStockKey">枪托</span>　<kbd>Z</kbd> 闪避</span>
           　<kbd>Esc</kbd> 舆图
         </div>
         <div id="stAmmo">
@@ -876,6 +876,7 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
  #stPlay #stToast{top:30%}
 }
 #stTouch #stButt{right:calc(var(--r) + (var(--tap) + var(--gap)) * 2);bottom:calc(var(--base) + var(--padSize) + var(--gap));background:#823629da}
+#stTouch #stButt.counter{background:#ffe6a3;color:#2f2012;border-color:#faeef4}
 #stTouch #stButt.pressed{color:#13241e;background:var(--gold)}
 @media(max-height:520px) and (orientation:landscape) and (min-width:591px){
  #stTouch #stButt{right:calc(var(--r) + var(--padSize) + var(--gap))}
@@ -1145,6 +1146,24 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
 #storyUI.isRange #stAllies{color:#ffdd97}
 #storyUI.isRange #stResult{display:none}
 #storyUI.isRange #stTrack{color:#ffe8b0}
+#storyUI #stTrack.counter{
+ color:#fff1be;background:linear-gradient(90deg,transparent,#16221af2 15%,#17231def 85%,transparent);
+ padding:4px 20px 6px;letter-spacing:.06em;line-height:1.34
+}
+#storyUI #stPlay #stTrack.counter.riposte{top:65%}
+@media(orientation:portrait){
+ #storyUI.touch.sideline[data-scene="0"] #stPlay #stHand{
+   left:max(10px,env(safe-area-inset-left));top:38%;bottom:auto;
+   width:max-content;transform:none;flex-flow:column;gap:5px;
+ }
+ #storyUI.touch.sideline[data-scene="0"] #stHand button{min-height:43px;min-width:56px}
+ #storyUI.touch #stPlay #stTrack.counter.riposte{top:58%;padding:5px 21px 7px;font-size:14px}
+}
+#storyUI #stTrack.counter::after{
+ content:'';position:absolute;bottom:1px;left:12%;width:76%;height:2px;
+ transform-origin:left;transform:scaleX(var(--stockTime,1));
+ background:#ffdc85;box-shadow:0 0 4px #fd940966
+}
 @media(max-width:600px){#stCallout{letter-spacing:.035em;font-size:12px;max-width:37vw;white-space:normal}#stDrill svg{display:none}#stActions #stDrill{padding-inline:.56em}}
 #stLocal{width:clamp(100px,9vw,136px);height:auto;flex-shrink:0;filter:drop-shadow(0 2px 6px #07121188)}
 #stGuide.routeOn>svg,#stGuide:not(.routeOn) #stLocal,#stGuide:not(.routeOn) #stBearing{display:none!important}
@@ -1629,9 +1648,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     dataText('Prompt',promptText(text));
   }
   function touchText(text) {
-    if(innerHeight<520&&innerWidth>innerHeight){
-      if(text.startsWith('按住右键'))return '长按格挡 · 枪托反击';
-    }
+    if(text.startsWith('按住右键格挡'))return '长按「格挡」 · 等「反击」亮起';
     return text
       .replace(/按住 H 低头应对/g,'长按「低头」应对').replace(/C 低头收枪/g,'点「蹲伏」收枪')
       .replace(/J (?:向别处投瓷片|远掷瓷片|扔碎瓷)/g,'点「投瓷片」').replace(/N 让枣红嘶鸣/g,'点「马嘶」')
@@ -2017,11 +2034,11 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const touch=root.classList.contains('touch');
     const groups=touch ? [
       ['移动',[['行进','拖动左侧摇杆'],['转向','在右侧空白处滑动'],['老马识途','骑马在熟路长按松缰，松手停'],['越障','点按「跳跃」'],['唤马与骑乘','解缰后点唤马，靠近再点上马，骑乘中点下马'],['切换视角','点按右上角「视角」']]],
-      ['战斗',[['开火','点按「射击」'],['四步装填','点「装填」开始，再点中断'],['举枪瞄准','按住「瞄准」'],['屏息稳手','按住「屏息」'],['近身格挡','按住「格挡」'],['施放烟幕','点按「烟幕」'],['枪托近战','点按「枪托」'],['鸟枪与短铳','点按「换枪」'],['闪避与蹲伏','点按相应按键']]],
+      ['战斗',[['开火','点按「射击」'],['四步装填','点「装填」开始，再点中断'],['举枪瞄准','按住「瞄准」'],['屏息稳手','按住「屏息」'],['近身格挡','按住「格挡」'],['挡后回击','金线消失前点「反击」'],['施放烟幕','点按「烟幕」'],['枪托近战','点按「枪托」'],['鸟枪与短铳','点按「换枪」'],['闪避与蹲伏','点按相应按键']]],
       ['查探',[['拾物与问话','靠近即可'],['检查线索','面向物件或轻触提示'],['处理机关','按提示长按'],['查看舆图','点按暂停']]]
     ]:[
       ['移动',[['前后左右','W A S D'],['转身','移动鼠标或按 ← →，按住转得更快'],['加速','Shift'],['老马识途','骑马在熟路按住 Q，松手停'],['手动接管','W A S D'],['跳跃越障','空格'],['唤马与骑乘','解缰后按 X 唤马，靠近再按 X 上马，骑乘中按 X 下马'],['蹲伏与起身','C / Ctrl'],['闪避','Z']]],
-      ['战斗',[['射击','鼠标左键'],['举枪瞄准','按住右键'],['屏息稳手','按住 F'],['枪托近战','B / 鼠标中键'],['近身格挡','按住右键'],['鸟枪 / 短铳','1 / 2，骑马时也能换'],['备用枪','实心金点表示已经装好，空圈表示还要装填'],['四步装填','R 开始，再按中断'],['施放烟幕','G']]],
+      ['战斗',[['射击','鼠标左键'],['举枪瞄准','按住右键'],['屏息稳手','按住 F'],['枪托近战','B / 鼠标中键'],['近身格挡','按住右键'],['挡后回击','金线消失前按 B'],['鸟枪 / 短铳','1 / 2，骑马时也能换'],['备用枪','实心金点表示已经装好，空圈表示还要装填'],['四步装填','R 开始，再按中断'],['施放烟幕','G']]],
       ['查探',[['拾物与问话','靠近即可'],['查看线索','面向物件或按 E'],['引线与机关','按提示长按 E'],['第一或第三人称','V'],['返回上一个路标','T'],['暂停与舆图','Esc']]]
     ];
     if(!details.practice){
@@ -2698,10 +2715,17 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const looking=d.ads>.63&&!d.melee&&!d.parry&&!d.reload&&!d.holstered&&root.classList.contains('touch');
     const readyShot=looking&&d.steadyTarget&&d.ammo>0;
     root.classList.toggle('sighting',looking);
+    // The fingers already have dedicated attack, block and dodge
+    // buttons. Keep optional distractions off the other man's face.
+    const sideline=(d.melee||d.parry||d.counter>0)&&d.hand?.length>0&&
+      d.hand.every(([key])=>key==='KeyH'||key==='KeyN'||key==='KeyJ');
+    root.classList.toggle('sideline',!!sideline);
     el('Shoot').classList.toggle('inRange',!!readyShot);
     // Keep objects, calls for help and the actual interaction controls.
     // The lit shoot button can carry the repeated firing suggestion.
     let prompt=d.catching?d.prompt:d.interaction || d.prompt || '';
+    if(!use&&!d.catching&&(d.counter&&/反击/.test(prompt)||
+       d.parry&&prompt.startsWith('按住右键格挡')))prompt='';
     if(looking&&!use&&!d.interaction){
        if(readyShot&&prompt.startsWith('瞄准了'))prompt='';
        else if(d.muzzleCovered&&prompt.startsWith('略抬枪口'))prompt='';
@@ -2725,6 +2749,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     visibility('RouteKeys',!combat&&!d.conceal);
     visibility('CombatKeys',combat&&!d.melee&&!d.conceal);
     visibility('BrawlKeys',!!d.melee);
+    dataText('StockKey',d.counter?'反击':'枪托');
     if(timerActive) {
       dataText('Timer','倒计时 '+timeCode(Math.ceil(d.timer)));
       el('Timer').classList.toggle('urgent',d.timer<=15);
@@ -2764,7 +2789,9 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     change.classList.toggle('charged',!!d.swap);
     change.classList.toggle('nextShot',!!d.swap&&!d.ammo);
     for(const id of ['Aim','Shoot','Reload','Focus'])visibility(id,!d.guarding);
-    visibility('Butt',!d.practice&&!d.boating&&!d.guarding&&(!d.ride||!!d.melee||!!d.prompt?.includes('枪托')));
+    dataText('Butt',d.counter?'反击':'枪托');
+    el('Butt').classList.toggle('counter',!!d.counter);
+    visibility('Butt',!d.practice&&!d.boating&&!d.guarding&&(!d.ride||!!d.melee||d.counter||!!d.prompt?.includes('枪托')));
     setButton('Aim',d.melee?'格挡':'瞄准');
     setButton('Dodge',d.dodge>0?Math.ceil(d.dodge)+'秒':'闪避');
     el('Focus').classList.toggle('onHold',!!d.focus);
@@ -2787,7 +2814,12 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const distance=(d.ads>.63&&d.aimRange>0&&d.sightTime-d.sightShot>.24)?
       (d.hiddenShot?d.sightName||'':(name?name+'　':'')+Math.ceil(d.aimRange)+' 米'):'';
     const focus=d.frontSight?.help?(d.concentration>0?'凝神稳枪':'稳枪'):d.concentration>0?'凝神':'';
-    dataText('Track',d.onPalm?'':d.parry&&!d.loadStop?'格挡中':waiting||(d.muzzleCovered?'枪口被挡':focus&&distance?focus+'　'+distance:focus||distance));
+    const counter=!d.onPalm&&d.counter>0;
+    el('Track').classList.toggle('riposte',counter&&!use&&!prompt);
+    el('Track').classList.toggle('counter',counter);
+    if(counter)el('Track').style.setProperty('--stockTime',d.counter.toFixed(3));
+    const answer=root.classList.contains('touch')?'挡住了　点「反击」':'挡住了　B 反击';
+    dataText('Track',d.onPalm?'':counter?answer:d.parry&&!d.loadStop?'格挡中':waiting||(d.muzzleCovered?'枪口被挡':focus&&distance?focus+'　'+distance:focus||distance));
     el('Ammo').classList.toggle('low',!reload&&!d.ammo);
     if(Number.isFinite(d.sightTime)){
       const gap=d.sightTime-strikeAt;

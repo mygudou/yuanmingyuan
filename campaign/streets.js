@@ -269,6 +269,22 @@ function makeStreets(T,layer,nav,path){
     f.opened=true;e.check=0;e.setFeet=clock+.22;
     return false
   }
+  // Probe the same boxes a jumping player would sweep. The low
+  // chest, the tall panel and a panel after its rope has fallen have
+  // different clearances even though their footprint doesn't change.
+  function hurdle(p,yaw){
+    const u=sin(yaw),v=-cos(yaw);
+    let rise=0;
+    for(const frame of frames)for(const b of frame.parts){
+      if(abs(p.x-b.x)>3||abs(p.z-b.z)>3)continue;
+      for(let k=1;k<=10;k++){
+        if(!inside(p.x+u*k*.16,p.z+v*k*.16,.38,b))continue;
+        rise=max(rise,b.y+b.h-p.y);
+        break
+      }
+    }
+    return rise
+  }
   function atBoard(p,yaw){
     for(const f of frames){
       if(!f.player)continue;
@@ -278,7 +294,7 @@ function makeStreets(T,layer,nav,path){
     }
     return false
   }
-  return {set,clear,free,reach,update,root,atBoard,seals,tick,cut,report,place:o=>obstacles.push(o),get frames(){return frames}};
+  return {set,clear,free,reach,update,root,atBoard,hurdle,seals,tick,cut,report,place:o=>obstacles.push(o),get frames(){return frames}};
 }
 
 // 程序生成、离线可用的三套掩体。使用同一材质与图集，每处只提交一次绘制。

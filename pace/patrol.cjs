@@ -77,3 +77,81 @@ for(const dt of [.016,.04,.078])for(const how of ['pass','shot','stunned','away'
  }else assert(!mate.search,how+' '+dt)
 }
 console.log('示警 · 听哨转身、传递旧位置、视线受阻、打断和诱离 24 组通过');
+
+// A passing ball is heard by the closest exposed man, not by everyone
+// on this street. A clipped shot may have a wall before or beside him.
+for(const side of [-1,1]){
+ const a={x:0,y:1.24,z:0},b={...a,z:38},e={x:.82*side,z:15,hp:100,dir:0};
+ const far={...e,x:1.04*side,z:19};
+ const test=(pack,end=b,clear=()=>true,t=9)=>drill.nearMiss(pack,a,end,t,()=>1.24,clear);
+ assert.equal(test([e],{...b,z:14.996}),null);
+ assert.equal(test([e],b,()=>false),null);
+ assert.equal(test([e],{...b,y:5.2}),null);
+ assert.equal(test([{...e,x:1.54*side}]),null);
+ for(const key of ['giver','disarmed','bash','reload','signal','relief','trace','retreat','stun','fire']){
+   assert.equal(test([{...e,[key]:1}]),null)
+ }
+ assert.equal(test([{...e,departure:0}]),null);
+ assert.equal(test([{...e,approach:'waiting'}]),null);
+ assert.equal(test([{...e,street:{opened:false}}]),null);
+ for(const group of [[far,e],[e,far]]){
+   const chosen=test(group);
+   assert.equal(chosen.e,e);assert.equal(chosen.side,side);
+   assert.equal(test(group,b,(x,y,z,o)=>o===far).e,far)
+ }
+ e.braveAt=12.46;
+ assert.equal(test([e],b,()=>true,10.41),null);
+ assert.equal(test([e],b,()=>true,12.47).e,e);
+ for(const dt of [.016,.04,.078]){
+   const q={...e,duck:{time:9,side},move:1,strafe:.6};
+   let down=0;
+   for(let t=9;t<=9.8;t+=dt){
+     if(!drill.duck(q,t))continue;
+     assert.equal(drill.activity(q,t),'低头避弹');
+     assert(!q.move&&!q.strafe);
+     const f=drill.gesture(q,t);
+     assert(f.yaw*side>=0);
+     down=Math.max(down,q.stoop)
+   }
+   assert(!q.duck&&q.hp===100&&down>.77)
+ }
+}
+// Hold the direction of the swing in world space. A later turn of
+// the player's camera cannot drag the strike across the road.
+for(const heading of [-3.12,-1.56,0,1.6,3.06]){
+ const S=Math.sin(heading),C=Math.cos(heading);
+ const e={x:15,z:20,dir:heading,bash:.45,trigger:0};
+ const at=(f,r)=>({x:e.x+f*S+r*C,z:e.z+f*C-r*S});
+ drill.commit(e,at(1.92,0));
+ assert(drill.connects(e,at(2.02,0),false));
+ assert(!drill.connects(e,at(-.52,0),false));
+ assert(!drill.connects(e,at(3.12,0),false));
+ for(const side of [-1,1]){
+   assert(!drill.connects(e,at(1.97,1.18*side),false));
+   assert(drill.connects(e,at(1.97,1.18*side),true))
+ }
+ drill.recover(e,31,1,false);
+ assert(!drill.connects(e,at(1.92,0),true));
+ assert(!e.bash&&e.balanceAt>32.1&&e.trigger>2&&e.nextOrder>=e.balanceAt)
+}
+// A patrol glances down the lane while walking through the midpoint.
+// The proper end post still has to look up and down the road.
+for(const dt of [.016,.04,.078]){
+ const home=[0,0],patrol=[[-3,0],home,[3,0],home];
+ const e={x:0,z:0,y:0,watch:0,pattern:.84,sweep:.16,idx:0,order:'scout',
+    hp:100,dir:Math.PI/2,direction:1,patrol,home,scan:0,blocked:0};
+ const walk=(m,x,z,speed,dt)=>drill.walk(m,x,z,speed,dt,nav,streets,[m],p);
+ let pass=0,look=0,rest=0;
+ for(let j=0;j*dt<4;j++){
+    const t=j*dt;drill.circuit(e,t,dt,walk,false);
+    if(!j)assert(e.scan<=t&&e.direction===2);
+    if(e.move&&e.x>0&&e.x<1.5){
+      assert(Math.sin(e.dir)>.98&&e.strafe===0);
+      if(Math.abs(e.beatYaw)>.34)look++;
+      pass++
+    }
+    if(!e.move&&e.x>2.8)rest++
+ }
+ assert(pass>6&&look>4&&rest>4)
+}
+console.log('巡哨 · 过岗看路、擦身避弹、隔墙、回身、出手与收势通过');

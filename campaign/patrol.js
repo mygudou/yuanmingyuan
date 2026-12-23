@@ -37,6 +37,92 @@ const GardenPatrol=(()=>{
     }
     face(e,desired,dt);e.blocked+=dt;stop(e);return false
  }
+ // A beat has two ends and a path past the gate. The returning
+ // patrol can look up the lane without stopping and pivoting twice.
+ // The destination and the lane are assigned before the player comes
+ // into view. Detection uses the same glance that the player sees.
+ const clamp=(q,l)=>max(-l,min(l,q));
+ function circuit(e,now,dt,walk,water){
+   const {watch,pattern,sweep,patrol}=e;
+   const [x,z]=patrol[e.direction];
+   const out=atan2(x-e.x,z-e.z);
+   const far=water&&e.direction%2===1;
+   const post=far?watch+PI:watch+sweep*.41;
+   const walking=now>=e.scan;
+   let glance=0,tilt=0;
+   if(walking){
+     const move=e.order==='scout'?1.67:1.22+.11*(e.idx%3);
+     if(walk(e,x,z,move,dt)||e.blocked>.64){
+       const n=patrol.length,blocked=e.blocked>.64;
+       e.direction=(e.direction+1)%n;e.blocked=0;
+       const atHome=patrol[(e.direction+n-1)%n]===e.home;
+       const [a,b]=patrol[e.direction];
+       const onward=atan2(a-e.x,b-e.z);
+       const cross=atHome&&!water&&!blocked&&n>=4&&abs(angle(onward-e.dir))<1.21;
+       // Check both approaches from the ends. A small watch post
+       // has room for a single guard, who looks up instead of pacing.
+       const hold=n===1?5.31:water?2.15:(2.45+.82*(1+sin(now*.73+pattern)))*(e.rifle?1.32:1);
+       e.scan=now+(cross?0:blocked?1.28:hold);
+       e.lookAcross=cross?now+.94:0;
+       e.stance=null;
+       if(!cross)stop(e)
+     }
+     if(e.lookAcross>now)glance=clamp(angle(post-e.dir),.76);
+     else if(e.move&&hypot(x-e.x,z-e.z)<1.05)glance=clamp(angle(post-e.dir),.51)
+   }else{
+     const left=e.scan-now;
+     if(!e.stance){
+       const a=angle(post-e.dir),b=angle(out-post);
+       // Let the head lead the shoulders for the last part of a turn.
+       const bias=far?0:clamp((b-a)*.25,.52);
+       e.stance={at:now,facing:post+bias}
+     }
+     const phase=now-e.stance.at;
+     const to=e.stance.facing;
+     stop(e);face(e,to,dt,3.17);
+     const point=phase<.38||far?post:post+.29*sin(pattern+phase*1.37);
+     const watchYaw=clamp(angle(point-e.dir),.79);
+     const ahead=patrol.length===1?0:min(1,max(0,(.56-left)/.41));
+     glance=watchYaw+(clamp(angle(out-e.dir),.78)-watchYaw)*ahead;
+     tilt=.055*sin(phase*1.84+pattern)
+   }
+   const f=1-exp(-dt*8.5);
+   e.beatYaw=(e.beatYaw||0)+clamp((glance-(e.beatYaw||0))*f,3.86*dt);
+   e.beatNod=tilt;e.onBeat=true
+ }
+ // Once the shoulder commits, the stock has a finite sweep. The
+ // player can beat it by moving, even without a dodge or a parry.
+ function commit(e,p){
+   const dir=atan2(p.x-e.x,p.z-e.z);
+   e.swing={angle:dir,sin:sin(dir),cos:cos(dir)}
+ }
+ function connects(e,p,mounted){
+   if(!e.swing)return false;
+   const dx=p.x-e.x,dz=p.z-e.z;
+   const along=dx*e.swing.sin+dz*e.swing.cos;
+   const off=abs(dx*e.swing.cos-dz*e.swing.sin);
+   return along>-.045&&along<2.96&&off<min(.98,.46+.24*max(.4,along))+(mounted?.28:0)
+ }
+ function recover(e,t,difficulty,deflected){
+   e.bash=0;e.swing=null;
+   const rest=deflected?1.01:[1.61,1.29,.79][difficulty];
+   e.balanceAt=t+rest;
+   // No transition directly from the downswing into another windup.
+   // A sidestep, block, or a miss leaves a moment to counter.
+   e.trigger=max(e.trigger,1.19+rest);
+   e.nextOrder=max(e.nextOrder||0,e.balanceAt);
+   e.check=0
+ }
+ function look(e,guard){
+   if(!e.onBeat||!e.hp||e.signal||e.alarm||e.warning||e.stun||e.reload||e.bash)return guard;
+   let w=e.glancing;
+   if(!w){
+     w=e.glancing=barrel=>w.guard?.(barrel)
+   }
+   w.guard=guard;
+   w.yaw=e.beatYaw||0;w.gaze=e.beatNod;
+   return w
+ }
  // Only one man crosses into a different firing lane. A wingman can close
  // in on a reload, or unblock a shot, without the whole file orbiting.
  function position(e,p,others,nav,streets,clear,kind){
@@ -127,9 +213,48 @@ const GardenPatrol=(()=>{
       }
     }
  }
+ // Measure the audible pass at the chest using the muzzle segment
+ // already shortened by the first solid surface. A man beyond an end
+ // wall or on its far side mustn't hear the ball zip past his ear.
+ function nearMiss(pack,from,end,when,chest,clear){
+    const vx=end.x-from.x,vz=end.z-from.z,vv=vx*vx+vz*vz;
+    if(vv<16)return null;
+    let best=null;
+    for(const e of pack){
+       if(!e.hp||e.giver||e.disarmed||e.departure!=null||e.approach==='waiting'||
+          e.bash||e.stun||e.fire||e.reload||e.signal||e.relief||e.trace||e.retreat||
+          e.balanceAt>when||e.pinUntil>when||e.braveAt>when||e.street&&!e.street.opened)continue;
+       const t=((e.x-from.x)*vx+(e.z-from.z)*vz)/vv;
+       if(t<=0||t>1||vv*t*t<16)continue;
+       const x=from.x+t*vx,z=from.z+t*vz,dx=x-e.x,dz=z-e.z;
+       if(dx*dx+dz*dz>1.21)continue;
+       const y=from.y+t*(end.y-from.y),h=chest(e);
+       const d=hypot(dx,dz,1.4*max(0,y-h-.43,h-y-.39));
+       if(d>1.1||best&&d>=best.d||!clear(x,y,z,e,h))continue;
+       best={e,d,side:dx*cos(e.dir)-dz*sin(e.dir)<0?1:-1}
+    }
+    return best
+ }
+ function duck(e,time){
+    if(!e.duck)return false;
+    const t=time-e.duck.time;
+    if(t>=.71||e.stun||!e.hp||e.reload||e.giver||e.bash){e.duck=null;return false}
+    const a=min(1,t/.186,(.71-t)/.318);
+    e.stoop=.83*a*a*(3-2*a);
+    stop(e);return true
+ }
  // Lower the barrel with the right hand, glance towards the other post,
  // then sweep the free arm from above the shoulder down the road.
  function gesture(e,now){
+    if(e.duck&&e.hp&&!e.stun){
+       const k=e.stoop||0,away=e.duck.side*k;
+       const job=barrel=>{
+         barrel.rotation.x+=.41*k;barrel.rotation.z-=.31*away;
+         barrel.rotation.y+=.22*away
+       };
+       job.yaw=.57*away;job.gaze=.22*k;
+       return job
+    }
     if(!e.signal||!e.hp||e.stun)return null;
     const u=now-e.signal.start;
     const ease=t=>{t=max(0,min(1,t));return t*t*(3-2*t)};
@@ -156,11 +281,13 @@ const GardenPatrol=(()=>{
     if(e.departure!=null)return e.quiet?'警戒':'撤走';
     if(!e.hp)return '倒地';
     if(e.approach==='waiting')return '待命';
+    if(e.duck)return '低头避弹';
     if(e.stun||e.pinUntil>time)return '躲避';
     if(e.retreat)return e.retreat.to?'找退路':'护住枪';
     if(e.doubt>=.14)return '犹豫';
     if(e.relief?.state)return ({look:'望向掩体',run:'奔向掩体',down:'掩后装填',out:'探出掩体'})[e.relief.state];
     if(e.bash)return '扑来';
+    if(e.balanceAt>time)return '收势';
     if(e.signal)return '打手势';
     if(e.attention?.until>time)return '回望';
     if(e.trace)return ({guard:'封住缺口',listen:'停步',round:'绕侧',look:'探看',back:'回防'})[e.trace.stage];
@@ -169,6 +296,7 @@ const GardenPatrol=(()=>{
     if(e.inquiry)return ({look:'侧耳',watch:'留守',inspect:e.inquiry.close?'察看':'张望',approach:'探路',return:'归队'})[e.inquiry.phase];
     if(e.street?.moving&&!e.street.opened)return '出掩体';
     if(e.reload)return '装填';
+    if(e.holdFire)return '等同伴让开';
     if(e.warning>0)return '瞄准';
     if(e.alarm&&e.clear)return '举枪';
     if(e.notice>.1)return '起疑';
@@ -177,5 +305,5 @@ const GardenPatrol=(()=>{
     if(e.street||!e.move)return '警戒';
     return '巡逻'
  }
- return {walk,face,stop,position,order,notice,point,attend,relay,gesture,activity}
+ return {walk,face,stop,nearMiss,duck,commit,connects,recover,circuit,look,position,order,notice,point,attend,relay,gesture,activity}
 })();
