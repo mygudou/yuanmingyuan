@@ -77,6 +77,30 @@ module.exports=function gatehands(engine,api){
     assert.equal(at.stock,level===0?14:10);
     assert(squad().every(e=>!e.halt))
  }
+ // The hand must leave time to read it. Once the traveller stops,
+ // finish the gesture before raising any gun that is still listening.
+ for(const running of [true,false]){
+    approach(1205,.08,running);
+    const start=carrier().halt.age;
+    const duration=Math.min(2.7,4.98-start);
+    assert(duration>1.46);
+    for(let j=0;j*dt<duration;j++){
+       const s=step();
+       assert.equal(s.p.hp,100);
+       if(j*dt>.34){
+         assert(carrier()?.halt.waiting);
+         assert(squad().every(o=>!o.aiming&&!o.shot&&!o.reload))
+       }
+    }
+    lower();
+    play(.63);assert.equal(state().p.hp,100);
+    console.log('等手势',running?'跑':'走',duration.toFixed(2),'秒',...report())
+ }
+ if(level===1){
+    approach(1205,.08);
+    play(8.3,()=>squad().some(o=>o.aiming||o.shot||o.reload));
+    assert(!carrier()&&squad().some(o=>o.aiming||o.shot||o.reload),'等候不会无限续期')
+ }
  approach(1204);
  go(-1);play(1.32);go(0);
  assert(carrier()?.halt.back&&carrier().halt.elapsed>=0);play(2.14);

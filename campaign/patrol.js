@@ -5,37 +5,288 @@ const GardenPatrol=(()=>{
  const {abs,atan2,sin,cos,min,max,hypot,exp,PI}=Math;
  const angle=a=>atan2(sin(a),cos(a));
  function face(e,toward,dt,rate=5.6){
+    e.twistRate=0;
     const d=angle(toward-e.dir);
     e.dir+=max(-rate*dt,min(rate*dt,d*(1-exp(-dt*15))));
     return abs(angle(toward-e.dir))
  }
  function stop(e){
-    e.move=e.strafe=e.pace=0
+    e.move=e.strafe=e.pace=0;e.waitStep=false
  }
- function walk(e,x,z,speed,dt,nav,streets,others,p,arrival=.13){
-    const d=hypot(x-e.x,z-e.z);
-    if(d<arrival){stop(e);return true}
-    const desired=atan2(x-e.x,z-e.z);
-    // Try an angled step only if the unobstructed line really is closed.
-    // Remember the side around a post instead of flipping on every tick.
-    const side=e.detour||e.side;
-    const stride=dt*min(speed,(e.pace||0)+dt*8.4,.65+3.7*d);
-    const length=min(stride,d);
-    const towardPlayer=hypot(p.x-e.x,p.z-e.z);
-    for(const shift of [0,.53*side,-.53*side,1.08*side,-1.08*side]){
-       const heading=desired+shift,X=e.x+sin(heading)*length,Z=e.z+cos(heading)*length;
-       if(!nav.clear(X,Z,e.y,.31)||!streets.free(X,Z,.305))continue;
-       if(towardPlayer<1.12&&hypot(p.x-X,p.z-Z)<towardPlayer)continue;
-       if(others.some(o=>o!==e&&(o.hp||e.muster&&o.muster&&o.die<1)&&o.approach!=='waiting'&&
-         hypot(o.x-X,o.z-Z)<.85&&hypot(o.x-X,o.z-Z)<hypot(o.x-e.x,o.z-e.z)))continue;
-       if(shift)e.detour=Math.sign(shift);
-       const gap=face(e,heading,dt,speed>2?7:5.6);
-       if(gap>.51){stop(e);e.turnTime=(e.turnTime||0)+dt;if(e.turnTime>.78)e.blocked+=dt;return false}
-       e.turnTime=0;e.stride=heading;e.x=X;e.z=Z;e.y=nav.floor(X,Z,e.y);
-       e.pace=length/dt;e.move=min(1,e.pace/2.43);e.strafe=0;e.blocked=0;
-       return hypot(X-x,Z-z)<arrival
+ // A body already turning to the left has to brake before turning
+ // right. A target almost directly behind should not change that choice
+ // just because one foot or the traveller moved a few centimetres.
+ function pivot(e,toward,dt,rate){
+    const v=e.twistRate||0,brake=31;
+    let diff=angle(toward-e.dir);
+    if(abs(v)>1.4&&abs(diff)>PI-.2&&diff*v<0)diff-=2*PI*Math.sign(diff);
+    // Solve for an end speed which still leaves room to stop.
+    const dtHalf=.5*dt*brake;
+    const wish=Math.sign(diff)*min(rate,Math.sqrt(dtHalf*dtHalf+2*brake*abs(diff))-dtHalf);
+    const omega=max(v-brake*dt,min(v+brake*dt,wish));
+    const step=omega*dt;
+    if(diff*step>=0&&abs(step)>abs(diff)){
+       e.dir+=diff;e.twistRate=0
+    }else{
+       e.dir+=step;e.twistRate=omega
     }
-    face(e,desired,dt);e.blocked+=dt;stop(e);return false
+    return abs(angle(toward-e.dir))
+ }
+ // Probe the next few steps, not a single boot-length. A half pace
+ // either way can clear a post; a plank needs a second waypoint past
+ // its far edge. Both legs have to fit before the guard commits.
+ function shoulder(e,x,z,d,heading,free,nav){
+    const s=sin(heading),c=cos(heading);
+    // Carry each footfall's ground height into the next. The rise
+    // over an entire bank can exceed a single step by several times.
+    let hit=0,floor=e.y;
+    for(let f=.21;f<min(d-.06,2.85);f+=.21){
+       const X=e.x+s*f,Z=e.z+c*f;
+       if(!free(X,Z,.038,floor)){hit=f;break}
+       floor=nav.floor(X,Z,floor)
+    }
+    if(!hit)return null;
+    const margin=hit>.58?.096:.012;
+    const offset=(f,r)=>({x:e.x+f*s+r*c,z:e.z+f*c-r*s});
+    function clear(a,b){
+       const h=b.x-a.x,k=b.z-a.z,n=Math.ceil(hypot(h,k)/.126);
+       let ground=a.y??e.y;
+       for(let i=1;i<=n;i++){
+          const X=a.x+h*i/n,Z=a.z+k*i/n;
+          if(!free(X,Z,margin,ground))return false;
+          ground=nav.floor(X,Z,ground)
+       }
+       b.y=ground;return true
+    }
+    const first=e.detour||e.side||1;
+    const far=min(d,hit+2.18);
+    let best=null;
+    for(const width of [.31,.58,.86,1.14,1.43,1.76,2.11,2.47,2.84]){
+       for(const side of [first,-first]){
+          const near=max(.015,hit-.17-.36*width);
+          const start=offset(near,side*width);
+          if(!clear(e,start))continue;
+          // Another post might be on the way back in. Follow the
+          // whole row before returning to the open lane.
+          let span=far,end=offset(span,side*width);
+          if(!clear(start,end))continue;
+          let goal=offset(min(d,span+.84),0);
+          while(!clear(end,goal)){
+             if(span-far>1.91||d<=span+.1){end=null;break}
+             span=min(d,span+1.23);
+             const next=offset(span,side*width);
+             if(!clear(end,next)){end=null;break}
+             end=next;goal=offset(min(d,span+.84),0)
+          }
+          if(!end)continue;
+          let corners=[start,end];
+          if(clear(start,goal))corners.length=1;
+          else{
+            const middle=offset((near+span)*.5,side*width);
+            if(clear(start,middle)&&clear(middle,goal))corners[1]=middle
+          }
+          const away=abs(angle(atan2(start.x-e.x,start.z-e.z)-e.dir));
+          const cost=width+.16*away+(side===first?0:.071);
+          if(!best||cost<best.cost)best={x,z,heading,side,cost,corners};
+       }
+       if(best)return best
+    }
+    return null
+ }
+ // Moving men are not posts. Match a slower file; ease off before
+ // crossing a comrade's line. When two files meet, each keeps to his
+ // right along the same axis until both shoulders are past.
+ function giveWay(e,x,z,d,heading,v,others,room,dt,moving){
+   const a=sin(heading),b=cos(heading);
+   if(!e.march)e.march={a,b,v};
+   else{e.march.a=a;e.march.b=b;e.march.v=v}
+   let pace=v,queue=null;
+   for(const mate of others){
+     if(mate===e||!mate.hp||mate.approach==='waiting')continue;
+     const dx=mate.x-e.x,dz=mate.z-e.z;
+     if(abs(dx)>5.35||abs(dz)>5.35)continue;
+     const f=a*dx+b*dz;
+     if(f<=0||f>5.35)continue;
+     const r=dx*b-dz*a;
+     if(!moving(mate)){
+       // One beat to see whether the man ahead is stepping off too.
+       // In a file, wait out a reload before trying to overtake.
+       if(!e.bypass&&f<2.88&&abs(r)<.94&&cos(mate.dir-heading)>.82&&(!queue||f<queue.gap)){
+          queue={mate,gap:f}
+       }
+       continue
+     }
+     const {a:c,b:h,v:w}=mate.march;
+     const dot=a*c+b*h;
+     if(dot>.77){
+       if(abs(r)<1.23&&f<3)pace=min(pace,max(0,(mate.pace||0)+1.85*(f-1.39)));
+       continue
+     }
+     if(dot>-.76){
+       const k=a*h-b*c;
+       const here=(dx*h-dz*c)/k,there=(dx*b-dz*a)/k;
+       if(here<0||here>d||there<-.37||there>5.46)continue;
+       const lag=here/v-there/w;
+       if(lag<-.075||lag<=.075&&others.indexOf(e)<others.indexOf(mate))continue;
+       const span=(there+1.18)/w;
+       pace=min(pace,max(0,here-.94)/max(.18,span));
+       continue
+     }
+     if(e.bypass||mate.bypass&&!mate.bypass.meeting)continue;
+     const length=hypot(a-c,b-h),s=(a-c)/length,t=(b-h)/length;
+     const along=s*dx+t*dz,sideways=t*dx-s*dz;
+     if(abs(sideways)>1.42||along<1.7||along>=5.38)continue;
+     const halfway=along*v/(v+w);
+     if(halfway+1.12>=d)continue;
+     const hand=sideways>.18?-1:1;
+     const lane=sideways*.5+hand*.585;
+     const point=n=>({x:e.x+n*s+lane*t,z:e.z+n*t-lane*s});
+     const start=point(max(.65,halfway-1.08)),end=point(halfway+1.18);
+     if(!room(start.x,start.z,.04)||!room(end.x,end.z,.04))continue;
+     e.bypass={x,z,heading,corners:[start,end],meeting:true}
+   }
+   const before=e.trail;
+   e.trail=null;
+   if(queue){
+     const {gap,mate}=queue;
+     if(mate!==e.front){e.front=mate;e.patience=0}
+     e.patience+=dt;
+     if(e.patience<(!e.alarm&&mate.reload?3.23:.245)){
+        e.trail=mate;
+        pace=min(pace,max(0,2.34*(gap-1.19)))
+     }
+   }else e.front=null;
+   if(before!==e.trail)e.probe=null;
+   return pace
+ }
+ function walk(e,x,z,speed,dt,nav,streets,others,p,arrival=.13,now=0){
+    const d=hypot(x-e.x,z-e.z),desired=atan2(x-e.x,z-e.z);
+    if(now-(e.lastStride??now)>.14){
+       e.bypass=e.probe=e.front=e.trail=null;
+       e.pace=e.twistRate=e.turnTime=e.waited=0
+    }
+    e.lastStride=now;e.waitStep=false;
+    const moving=o=>o.march&&(o.move||o.waitStep)&&now-o.lastStride<.14;
+    if(d<arrival){stop(e);e.march=e.bypass=null;e.twistRate=0;return true}
+    const towardPlayer=hypot(p.x-e.x,p.z-e.z);
+    const free=(X,Z,pad=0,ground=e.y)=>{
+       if(!nav.clear(X,Z,ground,.31+pad)||!streets.free(X,Z,.305+pad))return false;
+       if(towardPlayer<4.1&&hypot(p.x-X,p.z-Z)<min(1.12+pad,towardPlayer))return false;
+       for(const o of others){
+          if(o===e||!(o.hp||e.muster&&o.muster&&o.die<1)||o.approach==='waiting')continue;
+          if(pad&&(o===e.trail||moving(o)))continue;
+          if(abs(o.x-X)<.85+pad&&abs(o.z-Z)<.85+pad&&
+             hypot(o.x-X,o.z-Z)<min(.85+pad,hypot(o.x-e.x,o.z-e.z)))return false
+       }
+       return true
+    };
+    let path=e.bypass;
+    if(path&&hypot(path.x-x,path.z-z)>.55&&
+       !(e.departure!=null&&abs(angle(desired-path.heading))<.12))path=e.bypass=null;
+    const allowed=giveWay(e,x,z,d,desired,speed,others,free,dt,moving);
+    path=e.bypass;
+    if(!path&&d>.8){
+       const look=e.probe;
+       if(!look||hypot(e.x-look.x,e.z-look.z)>.38||abs(angle(desired-look.dir))>.18){
+          e.probe={x:e.x,z:e.z,dir:desired};
+          path=e.bypass=shoulder(e,x,z,d,desired,free,nav);
+          if(path)e.detour=path.side
+       }
+    }
+    let heading=desired,len=d;
+    if(path){
+       const corners=path.corners;
+       let target=corners[0];
+       const outgoing=corners[1]||{x,z};
+       const dx=outgoing.x-target.x,dz=outgoing.z-target.z;
+       const behind=(target.x-e.x)*dx+(target.z-e.z)*dz;
+       const left=hypot(target.x-e.x,target.z-e.z);
+       if(left<.068||behind<=0&&target.rounded){
+          corners.shift();target=corners[0]
+       }
+       if(!target)e.bypass=e.probe=null;
+       else{
+          // Lead the feet into the bend. Round the corner only when
+          // the whole shortcut, not just its endpoint, is walkable.
+          const next=corners[1]||{x,z};
+          let rx=target.x-e.x,rz=target.z-e.z;
+          const ahead=.32+.123*speed,over=ahead-hypot(rx,rz);
+          if(over>0){
+             const u=next.x-target.x,v=next.z-target.z,k=min(1,over/(hypot(u,v)||1));
+             const ax=rx+u*k,az=rz+v*k;
+             let ok=true;
+             for(let j=1;j<=4&&ok;j++)ok=free(e.x+j*ax/4,e.z+j*az/4,.035);
+             if(ok){rx=ax;rz=az;target.rounded=true}
+          }
+          len=hypot(rx,rz);heading=atan2(rx,rz)
+       }
+    }
+    if(allowed<.08){
+       // A blocked chain must be able to relinquish its order.
+       stop(e);e.waited=(e.waited||0)+dt;
+       if(e.waited<3.54)e.waitStep=true;
+       else e.blocked+=dt;
+       return false
+    }
+    e.waited=0;
+    const speedNow=min(allowed,(e.pace||0)+dt*8.4,.65+3.7*d);
+    const gap=pivot(e,heading,dt,speed>2?5.1:4.35);
+    const rounding=gap>.2&&gap<.91&&path&&(e.pace||0)>.13;
+    const length=min(speedNow*dt*(rounding?1-.68*gap:1),len);
+    if(rounding)heading=e.dir+clamp(angle(heading-e.dir),.143);
+    let X=e.x+sin(heading)*length,Z=e.z+cos(heading)*length;
+    if(!free(X,Z)){
+       // An opening can close while the man is on the way. Plant a
+       // foot and look again before leaning into the other shoulder.
+       e.bypass=e.probe=null;e.blocked+=dt;
+       stop(e);return false
+    }
+    if(gap>.2&&!rounding){
+       stop(e);e.turnTime=(e.turnTime||0)+dt;
+       if(e.turnTime>.99)e.blocked+=dt;
+       return false
+    }
+    e.turnTime=0;e.stride=heading;e.x=X;e.z=Z;e.y=nav.floor(X,Z,e.y);
+    e.pace=length/dt;e.move=min(1,e.pace/2.43);e.strafe=0;e.blocked=0;
+    // Landing at a post can end the order immediately. Keep the foot
+    // travel that actually happened, independent of the next order.
+    e.stepTime=now;e.stepPace=e.pace;
+    if(hypot(X-x,Z-z)>=arrival)return false;
+    e.bypass=e.probe=e.march=null;return true
+ }
+ // The coarse line of sight between the two posts is not enough
+ // for boots to clear a corner on the return trip. When only the
+ // last step is obstructed, end the round a pace short of the edge.
+ function watchEnd(x,z,y,X,Z,nav,streets){
+    const dx=X-x,dz=Z-z,d=hypot(dx,dz);
+    const n=Math.ceil(d/.058);
+    for(let i=0;i<=n;i++){
+       const f=i/n,u=x+dx*f,v=z+dz*f;
+       if(!nav.clear(u,v,y,.366)||!streets.free(u,v,.349)){
+          const safe=f-.365/d;
+          return safe>.66&&safe*d>1.19?[x+safe*dx,z+safe*dz]:null
+       }
+       y=nav.floor(u,v,y)
+    }
+    return [X,Z]
+ }
+ // The order to search expired while he was still hurrying towards
+ // a sound. Plant his feet and check the last approach before he turns.
+ function lastLook(e,now,dt){
+    const age=now-e.searchTime;
+    if(!e.search||age<0||now>=e.searchTime+.64||e.alarm||e.street||e.stun||e.reload||e.inspectBody||e.role!=='patrol')return false;
+    if(!e.lookout||e.lookout.order!==e.search||e.lookout.until!==e.searchTime){
+       if(!(now-e.lastStride<.135&&e.pace>.3))return false;
+       e.lookout={order:e.search,until:e.searchTime,dir:e.dir}
+    }
+    stop(e);e.bypass=e.probe=null;
+    const a=e.lookout.dir;
+    const cue=atan2(e.search[0]-e.x,e.search[1]-e.z);
+    const sweep=e.side*min(.47,age*.84);
+    const look=clamp(angle(cue-a)+sweep,.77);
+    pivot(e,a+look*.44,dt,2.75);
+    e.beatYaw=look*.56;e.beatNod=-.082*sin(age*5);e.onBeat=true;
+    return true
  }
  // A beat has two ends and a path past the gate. The returning
  // patrol can look up the lane without stopping and pivoting twice.
@@ -79,7 +330,7 @@ const GardenPatrol=(()=>{
      }
      const phase=now-e.stance.at;
      const to=e.stance.facing;
-     stop(e);face(e,to,dt,3.17);
+     stop(e);pivot(e,to,dt,2.97);
      const point=phase<.38||far?post:post+.29*sin(pattern+phase*1.37);
      const watchYaw=clamp(angle(point-e.dir),.79);
      const ahead=patrol.length===1?0:min(1,max(0,(.56-left)/.41));
@@ -114,13 +365,15 @@ const GardenPatrol=(()=>{
    e.check=0
  }
  function look(e,guard){
-   if(!e.onBeat||!e.hp||e.signal||e.alarm||e.warning||e.stun||e.reload||e.bash)return guard;
+   if(!e.hp||e.signal||e.warning||e.stun||e.bash)return guard;
+   const peek=e.street?.peekYaw||0;
+   if(abs(peek)<.004&&(!e.onBeat||e.alarm||e.reload))return guard;
    let w=e.glancing;
    if(!w){
      w=e.glancing=barrel=>w.guard?.(barrel)
    }
    w.guard=guard;
-   w.yaw=e.beatYaw||0;w.gaze=e.beatNod;
+   w.yaw=abs(peek)>=.004?peek:e.beatYaw||0;w.gaze=e.onBeat?e.beatNod:0;
    return w
  }
  // Only one man crosses into a different firing lane. A wingman can close
@@ -268,7 +521,10 @@ const GardenPatrol=(()=>{
     const range=hypot(p.x-lead.x,p.z-lead.z);
     const age=now-q.from;
     if(!q.pass){
-       if(!lead.alarm||range<=7.7||age>5.55)return end();
+       // If the traveller has already started going down at the end
+       // of the call, give that single movement time to finish.
+       const finishing=low&&still&&q.wait>0&&age<6.05;
+       if(!lead.alarm||range<=7.7||age>5.55&&!finishing)return end();
        q.closest=min(q.closest,range);
        if(!q.called&&age>=.19){q.called=true;call(lead)}
        q.wait=low&&still?q.wait+dt:0;
@@ -291,8 +547,9 @@ const GardenPatrol=(()=>{
           clamp(angle(atan2(lead.x-e.x,lead.z-e.z)-e.dir),.68);
        const t=elapsed-.11-(e.idx%3)*.102;
        const lower=giving?0:.055*max(0,sin(t*1.22+e.pattern))+.34*min(1,max(0,1-t*3.1));
-       e.gateSign={giving,age,elapsed,back:q.back,reply,low:lower,
-          insist:q.pass?1:min(1,max(0,(lead.trigger-1.53)/.48))}
+       const waiting=still&&!q.pass;
+       e.gateSign={giving,age,elapsed,back:q.back,reply,low:lower,waiting,
+          insist:q.pass||waiting?1:min(1,max(0,(lead.trigger-1.53)/.48))}
     }
  }
  // The two hands that cradle the stock cannot also be signalling.
@@ -322,7 +579,8 @@ const GardenPatrol=(()=>{
        job.yaw=-.31*study-.112*sin(elapsed*1.35);
        return job
     }
-    const insist=(1-wave)*curve((age-.48)/.28)*(1-curve((age-.87)/.53));
+    const press=t=>curve((t-.48)/.28)*(1-curve((t-.87)/.53));
+    const insist=(1-wave)*(press(age)+(note.waiting?.61*press(age-2.52):0));
     const job=gun=>{
        gun.rotation.x+=.38*high;
        gun.rotation.y-=.21*high;
@@ -341,6 +599,7 @@ const GardenPatrol=(()=>{
  function fileLift(e,now){
     if(e.warning||e.fire)return 1;
     if(e.gateSign?.giving)return .06+.5*(1-e.gateSign.insist);
+    if(e.gateSign?.waiting)return .22;
     if(!e.firstSpan||e.fired!=null||!e.alarm)return .45;
     // Lower the stock to watch the signal, shoulder it as the order
     // approaches. Keep the last rise distinct from the cock of the lock.
@@ -418,10 +677,11 @@ const GardenPatrol=(()=>{
     if(e.firstSpan&&e.fired==null&&e.alarm&&e.clear&&e.trigger>2.1)return '戒备';
     if(e.alarm&&e.clear)return '举枪';
     if(e.notice>.1)return '起疑';
+    if(e.lookout&&e.lookout.order===e.search&&e.lookout.until===e.searchTime&&e.onBeat&&time<e.searchTime+.64)return '张望';
     if(e.search&&e.searchTime>time)return e.heard==='signal'?'支援':'搜寻';
     if(e.atLoot||e.role==='looting')return '搜掠';
     if(e.street||!e.move)return '警戒';
     return '巡逻'
  }
- return {hail,fileLift,walk,face,stop,nearMiss,duck,commit,connects,recover,circuit,look,position,order,notice,point,attend,relay,gesture,activity}
+ return {watchEnd,lastLook,hail,fileLift,walk,face,stop,nearMiss,duck,commit,connects,recover,circuit,look,position,order,notice,point,attend,relay,gesture,activity}
 })();

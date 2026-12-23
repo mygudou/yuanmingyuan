@@ -33,6 +33,12 @@ module.exports=async(engine,api)=>{
     const route=select(site.px,site.py,site.name);
     assert(route.gap<2.65,site.name+' '+route.gap);
     distance+=walk(q=>{escort(q);return !q.chart},65);
+    const feet=state(),last=feet.plunder;
+    if(last?.sheet?.landed){
+      const distance=Math.hypot(feet.p.x-last.x,feet.p.z-last.z);
+      console.log('收步',id,'离落点',distance.toFixed(2),'米');
+      assert(distance<2.61,'走到实物附近 '+id)
+    }
     const q=play(.65);
     assert.equal(q.mode,'play');assert.equal(q.id,id);assert.equal(q.shotCount,0);
     assert.equal(q.treasure,code,'可拾 '+id);

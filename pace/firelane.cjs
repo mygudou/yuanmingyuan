@@ -132,7 +132,21 @@ module.exports=(engine,api)=>{
       assert(!/架枪/.test(track()));assert.equal(hand.textContent,'屏息');
       press('KeyF',true);const wait=play(.65);
       assert(!wait.rest.high&&wait.eye===q.eye&&wait.shotCount===q.shotCount);
-      if(clear)assert(wait.target);
+      if(clear){
+         // The sentry steps diagonally into the gap after his signal.
+         // Breathing cannot bend a shot back to his old position.
+         const dx=Math.abs(project(get()).x);
+         if(dx>.145)assert(!wait.target,'准星没跟上，不能隔空咬住换位的守兵');
+         const refocus=()=>{
+           for(let i=0;i*dt<.43-.0001;i++)follow(get());
+           return state()
+         };
+         const steady=refocus();
+         assert(!steady.rest.high&&steady.eye===q.eye&&steady.shotCount===q.shotCount);
+         assert(steady.target&&Math.abs(project(get()).x)<.057,'屏息跟至胸口，应仍能瞄准');
+         one(true);
+         console.log('换位跟枪',dx.toFixed(3),'重新瞄准，一发命中',!!pad)
+      }
       console.log('屏息不抬高',action,q.weapon,q.eye-q.p.y);
       reset();return
    }

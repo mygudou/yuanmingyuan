@@ -196,7 +196,7 @@ module.exports=(engine,api)=>{
    const phases=[],swap=['break','recover','stay'].includes(order);
    let age=0,other;
    for(let n=1;n*dt<10.12;n++){
-     if(n===3&&order==='smoke')tap('KeyG');
+     if(n===3&&(order==='smoke'||order==='thin'))tap('KeyG');
      if(n===4&&swap)tap(pad?'SwapGun':'Digit2');
      const q=step();check();
      other=story.encounter().soldiers.find(o=>o.aid);
@@ -216,7 +216,14 @@ module.exports=(engine,api)=>{
      }
    }
    console.log(pad?'触屏':'键鼠',order,shoulder?'肩后':'第一人称',z,phases.join('→'),age);
-   if(order==='smoke'){
+   if(order==='thin'){
+      // The second sentry can see the fallen man's hand from the
+      // flank. The player cannot offer cloth until the smoke thins.
+      assert(age>8&&age<9.6&&other.aid.met&&other.id===2);
+      assert.deepEqual(phases,['look','go','turn','kneel','hand']);
+      hands(other,get(0));assert.equal(state().kit.cloth,3);reset();return
+   }
+   if(order==='smoke'||order==='guard'){
       assert(!age);assert(!notes());assert(!phases.includes('hand'));
       assert.equal(state().kit.cloth,3);assert(!state().dressing);reset();return
    }
@@ -299,10 +306,14 @@ module.exports=(engine,api)=>{
    reset()
  }
  meet(1201,.24,.37,'recover');
- meet(1198,.18,.42,'give');
- meet(1199,.21,.52,'break',true);
- meet(1197.2,.47,.38,'stay');
+ // An earlier halt leaves the caller facing his comrade. A few
+ // steps further, he has already passed him to cover the breach.
+ meet(1198.8,.22,.42,'give');
+ meet(1196,.24,.48,'guard');
+ meet(1199.4,.23,.42,'break',true);
+ meet(1198.8,.22,.42,'stay');
  meet(1201,.24,.37,'pass');
- meet(1196,.24,.48,'smoke');
+ meet(1198.8,.22,.42,'smoke');
+ meet(1196,.24,.48,'thin');
  console.log('援手、放低枪口、送布、半途收回、烟幕通过')
 };

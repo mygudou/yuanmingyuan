@@ -240,6 +240,13 @@ function makeStreets(T,layer,nav,path,veranda){
       if(dist<6.8)return release();
       f.shots++;f.opened=false;f.wait=0;f.returning=true
     }
+    // Glance towards the firing lane while crossing its lip, whether
+    // the traveller is still there or not. Never look through the panel.
+    const check=f.moving||f.returning||f.shots&&!f.opened||f.opened&&clock<e.setFeet;
+    const side=q.s*cos(e.dir)-q.c*sin(e.dir);
+    const glance=check&&!e.fire?max(-.57,min(.57,side*.79)):0;
+    const was=f.peekYaw||0;
+    f.peekYaw=was+max(-3.18*dt,min(3.18*dt,(glance-was)*(1-Math.exp(-dt*12))));
     if(f.opened)return false;
     e.dist=dist;e.clear=false;e.check=0;
     const toward=(p.x-e.x)*q.s+(p.z-e.z)*q.c;
@@ -268,9 +275,10 @@ function makeStreets(T,layer,nav,path,veranda){
       if(e.blocked>.39)return release();
       return true
     }
-    GardenPatrol.stop(e);
     f.opened=true;e.check=0;e.setFeet=clock+.22;
-    return false
+    // The last stride has spent this frame's movement and turn budget.
+    // Preserve its gait. The free file takes over on the next tick.
+    return true
   }
   // Probe the same boxes a jumping player would sweep. The low
   // chest, the tall panel and a panel after its rope has fallen have

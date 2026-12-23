@@ -76,6 +76,8 @@ module.exports=function exchange(engine,api){
        const now=team();
        for(const a of now){
          const prev=before.find(b=>b.id===a.id);
+         if(t+dt<1.17&&formed.some(o=>o.id===a.id))
+            assert(a.visible,'keep the file present until the leader has given his signal');
          if(!prev||!a.regroup||!a.visible)continue;
          maxLift=Math.max(maxLift,Math.abs(a.chest-prev.chest));
          assert(Math.abs(a.knee-prev.knee)<=4.39*dt+.0001,'do not pop upright on withdrawal');

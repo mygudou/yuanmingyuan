@@ -329,7 +329,18 @@ function makeGardenTrail(nav,streets,path,plan){
      break
    }while(performance.now()<end)
  }
- function update(p,i,end,dt,blocked,air,door,carrier){
+ function update(p,i,end,dt,blocked,air,door,carrier,ground){
+   // A pin may have been placed while the men were still carrying a
+   // scroll. Reuse the route queue once the drop has a landing spot.
+   // Keep the old route if a temporary obstruction rejects a new one.
+   if(ground&&run&&!run.back&&!pending&&run.ground!==ground){
+     const [x,z]=run.route.requested;
+     run.ground=ground;
+     if(hypot(x-ground.x,z-ground.z)>.071){
+        const destination=[ground.x,ground.z];
+        pending={job:chart.planPath({...p},...destination),previous:run,index:i,destination}
+     }
+   }
    if(pending){
      resolve(p,i);
      if(pending)return i
@@ -340,12 +351,16 @@ function makeGardenTrail(nav,streets,path,plan){
    // The final route node is snapped to the grid, and can be almost
    // a metre behind a running boy. Finish against the person, with
    // real line of sight and room to brake before handing over the shoe.
-   const meet=carrier&&route.shoe==='runner'&&!r.back?carrier:route;
+   const meet=carrier&&route.shoe==='runner'&&!r.back?carrier:ground||route;
    const stop=hypot(p.x-meet.x,p.z-meet.z);
    // Tea and the umbrella bracket both mark the paving within reach.
    // Stopping the usual 2.6 m short can put the cup out of reach from
    // one direction, even though the destination is on level ground.
-   if(stop<(r.back?3.1:route.umbrella?.71:route.tea?.84:2.6)&&nav.line(p.x,p.z,meet.x,meet.z,.22,p.y)&&
+   // Check the visible ends of the roll or the hem, including any
+   // intervening wall, exactly as a dismounted player would. Do not
+   // announce arrival at a grid cell while the item is still falling.
+   if(stop<(r.back?3.1:route.umbrella?.71:route.tea?.84:2.6)&&
+        (!ground||ground.near(p,3.21))&&nav.line(p.x,p.z,meet.x,meet.z,.22,p.y)&&
         streets.free((p.x+meet.x)*.5,(p.z+meet.z)*.5,.18)){
      if(r.back){run=null;story.reset()}
      else if(route.pier){finish=route;run=null;story.reset()}

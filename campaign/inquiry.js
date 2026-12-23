@@ -89,7 +89,16 @@ function makeGardenInquiry(nav,streets){
    const q=e.inquiry;
    if(!q)return false;
    if(e.hp<=0||e.alarm||e.stun||e.reload||e.signal||e.warning||e.bash||q.heard!==e.search||now-q.start>20){
-     cancel(e);return false
+     cancel(e);
+     if(e.hp>0&&e.alarm&&e.clear){
+       // He looked at the sound, not at a target. Like a sentry
+       // rounding the plank, he has to stop, face the newly visible
+       // rider and shoulder the gun before starting his warning.
+       drill.stop(e);
+       e.setFeet=max(e.setFeet||0,now+.28);
+       e.trigger=max(e.trigger,1.78)
+     }
+     return false
    }
    const age=now-q.start,at=now-q.time,point=atan2(q.x-e.x,q.z-e.z);
    e.cover+=((q.phase==='inspect'&&q.close?.86:q.post&&!q.wasOut?.48:.08)-e.cover)*(1-Math.exp(-dt*5));

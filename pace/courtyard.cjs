@@ -86,6 +86,37 @@ module.exports=function courtyard({story,inputDevice,cam},api){
    assert(shotHits<=shotCount);
    return {shots:shotCount,hits:shotHits,gun:+kit.improved,down:+!p.hp,low:+(p.hp<=4),hp:p.hp}
  }
+ // Repeat an identical six-stop walk from a fresh game, including
+ // different outcomes on the same approach. Count actual discharges
+ // and wounds independently. The player never shoots or dodges.
+ if(process.env.EXPOSED==='1'){
+   const results=[];
+   for(const d of [24,26,22,28,30,19]){
+     approach(d);
+     const start=state().elapsed;
+     let hp=state().p.hp,hits=0,shots=0;
+     const active=new Set();
+     assert.equal(hp,100);
+     run(24+dt,()=>{
+       const q=state();
+       for(const e of field().soldiers){
+         if(e.shot>0){if(!active.has(e.id))shots++;active.add(e.id)}
+         else active.delete(e.id)
+       }
+       if(q.p.hp<hp){hits++;hp=q.p.hp}
+       return !play()||hits>=2
+     });
+     const t=state().elapsed-start;
+     assert.equal(state().shotCount,0);
+     assert(t>4&&shots>=2&&shots>=hits,'sentries failed to get two rounds away at '+d);
+     results.push({d,shots,hits,hp,t:+t.toFixed(2)});
+     console.log('站定',d,'米，来弹',shots,'中弹',hits,'余血',hp,'观察',t.toFixed(2))
+   }
+   const repeated=results.filter(v=>v.hits>=2&&v.hp<=36);
+   assert(repeated.length>=4,'insufficient pressure '+JSON.stringify(results));
+   console.log('六处原地观察',results.reduce((s,v)=>s+v.shots,0),'枪，两次受伤',repeated.length,'处');
+   return
+ }
  const data=[];
  for(const delay of [.5,.85,1.2,1.6,2,2.6,3.2]){
    const rows=[];
@@ -114,7 +145,9 @@ module.exports=function courtyard({story,inputDevice,cam},api){
  assert.equal(data.length,42);
  assert(sum('gun')>=32&&sum('gun',slow)>=11,'too few chances to take a rifle');
  assert(sum('low',slow)<=6&&sum('down')<=4,'new player under excessive fire');
- assert(data.some(r=>r.hp<=36),'no return fire');
+ const hurt=data.filter(r=>r.hp<100).length;
+ console.log('交火中受击',hurt,'/',data.length);
+ if(!focus)assert(hurt>=14,'sentries are too passive in an exchange');
  // An unhurried player used to arrive with only the retreating friendly
  // visible, both sentries covered and the scout behind another screen.
  const arrivals=[0,1,2,3,3.5,4,5,6,7,8,9,10,12,14,20,32];

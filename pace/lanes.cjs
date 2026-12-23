@@ -13,14 +13,18 @@ async function volley(engine,api){
  // Shoot intentionally wide without the touch sight closing the gap.
  const steady=mode(controls);
  if(pad){steady.click();assert.match(steady.textContent,/仅按屏息时/)}
- for(const a of [.91,-.91,2.63,0]){
+ // A change in the approach order can put a screen between the
+ // muzzle and the first man to aim. Try the open shoulder and the
+ // sheltered side of BOTH files. A ray stopped by wood never passes
+ // the soldier, even when its extension would graze his ear.
+ for(const [id,a,wood=false] of [[0,.91,true],[0,-.91],[2,.91],[2,-.91,true],[0,2.63],[0,0]]){
     start();
     const go=on=>{if(pad)pad.steer(0,on?-1:0);else{press('KeyW',on);press('ShiftLeft',on)}};
     go(true);play(16,q=>q.p.z<=1201);go(false);
     play(.65);
     press('Aim',true);
-    play(7,()=>team().some(e=>e.seen&&e.aiming>1.28));
-    const man=team().find(e=>e.seen&&e.aiming>1.28);assert(man);
+    play(7,()=>team().some(e=>e.id===id&&e.seen&&e.aiming>1.28));
+    const man=team().find(e=>e.id===id&&e.seen&&e.aiming>1.28);assert(man);
     const get=()=>team().find(e=>e.id===man.id);
     for(let i=0;i<9;i++){
        const e=get(),m=cam.projectionMatrix.elements,v=project(e),q=state(),gain=(1-q.ads*(q.fps?.63:.49))*(q.aimed?.72:1);
@@ -32,6 +36,9 @@ async function volley(engine,api){
     if(process.env.TRACE)console.log('对准',a,man.id,from.activity,from.aiming.toFixed(2),from.dist.toFixed(2),before.target,before.steadySight);
     const hp=total(team(),'hp');
     tap('Fire');step();press('Aim',false);
+    const result=find('stCallout').textContent;
+    if(wood)assert.match(result,/打中掩体/);
+    if(!wood&&Math.abs(a)===.91)assert.match(result,a>0?/偏左/:/偏右/);
     let down=0,duck=0,lost=0,shot=0,stoop=0,went=false;
     const obs=[];
     for(let i=0;i*dt<3.48;i++){
@@ -51,14 +58,14 @@ async function volley(engine,api){
        step()
     }
     const after=state();
-    const passed=a!==0&&Math.abs(a)<1.1;
+    const passed=!wood&&a!==0&&Math.abs(a)<1.1;
     assert.equal(after.shotCount-before.shotCount,1);
     assert.equal(after.shotHits-before.shotHits,a===0?1:0);
     assert.equal(total(team(),'hp'),hp-(a===0?100:0));
     assert.equal(duck,passed?1:0,'duck count at '+a+' m '+JSON.stringify(obs));
     if(passed)assert(lost>.15&&stoop>=.78&&down>8&&went&&!get().stoop);
-    if(Math.abs(a)>2)assert(shot>0&&shot<2.85);
-    console.log('过耳',a,man.id,hp-total(team(),'hp'),'命中',after.shotHits-before.shotHits,cm(stoop),cm(lost),cm(down*dt),duck,shot,JSON.stringify(obs));
+    if(wood||Math.abs(a)>2)assert(shot>0&&shot<2.85);
+    console.log(wood?'挡下':'过耳',a,man.id,result,hp-total(team(),'hp'),'命中',after.shotHits-before.shotHits,cm(stoop),cm(lost),cm(down*dt),duck,shot,JSON.stringify(obs));
     reset();tap('Escape');story.actions.quit()
  }
  if(pad)for(let j=0;j<3;j++)steady.click()

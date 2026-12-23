@@ -1,4 +1,44 @@
 // Story actors share the garden's Three.js instance. Local +Z is forward, Y is up.
+// Use the same knee phase for the skeleton and the hittable chest,
+// including when a man stands up to leave midway through a reload.
+function gardenGuardStance(imported){
+    const {sin,cos,PI,min,max}=Math;
+    const ease=x=>x*x*(3-2*x);
+    const shoulderShift=(kneel,cover)=>-.107*kneel-.113*cover;
+    const charge=reload=>min(1,max(0,min(reload/.233,(1-reload)/.215)));
+    const kneePhase=reload=>ease(charge(reload));
+    function drill(e,reload,dt,help=null){
+      // Knees take a little time to unfold after a call, a surrender,
+      // a sudden retreat or a run to the next barricade. The same pose
+      // drives the shot query even on frames without a visible mesh.
+      if(!e.hp&&e.departure==null)return;
+      // A man waiting with one hand up holds his actual stance. Don't
+      // finish folding his knees under the sight as the player reads.
+      // Releasing him resumes the ordinary drill at its usual speed.
+      const hold=e.doubt>0&&!e.bash&&!e.stun&&e.reload>0;
+      const lower=help??(e.retreat||e.relief?.state==='look'?0:
+        hold&&e.kneeDepth!=null?e.kneeDepth:charge(reload));
+      const t=e.kneeDepth??lower;
+      // The middle of the hip arc is the fastest part. Even a late
+      // frame should show the step between kneeling and standing.
+      const reach=min(.11,2.12*dt);
+      e.kneeDepth=max(t-reach,min(t+reach,lower));
+      e.knee=ease(e.kneeDepth)
+    }
+    function torsoShift(kneel,cover){
+      const lift=(1-cos(1.34*kneel))/(1-cos(1.34));
+      return -(imported?.358:.341)*lift+(imported?
+        -.047*sin(kneel*PI)**2+.068*cover-.112*cover*cover:
+        .042*sin(kneel*PI)**2+.027*cover-.158*cover*cover);
+    }
+    // Stable center of mass for targeting, independent of footfall and kick.
+    function chest(reload=0,cover=0,stoop=0,knee=kneePhase(reload)){
+      const kneel=max(stoop,knee);
+      cover*=1-kneel;
+      return 1.22+torsoShift(kneel,cover)+(imported?shoulderShift(kneel,cover):0);
+    }
+    return {kneePhase,drill,chest,torsoShift}
+}
 function makeStoryActors(T,scene,glbData,config={}){
   const {sin,cos,PI,abs,min,max,sqrt}=Math,TAU=2*PI;
   const V=(...a)=>new T.Vector3(...a),up=V(0,1,0),forward=V(0,0,1);
@@ -333,7 +373,6 @@ function makeStoryActors(T,scene,glbData,config={}){
     };
   }
   const ease=x=>x*x*(3-2*x);
-  const shoulderShift=(kneel,cover)=>-.107*kneel-.113*cover;
   function soldier(index=0){
     const french=index%3===1,sign=index%2?1:-1;
     const root=group(stage,(french?"法军":"英军")+" · "+(index+1)),pivot=group(root,"倒地"),body=group(pivot,"步态");
@@ -347,35 +386,7 @@ function makeStoryActors(T,scene,glbData,config={}){
       left=gait(body,french,-1);right=gait(body,french,1);
     }
     pivot.scale.setScalar(.98+.044*(index*.619%1));
-    const charge=reload=>min(1,max(0,min(reload/.233,(1-reload)/.215)));
-    const kneePhase=reload=>ease(charge(reload));
-    function drill(e,reload,dt,help=null){
-      // Knees take a little time to unfold after a call, a surrender,
-      // a sudden retreat or a run to the next barricade. The same pose
-      // drives the shot query even on frames without a visible mesh.
-      if(!e.hp&&e.departure==null)return;
-      // A man waiting with one hand up holds his actual stance. Don't
-      // finish folding his knees under the sight as the player reads.
-      // Releasing him resumes the ordinary drill at its usual speed.
-      const hold=e.doubt>0&&!e.bash&&!e.stun&&e.reload>0;
-      const lower=help??(e.retreat||e.relief?.state==='look'?0:
-        hold&&e.kneeDepth!=null?e.kneeDepth:charge(reload));
-      const t=e.kneeDepth??lower;
-      e.kneeDepth=max(t-2.92*dt,min(t+2.35*dt,lower));
-      e.knee=ease(e.kneeDepth)
-    }
-    function torsoShift(kneel,cover){
-      const lift=(1-cos(1.34*kneel))/(1-cos(1.34));
-      return -(imported?.358:.341)*lift+(imported?
-        -.047*sin(kneel*PI)**2+.068*cover-.112*cover*cover:
-        .042*sin(kneel*PI)**2+.027*cover-.158*cover*cover);
-    }
-    // Stable center of mass for targeting, independent of footfall and kick.
-    function chest(reload=0,cover=0,stoop=0,knee=kneePhase(reload)){
-      const kneel=max(stoop,knee);
-      cover*=1-kneel;
-      return 1.22+torsoShift(kneel,cover)+(imported?shoulderShift(kneel,cover):0);
-    }
+    const {kneePhase,drill,chest,torsoShift}=gardenGuardStance(!!imported);
     const ramp=(x,a,b)=>ease(min(1,max(0,(x-a)/(b-a))));
     const reaction={flinch:0,buckle:0,twist:0,fall:0,land:0,side:sign};
     let grounded=false;

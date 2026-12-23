@@ -782,6 +782,10 @@ function makeRaiderProps(T,layer,nav){
     if(reply)w.reply=true;else w.told=true;
     return {actor:reply?w.actors[1]:w.e,quote:[detail,n],line:(reply?'另一个兵|':'联军士兵|')+lines[n]}
   }
+  function groundItem(code){
+    const w=found||work;
+    return w?.sheet?.code===code&&!w.taken?w.fall:null
+  }
   function retrieve(p,radius){
     const w=found||work;
     return !w?.taken&&w?.fall?.near(p,radius)?w.sheet:null
@@ -994,6 +998,6 @@ function makeRaiderProps(T,layer,nav){
     model.name='虎头鞋 · 白线缝的五';model.visible=true;
     return model
   }
-  return {spawn,tick,reset,install,begin,left,compose,check,speak,workState,dress,site,retrieve,releaseTo,checkPost,shoeCopy,
+  return {spawn,tick,reset,install,begin,left,compose,check,speak,workState,dress,site,groundItem,retrieve,releaseTo,checkPost,shoeCopy,
     get hasShoe(){const w=found||work;return w?.sheet?.kind==='stare'&&!w.taken}};
 }
