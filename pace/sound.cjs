@@ -112,6 +112,13 @@ for(const m of ['spatial','stereo','mono']){
  }
  assert.ok(reflected[0]<reflected[1]&&reflected[1]<reflected[2],reflected);
  if(m==='spatial')console.log('长枪首道回声 · 巷、旷、湖',reflected.map(t=>Math.round(t*1000)),'毫秒，四步装填含火帽共 5 种音，打断后 25 毫秒内停声');
+ current.currentTime+=2;
+ const guard=graph.length;
+ sound.play('breastplate',-.75);
+ const struck=graph.slice(guard).filter(v=>v.kind==='Oscillator'||v.kind==='BufferSource');
+ assert.equal(struck.filter(v=>v.kind==='Oscillator').length,5,'铜镜的闷击与四个短泛音');
+ assert.equal(struck.filter(v=>v.kind==='BufferSource').length,2);
+ assert(struck.every(v=>v.at>=current.currentTime&&v.at<current.currentTime+.09));
  const underBridge=new Map();
  for(const [name,n] of [['wash',1],['bamboo',3],['reed',3],['hinge',1],['nippers',1],['douse',1]]){
    current.currentTime+=1.2;

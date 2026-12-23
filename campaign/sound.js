@@ -351,6 +351,17 @@ function makeStorySound() {
         }
         break
       }
+      case 'breastplate':{
+        // The leather catches the plate. Short, detuned partials drop a
+        // little as the copper dents, distinct from the distant bell.
+        const side=x*.21;
+        hiss(t,1270,.041,.119,side,.54,.002);
+        tone(t,183,91,.114,.114,side,.003);
+        for(const [freq,gain,life] of [[682,.12,.248],[1072,.062,.155],[1863,.031,.103],[2953,.014,.085]])
+           tone(t+.002,freq*1.19,freq,life,gain,side,.002,true);
+        hiss(t+.086,545,.082,.036,-side,.87,.006);
+        break
+      }
       case 'watchBlock':{
         // Hardwood with an open slit. Two level strikes, a gap, then
         // the tip of the stick near one end of the block.

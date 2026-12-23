@@ -30,6 +30,11 @@ const GardenBridle=Object.freeze({
      if(k==='splinter'){r.wood=false;r.injury*=.46}
      return true
    }
+   function roasted(){
+     // A gift remembered by the inventory, separate from the ordinary
+     // chance to tend the horse at the second chapter's water stop.
+     r.trust=rim(r.trust+.33);r.tired*=.38;r.panic*=.18;startle=0
+   }
    function fright(amount,immediate=true){
      r.panic=rim(r.panic+amount);
      if(immediate&&startle<=0&&r.panic>.55){startle=1.28;return true}
@@ -61,7 +66,7 @@ const GardenBridle=Object.freeze({
      }
      return false
    }
-   return {restore,done,fright,tick,tend,snapshot:()=>({...r}),
+   return {restore,done,fright,tick,tend,roasted,snapshot:()=>({...r}),
      call:ctx=>GardenBridle.call({...ctx,trust:r.trust,panic:r.panic}),
      get scared(){return r.panic>.53||startle>0},
      get tired(){return r.tired>.68},

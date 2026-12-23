@@ -43,7 +43,16 @@ function validGardenRecord(r){
   if(!Number.isSafeInteger(r.supplied)||r.supplied< -1||r.supplied>23||
      !Number.isSafeInteger(r.refill)||r.refill<0||r.refill>14*(r.supplied+1)||
      !Number.isSafeInteger(r.salvaged)||r.salvaged<0||r.salvaged>6*sources)return false;
-  const issued=60+r.refill+r.salvaged;
+  // Tian's one paper packet can be brought along or picked up by the
+  // gate, never both. Only the plate and the roasted beans can be spent.
+  const hasParcel=Object.hasOwn(r,'parcel');
+  if(hasParcel){
+    const a=r.parcel;
+    if(!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).length!==3||
+       ![0,1,2,4].includes(a.first)||!Number.isSafeInteger(a.held)||a.held<1||a.held>7||
+       a.first&&!(a.first&a.held)||![0,2,4,6].includes(a.used)||(a.held&a.used)!==a.used)return false;
+  }
+  const issued=60+r.refill+r.salvaged+(hasParcel&&(r.parcel.held&1)?6:0);
   const limits={silver:3,loadLong:1,loadShort:1,reserve:issued,cloth:10,shots:issued,hits:r.shots,clean:r.hits};
   if(!Number.isSafeInteger(r.reinforced)||r.reinforced< -1||r.reinforced>23||!Number.isFinite(r.noise)||r.noise<0||r.noise>100)return false;
   if(!Number.isFinite(r.hp)||r.hp<=0||r.hp>100||typeof r.improved!=='boolean')return false;
@@ -74,7 +83,7 @@ function validGardenRecord(r){
   if(show&&(typeof r.theatre!=='string'||!/^(ride|(skiff|fly)(\/ride)?)(\/silk)?$/.test(r.theatre)))return false;
   const dial=Object.hasOwn(r,'dial');
   if(dial&&(typeof r.dial!=='string'||!/^(luo|cheng)(\/(word|hand|shot)(\/kept)?)?$/.test(r.dial)))return false;
-  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(show)+Number(answered);
+  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(show)+Number(answered)+Number(hasParcel);
 }
 // The same offline file may be open in two windows. Compare against
 // the exact bytes this page last read or wrote before replacing a slot.

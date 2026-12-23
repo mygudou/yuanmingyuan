@@ -29,9 +29,13 @@ def extract(source, destination):
         raise ValueError('Expected one campaign entry and one garden entry')
     prefix, tail = game.split(start)
     _, suffix = tail.split(end, 1)
-    # campaign/rebuild.py regenerates the font sheet directly before </head>.
+    # The campaign builder supplies typography, the optional loadout panel
+    # and both campaign-only assets. Never turn those into terrain files.
     prefix, removed = re.subn(
-        r'<style id="campaignTypography">.*?</style>\n(?=</head>)',
+        r'<style id="campaignTypography">.*?</style>'
+        r'(?:<script id="rider-parcel">.*?</script>)?\n'
+        r'(?:<script type="application/octet-stream" id="rider-(?:infantry\.glb|cartography\.jpg)">[A-Za-z0-9+/=]+</script>\n){0,2}'
+        r'(?=</head>)',
         '', prefix, flags=re.DOTALL,
     )
     if removed != 1 or '@@CAMPAIGN@@' in game or '@@ASSET:' in game:

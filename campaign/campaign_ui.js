@@ -871,6 +871,11 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stHeart{display:flex;align-items:center;gap:4px}
 #stHeart svg{width:16px;height:16px;color:#f9ce82}
 #stHealth.critical #stHeart svg{color:#ff9277}
+#storyUI #stHeart.plated svg{
+  box-sizing:border-box;padding:2px;color:#fff0bd;border-radius:50%;
+  background:radial-gradient(circle at 44% 37%,#c66936,#74371e 70%);
+  box-shadow:0 0 0 1px #412412,0 0 0 2.25px #f2bf69,0 0 0 3.5px #432919,0 1px 4px 2px #0a141295
+}
 #stGroups{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
 #stGroups button{border:1px solid #8d81502e;font:15px/1.35 var(--f);letter-spacing:.07em;padding-block:10px}
 #stPage .leaves{display:flex;gap:.35em;flex-wrap:wrap;margin:1em 0}
@@ -1377,7 +1382,18 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     if(details.hasSave)el('ExportSave').focus({preventScroll:true});
     else pages.focus({preventScroll:true})
   };
+  function refreshPlate(d){
+    const plated=!d.practice&&GardenParcel.ready(d.book?.parcel,2);
+    if(el('Heart').classList.contains('plated')!==plated){
+      el('Heart').classList.toggle('plated',plated);
+      el('Heart').title=plated?'护心镜还在　·　能挡一枪':'';
+      el('HP').setAttribute('aria-label',plated?'生命，戴着护心镜':'生命')
+    }
+  }
   function show(next, info = {}) {
+    // At a checkpoint an establishing shot can precede the first HUD tick.
+    // Bind the heart to the new inventory even while the HUD is hidden.
+    refreshPlate(info);
     if(next!=='play'){conversation(null);el('Noise').hidden=true;dataText('Noise','')}
     if(mode==='idle'&&next==='won'&&finalView.width>1)finalView.hidden=false;
     else if(mode==='cleared'&&next==='brief'&&still.width>1){
@@ -1412,6 +1428,8 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     }
     details = info;storageNotice();
     const intro = mode==='intro', brief = mode==='brief', clear = mode==='cleared', won = mode==='won';
+    if(brief&&info.packing)window.RiderParcel?.show(el('Paper'),'brief');
+    else window.RiderParcel?.hide(el('Paper'));
     best = chapterNo(info.best);
     const canContinue = !!info.hasSave || !!info.completedRun;
     const review = intro && !!info.completedRun;
@@ -1699,20 +1717,22 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
        if(mark)surrender.mark=mark
     }
     const theatre=GardenShadowPlay.page(kit?.theatre,details.westOpen);
-    if(bridge||kit?.ink||surrender||theatre){
+    const baggage=GardenParcel.notes(kit?.parcel,details.westOpen);
+    if(bridge||kit?.ink||surrender||theatre||baggage.length){
       put(notes,'h4','纸背小记','history-title');
       const leaves=kit?.ink?GardenInk.leaves(kit.ink).reverse():[];
       if(surrender)leaves.unshift(surrender);
       if(watchman)leaves.unshift(watchman);
       if(bridge)leaves.unshift(bridge);
       if(theatre)leaves.unshift(theatre);
+      leaves.push(...baggage);
       for(const item of leaves){
         const card=put(notes,'article','','paper-note');
         const head=put(card,'div','','paper-head');
         put(head,'b',item.place);put(head,'span',item.company);
-        if(details.canChart&&item!==watchman&&((item!==surrender&&item!==bridge)||item.mark)){
-          const x=item.mark?.px??item.x,z=item.mark?.py??item.z,title=item.mark?.name||item.place;
-          const view=put(head,'button',item.mark?'找人':'看舆图');
+        if(details.canChart&&!item.carried&&item!==watchman&&((item!==surrender&&item!==bridge)||item.mark)){
+          const x=item.mark?.px??item.x,z=item.mark?.py??item.z,title=item.mark?.name||item.parcel?.name||item.place;
+          const view=put(head,'button',item.mark?'找人':item.parcel?'去找':'看舆图');
           view.type='button';view.setAttribute('aria-label','在舆图上看'+title);
           view.onclick=()=>{
             centerMap(x,z,Math.max(4.3,map.zoom));
@@ -2533,6 +2553,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     root.classList.toggle('feeding',!!d.feeding);
     root.classList.toggle('lakeFire',!!d.waterFire);
     const hp = Math.max(0,Math.min(100,Math.ceil(d.hp)));
+    if(d.practice||d.book)refreshPlate(d);
     if (el('HP').textContent !== String(hp)) {
       dataText('HP',hp);
       el('Health').classList.toggle('critical',hp<=30);

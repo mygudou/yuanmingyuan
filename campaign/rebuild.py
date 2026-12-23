@@ -3,7 +3,7 @@ from pathlib import Path
 import argparse, base64, hashlib, os, re, tempfile
 folder=Path(__file__).resolve().parent
 source=folder.parent/'public/game.html'
-parts=['footwork','infantry', 'actors', 'mounting','steed', 'shunzi', 'throne', 'encounters', 'rout', 'crossing', 'ford', 'streets','rest', 'watchhouse', 'raiders', 'campaign_ui', 'whisper', 'sound', 'campaign_routes', 'extended_routes', 'chronicle', 'memory', 'remembrance', 'gardenwalk', 'voices', 'threads9', 'threads17', 'outposts','signals','range','director', 'fx', 'fps', 'fieldkit', 'combatfx', 'musket','support','salvage','saddleline','patrol','inquiry','corner','mercy','relief','stealth','openings','roads','bridle','escort','moments','stagecraft', 'options', 'checkpoints', 'ruins', 'coda','jump','guide','fork','westbell','knocker','papercut','shadowplay','survey','cartography','ink','wind','wayside','compass','watertrail','palaceseek','breakout','passage','campaign', 'textures', 'facialRig', 'prologue', 'audience', 'westgate', 'counter', 'boarding']
+parts=['footwork','infantry', 'actors', 'mounting','steed', 'shunzi', 'throne', 'encounters', 'rout', 'crossing', 'ford', 'streets','rest', 'watchhouse', 'raiders', 'campaign_ui', 'whisper', 'sound', 'campaign_routes', 'extended_routes', 'chronicle', 'memory', 'remembrance', 'gardenwalk', 'voices', 'threads9', 'threads17', 'outposts','signals','range','director', 'fx', 'fps', 'fieldkit', 'combatfx', 'musket','support','salvage','saddleline','patrol','inquiry','corner','mercy','relief','stealth','openings','roads','bridle','escort','moments','stagecraft', 'options', 'checkpoints', 'ruins', 'coda','jump','guide','fork','westbell','knocker','parcel','papercut','shadowplay','survey','cartography','ink','wind','wayside','compass','watertrail','palaceseek','breakout','passage','campaign', 'textures', 'facialRig', 'prologue', 'audience', 'westgate', 'counter', 'boarding']
 def data(name):return base64.b64encode((folder/name).read_bytes()).decode('ascii')
 def opening(html, encode=data):
     # The loading screen is visible before the game script is even downloaded.
@@ -13,7 +13,16 @@ def opening(html, encode=data):
     for name in ('YuanMark','YuanText','YuanInscription'):
         path=name+'.woff2'
         css=css.replace('url('+path+')','url(data:font/woff2;base64,'+encode('typography/'+path)+')')
+    still=(folder.parent/'web/parcel.js').read_text(encoding='utf-8')
+    if '</script' in still.lower():raise ValueError('行囊脚本不可包含结束标签')
     sheet=tag+css+'</style>'
+    # Keep the optional choice available before the big model and script.
+    early='<script id="rider-parcel">'+still+'</script>'
+
+    if '<script id="rider-parcel">' in html:
+        prefix=html.index('<script id="rider-parcel">')
+        html=html[:prefix]+html[html.index('</script>',prefix)+9:]
+    sheet+=early
     if tag in html:
         first=html.index(tag)
         return html[:first]+sheet+html[html.index('</style>',first)+len('</style>'):]

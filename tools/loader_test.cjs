@@ -36,12 +36,12 @@ class Reader{
     this.result='data:;base64,'+Buffer.from(await blob.arrayBuffer()).toString('base64');this.onload()
   }
 }
-async function visit(cache,build,{fault=()=>'',failure=false,origin=site}={}){
+async function visit(cache,build,{fault=()=>'',failure=false,origin=site,connection,traffic}={}){
   const {files,html,plan}=build,calls=[],errors=[],nodes={};
   let written;
   const get=id=>nodes[id]??={};
   const api={
-    Blob,TextDecoder,TextEncoder,Response,FileReader:Reader,AbortController,URL,performance,crypto:webcrypto,
+    navigator:{connection},Blob,TextDecoder,TextEncoder,Response,FileReader:Reader,AbortController,URL,performance,crypto:webcrypto,
     setTimeout,clearTimeout,location:new URL(origin),console:{error:e=>errors.push(String(e))},
     caches:{open:async key=>{
       if(!cache)throw Error('blocked');
@@ -53,6 +53,13 @@ async function visit(cache,build,{fault=()=>'',failure=false,origin=site}={}){
       const file=[...files.keys()].find(name=>url.split('?')[0].endsWith(name));
       assert(file,url);calls.push({file,url});
       const value=files.get(file);
+      if(traffic){
+        traffic.active++;
+        traffic.peak=Math.max(traffic.peak,traffic.active);
+        traffic.start.push(traffic.active);
+        await new Promise(r=>setTimeout(r,4));
+        traffic.active--
+      }
       switch(fault(file,calls.length)){
         case 'network':throw Error('interrupted');
         case 'empty':return new Response('',{status:503});
@@ -100,6 +107,25 @@ async function visit(cache,build,{fault=()=>'',failure=false,origin=site}={}){
   assert(fork.every(c=>!c.url.includes('://')));
   const wrong=sample('原路');wrong.plan.sha256='a'.repeat(64);
   await visit(disk,wrong,{failure:true});assert(disk.rows.has(hash));
+  // Dummy files go through the same streaming, checksum and cache paths
+  // without altering the assembled HTML.
+  for(const [bytes,count,connection,expected] of [
+    [1000001,8,null,6],[160001,14,null,10],[133,32,null,16],
+    [200,28,{effectiveType:'3g'},6],[180,18,{saveData:true},4],[95,18,{effectiveType:'2g'},4]
+  ]){
+    const test=sample('一匹枣红马'),traffic={active:0,peak:0,start:[]};
+    for(let i=0;i<count;i++){
+      const file='campaign/night'+i+'.js',data=Buffer.alloc(bytes,i);
+      test.files.set(file,data);test.plan.sizes[file]=data.length;test.plan.digests[file]=sha(data)
+    }
+    const calls=await visit(memory(),test,{connection,traffic});
+    assert.equal(calls.length,4+count);
+    // Observe slots at the start of the run, before the four tiny files
+    // can refill slots freed by the last large chunks.
+    assert.equal(Math.max(...traffic.start.slice(0,count)),expected);
+    assert.equal(traffic.active,0)
+  }
+  console.log('在线载入 · 大模型 6 路、中件 10 路、小件 16 路、低速与省流量连接通过');
   const legacy=sample('原版');delete legacy.plan.digests;
   assert.equal((await visit(disk,legacy)).length,4);
   console.log('在线载入 · 重开、版本差异、损坏缓存、断网重试、存储禁用、配额不足、分站与整包校验通过')
