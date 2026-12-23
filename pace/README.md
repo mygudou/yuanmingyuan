@@ -2,6 +2,19 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 第七盏
+
+```sh
+node pace/offline.cjs skiffcheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs skiffcheck
+TOUCH=1 PORTRAIT=1 FROM_SITE=123 HUSH=1 node pace/offline.cjs skiffcheck
+TOUCH=1 PORTRAIT=1 FROM_SITE=203 node pace/offline.cjs skiffcheck
+BANK_ROUTE=both node pace/offline.cjs skiffcheck
+TOUCH=1 PORTRAIT=1 BANK_ROUTE=both node pace/offline.cjs skiffcheck
+```
+
+用第四版存档经读档界面入场。循灯、停桨、放灯、登岛、见人、折回、返航、再访，检查手记、弹药、护送同伴和原存档路标。两处额外起点检查低头避哨及搀扶上岸。手控去石堤柳渡和东汀松渡时，逐帧查看枣红的步幅、地面及再次上马。另用庭园水深图检查不同步长、原地掉头、弯道和湖上原路返回的全程船位。
+
 ## 一枪落障
 
 ```sh
