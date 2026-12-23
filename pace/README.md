@@ -2,6 +2,15 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 板沿三寸
+
+```sh
+node pace/offline.cjs firelanecheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs firelanecheck
+```
+
+从宫门步行至交火处，对照敌枪火光，在弹丸抵达前一帧、同帧、后一帧射击。核对生命、开火、命中、枪膛与备弹。走到木板后，检查照准板面、手动抬高、按住架枪、提早扣扳机和收回。抬枪时切换武器、暂停、移动、蹲伏或松开，不能多打一枪。另测短铳、空地和点按切换。
+
 ## 捎个平安
 
 ```sh
