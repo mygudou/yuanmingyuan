@@ -2,6 +2,15 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 隔着枪声
+
+```sh
+node pace/offline.cjs comradecheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs comradecheck
+```
+
+大宫门开枪后，等一人从原位出发，转身、走近、跪下握手。按骨骼变形后的手掌顶点核对指间距离。分别试抛布、落地拾回、中断、旁观、经过和烟雾遮挡。另测不同朝向、距离和遮挡下的抬手回应，以及多卷布分别落地和回收。用旧存档和受损记录核对簿子。
+
 ## 板沿三寸
 
 ```sh
