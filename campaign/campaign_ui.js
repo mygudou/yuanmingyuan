@@ -3184,7 +3184,13 @@ function drawBoreSight(ctx, d) {
     const half=.76*sat(d.concentration);
     for(const mid of [0,Math.PI]){
       ctx.beginPath();ctx.arc(0,0,24,mid-half,mid+half);
-      mark(4.3,dark);mark(2.05,brass)
+      const duel=d.exchange&&onTarget&&!d.muzzleCovered;
+      mark(duel?5.9:4.3,dark);mark(duel?3.42:2.05,duel?'#ffe1a3':brass);
+      if(duel){
+        const cy=24*Math.sin(mid+half);
+        ctx.beginPath();ctx.arc(24*Math.cos(mid+half),cy,1.96,0,Math.PI*2);
+        ctx.fillStyle='#fff9e7';ctx.fill()
+      }
     }
   }
   if(load){

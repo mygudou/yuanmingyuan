@@ -639,6 +639,13 @@ function makeStorySound() {
         hiss(t,786*k,.174,.066,x,1.25,.047);
         tone(t+.048,328*k,242*k,.115,.023,x,.014);
         hiss(t+.09,1369*k,.159,.032,x,.95,.044);break;
+      case 'catchBreath':
+        // A short inward breath and the faint pressure of a wooden
+        // stock against a collar. Centre it on the player.
+        hiss(t,618,.296,.048,x,.57,.128);
+        hiss(t+.038,1172,.205,.022,x,.86,.071);
+        tone(t+.031,121,81,.163,.028,x,.031,true);
+        break;
       case 'breath':
         hiss(t,674,.92,.05,x,.52,.26);hiss(t+.72,483,.66,.039,x,.59,.15);break;
       case 'plank':{

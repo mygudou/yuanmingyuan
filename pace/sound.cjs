@@ -65,6 +65,8 @@ for(const m of ['spatial','stereo','mono']){
      assert.equal(p.positionX.value,-.8);assert.equal(p.positionZ.value,.6)
    }
  }
+ const catchAir=started;
+ sound.play('catchBreath');assert.equal(started-catchAir,3);
  const wind=started,beforeWhistle=params.length;
  sound.play('caution',.63,{back:.78,distance:53});
  assert.equal(started-wind,4,'呼气和三层长哨');

@@ -202,3 +202,40 @@ for(const fps of [20,24,30,60,90,144,240])for(const wide of [.42,.63,1,1.778,2.1
  }
 }
 console.log('稳枪',samples,'组，手动转向、边界、空处、打断、击发位置和回正通过');
+
+// Saving the end of a breath while turning does not extend the quiet
+// part. Only picking up a real target unlocks the rest. No oscillation,
+// second intake on resuming, or refill from lowering a gun for one tick.
+for(const dt of [1/144,1/60,.037,.061,.079])for(const level of [0,1,2]){
+  const c=rules.concentration();
+  let value=1,slow=0,cut=0,puffs=0;
+  for(let t=0;t<5;t+=dt){
+    const d=c.advance(dt,level,true,true,false,true,false);
+    assert(c.left<=value&&c.left>=.372);value=c.left;
+    if(d<dt)slow+=dt;
+    assert(!c.catchBreath());assert(!c.answering)
+  }
+  if(level===2){assert.equal(c.left,1);assert.equal(slow,0)}
+  else{assert.equal(c.left,.372);assert(Math.abs(slow-(level===0?3:2.25))<dt+.001)}
+  for(let t=0;t<3;t+=dt){
+    const d=c.advance(dt,level,true,true,false,false,true);
+    assert(d>.22*dt&&d<=dt);
+    if(c.catchBreath())puffs++;
+    if(d<dt*.42)cut+=dt;
+    assert(c.left<=value);value=c.left;
+    if(t>.31&&t<.31+dt)c.stop()
+  }
+  if(level===2){assert.equal(puffs,0);assert.equal(c.rate,1);continue}
+  assert(cut>1.06&&cut<2.21);
+  assert.equal(puffs,1);assert.equal(c.left,0);
+  for(let t=0;t<1.2;t+=dt)assert.equal(c.advance(dt,level,true,true,false,true,false),dt);
+  assert.equal(c.left,0);
+  for(let t=0;t<4;t+=dt)c.advance(dt,level,false,false);
+  assert.equal(c.left,1);
+  for(let t=0;t<1;t+=dt){
+    c.advance(dt,level,true,true,false,false,true);
+    if(c.catchBreath())puffs++
+  }
+  assert.equal(puffs,2)
+}
+console.log('留住一口气，五档步长、三档强度，移开目光、松手、暂停及恢复通过');

@@ -4,10 +4,18 @@
 // man for a fixed time; if he has taken cover we fire anyway. No retries,
 // teleport, damage injection, steering around obstacles or infinite ammo.
 const assert=require('node:assert/strict');
-module.exports=function courtyard({story,inputDevice,cam}){
+module.exports=function courtyard({story,inputDevice,cam},api){
  const {press,look}=inputDevice;
  const focus=process.env.BREATH==='1';
- let secondsInFocus=0;
+ const disabled=process.env.BREATH==='0';
+ if(disabled){
+   const panel=api.document.createElement('section');story.actions.options(panel);
+   const setting=n=>n.dataset.rule==='slowAim'?n:n.children.map(setting).find(Boolean);
+   const b=setting(panel);assert(b);
+   for(let i=0;i<4&&!/关/.test(b.textContent);i++)b.click();
+   assert.match(b.textContent,/关/)
+ }
+ let secondsInFocus=0,exchangeTime=0;
  const state=()=>story.status(),field=()=>story.encounter(),dt=.04;
  const tap=key=>{press(key,true);press(key,false)};
  const play=()=>story.mode==='play';
@@ -47,6 +55,7 @@ module.exports=function courtyard({story,inputDevice,cam}){
      const k=Math.tan(cam.fov*Math.PI/360),s=state();
      const scale=(1-s.ads*(pistol?.49:.63))*(s.aimed?.72:1);
      if(s.focusRate<.999)secondsInFocus+=dt;
+     if(s.exchange)exchangeTime+=dt;
      const bounded=x=>Math.min(85,Math.max(-85,x));
      look(bounded(Math.atan(screen.x*k*cam.aspect)/(.00255*scale)),
           bounded((Math.atan(.1*k)-Math.atan(screen.y*k))/(.00226*scale)));
@@ -93,7 +102,15 @@ module.exports=function courtyard({story,inputDevice,cam}){
  // The very slow group gets time to learn even without using smoke.
  // Standing in the open under fire should still be dangerous.
  console.log('停步屏息',secondsInFocus.toFixed(2),'秒');
- if(focus)assert(secondsInFocus>38);else assert.equal(secondsInFocus,0);
+ if(focus)assert(secondsInFocus>38);
+ else if(disabled){assert.equal(secondsInFocus,0);assert.equal(exchangeTime,0)}
+ else {
+   // The default now provides a short breath when the soldier in
+   // the sights is about to fire or has only just fired. No F key.
+   console.log('未按屏息键，还击窗口',exchangeTime.toFixed(2),'秒');
+   assert(exchangeTime>4&&exchangeTime<=secondsInFocus);
+   assert(secondsInFocus<38)
+ }
  assert.equal(data.length,42);
  assert(sum('gun')>=32&&sum('gun',slow)>=11,'too few chances to take a rifle');
  assert(sum('low',slow)<=6&&sum('down')<=4,'new player under excessive fire');

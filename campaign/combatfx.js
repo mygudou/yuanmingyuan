@@ -90,6 +90,64 @@ function makePowderCloud(T,group,nav,cam,texture,budget){
  }
  return {cast,settle,hide(){cloud.visible=false},get visible(){return cloud.visible}}
 }
+// The rim of a raised barrel catches the light once. It is anchored to
+// the steel, depth tested like the gun and also clipped by moving smoke.
+// Reuse two marks for the possible pair. No soldier coordinates are sent
+// to the screen-space HUD.
+function makeBarrelLight(T,group,cam,options){
+ const {min,max,exp,abs,sin}=Math,size=96;
+ const data=new Uint8Array(4*size*size);
+ for(let i=0;i<size*size;i++){
+   const x=2*((i%size+.5)/size)-1,y=2*((Math.floor(i/size)+.5)/size)-1;
+   const r=x*x+y*y;
+   const pin=exp(-r*193),soft=exp(-r*13);
+   const glint=exp(-x*x*3.1-y*y*1055),rim=exp(-x*x*374-y*y*17);
+   data[4*i]=255;
+   data[4*i+1]=184+Math.round(71*pin);
+   data[4*i+2]=99+Math.round(140*pin);
+   data[4*i+3]=Math.round(255*min(1,1.13*pin+.21*soft+.86*glint+.34*rim)*max(0,1-r))
+ }
+ const texture=new T.DataTexture(data,size,size,T.RGBAFormat);
+ texture.magFilter=T.LinearFilter;texture.minFilter=T.LinearFilter;
+ texture.needsUpdate=true;
+ const slots=Array.from({length:2},()=>{
+    const spark=new T.Sprite(new T.SpriteMaterial({
+      map:texture,depthWrite:false,depthTest:true,transparent:true,
+      toneMapped:false,blending:T.AdditiveBlending
+    }));
+    spark.name='枪口的日光';spark.visible=false;group.add(spark);
+    return spark
+ });
+ const point=new T.Vector3(),world=new T.Vector3();
+ const smooth=n=>(n=max(0,min(1,n)),n*n*(3-2*n));
+ return function turn(foes,span,dark,clear,blocked){
+    for(const s of slots)s.visible=false;
+    if(!foes||!options.flash||options.difficulty===2)return;
+    let n=0;
+    for(const e of foes){
+       if(n===slots.length)break;
+       const barrel=e.unit.barrel;
+       if(!e.hp||!e.warning||e.watchAim<.54||!e.clear||!barrel?.visible||!e.unit.root.visible||
+          e.stun||e.duck||e.disarmed||e.buddy||e.tarry||e.signal||e.reload||e.dist<3.5||e.dist>53)continue;
+       const age=span-e.warning;
+       if(age<=.024||e.warning<.05)continue;
+       world.set(.004,.013,1.371);barrel.localToWorld(world);
+       point.copy(world).project(cam);
+       if(point.z< -1||point.z>1||abs(point.x)>1||abs(point.y)>1||
+          blocked(cam.position,world)||!clear(cam.position,world))continue;
+       const strength=smooth((age-.024)/.16)*smooth((e.warning-.05)/.19);
+       const flare=.37+.63*exp(-((age-.27)**2)/.023);
+       const range=cam.position.distanceTo(world),k=innerHeight*cam.projectionMatrix.elements[5];
+       const edge=min(range*.064,max(.14,range*82/k));
+       const s=slots[n++];
+       s.position.copy(world);s.scale.set(edge,edge,1);
+       s.material.opacity=strength*flare*(dark?.47:1)*smooth((53-range)/9);
+       s.material.rotation=.105*e.side+.074*sin(age*3.4);
+       s.visible=s.material.opacity>.015;
+       s.userData.guard=e.number
+    }
+ }
+}
 function makeBattleEffects(T,scene,nav,cam,sound,options={}){
  const {min,max,random,cos,sin,hypot,PI}=Math,v=(...a)=>new T.Vector3(...a);
  const group=new T.Group();scene.add(group);group.name='烟尘与碎石';
@@ -129,6 +187,7 @@ function makeBattleEffects(T,scene,nav,cam,sound,options={}){
    m.visible=false;group.add(m);debris.push({m,i,v:v(),life:0,base:0})
  }
  const bank=makeGardenSmoke(),origin=v();
+ const shine=makeBarrelLight(T,group,cam,options);
  let angle=0,shock=0,az=0,where=0;
  function impact(hit,scale=1){
    if(cam.position.distanceTo(hit)>56)return;
@@ -174,5 +233,5 @@ function makeBattleEffects(T,scene,nav,cam,sound,options={}){
    }else if(smoke.visible){smoke.hide();veil.style.opacity=0}
  }
  function reset(){az=shock=0;bank.clear();for(const a of group.children)a.visible=false;screen.hidden=true;veil.style.opacity=0}
- return {impact,warn,deploy,blocked:bank.blocked,inside:bank.inside,tick,reset,get smoke(){return bank.age}}
+ return {impact,warn,deploy,shine:(foes,span,dark,clear)=>shine(foes,span,dark,clear,bank.blocked),blocked:bank.blocked,inside:bank.inside,tick,reset,get smoke(){return bank.age}}
 }

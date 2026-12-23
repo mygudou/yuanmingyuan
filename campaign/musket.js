@@ -4,22 +4,41 @@ const GardenMusket=Object.freeze({
  // The reservoir uses real seconds. A held button can spend one breath,
  // never refill it. Releasing the sights or reloading restores it.
  concentration(){
-   let left=1,span=0,rate=1;
+   let left=1,span=0,rate=1,brace=0,breathed=false;
    return {
      get left(){return left},get rate(){return rate},
-     reset(){left=1;span=0;rate=1},
-     stop(){span=0;rate=1},
-     advance(dt,level,raised,focus,watch=false){
+     reset(){left=1;span=brace=0;rate=1;breathed=false},
+     stop(){span=brace=0;rate=1},
+     get answering(){return rate<1&&brace>.39},
+     catchBreath(){
+        if(!this.answering||breathed)return false;
+        breathed=true;return true
+     },
+     advance(dt,level,raised,focus,watch=false,reserve=false,exchange=false){
        rate=1;
-       if(!focus||!raised||level===2||left<=0){
-         span=0;
-         if(!raised)left=Math.min(1,left+dt/(level===0?2.2:3.2));
+       // In recommended mode, let a player search for a coat without
+       // spending the last part of a breath. Lowering is the only refill.
+       const end=.372,floor=reserve?end:0;
+       if(!focus||!raised||level===2||left<=floor){
+         span=brace=0;
+         if(!raised){
+           left=Math.min(1,left+dt/(level===0?2.2:3.2));
+           if(left>.96)breathed=false
+         }
          return dt
        }
        const duration=(level===0?3:2.25)+(watch?.5:0);
-       const ramp=Math.min(1,(span+.5*dt)/.14,Math.max(0,(left*duration-.5*dt)/.32));
-       rate=1-(level===0?.63:.54)*ramp*ramp*(3-2*ramp);
-       span+=dt;left=Math.max(0,left-dt/duration);
+       // Lean into the shot only with a clear line on an actual threat.
+       // Dragging the camera away or losing the coat quickly eases it out.
+       // A player on glass usually starts aiming before the line is
+       // clear. Give the last breath the same useful response window
+       // even when the earlier part was spent lining up the shot.
+       const budget=duration/(1-floor)*(exchange&&left<=end?1.89:1);
+       const ramp=Math.min(1,(span+.5*dt)/.14,Math.max(0,((left-floor)*budget-.5*dt)/.32));
+       brace=Math.min(1,Math.max(0,brace+(exchange?dt/.17:-dt/.19)));
+       const slow=(level===0?.63:.54)+(level===0?.135:.181)*brace*brace*(3-2*brace);
+       rate=1-slow*ramp*ramp*(3-2*ramp);
+       span+=dt;left=Math.max(floor,left-dt/budget);
        return dt*rate
      }
    }

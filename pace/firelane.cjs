@@ -44,7 +44,14 @@ module.exports=(engine,api)=>{
    assert.equal(later.shotCount,at.shotCount);assert.equal(later.shotHits,at.shotHits);
    return at
  }
- function trade(shoulder,pistol,n){
+ const panel=api.document.createElement('section');story.actions.options(panel);
+ const setting=n=>n.dataset.rule==='slowAim'?n:n.children.map(setting).find(Boolean);
+ function focus(pattern){
+   const b=setting(panel);assert(b);
+   for(let i=0;i<4&&!pattern.test(b.textContent);i++)b.click();
+   assert.match(b.textContent,pattern)
+ }
+ function trade(shoulder,pistol,n,normal=false){
    enter(shoulder,1196,2.62);
    const rank=e=>{
      const t=project(e);
@@ -64,16 +71,31 @@ module.exports=(engine,api)=>{
    assert(shot);assert.equal(state().p.hp,100);
    // The first enemy ball crosses the player's coat after about
    // 102 ms. Test one tick before, on and after contact at 25 Hz.
-   for(let j=0;j<n;j++)follow(get());
+   const mark=state().elapsed;
+   if(normal){
+     // The recommended breath changes real time around the muzzle
+     // flash. Count ball flight in simulation seconds in this case.
+     for(let j=0;j<25&&state().elapsed-mark<n*dt-.00001;j++)follow(get());
+     assert(state().elapsed-mark>=n*dt-.00001);
+   }else{
+     for(let j=0;j<n;j++)follow(get());
+     assert.equal(state().focusRate,1)
+   }
    const q=state();assert(q.target&&q.ads>.95);
    const end=one(true),hurt=end.p.hp<q.p.hp;
-   console.log('抢在来弹前',shoulder?'肩后':'第一人称',q.weapon,n,q.p.hp,'→',end.p.hp,find('stCallout').textContent);
+   console.log(normal?'屏息中还击':'抢在来弹前',shoulder?'肩后':'第一人称',q.weapon,n,q.p.hp,'→',end.p.hp,find('stCallout').textContent);
    reset();
    return hurt
  }
+ // Keep the original 25 Hz same-frame collision test at full speed,
+ // then exercise the same exchanges with recommended timing enabled.
+ focus(/关/);
  const together=[trade(true,true,2),trade(true,false,2),trade(false,true,2),trade(false,false,2)];
  if(!process.env.SEED)assert(together.some(Boolean),'没有测到同帧来弹');
  trade(true,true,1);trade(false,false,3);
+ focus(/推荐/);
+ trade(true,true,1,true);trade(true,false,2,true);
+ trade(false,true,2,true);trade(false,false,3,true);
  function board(shoulder,raise){
    enter(shoulder,1199,0,672.26);
    press('Aim',true);
