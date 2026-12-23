@@ -2,6 +2,15 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 手上有准
+
+```sh
+DT=.04 node pace/offline.cjs keyboardcheck
+DT=.064 node pace/offline.cjs keyboardcheck
+```
+
+让方向键对准演武场十五个实际靶心，用字母 O 打靶，再到宫门前院换目标补射。逐个检查短按、长按、暂停、松开举枪键、再次举枪、点按切换以及键盘和鼠标同时按下。切出瞄准时尚未抬起的方向键不能把人带出掩体。
+
 ## 先装一把
 
 ```sh
