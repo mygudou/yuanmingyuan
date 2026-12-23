@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 一声长哨
+
+```sh
+node pace/lookout.cjs
+DT=.064 node pace/offline.cjs echocheck
+TOUCH=1 PORTRAIT=1 DT=.043 node pace/offline.cjs echocheck
+```
+
+48 个方向、四种帧间隔，核对枪声、最后目击的位置、看不见的第二枪和挡住弹道的木板。实地七次从东石桥出发，沿用同一行囊。留在原地重装、放烟、骑走、下马、连开两枪、举起短铳、瞄准命中。看清人影后只响一声，失去视线后不更新目标，循声探路的人要面向前进方向。核对哨声字幕与嘴边手势，最后一枪同时查准星、命中和伤害。
+
 ## 接着装
 
 ```sh
