@@ -144,13 +144,19 @@
       const current = new AbortController();
       const abort = () => current.abort();
       signal.addEventListener('abort', abort, { once: true });
+      // On a cold connection several of the large models can wait for
+      // a cache fill at once. Allow time for the first byte in proportion
+      // to file size. After that, watch only for a gap in the stream.
+      const bytes = plan.sizes[path];
+      const idle = retry ? 45000 : 20000;
+      const startup = bytes > 160000 ? Math.min(45000, Math.ceil(bytes / 1e6) * 10000) : 0;
       let timer;
-      function watch() {
+      function watch(delay) {
         clearTimeout(timer);
-        timer = setTimeout(abort, retry ? 45000 : 20000);
+        timer = setTimeout(abort, delay);
       }
       try {
-        watch();
+        watch(idle + startup);
         const r = await fetch(url, { cache: retry ? 'reload' : 'default', signal: current.signal });
         if (!r.ok) throw Error(path + ' ' + r.status);
         const data = new Uint8Array(plan.sizes[path]);
@@ -159,11 +165,12 @@
         while (true) {
           const { value, done } = await reader.read();
           if (done) break;
-          watch();
+          watch(idle + Math.min(startup, 12000));
           data.set(value, size);
           size += value.byteLength;
           progress(path, size);
         }
+        clearTimeout(timer);
         if (size !== data.length) throw Error(path + ' length mismatch');
         if (plan.digests && await digest(data) !== plan.digests[path]) throw Error(path + ' checksum mismatch');
         await Promise.all([keep(path, data), disk?.put(path, data)]);

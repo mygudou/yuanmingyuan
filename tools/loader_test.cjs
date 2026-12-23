@@ -36,13 +36,16 @@ class Reader{
     this.result='data:;base64,'+Buffer.from(await blob.arrayBuffer()).toString('base64');this.onload()
   }
 }
-async function visit(cache,build,{fault=()=>'',failure=false,origin=site,connection,traffic}={}){
+async function visit(cache,build,{fault=()=>'',failure=false,origin=site,connection,traffic,timers}={}){
   const {files,html,plan}=build,calls=[],errors=[],nodes={};
   let written;
   const get=id=>nodes[id]??={};
   const api={
     navigator:{connection},Blob,TextDecoder,TextEncoder,Response,FileReader:Reader,AbortController,URL,performance,crypto:webcrypto,
-    setTimeout,clearTimeout,location:new URL(origin),console:{error:e=>errors.push(String(e))},
+    setTimeout(callback,ms){
+      timers?.push(ms);
+      return setTimeout(callback,ms)
+    },clearTimeout,location:new URL(origin),console:{error:e=>errors.push(String(e))},
     caches:{open:async key=>{
       if(!cache)throw Error('blocked');
       assert.equal(key,'three-gardens-v1:'+new URL(origin).pathname);return cache
@@ -126,6 +129,19 @@ async function visit(cache,build,{fault=()=>'',failure=false,origin=site,connect
     assert.equal(traffic.active,0)
   }
   console.log('在线载入 · 大模型 6 路、中件 10 路、小件 16 路、低速与省流量连接通过');
+  // Keep ordinary requests responsive. Check independent deadlines
+  // for first bytes and stalled bodies without sleeping in the test.
+  const delayed=sample('五间房'),timers=[];
+  const payload=Buffer.alloc(5_000_001,1),object='garden/assets/scene.bin';
+  delayed.files.set(object,payload);
+  delayed.plan.digests[object]=sha(payload);delayed.plan.sizes[object]=payload.length;
+  let once=true;
+  const recovered=await visit(null,delayed,{timers,fault:file=>{
+    if(file!==object||!once)return '';
+    once=false;return 'short'
+  }});
+  assert.equal(recovered.filter(c=>c.file===object).length,2);
+  for(const ms of [20000,65000,32000,90000,57000])assert(timers.includes(ms),'timeout '+ms);
   const legacy=sample('原版');delete legacy.plan.digests;
   assert.equal((await visit(disk,legacy)).length,4);
   console.log('在线载入 · 重开、版本差异、损坏缓存、断网重试、存储禁用、配额不足、分站与整包校验通过')
