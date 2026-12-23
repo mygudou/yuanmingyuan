@@ -2,6 +2,15 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 接着装
+
+```sh
+DT=.067 node pace/offline.cjs drycheck
+TOUCH=1 PORTRAIT=1 DT=.043 node pace/offline.cjs drycheck
+```
+
+从散骑的东石桥走到柳树下。两把枪分别停在不同步骤，换手、收手、再装、暂停和读档。打到最后一发，键鼠给短铳，触屏给鸟枪，核对另一把也不能再装。另查战役存档保持原样，旧行囊仍能打开。
+
 ## 他举起了手
 
 ```sh
