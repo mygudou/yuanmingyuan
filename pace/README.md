@@ -2,6 +2,19 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 画外有人
+
+```sh
+node pace/offline.cjs paintcheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs paintcheck
+VISIT_ALL=1 node pace/offline.cjs paintcheck
+node pace/offline.cjs savecheck
+```
+
+以旧版存档进入各段，模拟从出发处压低身形走到画轴或绸带旁，拾取一次后检查行囊、死亡重试所用的进度及舆图。八处画卷、三处红绸全程不击发。万方安和实际去过杏花春馆再返回，键鼠另测扶人到大水法。设 VISIT_ALL 时将八处对景路都走一遍。
+
+落地测试使用随游戏的同版三维库，比较不同坡度、角度和步长下的接触与最终位姿。另核对隔墙、隔层、背包上限、先见景与先收画、导入次序和重复拾取。
+
 ## 临行一物
 
 ```sh
