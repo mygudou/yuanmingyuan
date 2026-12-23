@@ -491,6 +491,7 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow){
    // Keep the same two men on the ground while the witness completes
    // his run, even when Shunzi has already reached the next landmark.
    if(carry&&early&&hand.called&&pile.visible&&task.id!==0)return;
+   hand.called?.journey?.release();
    early=task.id===0&&!task.roam&&!leg;
    if(men[1]&&hand.age){
      hand.age=hand.up=hand.bend=hand.wave=0;
@@ -669,13 +670,14 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow){
     const steps=[];
     for(let i=k;i>0;i=prior[i])steps.unshift(nodes[i]);
     return {steps,torso,behind:k>turns.length+1,arrived:false,
+       rise:(q,human,torso,foot)=>makeGardenExit(T,nav,streets,pile,men[1],q,human,torso,foot),
        handAt:out=>men[1].man.rightHand.localToWorld(out.set(0,-.062,0))}
  }
  function wave(p,dt,quiet,hidden,carry){
    if(!early||!pile.visible||!dt)return;
    if(hand.called&&!carry){pile.visible=false;return}
    const {x,z}=pile.position;
-   if(hypot(x-p.x,z-p.z)>13)return;
+   if(hand.called?.journey||!hand.called&&hypot(x-p.x,z-p.z)>13)return;
    // He lifts his hand twice over his breast, with a longer pause
    // between calls. When Shunzi hides beside him, he goes still.
    const t=hand.age+=dt;

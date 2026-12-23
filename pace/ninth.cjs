@@ -205,11 +205,14 @@ module.exports=function ninth(engine,api){
     console.log('答话',after.id,after.index,after.mode);
     assert(after.index>0);
     assert.equal(after.kit.ninth,z===1207?'hush':'hand');
+    require('./shoulder.cjs')(engine,{state,press,tap,look,step,play,dt,pad},z);
     readPage(after.kit.ninth,z===1207?/手指头松开/:/侍卫掉头往回跑/);
     const memo=z===1204?turnToBridge():askGroom(z===1207);
     readPage(...memo);
     reset();story.actions.quit();story.actions.continue();story.actions.next();play(1.05);
     readPage(...memo)
+    assert(!state().carryingNinth);
+    assert(!engine.scene.getObjectByName('石上湿痕 · 一只鞋拖着走'))
  }
  // The ordinary way out remains a single conversation. If the player
  // asks for help first, speaking on the very next step is legal too.
@@ -229,7 +232,9 @@ module.exports=function ninth(engine,api){
     assert.equal(saved().pack.ninth||null,ask?'hand':null);
     assert.equal(next.kit.cloth,at.kit.cloth);assert.equal(next.stock,at.stock);
     assert.equal(next.p.hp,100);assert(!next.shotCount&&!next.kills);
-    play(3.54);assert.equal(state().id,1)
+    play(9.21);assert.equal(state().id,1);
+    assert.equal(!!state().carryingNinth,ask);
+    if(ask)assert(state().carryingNinth.d>.48)
  }
  console.log('PASS',tag,'三次宫门唤回侍卫，伏低、瞄准、折返、先问路与不救')
 }

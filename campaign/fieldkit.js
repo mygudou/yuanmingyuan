@@ -1511,6 +1511,19 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
       if(chat)q.done+=dt;
       if(near>86&&!q.done&&q.age>0)return;
       q.age+=dt;pause=max(0,pause-dt);accrued+=dt;
+      if(aid&&q.done){
+        // Keep the two palms together through the reply. If Shunzi
+        // asked from across the path, finish the approach first.
+        aid.joined=aid.held?(aid.joined||0)+dt:0;
+        if(!aid.tried&&q.done>1.57&&aid.joined>.82){
+           aid.tried=true;
+           aid.journey=aid.rise(q,human,torso,foot)
+        }
+        if(aid.journey){
+           aid.journey.advance(dt,frame);
+           return
+        }
+      }
       const fright=!q.done&&!chat&&!cleared&&underFire&&foes.some(f=>f.hp>0&&distance(q,f)<38);
       if(fright||discharge&&!chat&&!q.done&&near<19)alarm=1.54;
       else alarm=max(0,alarm-dt);
@@ -1658,7 +1671,7 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
         accrued=0;
       }
     }
-    return {tick,q,props,returnFor,retreat(){ending=true},dispose(){props.removeFromParent();body.removeFromParent();tool.removeFromParent();delete body.userData.storyHold;delete body.userData.storyFoot;delete body.userData.pillion}};
+    return {tick,q,props,returnFor,retreat(){ending=true},dispose(){aid?.journey?.release();props.removeFromParent();body.removeFromParent();tool.removeFromParent();delete body.userData.storyHold;delete body.userData.storyFoot;delete body.userData.pillion}};
   }
   function wheel(p,x,y,z){
     const w=group(p,"辐轮",x,y,z),axis=vec(1,0,0);

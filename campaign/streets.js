@@ -90,7 +90,16 @@ function makeStreets(T,layer,nav,path,veranda){
     return screens.map(({seal,frame,mesh,o,t})=>({x:seal.x,y:seal.y,z:seal.z,idx:frame.idx,cut:!!frame.fell,
       height:o.y+o.h-frame.y,age:t,boards:mesh.children.slice(1,5).map(m=>m.position.y)}))
   }
-  function clear(){
+  function clear(keepCourt=false){
+    // The stone and the east steps share an open courtyard. Keep the
+    // same boards, including any falling slats, their cord and the
+    // footprints used by the muzzle and by both walkers. Other props
+    // (and their collision shapes) are placed again by the new scene.
+    if(keepCourt&&previous?.id===0&&frames.length){
+      obstacles.length=0;
+      for(const f of frames)obstacles.push(...f.parts);
+      return
+    }
     seals.length=screens.length=0;
     root.visible=false;root.clear();obstacles.length=frames.length=0;
   }

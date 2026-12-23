@@ -1893,6 +1893,13 @@ function createCampaign(T,engine,modelBytes,map){
    const calling=task.id===0&&!leg&&!ramble.active;
    const quiet=calling&&cleared&&!arrived&&!activeCombat&&!threat&&!held('Aim')&&!held('Fire');
    shelter.wave(p,dt,quiet,veil.pose||clock-firedAt<.6,field.tending);
+   if(task.id===1&&!leg&&shelter.called?.journey){
+      const line=shelter.called.journey.beside(p,yaw,
+         !arrived&&!ready&&!interact&&!captionTime&&!moment&&!cut&&!range.active&&!ride&&
+         !activeCombat&&!threat&&clock-firedAt>2.15&&!reload&&!pickup&&!bandage&&
+         !held('Aim')&&!held('Fire')&&!veil.pose&&!ramble.active);
+      if(line)say(line,1.95)
+   }
    if(!calling||!quiet||moment||cut||range.active||ride)return;
    // Once the player has seen the offer, walking two steps too far
    // must not let the witness automatically answer and turn the camera.
@@ -2167,7 +2174,8 @@ function createCampaign(T,engine,modelBytes,map){
  function spawn(reset=false){
     gunRest.reset();risingShot=false;
     reserveSwap(reset);
-    streets.clear();west.place();theatre.place();keeper.place();errand.place();raiders.reset();
+    streets.clear(!reset&&!leg&&!task.roam&&!task.count&&task.id===1);
+    west.place();theatre.place();keeper.place();errand.place();raiders.reset();
     if(ramble.active)kettle.place();
     lock=target=null;for(const a of platoons[section])a.root.visible=false;for(const a of signs)a.style.display='none';
     foes=[];if(!task.count)return;
@@ -2714,6 +2722,8 @@ function createCampaign(T,engine,modelBytes,map){
    if(task.id===12&&task.noReinforce)found|=2;
    if(task.id===27&&task.unseen)found|=4;
    if(task.id===24&&task.holdTime>=task.holdFor)found|=8;
+   if(!leg&&task.id===1&&pack.ninth&&!shelter.called?.journey?.pastSteps)
+     task.line='顺子|那两个还在后头。……马蹄印呢？';
    arrived=true;delay=task.line?max(task.lead?4.05:2.05,task.line.length*(task.lead?.142:.095)):.86;timer=null;
    const retrieving=task.id===87||task.id===273;
    if(retrieving)ironAt=clock;
@@ -4028,6 +4038,7 @@ function wardrobe(king,rider){
        right||fwd<0||sprint||activeCombat||rounds.length||evade||looseRein||leap.active||!!reload||guarding());
     const actual=paddock.settle(p,heading,desired,dt,ride,clock);
     const move=(x,z)=>{
+      if(shelter.called?.journey&&!shelter.called.journey.admits(p,x,z,ride))return false;
       if(!roadFree(x,z,p.y,ride,ride?shield>0:crouch,guarding())||!nav.clear(x,z,p.y,.4)||!streets.free(x,z,.38,p)||(lastStand&&z<houseNight.Z-2.26))return false;
       p.x=x;p.z=z;p.y=nav.floor(x,z,p.y);return true
     };
@@ -6140,6 +6151,7 @@ function wardrobe(king,rider){
       transit:panShot.distance,packed,road:roadState(),combat:activeCombat,visibleMen:foes.concat(rearGuard).filter(e=>e.unit.root.visible&&e.approach!=='waiting').map(e=>e.number),
       sentries:foes.map(e=>[e.alarm||e.alertUntil>clock?'alert':e.role,e.heard||'',e.searchTime>clock&&e.search?e.search.slice():null,e.reserveMan]),
       bandage,loadStep:loadStep(),pendingFire:!!finishingPress,follow:!!mayDrawSecond(),drawingSecond:!!secondPress,loadCue,loadFrom,raiseLeft,loadProgress:progress(),nextGrip:nextGrip(),loadStop:loadUntil>clock?loadStop:'',canBind:canBind(),smoke:pack.smokeWait,horse:{...steed.status(p),earCount:tracks.earCount,opportunity:careHint,care:bond.action,handling:stagecraft.care,stroke:bond.progress,led,refusal,earBack,scared:bond.scared,buck:bond.buck,pace:bond.pace},action:handling(),roadside,advantage,benefit:task.gain,roadLeft:passage.remaining,trial:!!task.wonTrial,gait,objectiveMode:task.siegeMode,flanked:task.flanked,unseen:task.unseen,hold:task.holdTime,shield,shieldRest,
+      carryingNinth:shelter.called?.journey?.report()||null,
       steadySight:[frontSight.x,frontSight.y],mayDisarm:mayDisarm(),rest:gunRest.status(),eye:eye(),crouch,intel,clue:wayside.clue(cam),hot:pursuit>=55,locked:!!lock,leader:task.command?task.leader??0:-1,broken:task.broken,signalCut:!!task.noReinforce,warning:foes.filter(e=>e.hp&&e.warning).length,last:events.length-1,waiting:guide.waiting,route:guide.points(step,task.i),speaker:field.speaker?{...field.speaker}:null,ninth:task?.id===0?{hand:shelter.arm,call:!!canCallGuard(),called:!!task.ninth,byStone:!!task.byStone,heard:!!task.quietWord,arrived:!!shelter.called?.arrived,held:!!shelter.called?.held,behind:!!shelter.called?.behind}:null,airborne:leap.air,elevated:leap.active,mode,chapter,index,step,at,kills,boating:ford.active,elapsed,weapon,ammo:clip[weapon],stock,reload,yaw,pitch,cleared,taken,auto:looseRein,p:{...p},fps,ride,ads,bash,parry,navBlock,ready,near,arrived,interact,task:task.name,kind:task.kind,obj:task.obj,wave,meters:journey.traveled[at],dist:goalDist(),target:!!target,melee,aimed,timer,saved,found,loot,marks,safe,stamina,tripo:actors.tripoReady,
     leg,practice:range.active?range.result():null,shotCount,shotHits,cleanShots,braced,focusLeft:concentration.left,focusRate:concentration.rate,exchange:concentration.answering,objects:signals.aim?[[!!signals.aim.hp,signals.aim.dist,signals.aim.clear]]:[],
     confirm,settle,foes:foes.map(e=>[e.hp,e.dist,e.clear,e.x,e.z,e.alarm,e.trigger,e.bash,e.order,e.approach,e.move,e.pathIn?.length||0,e.street?.opened||false])}},
