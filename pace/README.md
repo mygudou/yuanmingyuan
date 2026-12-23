@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 杨九
+
+```sh
+node pace/offline.cjs ninthcheck
+TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs ninthcheck
+node pace/offline.cjs savecheck
+```
+
+从序章进入前院，等守兵放行。分别测试直接问路、先喊人再迎上侍卫、折返、贴身藏匿、先瞄准再收枪和前往河边。对照侍卫从侧面与头顶方向接手时的行进角度、掌心间距、弹药和布条。读纸背，退出再继续。提前上马应保留宫门见闻，不能凭空知道马夫的消息。未见过杨九的旧档仍可读。
+
 ## 让一步
 
 ```sh
