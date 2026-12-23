@@ -2,6 +2,17 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 把枪推过来
+
+```sh
+node pace/morale.cjs
+node pace/offline.cjs mercycheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs mercycheck
+node pace/offline.cjs snagcheck
+```
+
+同伴要在守兵能看见的地方，他才会回望。注意身旁的人是否已经装好枪。等玩家选择时，手臂能摆动，膝盖不在原地突然折下。检查举手、收手和持枪手的连续性。在实景中停下读完提示再交枪。核对枪离玩家近了多少，是否仍得走去捡。把枪放在前院矮箱与木障边上，从十三种姿势释放，逐帧检查枪托和枪口的高度、位置和拾取。
+
 ## 隔水敲舷
 
 ```sh
