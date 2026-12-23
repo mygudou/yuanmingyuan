@@ -122,6 +122,7 @@ return (async()=>{
    for(const map of [yw.map,yw.normalMap])map.image={width:1,height:1};
  }
  engine.story=createEscortEpisode(engine);
+ ${mode==='skiffcheck'&&!process.env.TOUCH?'engine.fairway=J8A(top,nav,Db.kuoran.canal);':''}
  ${['snagcheck','paintcheck'].includes(mode)?'engine.slingTestKit=d1;':''}
  ${viewSource?'engine.makeGunView=()=>{'+viewSource+'\nreturn makeEscortFPS(d1)};':''}
  return engine;
@@ -144,7 +145,7 @@ if(process.env.LEVEL!=null){
  settings.difficulty=Number(process.env.LEVEL)
 }
 async function run(){
- const inputs=(process.env.INPUTS||["inputcheck","bearingcheck","guardcheck","sightcheck","fightcheck","courtcheck","forkcheck","roamcheck","saddlecheck","listencheck","westcheck","cornercheck","restcheck","mercycheck","showcheck","rideshotcheck","reliefcheck","snagcheck","answercheck","finecheck","parcelcheck","paintcheck","cordcheck"].includes(mode))&&require("./inputs.cjs")(api,html);
+ const inputs=(process.env.INPUTS||["skiffcheck","inputcheck","bearingcheck","guardcheck","sightcheck","fightcheck","courtcheck","forkcheck","roamcheck","saddlecheck","listencheck","westcheck","cornercheck","restcheck","mercycheck","showcheck","rideshotcheck","reliefcheck","snagcheck","answercheck","finecheck","parcelcheck","paintcheck","cordcheck"].includes(mode))&&require("./inputs.cjs")(api,html);
  // A previous campaign unlocks chapter replay. Exercise the normal menu,
  // never write to live game state or feed the pilot a fabricated position.
  if(mode==='tourcheck')storage.set('threeGardens.rider.1860.solo.tour','1');
@@ -206,6 +207,12 @@ async function run(){
  }
  if(mode==='roadcheck'){
    await require('./roadfire.cjs')(engine,api);
+   if(failed)process.exitCode=1;
+   return
+ }
+ if(mode==='skiffcheck'){
+   if(engine.fairway&&!process.env.BANK_ROUTE)require('./waters.cjs')(engine);
+   await require('./skiff.cjs')(engine,api);
    if(failed)process.exitCode=1;
    return
  }

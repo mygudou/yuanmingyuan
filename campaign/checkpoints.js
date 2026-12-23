@@ -92,13 +92,15 @@ function validGardenRecord(r){
       same.add(where)
     }
   }
+  const wick=Object.hasOwn(r,'wick');
+  if(wick&&!['Q','L','LQ','QL','QLQ'].includes(r.wick))return false;
   const answered=Object.hasOwn(r,'watchman');
   if(answered&&(!['road','hands'].includes(r.watchman)||!r.disarmed?.some(n=>n<=4)))return false;
   const show=Object.hasOwn(r,'theatre');
   if(show&&(typeof r.theatre!=='string'||!/^(ride|(skiff|fly)(\/ride)?)(\/silk)?$/.test(r.theatre)))return false;
   const dial=Object.hasOwn(r,'dial');
   if(dial&&(typeof r.dial!=='string'||!/^(luo|cheng)(\/(word|hand|shot)(\/kept)?)?$/.test(r.dial)))return false;
-  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(show)+Number(answered)+Number(hasParcel)+Number(album);
+  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(show)+Number(answered)+Number(hasParcel)+Number(album)+Number(wick);
 }
 // The same offline file may be open in two windows. Compare against
 // the exact bytes this page last read or wrote before replacing a slot.

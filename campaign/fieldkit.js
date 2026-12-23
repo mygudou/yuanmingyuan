@@ -981,6 +981,7 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
     zhou:["周砚白","clerk",46,511],stone:["小石头","attendant",19,663],sun:["孙师傅","gardener",46,973],
     ge:["葛三","gardener",38,861],tao:["陶七","player",27,787],shen:["沈槐","records",48,685],
     liang:["梁守义","duty",39,429],luo:["罗平","attendant",51,327],cheng:["成安","player",22,259],
+    liu:["柳四","boatman",48,1079,"aman"],
     guan:["关九","gardener",58,875],geng:["冯六","duty",43,185]
   };
   const leadCast={1:"wei",2:"an",3:"aman",4:"aman",5:"zhou",6:"zhou",7:"stone",9:"sun",11:"ge",

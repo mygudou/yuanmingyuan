@@ -8,6 +8,7 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
  const home={x:0,y:0,z:0,dir:0};
  const route=[[0,0],[0,0]],guide=makeGardenGuide(nav,streets,route);
  const trail=[];
+ let bank=null;
  let givingWay=null,holdSide=0,lastAim=null;
  let phase='absent',tie=null,travel=null,speed=0,hoof=0,still=0,wait=0,stuck=0,calm=0;
  const free=(x,z,y)=>nav.clear(x,z,y,.4)&&streets.free(x,z,.38);
@@ -19,6 +20,7 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
      const x=mix(a.x,b.x,i/n),z=mix(a.z,b.z,i/n);
      if(!free(x,z,y))return false;
      y=nav.floor(x,z,y)
+     if(bank&&y<-.55)return false
    }
    return abs(y-b.y)<.38
  }
@@ -28,7 +30,7 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
  }
  function clear(){
    if(travel)rider.g.userData.pillion=null;
-   guide.reset();trail.length=0;travel=givingWay=lastAim=null;holdSide=0;speed=still=wait=stuck=calm=hoof=0;
+   guide.reset();bank=null;trail.length=0;travel=givingWay=lastAim=null;holdSide=0;speed=still=wait=stuck=calm=hoof=0;
  }
  function set(q,state){
    clear();Object.assign(home,{x:q.x,y:q.y,z:q.z,dir:q.dir});phase=state
@@ -81,7 +83,7 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
  function tied(p){return phase==='tethered'&&within(p)}
  function status(p){
    return {phase,yielding:!!givingWay,visible:horse.g.visible&&horse.g.parent.visible,owned:!['absent','tethered'].includes(phase),
-     x:home.x,y:home.y,z:home.z,distance:dist(home,p),waitingForCall:phase==='coming'&&wait>0,canMount:near(p)}
+     x:home.x,y:home.y,z:home.z,distance:dist(home,p),bank:!!bank,waitingForCall:phase==='coming'&&wait>0,canMount:near(p)}
  }
  const hitch=()=>phase==='leaving'||phase==='away';
  function sideSpot(p,mount,pair=false){
@@ -275,6 +277,35 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
    home.dir=turn(home.dir,goal.dir,1-exp(-dt*8.4));
    Object.assign(home,next);speed=stride/dt;return true
  }
+ // He cannot use the boat. Follow the causeway, then pick up the
+ // rider's footsteps at the actual landing. No invisible jump ashore.
+ function circle(p,chart){
+   if(!['follow','coming'].includes(phase)||travel||dist(home,p)<9)return;
+   clear();
+   bank={job:chart.bankRoad({...home},{...p}),chart}
+ }
+ function shorePath(p){
+   if(!bank)return false;
+   if(trail.length>2100&&dist(home,p)>18)circle(p,bank.chart);
+   if(!bank.job)return false;
+   const end=performance.now()+1.31;
+   do{
+     const result=bank.job.next();
+     if(!result.done)continue;
+     bank.job=null;
+     if(!result.value){bank=null;return false}
+     const steps=[];
+     for(const [x,z] of result.value.slice(1)){
+       const from=steps.at(-1)||home,n=Math.ceil(hypot(from.x-x,from.z-z)/9);
+       for(let i=1;i<=n;i++){
+         const a=from.x+(x-from.x)*i/n,b=from.z+(z-from.z)*i/n;
+         steps.push({x:a,y:nav.floor(a,b),z:b})
+       }
+     }
+     trail.unshift(...steps);return false
+   }while(performance.now()<end);
+   return true
+ }
  function follow(dt,p,leaping,quiet,lead=false,pace=1,view=null){
    if(tie?.root.visible&&phase!=='tethered'&&dist(tie.root.position,p)>52)tie.root.visible=false;
    if(phase==='mounted'){Object.assign(home,{x:p.x,y:p.y,z:p.z,dir:p.dir});return}
@@ -283,13 +314,14 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
    wait=max(0,wait-dt);still-=dt;
    const gap=dist(home,p);
    if(!leaving&&!leaping&&(!trail.length||dist(p,trail.at(-1))>.53)){
-     trail.push({x:p.x,y:p.y,z:p.z});if(trail.length>120)trail.shift()
+     trail.push({x:p.x,y:p.y,z:p.z});if(!bank&&trail.length>120)trail.shift()
    }
+   if(bank&&shorePath(p))return;
    if(!lead&&!leaping&&!called&&!leaving&&yieldLane(dt,p,gap,view))return;
    if(wait>0||leaping&&!trail.length)return;
    if(!leaving&&still<=0){
      still=.21;calm=!leaping&&gap<12&&line(home,p)?1:0;
-     if(calm){trail.length=0;trail.push({x:p.x,y:p.y,z:p.z});guide.reset()}
+     if(calm){bank=null;trail.length=0;trail.push({x:p.x,y:p.y,z:p.z});guide.reset()}
      else for(let i=min(14,trail.length-1);i>0;i--)if(line(home,trail[i])){trail.splice(0,i);break}
    }
    while(trail.length&&dist(home,trail[0])<.16)trail.shift();
@@ -363,8 +395,8 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
    horse.pose(dt,speed,time,{ride:false,rest:phase==='follow'&&!wait&&speed<.1&&!(tie?.root.visible&&dist(q,tie.root.position)<3),floor:(x,z)=>max(-.14,min(.16,local(q,x,z).y-q.y))});
    if(tie?.root.visible)tie.pose(dt,phase==='tethered')
  }
- return {restore,tether,own,call,release,alongside,onShore,status,near,tied,start,animate,follow,draw,view,cameraLimit,
-   get phase(){return phase},get motion(){return travel},get horse(){return home},get away(){return hitch()}};
+ return {restore,tether,own,call,release,alongside,onShore,circle,status,near,tied,start,animate,follow,draw,view,cameraLimit,
+   get phase(){return phase},get banking(){return !!bank},get motion(){return travel},get horse(){return home},get away(){return hitch()}};
 }
 
 // The west finial of the actual East Stone Bridge. A short lead clips onto

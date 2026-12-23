@@ -226,7 +226,12 @@ function makeGardenCartography(nav,streets,plan,survey=GardenSurvey){
    }
    return pick
  }
- return {planPath,nearby,sites}
+ function mainland(p){
+   ready();
+   const i=entry(p);
+   return i>=0&&component(i)===16
+ }
+ return {planPath,nearby,sites,mainland}
 }
 
 // The short-range controller continues to read doors, corners and crates
@@ -260,11 +265,31 @@ function makeGardenTrail(nav,streets,path,plan){
  // In a distant garden, restoring the old marker may require a bridge
  // several courtyards away. Rebuild the walk to it, without teleporting.
  function cancel(p,index){
-   if(!run)return;
+   if(run)rejoin(p,index)
+ }
+ // A boat can land far off the old path. Start a fresh walk at the
+ // actual shore without changing the next story checkpoint.
+ function rejoin(p,index,pier=null){
    run=pending=null;story.reset();
+   if(pier){
+     const point=[pier.x,pier.z];
+     if(hypot(p.x-pier.x,p.z-pier.z)>2.5)pending={job:chart.planPath({...p},...point),point,index,pier};
+     return
+   }
    const point=story.target(index);
    if(!point||hypot(p.x-point[0],p.z-point[1])<32)return;
    pending={job:chart.planPath({...p},...point),point,index}
+ }
+ // The two travelers can share a survey, but not the visit stamps
+ // of a search. Let a map preview or the rider's route finish first.
+ function* bankRoad(horse,shore){
+   for(let attempt=0;attempt<3;attempt++){
+     while(pending)yield;
+     const result=yield* chart.planPath({...horse},shore.x,shore.z);
+     if(result?.gap<4.5)return result.path;
+     yield
+   }
+   return null
  }
  function resolve(p,i){
    if(pending.index!==i){pending=null;return}
@@ -276,14 +301,15 @@ function makeGardenTrail(nav,streets,path,plan){
    do{
      const step=pending.job.next();
      if(!step.done)continue;
-     const {previous}=pending;
+     const {previous,pier}=pending;
      pending=null;
      if(!step.value){
        // A dynamic obstruction can invalidate a landing.
        if(previous)previous.age=0;
        return
      }
-     if(previous)start({...previous.route,...step.value},previous.back);
+     if(pier)start({...step.value,name:pier.name,site:pier.name,id:'pin',pier:true});
+     else if(previous)start({...previous.route,...step.value},previous.back);
      else if(step.value.gap<16&&step.value.distance>8)start({...step.value,name:story.goal?.name||'原路'},true);
      break
    }while(performance.now()<end)
@@ -300,6 +326,7 @@ function makeGardenTrail(nav,streets,path,plan){
    if(stop<(r.back?3.1:2.6)&&nav.line(p.x,p.z,route.x,route.z,.22,p.y)&&
         streets.free((p.x+route.x)*.5,(p.z+route.z)*.5,.18)){
      if(r.back){run=null;story.reset()}
+     else if(route.pier){finish=route;run=null;story.reset()}
      else{finish=route;cancel(p,i)}
      return i
    }
@@ -321,7 +348,7 @@ function makeGardenTrail(nav,streets,path,plan){
    return i
  }
  return {
-   preview,sites:chart.sites,start,cancel,update,
+   preview,sites:chart.sites,start,cancel,update,rejoin,bankRoad,mainland:chart.mainland,
    select(mark){run=pending=null;story.select(mark)},
    get mark(){return run&&!run.back?run.route:null},
    get goal(){return story.goal},

@@ -95,6 +95,8 @@ const GardenInk=(()=>{
    return result
  }
  function nearby(p,ink=''){
+   // Across the water the lamps are still part of the same view.
+   if(!ink.includes('J')&&Math.abs(p.x-1443)<24&&p.z>=589&&p.z<=603)return 'J';
    let best=null,near=Infinity;
    for(const [key,[,x,z,r]] of all){
      if(Math.abs(p.x-x)>r||Math.abs(p.z-z)>r)continue;

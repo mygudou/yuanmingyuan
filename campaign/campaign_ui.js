@@ -9,6 +9,7 @@ function makeStoryUI(actions, config = {}) {
   const path = d => '<path d="'+d+'"/>';
   const flag = svg('24 24', path('M5 21V3m0 2c5-5 10 3 16 0l-4 5 4 4c-6 3-10-5-16 0M3 21h4'));
   const horse = svg('40 40', '<g fill="currentColor" stroke="none"><path d="M7 36c0-10 6-17 12-20-7 1-8 9-16 7 4-2 3-8 12-11-5 0-7 2-10 1C11 11 11 6 23 7l-1-5q5 2 6 6l5-4-1 7q2 2 1 5l5 9q-1 5-5 4l-6-5-4-1c-1 5 6 8 4 13H12c0-6 3-11 8-15-5 2-9 8-10 15Z"/></g><path d="m27 14 3 1" stroke="#17362c"/>');
+  const skiff=svg('24 24',path('M2 14l3 5h13l4-7-4 2H2Zm4 0V8c0-4 11-4 11 0v6M3 9l8 10M2 22q3-2 7 0t6 0 7 0'));
   const aimIcon = svg('24 24', '<circle cx="12" cy="12" r="8"/>'+path('M12 1v5m0 12v5M1 12h5m12 0h5M11 12h2'));
   const refill = svg('24 24', path('M20 8a9 9 0 1 0 0 8M20 3v5h-5'));
   const pauseIcon = svg('24 24', '<path d="M8 5v14M16 5v14" stroke-width="3"/>');
@@ -196,7 +197,7 @@ function makeStoryUI(actions, config = {}) {
           ${svg('100 100',path('M44 15l6-5 6 5M44 85l6 5 6-5M15 44l-5 6 5 6M85 44l5 6-5 6'))}
           <div></div>
         </div>
-        ${gamepad('Auto',flag,'松缰')}${gamepad('Mount',horse,'下马')}
+        ${gamepad('Auto',flag,'松缰')}${gamepad('Mount',horse+skiff,'下马')}
         ${gamepad('Leap',svg('24 24',path('M4 20h16M12 16V3m-6 6 6-6 6 6')),'跳跃')}${gamepad('Dodge',dodge,'闪避')}${gamepad('Duck',crouch,'蹲伏')}
         ${gamepad('Shoot',aimIcon,'射击')}${gamepad('Reload',refill,'装填')}
         <button id="stButt" type="button" hidden>枪托</button>
@@ -742,6 +743,7 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stAuto,#stMount,#stAim,#stReload{bottom:calc(var(--base) + var(--padSize) + var(--gap))}
 #stAuto{left:var(--l)}
 #stMount{left:calc(var(--l) + var(--tap) + var(--gap))}
+#stMount:not(.boat) svg:nth-of-type(2),#stMount.boat svg:first-of-type{display:none}
 #stDodge,#stDuck{left:calc(var(--l) + var(--padSize) + var(--gap))}
 /* The left thumb steers through a jump. Put leap and catch next to
    each other on the right, with breath by the resting left thumb. */
@@ -1298,6 +1300,27 @@ body[data-rider-type] #storyUI #stPrompt{font-size:calc(clamp(13px,1.32vw,17px) 
  #storyUI.touch.sighting #stPlay #stPrompt[aria-disabled=true]:not(.hauling){top:60.5%;font-size:12px;padding:3px 7px;max-width:86vw}
  #storyUI.touch.sighting #stTrack:not(.loading){font-size:11px;padding:3px 10px}
 }
+/* The left thumb has the oar. Land, turn back and handle the
+   lamp with the right, keeping the channel and the rower clear. */
+#storyUI.touch.lanternBoat #stPlay #stHand{
+ left:auto;right:max(17px,env(safe-area-inset-right));top:auto;
+ bottom:calc(45px + env(safe-area-inset-bottom));transform:none;
+ flex-flow:column-reverse;align-items:stretch;gap:7px;width:auto
+}
+#storyUI.touch.lanternBoat #stPlay #stHand button{
+ border-radius:22px;min-height:46px;min-width:68px;color:#ffebbd;
+ background:#132b24e8;border-color:#d7bc80bc
+}
+#storyUI.touch.lanternBoat #stPlay #stHand button[data-key=KeyU]{background:#f3d08a;color:#282b21}
+#storyUI.touch.lanternBoat #stPlay #stHand button.pressed{background:#884125;color:#fff2c8}
+#storyUI.touch.lanternBoat #stPlay #stPrompt[aria-disabled=true]{
+ top:min(17%,136px);max-width:92vw;padding:6px 14px;font-size:14px;line-height:1.45
+}
+@media(max-height:540px){
+ #storyUI.touch.lanternBoat #stPlay #stHand{right:max(12px,env(safe-area-inset-right));bottom:calc(17px + env(safe-area-inset-bottom))}
+ #storyUI.touch.lanternBoat #stPlay #stHand button{min-height:42px;min-width:63px}
+ #storyUI.touch.lanternBoat #stPlay #stPrompt[aria-disabled=true]{top:auto;bottom:5%;transform:translateX(-50%);max-width:48vw;font-size:13px}
+}
 body[data-rider-steady] #storyUI :is(#stPaper,#stStatus,#stToast,#stCallout,#stHand){animation:none;transition:none}
 body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
 `;
@@ -1790,13 +1813,15 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     }
     const theatre=GardenShadowPlay.page(kit?.theatre,details.westOpen);
     const baggage=GardenParcel.notes(kit?.parcel,details.westOpen);
-    if(bridge||kit?.ink||surrender||theatre||baggage.length){
+    const oil=GardenLampman.page(kit?.wick,details.canChart?(details.isle?GardenLampman.site:GardenWaters.piers[0]):null);
+    if(oil||bridge||kit?.ink||surrender||theatre||baggage.length){
       put(notes,'h4','纸背小记','history-title');
       const leaves=kit?.ink?GardenInk.leaves(kit.ink).reverse():[];
       if(surrender)leaves.unshift(surrender);
       if(watchman)leaves.unshift(watchman);
       if(bridge)leaves.unshift(bridge);
       if(theatre)leaves.unshift(theatre);
+      if(oil)leaves.unshift(oil);
       leaves.push(...baggage);
       for(const item of leaves){
         const card=put(notes,'article','','paper-note');
@@ -2620,6 +2645,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     conversation(d.question);
     root.dataset.mini=d.mini?'1':'0';root.dataset.cover=d.conceal||'';root.classList.toggle('shortBreath',d.breath>6);
     root.classList.toggle('onFuhai',!!d.boating);
+    root.classList.toggle('lanternBoat',!!d.lanternBoat);
     root.classList.toggle('atHorse',!!d.stool);
     root.classList.toggle('watchingLake',!!d.watchingLake);
     root.classList.toggle('feeding',!!d.feeding);
@@ -2714,6 +2740,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     visibility('HorseKey',!!action&&action!=='候');
     visibility('Mount',!!action&&action!=='候');
     if(action&&action!=='候'){
+      el('Mount').classList.toggle('boat',action==='找船');
       setButton('Mount',action);
       dataText('HorseVerb',action==='赶来'?'枣红赶来中':action)
     }
