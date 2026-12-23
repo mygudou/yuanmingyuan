@@ -2,6 +2,20 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 临行一物
+
+```sh
+node pace/offline.cjs parcelcheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs parcelcheck
+node pace/offline.cjs savecheck
+node pace/offline.cjs stonecheck
+node tools/loader_test.cjs
+```
+
+检验出发选择、操作中拾取与不会重复发放、单次抵弹、喂枣红、重试、演武场和旧档。开局选择只对新战役生效。按已解缰的存档进入时，物品标记应立即与背包一致。
+
+另将园林实际送入的新法线、实例矩阵与通用实现逐条比较。在线载入测试在断网、损坏缓存、浏览器禁用存储及慢速连接时也核对内容，下载速度用实际网络单独测量。
+
 ## 稳枪
 
 ```sh
