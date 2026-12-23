@@ -2,6 +2,17 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 一枪落障
+
+```sh
+node pace/offline.cjs cordcheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs cordcheck
+GATE_RUNS=1 node pace/offline.cjs cordcheck
+node pace/offline.cjs parcelcheck
+```
+
+四处实走到位，检查近处木障挡住绳结、射绳不穿透、木板落地后换短铳命中，以及装填途中离开失效掩体时的脚步和朝向。可选的六处开局检查记录侍卫离枪线的距离。护心镜检查只有同一局第一次中枪没掉血、第二次确实掉了 32 点才算通过。遇到整轮打偏、守兵收队，会另开一局重测。
+
 ## 画外有人
 
 ```sh
