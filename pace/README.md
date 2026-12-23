@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 他举起了手
+
+```sh
+node pace/offline.cjs mercycheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs mercycheck
+node tools/loader_test.cjs --game
+```
+
+等守兵第一枪打完，再瞄准他。留出读提示的时间，再缴械、等举手、靠近拾枪，核对同伴的反应和下一段行囊。重复时向空处开一枪，检查停手的人恢复戒备。另测抬手角度、远近、烟幕、高低木板、背向与已经瞄定的来枪。网页打包后，可用最后一条检查首次获取、复用缓存、分包损坏和单个文件更新。
+
 ## 歪尾鱼
 
 ```sh
