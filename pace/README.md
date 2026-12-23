@@ -2,6 +2,15 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 响在手里
+
+```sh
+TRACE=1 node pace/offline.cjs quickcheck
+TOUCH=1 PORTRAIT=1 TRACE=1 node pace/offline.cjs quickcheck
+```
+
+步行与骑乘各从首页进入。以同帧或错开数帧的方式拔枪、点射。检查装填末尾的轻微修正、快速转开再回来、按了两次、松开瞄准、换枪、收手、闪避、暂停与提前太久。逐次核对射击数、备弹、膛内药子和是否仍然待发。散骑部分还会对照战役存档。
+
 ## 把枪推过来
 
 ```sh
