@@ -65,6 +65,15 @@ for(const m of ['spatial','stereo','mono']){
      assert.equal(p.positionX.value,-.8);assert.equal(p.positionZ.value,.6)
    }
  }
+ const wind=started,beforeWhistle=params.length;
+ sound.play('caution',.63,{back:.78,distance:53});
+ assert.equal(started-wind,4,'呼气和三层长哨');
+ if(m==='spatial'){
+    const last=graph.filter(n=>n.kind==='Panner').at(-1);
+    assert.equal(last.positionX.value,.63);assert.equal(last.positionZ.value,.78)
+ }
+ const descending=params.slice(beforeWhistle).filter(([k,v])=>v>1350&&v<1780);
+ assert(descending.length>=6,'长哨由高到低');
  const boards=started;
  sound.play('slats',-.46,{distance:19});assert.equal(started-boards,1);
  const coast=started;

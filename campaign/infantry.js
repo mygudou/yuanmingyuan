@@ -347,7 +347,22 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
           h.quaternion.copy(roll)
         }
         const job=reaction?.work;
-        if(typeof job?.point==='number'){
+        if(job?.shade!=null){
+          if(!i&&job.shade){
+            // Get the brow or the corner of the mouth in the current pose.
+            // Moving the wrist in model axes would leave fingers hanging
+            // in midair when a man bends down or turns his head.
+            const c=job.call;
+            palm.set(-.002-.001*c,1.625-.087*c,.093+.006*c)
+              .sub(R[4]).applyQuaternion(head.quaternion).add(head.position);
+            palm.x+=.144-.023*c;palm.y+=.041-.059*c;palm.z+=.074-.014*c;
+            wrist.lerp(palm,job.shade);
+            bend.set(.82,-.63,-.4);
+            orient(roll,dir.set(-.966,.03+.129*c,-.19).normalize(),
+               hint.set(.04,-1+.8*c,-.91*c)).multiply(origHand[i]);
+            h.quaternion.slerp(roll,job.shade)
+          }
+        }else if(typeof job?.point==='number'){
           if(!i){
             job.hands(1,wrist);
             bend.set(.85,-.61,-.46);

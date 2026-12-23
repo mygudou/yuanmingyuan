@@ -385,6 +385,16 @@ function makeStorySound() {
         hiss(t+.109,3760,.084,.044*v,x,.31,.014);
         break
       }
+      case 'caution':{
+        // A distant sustained, falling call. It must not sound like
+        // either the patrol's clipped rally or the groom's two notes.
+        const v=1/(1+.031*(info.distance||0));
+        hiss(t,1720,.294,.023*v,x,.55,.036);
+        tone(t+.022,1660,1490,.49,.056*v,x,.046,true);
+        tone(t+.051,1730,1511,.432,.016*v,x,.059,true);
+        tone(t+.287,1610,1395,.39,.014*v,x,.074,true);
+        break
+      }
       case 'rally':{
         // One clipped rising call. The groom answers with two notes.
         const v=1/(1+.055*(info.distance||0));
