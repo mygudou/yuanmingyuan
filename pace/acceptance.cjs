@@ -53,6 +53,8 @@ if(replay){
  console.log(run(process.execPath,['pace/offline.cjs','sightcheck'],{TOUCH:'1',PORTRAIT:'1'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','followcheck'],{DT:'.04'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','followcheck'],{TOUCH:'1',PORTRAIT:'1',DT:'.064'}).trim());
+ for(const DT of ['.04','.064'])
+   console.log(run(process.execPath,['pace/offline.cjs','keyboardcheck'],{DT}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','paircheck'],{DT:'.04'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','paircheck'],{TOUCH:'1',PORTRAIT:'1',DT:'.064'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','ninthcheck'],{DT:'.04'}).trim());

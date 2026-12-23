@@ -42,7 +42,7 @@ function makeStoryUI(actions, config = {}) {
         <div id="stTips">
           <div id="stKeys">
             <span><kbd>WASD</kbd> 移动</span><span><kbd>E</kbd> 交互</span><span><kbd>Q</kbd> <span id="stReinWord">按住松缰</span></span>
-            <span><kbd>左键</kbd> 射击</span><span><kbd>右键</kbd> 瞄准</span><span><kbd>空格</kbd> 跳跃</span>
+            <span><kbd>左键 <i>或</i> O</kbd> 射击</span><span><kbd>右键 <i>或</i> I</kbd> 瞄准</span><span><kbd>空格</kbd> 跳跃</span>
           </div>
           <div id="stFingers">左手移动，右手转向，暂停看舆图和操作。<br><span id="stReinHint">骑马走熟路时可按住「松缰」，遇险自己掌缰。</span></div>
         </div>
@@ -202,6 +202,7 @@ function makeStoryUI(actions, config = {}) {
         <div id="stAssist">
           <span id="stRouteKeys"><span id="stWalkKeys"><kbd id="stStepKey">WASD</kbd> <span id="stStepVerb">行走</span>　<kbd>空格</kbd> 跳跃　</span><span id="stHorseKey"><kbd>X</kbd> <span id="stHorseVerb">上马</span>　</span><kbd>V</kbd> 视角</span>
           <span id="stCombatKeys" hidden><kbd>F</kbd> <span id="stFocusVerb">屏息</span>　<kbd>R</kbd> <span id="stLoadVerb">装填</span>　<kbd>1 / 2</kbd> 换枪</span>
+          <span id="stSightKeys" hidden><kbd>↑ ↓ ← →</kbd> 微调　<kbd>O</kbd> 射击　<kbd>F</kbd> 屏息</span>
           <span id="stBrawlKeys" hidden><kbd>右键</kbd> 格挡　<kbd>B</kbd> <span id="stStockKey">枪托</span>　<kbd>Z</kbd> 闪避</span>
           　<kbd>Esc</kbd> 舆图
         </div>
@@ -1242,6 +1243,35 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
 @media(max-width:370px){#stLocal{width:60px}#stGuide.routeOn #stAct{display:none}}
 #storyUI:not(.touch) #stSmoke{margin-left:62px}
 #stKeys{grid-template-columns:repeat(3,max-content);column-gap:1.15em}
+#stKeys kbd i{font-style:normal;font-weight:400;font-size:.86em;color:#e5dbc1}
+/* A short landscape window can scroll its tips. Keep the entry
+   points together and fully visible before the first scroll. */
+@media(orientation:landscape) and (min-width:550px) and (max-height:430px) {
+ #storyUI[data-mode=intro] #stPaper{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center}
+ #storyUI[data-mode=intro] #stPaper>:not(#stBrand,#stEra){grid-column:1/-1}
+ #storyUI[data-mode=intro] #stOpen{justify-self:start}
+ #storyUI[data-mode=intro] #stTips{order:2}
+}
+@media(orientation:landscape) and (min-width:550px) and (min-height:300px) and (max-height:430px) {
+ #storyUI[data-mode=intro] #stTips{
+   position:fixed;right:4vw;top:6vh;width:44vw;margin:0;
+   padding:9px 0;color:#fff5d8;text-shadow:0 1px 3px #000,1px 1px 4px #061a15;
+   background:linear-gradient(90deg,#061915a8,#061915ce 68%,#0619155c);
+   border-block:1px solid #d4b3794f;
+ }
+ #storyUI[data-mode=intro] #stKeys{justify-content:space-evenly;font-size:clamp(11px,1.75vw,13px);gap:5px 2px}
+ #storyUI[data-mode=intro] #stFingers{padding:0 6px;font-size:12px;line-height:1.36}
+}
+@media(orientation:landscape) and (min-width:550px) and (max-height:430px) {
+ #storyUI[data-mode=intro] #stBrand{font-size:clamp(14px,2.45vw,19px);letter-spacing:.04em;margin:0}
+ #storyUI[data-mode=intro] #stBrand:after{width:1px;height:.8em;margin-inline:6px}
+ #storyUI[data-mode=intro] #stEra{font-size:12px;gap:5px;letter-spacing:.02em;margin:0}
+ #storyUI[data-mode=intro] #stActions{gap:6px;margin-top:7px}
+ #storyUI[data-mode=intro] #stActions button{padding:.36em .56em;font-size:14px;min-height:35px;letter-spacing:.04em}
+ #storyUI[data-mode=intro] #stActions:has(#stFresh:not([hidden])) button{padding-inline:5px;font-size:13px}
+ #storyUI[data-mode=intro] #stActions:has(#stFresh:not([hidden])) svg{display:none}
+}
+@media(max-width:409px){#stKeys kbd i{font-size:0}#stKeys kbd i::after{content:'/';font-size:11px}}
 @media(max-height:520px) and (orientation:landscape) and (min-width:591px){
  #stTouch #stFocus{left:calc(var(--l) + var(--tap) + var(--gap))}
 }
@@ -2333,7 +2363,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       ['查探',[['拾物与问话','靠近即可'],['检查线索','面向物件或轻触提示'],['处理机关','按提示长按'],['查看舆图','点按暂停']]]
     ]:[
       ['移动',[['前后左右','W A S D'],['转身','移动鼠标或按 ← →，按住转得更快'],['加速','Shift'],['老马识途','骑马在熟路按住 Q，松手停'],['手动接管','W A S D'],['跳跃越障','空格'],['唤马与骑乘','解缰后按 X 唤马，靠近再按 X 上马，骑乘中按 X 下马'],['蹲伏与起身','C / Ctrl'],['闪避','Z']]],
-      ['战斗',[['射击','鼠标左键'],['举枪瞄准','按住右键'],['屏息稳手','按住 F'],['枪托近战','B / 鼠标中键'],['近身格挡','按住右键'],['挡后回击','金线消失前按 B'],['鸟枪 / 短铳','1 / 2，骑马时也能换'],['备用枪','实心金点表示已经装好，空圈表示还要装填'],['四步装填','R 开始，再按中断'],['施放烟幕','G']]],
+      ['战斗',[['射击','鼠标左键或 O'],['举枪瞄准','按住右键或 I'],['键盘微调','用 I 举枪后，方向键移准星，WASD 仍能走动'],['屏息稳手','按住 F'],['枪托近战','B / 鼠标中键'],['近身格挡','按住右键'],['挡后回击','金线消失前按 B'],['鸟枪 / 短铳','1 / 2，骑马时也能换'],['备用枪','实心金点表示已经装好，空圈表示还要装填'],['四步装填','R 开始，再按中断'],['施放烟幕','G']]],
       ['查探',[['拾物与问话','靠近即可'],['查看线索','面向物件或按 E'],['引线与机关','按提示长按 E'],['第一或第三人称','V'],[details.roaming?'撤下舆图标记':'返回上一个路标','T'],['暂停与舆图','Esc']]]
     ];
     if(!details.practice){
@@ -3074,6 +3104,8 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
        else if(d.muzzleCovered&&prompt.startsWith('略抬枪口'))prompt='';
        else if(d.frontSight?.help&&prompt.startsWith('手腕稳住'))prompt=''
     }
+    if(d.keySight&&!root.classList.contains('touch')&&prompt)
+       prompt=prompt.replace(/左右键|右键|左键/g,k=>k==='右键'?'I 键':k==='左键'?'O 键':k);
     el('Prompt').classList.toggle('hauling',!!(d.hauling||d.helping));
     el('Prompt').classList.toggle('serving',!!d.serving);
     root.classList.toggle('atKeeper',!!d.atKeeper);
@@ -3090,8 +3122,10 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const combat = d.focus||d.aim||d.ads>.05||d.reload>0||d.melee;
     visibility('Time',!timerActive);
     visibility('Timer',timerActive);
-    visibility('RouteKeys',!combat&&!d.conceal);
-    visibility('CombatKeys',combat&&!d.melee&&!d.conceal);
+    const direct=d.keySight&&!d.melee&&!d.conceal;
+    visibility('SightKeys',!!direct);
+    visibility('RouteKeys',!combat&&!d.conceal&&!direct);
+    visibility('CombatKeys',combat&&!d.melee&&!d.conceal&&!direct);
     visibility('BrawlKeys',!!d.melee);
     dataText('StockKey',d.counter?'反击':'枪托');
     if(timerActive) {

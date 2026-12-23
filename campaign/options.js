@@ -143,3 +143,60 @@ function makeGardenHolds(options,release){
  }
  return {down,drop,clear,scene,has:k=>held.has(k),get keys(){return [...held]}}
 }
+
+// On a trackpad the two mouse buttons often cannot be held together.
+// Keep the keyboard and pointer contacts independent. The game still
+// receives exactly one trigger-down, followed by the last release.
+function makeGardenKeySight(){
+ const contact={Aim:0,Fire:0};
+ const motion=new Map([
+    ['ArrowUp',[0,-1]],['ArrowDown',[0,1]],['ArrowLeft',[-1,0]],['ArrowRight',[1,0]]
+ ]);
+ const arrows=new Set(),released=new Set();
+ let sight=false,h=0,v=0;
+ function button(code,down,key){
+    const mask=key?1:2,old=contact[code];
+    contact[code]=down?old|mask:old&~mask;
+    return down?!old:!contact[code]
+ }
+ function drop(){
+    sight=false;h=v=0;
+    for(const a of arrows)released.add(a);
+    arrows.clear();
+    // Keep ownership of held arrows through key-up. Never feed an
+    // already held pitch key to the walking or riding controller.
+ }
+ function clear(){
+    drop();contact.Fire=contact.Aim=0;released.clear()
+ }
+ function steer(code,down,ready,look){
+    if(!motion.has(code))return false;
+    if(!down)return released.delete(code)||arrows.delete(code);
+    if(!sight||!ready)return false;
+    if(arrows.has(code))return true;
+    arrows.add(code);
+    const [x,y]=motion.get(code);
+    if(x)h=0;else v=0;
+    // A down/up between successive frames gives the same single
+    // sight notch on a slow display as on a fast one.
+    look(2.4*x,2.15*y,'keys');
+    return true
+ }
+ function speed(time){
+    const r=Math.min(1,Math.max(0,(time-.113)/.44));
+    return .157+2.71*r*r*(3-2*r)
+ }
+ function tick(dt,ready,look){
+    if(!sight||!ready||!arrows.size){h=v=0;return}
+    let x=0,y=0;
+    for(const a of arrows){
+       const d=motion.get(a);x+=d[0];y+=d[1]
+    }
+    const u=h,f=v;
+    h=x?h+dt:0;v=y?v+dt:0;
+    const dx=x*speed((u+h)*.5)*Math.max(0,h-Math.max(.084,u));
+    const dy=y*speed((f+v)*.5)*Math.max(0,v-Math.max(.084,f))*.72;
+    if(dx||dy)look(dx/.00255,dy/.00226,'keys')
+ }
+ return {button,steer,tick,clear,drop,raise(){sight=true},get active(){return sight}}
+}
