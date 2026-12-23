@@ -61,6 +61,12 @@
     }
     let writable = true;
     return {
+      async list() {
+        return attempt(async () => {
+          const urls = new Set((await cache.keys()).map(entry => entry.url));
+          return new Set([...keys].filter(([, url]) => urls.has(url)).map(([path]) => path));
+        });
+      },
       async get(path) {
         const key = keys.get(path);
         if (!key) return null;
@@ -93,6 +99,71 @@
     };
   }
 
+  // Two optional files save a long tail of small requests on the first
+  // ride. The cache still stores each member separately. After an update,
+  // prefer the individual files when most of a bundle is unchanged.
+  async function downloads(plan, disk) {
+    const single = new Set(Object.keys(plan.sizes));
+    const groups = new Map();
+    if (plan.digests && Array.isArray(plan.bundles) && plan.bundles.length) {
+      const present = await disk?.list();
+      for (const item of plan.bundles) {
+        if (!item || !/^web\/[a-z]+\.bin$/.test(item.path) || groups.has(item.path) || single.has(item.path) ||
+            !Number.isSafeInteger(item.size) || item.size <= 0 || !/^[a-f0-9]{64}$/.test(item.sha256) ||
+            !(item.encoding === 'identity' || (item.encoding === 'gzip' && typeof DecompressionStream === 'function')) ||
+            !Array.isArray(item.members) || item.members.length < 2 ||
+            new Set(item.members).size !== item.members.length || !item.members.every(path => single.has(path))) continue;
+        let raw = 0, saved = 0;
+        for (const path of item.members) {
+          raw += plan.sizes[path];
+          if (present?.has(path)) saved += plan.sizes[path];
+        }
+        if (!raw || saved > raw / 3) continue;
+        groups.set(item.path, { ...item, raw });
+        item.members.forEach(path => single.delete(path));
+      }
+    }
+    const length = path => groups.get(path)?.size ?? plan.sizes[path];
+    const queue = [...single, ...groups.keys()].sort((a, b) => length(b) - length(a));
+    return { groups, length, queue };
+  }
+
+  async function unpack(group, bytes, plan, accept) {
+    if (group.encoding === 'gzip') {
+      const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+      bytes = new Uint8Array(group.raw);
+      let n = 0;
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (n + value.byteLength > bytes.length) {
+          await reader.cancel();
+          throw Error('Oversized game bundle');
+        }
+        bytes.set(value, n);
+        n += value.byteLength;
+      }
+      if (n !== bytes.length) throw Error('Incomplete game bundle');
+    }
+    if (bytes.byteLength !== group.raw) throw Error('Wrong bundle size');
+    // slice, not subarray. Binary assets must never encode the adjoining
+    // file, and cache entries must not retain the entire decompressed buffer.
+    let from = 0;
+    const parts = group.members.map(path => {
+      const end = from + plan.sizes[path];
+      const data = bytes.slice(from, end);
+      from = end;
+      return { path, data };
+    });
+    await Promise.all(parts.map(async ({ path, data }) => {
+      if (await digest(data) !== plan.digests[path]) throw Error(path + ' bundle checksum mismatch');
+    }));
+    // Bound cache writes even on a completely empty disk.
+    for (let i = 0; i < parts.length; i += 6) {
+      await Promise.all(parts.slice(i, i + 6).map(({ path, data }) => accept(path, data)));
+    }
+  }
+
   async function load(signal) {
     const config = await fetch('web/manifest.json', { cache: 'no-cache', signal });
     if (!config.ok) throw Error('manifest ' + config.status);
@@ -107,7 +178,7 @@
     const slow = connection?.saveData || /^(slow-2g|2g)$/.test(connection?.effectiveType);
     let limit = slow ? 4 : connection?.effectiveType === '3g' ? 6 : 16;
     const laneCount = bytes => Math.min(limit, bytes > 1_000_000 ? 6 : bytes > 160_000 ? 10 : 16);
-    const queue = Object.keys(plan.sizes).sort((a, b) => plan.sizes[b] - plan.sizes[a]);
+    const { groups, length, queue } = await downloads(plan, disk);
     const total = Object.values(plan.sizes).reduce((x, y) => x + y, 0);
     const base = published && plan.sha256 === version ? mirror : '';
     const counts = new Map();
@@ -125,8 +196,13 @@
       const text = path === plan.template || path.endsWith('.js');
       files.set(path, text ? new TextDecoder().decode(data) : await encode(data.buffer));
     }
+    async function accept(path, data) {
+      if (signal.aborted) throw signal.reason;
+      await Promise.all([keep(path, data), disk?.put(path, data)]);
+    }
     async function read(path, attempt = 0) {
-      if (!attempt && disk) {
+      const group = groups.get(path);
+      if (!group && !attempt && disk) {
         const data = await disk.get(path);
         if (data) {
           reused += data.byteLength;
@@ -147,7 +223,7 @@
       // On a cold connection several of the large models can wait for
       // a cache fill at once. Allow time for the first byte in proportion
       // to file size. After that, watch only for a gap in the stream.
-      const bytes = plan.sizes[path];
+      const bytes = length(path);
       const idle = retry ? 45000 : 20000;
       const startup = bytes > 160000 ? Math.min(45000, Math.ceil(bytes / 1e6) * 10000) : 0;
       let timer;
@@ -159,7 +235,7 @@
         watch(idle + startup);
         const r = await fetch(url, { cache: retry ? 'reload' : 'default', signal: current.signal });
         if (!r.ok) throw Error(path + ' ' + r.status);
-        const data = new Uint8Array(plan.sizes[path]);
+        const data = new Uint8Array(bytes);
         const reader = r.body.getReader();
         let size = 0;
         while (true) {
@@ -168,16 +244,26 @@
           watch(idle + Math.min(startup, 12000));
           data.set(value, size);
           size += value.byteLength;
-          progress(path, size);
+          progress(path, group ? Math.floor(size / bytes * group.raw) : size);
         }
         clearTimeout(timer);
         if (size !== data.length) throw Error(path + ' length mismatch');
-        if (plan.digests && await digest(data) !== plan.digests[path]) throw Error(path + ' checksum mismatch');
-        await Promise.all([keep(path, data), disk?.put(path, data)]);
+        const expected = group?.sha256 ?? plan.digests?.[path];
+        if (plan.digests && await digest(data) !== expected) throw Error(path + ' checksum mismatch');
+        if (group) await unpack(group, data, plan, accept);
+        else await accept(path, data);
         return;
       } catch (e) {
+        if (signal.aborted) throw e;
+        if (group) {
+          // A stale CDN, bad bundle or missing decoder only costs this
+          // request. Its original files retain their ordinary retry paths.
+          progress(path, 0);
+          queue.push(...group.members);
+          return;
+        }
         limit = Math.min(limit, 6);
-        if (attempt + 1 === urls.length || signal.aborted) throw e;
+        if (attempt + 1 === urls.length) throw e;
         progress(path, 0);
       } finally {
         clearTimeout(timer);
@@ -194,7 +280,7 @@
       function refill() {
         if (failed) return;
         if (signal.aborted) return fail(signal.reason);
-        while (queue.length && active < laneCount(plan.sizes[queue[0]])) {
+        while (queue.length && active < laneCount(length(queue[0]))) {
           active++;
           read(queue.shift()).then(() => { active--; refill(); }, fail);
         }

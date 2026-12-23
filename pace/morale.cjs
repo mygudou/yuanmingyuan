@@ -39,8 +39,11 @@ for(const dt of [1/15,1/25,1/60,1/120])for(let k=0;k<16;k++)for(const side of [-
     b.doubt=.25;assert(m.answering(b,level));
     b.doubt+=.97;assert(m.answering(b,level));
     b.doubt=1.82;assert.equal(m.answering(b,level),level!==2);
-    b.doubt=2.18;assert.equal(m.answering(b,level),!level);
-    b.doubt=2.49;assert(!m.answering(b,level));
+    b.doubt=2.18;assert.equal(m.answering(b,level),level!==2);
+    b.doubt=3.53;assert.equal(m.answering(b,level),level!==2);
+    b.doubt=3.54;assert.equal(m.answering(b,level),!level);
+    b.doubt=4.30;assert.equal(m.answering(b,level),!level);
+    b.doubt=4.31;assert(!m.answering(b,level));
     m.cancel(b);assert(!m.answering(b,level))
   }
   const far={...o,x:4.2*cos(dir),z:-4.2*sin(dir)};

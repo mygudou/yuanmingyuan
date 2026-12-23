@@ -8,6 +8,8 @@ function makeGardenSalvage(T,actors,nav,streets){
  // By default twelve articles travel with a column. Travelling to
  // a different courtyard hides the meshes, but leaves the brass on the map.
  const has=number=>items.some(d=>d.number===number);
+ // The map follows a transient drop serial. A witness remembers a person.
+ const droppedBy=id=>items.find(d=>d.id===id);
  function sites(improved,plan){
     return items.filter(d=>d.landed).map(d=>{
       let garden='三园',limit=Infinity;
@@ -127,5 +129,5 @@ function makeGardenSalvage(T,actors,nav,streets){
    }
    return selected
  }
- return {reset,spill,remove,nearest,snapshot,place,within,tick,sites,has,report:()=>items.map(({id,x,y,z,landed})=>({id,x,y,z,landed}))}
+ return {reset,spill,remove,nearest,snapshot,place,within,tick,sites,has,droppedBy,report:()=>items.map(({id,x,y,z,landed})=>({id,x,y,z,landed}))}
 }

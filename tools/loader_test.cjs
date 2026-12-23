@@ -36,11 +36,12 @@ class Reader{
     this.result='data:;base64,'+Buffer.from(await blob.arrayBuffer()).toString('base64');this.onload()
   }
 }
-async function visit(cache,build,{fault=()=>'',failure=false,origin=site,connection,traffic,timers}={}){
+async function visit(cache,build,{fault=()=>'',failure=false,origin=site,connection,traffic,timers,noGzip=false}={}){
   const {files,html,plan}=build,calls=[],errors=[],nodes={};
   let written;
   const get=id=>nodes[id]??={};
   const api={
+    DecompressionStream:noGzip?undefined:globalThis.DecompressionStream,
     navigator:{connection},Blob,TextDecoder,TextEncoder,Response,FileReader:Reader,AbortController,URL,performance,crypto:webcrypto,
     setTimeout(callback,ms){
       timers?.push(ms);
@@ -79,11 +80,101 @@ async function visit(cache,build,{fault=()=>'',failure=false,origin=site,connect
     assert.equal(written,undefined);assert.equal(errors.length,1);
     assert.equal(nodes.start.hidden,false);assert.match(nodes.start.textContent,/重新载入/)
   }else{
-    assert.deepEqual(errors,[]);assert.equal(written,html);assert.equal(get('progress').value,100)
+    assert.deepEqual(errors,[]);assert.equal(sha(written),sha(html));assert.equal(get('progress').value,100)
   }
   return calls
 }
+function parcel(build, path, members, encoding, transform=x=>x) {
+  const raw = Buffer.concat(members.map(k=>build.files.get(k)));
+  const body = transform(encoding==='gzip'?require('node:zlib').gzipSync(raw):raw);
+  build.files.set(path,body);
+  (build.plan.bundles??=[]).push({path,members,encoding,size:body.length,sha256:sha(body)});
+}
+function packed(name='看见荷花',transform) {
+  const q=sample(name),extra='茶担,小船;\n',file='campaign/c.js';
+  const bytes=Buffer.from(extra);
+  q.files.set(file,bytes);q.plan.sizes[file]=bytes.length;q.plan.digests[file]=sha(bytes);
+  q.plan.sources.push(file);
+  q.html=q.html.slice(0,-1)+'\n'+extra+')';q.plan.sha256=sha(q.html);
+  parcel(q,'web/chapters.bin',['campaign/a.js',file],'gzip',transform);
+  parcel(q,'web/ornaments.bin',['campaign/o.bin','garden/assets/a.bin'],'identity');
+  return q;
+}
+async function bundles() {
+  const a=packed(),disk=memory(),scripts='web/chapters.bin',bits='web/ornaments.bin';
+  const names=calls=>calls.map(x=>x.file).sort();
+  const cold=[scripts,bits,'garden/a.in'].sort();
+  assert.deepEqual(names(await visit(disk,a)),cold);
+  assert.equal(disk.rows.size,5);
+  assert.equal((await visit(disk,a)).length,0);
+  // Changing a single script or damaging one cached image won't fetch the whole pack.
+  const b=packed('石桥那边');
+  assert.deepEqual(names(await visit(disk,b)),['campaign/a.js']);
+  const entry=prefix+b.plan.digests['campaign/o.bin'];
+  disk.rows.set(entry,Buffer.from([44]));
+  assert.deepEqual(names(await visit(disk,b)),['campaign/o.bin']);
+  const old=memory(),bare=packed();
+  delete bare.plan.bundles;
+  assert.equal((await visit(old,bare)).length,5);
+  assert.equal((await visit(old,a)).length,0);
+  // Decode support, short streams and stale copies can vary across mirrors.
+  assert.deepEqual(names(await visit(null,a,{noGzip:true})),
+    ['garden/a.in','campaign/a.js','campaign/c.js',bits].sort());
+  for(const kind of ['empty','network','bad','short']){
+    const d=memory();
+    const calls=await visit(d,a,{fault:p=>p===bits?kind:''});
+    assert.deepEqual(names(calls),[...cold,'campaign/o.bin','garden/assets/a.bin'].sort());
+    assert.equal((await visit(d,a)).length,0);
+  }
+  for(const transform of [buf=>buf.subarray(0,8),()=>require('node:zlib').gzipSync('少'),
+    ()=>require('node:zlib').gzipSync('满'.repeat(20000))]){
+    const calls=await visit(null,packed('原文',transform));
+    assert.deepEqual(names(calls),[...cold,'campaign/a.js','campaign/c.js'].sort());
+  }
+  const wrong=packed();wrong.plan.bundles[0].members.reverse();
+  assert.deepEqual(names(await visit(memory(),wrong)),[...cold,'campaign/a.js','campaign/c.js'].sort());
+  const overlap=packed();
+  overlap.plan.bundles.unshift({path:'web/extra.bin',members:['campaign/a.js','campaign/a.js'],
+    encoding:'identity',sha256:'e'.repeat(64),size:7});
+  assert.deepEqual(names(await visit(null,overlap)),cold);
+  const broken=memory();
+  broken.keys=async()=>{throw Error('unavailable')};
+  broken.put=async()=>{throw Error('quota')};
+  assert.deepEqual(names(await visit(broken,packed())),cold);
+  await visit(null,a,{fault:k=>k===bits||k==='campaign/o.bin'?'network':'',failure:true});
+  console.log('在线载入 · 两包拆分、中文边界、二进制切片、旧版缓存、单件更新、坏包与不支持解压的浏览器通过');
+}
+async function entireGame() {
+  const base=path.join(__dirname,'..');
+  const plan=JSON.parse(fs.readFileSync(path.join(base,'web/manifest.json'),'utf8'));
+  const paths=[...Object.keys(plan.sizes),...plan.bundles.map(b=>b.path)];
+  const files=new Map(paths.map(name=>[name,fs.readFileSync(path.join(base,name))]));
+  const html=fs.readFileSync(path.join(base,'public/game.html'),'utf8');
+  assert.equal(sha(html),plan.sha256);
+  const build={files,plan,html},disk=memory();
+  const cold=await visit(disk,build);
+  const count=Object.keys(plan.sizes).length;
+  assert.equal(cold.length,count-plan.bundles.reduce((sum,b)=>sum+b.members.length-1,0));
+  assert(cold.every(({file})=>!plan.bundles.some(b=>b.members.includes(file))));
+  console.log('完整游戏',plan.sha256,'原请求',count,'首次请求',cold.length);
+  const hot=await visit(disk,build);assert.equal(hot.length,0);
+  console.log('再开游戏复用',disk.rows.size,'项，游戏文件请求',hot.length);
+  const file=plan.sources[0],url=prefix+plan.digests[file];
+  disk.rows.set(url,Buffer.alloc(plan.sizes[file],1));
+  const healed=await visit(disk,build);
+  assert.deepEqual(healed.map(x=>x.file),[file]);
+  console.log('损坏一项，只取回',file);
+  const prev={...plan};delete prev.bundles;
+  assert.equal((await visit(disk,{...build,plan:prev})).length,0);
+  disk.rows.clear();
+  const partial=await visit(disk,build,{fault:name=>name===plan.bundles[1].path?'short':''});
+  const changed=plan.bundles[1].members;
+  assert.equal(partial.length,cold.length+changed.length);
+  console.log('小素材包截断，改取',changed.length,'份原文件。组装与离线版一致。')
+}
 (async()=>{
+  if(process.argv.includes('--game'))await entireGame();
+  await bundles();
   const a=sample('向西'),b=sample('向东'),disk=memory();
   assert.equal((await visit(disk,a)).length,4);assert.equal(disk.rows.size,4);
   assert.deepEqual(await visit(disk,a),[]);

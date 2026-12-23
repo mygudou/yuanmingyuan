@@ -204,25 +204,51 @@ function makeGardenComrade(T,nav,streets,sight,noise,witness){
       }
     }
  }
+ // A man who has put his musket down can call out as he raises both
+ // hands. Only nearby members of his own file hear the call. Seeing a
+ // palm is decided later, against its posed position and the scene.
+ function appeal(e,team,now){
+    const a=e.appeal={accepted:now,hands:[v(0,0,0),v(0,0,0)],raised:0,seen:0};
+    let listeners=0;
+    for(const o of team){
+       if(o===e||!o.hp||!o.alarm||o.approach==='waiting'||o.departure!=null||o.buddy||o.tarry||
+          o.bash||o.stun||o.signal||o.inquiry||o.trace||o.duck||o.retreat||o.doubt||o.listeningFor||o.role==='looting')continue;
+       const r=d(o,e);
+       if(r>15.7)continue;
+       const side=toward(o,e)-o.dir;
+       const turn=abs(atan2(sin(side),cos(side)));
+       const sameFile=(o.idx%3===1)===(e.idx%3===1);
+       // Locate the call, then read two open hands. A face-on man
+       // recognises his own file sooner than a man turning from a reload.
+       const at=now+.082+.014*r+.045*turn+(sameFile?0:.13);
+       o.listeningFor={e,a,at,read:at+.08+.071*turn+(o.reload?.103:0),offered:true};
+       listeners++
+    }
+    if(listeners)noise('palmCall',e)
+ }
  function glance(o,now,dt,level){
     const job=o.listeningFor;
     let angle=0;
     if(job){
-      const {e,a,at}=job;
-      if(!o.hp||o.departure!=null||e.buddy!==a||a.broken||a.phase!=='hand'||
-          o.bash||o.stun||now-a.accepted>1.86)o.listeningFor=null;
-      else if(now>=at&&!o.warning&&!o.sighted&&!o.fire&&!o.tarry&&
+      const {e,a,at,offered}=job;
+      const gone=offered?e.appeal!==a||!e.disarmed||e.departure==null||e.die>=1||now-a.accepted>1.39:
+         e.buddy!==a||a.broken||a.phase!=='hand'||now-a.accepted>1.86;
+      if(!o.hp||o.departure!=null||gone||o.bash||o.stun)o.listeningFor=null;
+      else if(now>=at&&(!o.warning||offered&&o.trigger>.23)&&!o.sighted&&!o.fire&&!o.tarry&&
          !o.trace&&!o.inquiry&&!o.buddy&&!o.signal&&!o.duck&&!o.bound){
         const b=toward(o,e)-o.dir,side=atan2(sin(b),cos(b));
         angle=min(.97,max(-.97,side));
         const tip=e.aidHands?.signalAt;
         // Use last frame's posed knuckles. A gate or smoke can block
         // the hand even when the top of the cap is clearly visible.
-        if(a.wave>.63&&tip&&cos(side-(o.hailYaw||0))>.16&&
-           (!o.relief||o.relief.state==='down')&&
-           sight(v(o.x,level,o.z),tip)){
-           o.listeningFor=null;
-           return e
+        if(cos(side-(o.hailYaw||0))>.16&&(!o.relief||o.relief.state==='down')){
+           const eye=v(o.x,level,o.z);
+           const sign=offered?now>=job.read&&a.raised>.73&&now-a.posed<.19&&a.hands.some(q=>q.y>e.y+1.39&&sight(eye,q)):
+             a.wave>.63&&tip&&sight(eye,tip);
+           if(sign){
+              o.listeningFor=null;
+              return e
+           }
         }
       }
     }
@@ -353,5 +379,5 @@ function makeGardenComrade(T,nav,streets,sight,noise,witness){
      clasp:a.clasp,met:!!a.met,accepted:!!a.accepted,wave:a.wave||0,gap:clasped?l.distanceTo(r):null,
      palms:clasped&&L&&R?L.distanceTo(R):null}
  }
- return {plan,slide,tick,end,drill,gesture,report,call,glance}
+ return {plan,slide,tick,end,drill,gesture,report,call,appeal,glance}
 }

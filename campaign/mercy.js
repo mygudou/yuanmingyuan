@@ -20,7 +20,7 @@ const GardenMercy=(()=>{
  // back for him. Looking away or moving still breaks the exchange.
  function answering(e,difficulty){
    const t=e.doubt||0;
-   return t>=.25&&t<(difficulty===0?2.38:difficulty===1?1.98:1.28)
+   return t>=.25&&t<(difficulty===0?4.31:difficulty===1?3.54:1.28)
  }
  function exposed(e){
    return !!(e&&e.hp&&e.alarm&&e.clear&&e.reload>.28&&e.fire<.23&&!e.retreat&&!e.stun&&!e.bash&&
@@ -99,7 +99,7 @@ const GardenMercy=(()=>{
    if(pinned){
      // Stop the hands and look for an ally. The player still decides
      // whether to call out. There is no automatic disarm on a slow aim.
-     e.doubt=min(2.5,(e.doubt||0)+dt);
+     e.doubt=min(4.5,(e.doubt||0)+dt);
      e.cover+=(-e.cover)*(1-Math.exp(-dt*5.7));
      GardenPatrol.stop(e);
      GardenPatrol.face(e,atan2(p.x-e.x,p.z-e.z),dt,5.6);
@@ -125,7 +125,38 @@ const GardenMercy=(()=>{
        w.y+=(.98+.686*raise+.035*s*raise-w.y)*up;
        w.z+=(.09+.187*raise+swing-w.z)*up
      };
+     // Record the real palm centres after the hand rig has turned them.
+     // A face or cap alone isn't proof the man has given up his weapon.
+     if(e.appeal&&t<1.51){
+        const q=e.appeal;q.raised=raise;q.posed=now;
+        job.contact=(s,w,c)=>e.unit.worldContact(q.hands[s>0?0:1].copy(c||w))
+     }
      job.palms=raise;job.relax=ramp((t-1.04)/.63);return job
+   }
+   const q=e.tarry;
+   if(q?.yielded!=null&&!e.bash&&!e.stun&&e.hp&&!e.reload){
+     const age=now-q.from;
+     const lower=ramp(age/.31)*(1-ramp((age-q.wait+.45)/.45));
+     const call=q.lift?ramp((age-.18)/.28)*(1-ramp((age-.93)/.35)):0;
+     const sweep=ramp((age-.5)/.41);
+     const job=barrel=>{
+        barrel.position.y-=.097*lower;
+        barrel.rotation.x+=.44*lower;
+        barrel.rotation.y-=.28*lower
+     };
+     job.yaw=q.side*.31*lower*(1-ramp((age-.37)/.84));
+     job.gaze=lower*(.069+.108*sin(age*4.17));
+     if(call){
+        // Keep the stock cradled in one hand. Press the other palm
+        // down, then return the fingers to the fore-end.
+        job.point=call;job.sweep=.34+.51*sweep;
+        job.hands=(side,wrist)=>{
+           wrist.x+=(.426-.068*sweep-wrist.x)*call;
+           wrist.y+=(1.53-.32*sweep-.17*e.cover-wrist.y)*call;
+           wrist.z+=(.31+.087*sweep-wrist.z)*call
+        }
+     }
+     return job
    }
    const pause=e.doubt||0;
    if(!pause&&!e.retreat)return null;

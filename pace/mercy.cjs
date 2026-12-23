@@ -44,7 +44,7 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
  function take(){
    const id=approach();level(id);
    if(!onAcquire&&!onGround){
-     play(1.32);
+     play(1.86);
      assert(state().mayDisarm&&!by(id).disarmed,'出现提示后容许停下来读字');
      if(pad)assert(find('stHand').children.some(b=>!b.hidden&&b.dataset.key==='KeyU'&&b.textContent==='缴械'))
    }
@@ -58,6 +58,10 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
    assert.equal(state().kills,0);assert.equal(state().kit.fallen.length,0);
    press('Aim',false);
    play(1.4,s=>front().drops[0].landed);assert(front().drops[0].landed);
+   if(!onGround&&!onAcquire){
+     play(.82,()=>by(id).answered>0);
+     assert(by(id).answered>0&&team().some(o=>o.replying&&!o.shot),'同伴看见手势，收住枪口');
+   }
    const gun=front().drops[0];assert.equal(front().withinReach,null);
    for(let i=0;i<18;i++){
      const x=turn(gun.x,gun.z);
@@ -68,6 +72,13 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
    for(let i=0;i<90&&front().withinReach!==id;i++){face(gun);step()}
    move(false);assert.equal(front().withinReach,id,'落枪可以走近');
    if(onGround)return onGround({step,play,state,press,tap,find,look,pad,reset,walk,gun,face,by});
+   if(!onAcquire){
+     step();
+     const message=find('stPrompt').textContent;
+     if(pad)assert(find('stHand').children.some(b=>!b.hidden&&b.dataset.key==='Digit1'&&b.textContent==='拾枪'));
+     else assert.match(message,/拾线膛枪/);
+     console.log('接枪',tag,state().p.hp,message,team().filter(o=>o.replying).length,'人压枪')
+   }
    tap('Digit1');play(.4);
    const q=state();
    assert.deepEqual([q.kit.improved,q.ammo,q.stock,q.kit.salvaged,q.kit.loadShort,q.kills,q.shotCount],[true,1,15,5,1,0,0]);
@@ -127,6 +138,18 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
    assert(!state().kit.disarmed);assert.equal(front().drops.length,0);
    console.log('让路',tag,'守兵',id,'转身走开',span.toFixed(2),'米，移动',frames,'帧，没有横移、开枪或掉落')
  }
+ function returnFire(){
+   const id=approach();level(id);tap('KeyU');step();press('Aim',false);
+   play(1.12,()=>team().some(o=>o.replying));
+   assert(team().some(o=>o.replying));
+   // A shot aimed into the sky breaks the pause even if it hits nobody.
+   for(let i=0;i<5;i++){look(0,-128);step()}
+   tap('Fire');step();play(.36);
+   assert.equal(state().shotCount,1);assert.equal(state().kills,0);
+   assert(!team().some(o=>o.replying)&&by(id).disarmed&&front().drops.length===1);
+   console.log('停火',tag,'玩家鸣枪，旁观者重新戒备，放下的枪还在')
+ }
  if(onAcquire||onGround)return take();
- take();reset();leave();reset();close();reset()
+ require('./palms.cjs')(engine);
+ take();reset();leave();reset();close();reset();returnFire();reset()
 };

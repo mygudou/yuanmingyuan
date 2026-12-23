@@ -1,18 +1,53 @@
 """Create the browser manifest and the download without publishing either."""
 import argparse
+import gzip
 import hashlib
 import json
 from pathlib import Path
 import re
 import sys
 import zipfile
+import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "campaign"))
 import rebuild
 
 
-def manifest(game):
+def shards(sizes, refresh):
+    """Group small downloads. The paths and digests of the originals stay valid."""
+    scripts = [name for name in sizes if name.endswith(".js") and sizes[name] <= 1_000_000]
+    scenery = sorted(name for name in sizes
+                     if name.startswith("garden/assets/") and sizes[name] <= 224_000)
+    records = []
+    for path, members, encoding in [
+        ("web/chapters.bin", scripts, "gzip"),
+        ("web/ornaments.bin", scenery, "identity"),
+    ]:
+        if len(members) < 2:
+            continue
+        raw = b"".join((ROOT / name).read_bytes() for name in members)
+        target = ROOT / path
+        # A valid existing stream can be retained across operating systems
+        # and zlib versions even when their encoders make different choices.
+        data = target.read_bytes() if target.is_file() else b""
+        try:
+            restored = gzip.decompress(data) if encoding == "gzip" else data
+        except (OSError, EOFError, zlib.error):
+            restored = None
+        if restored != raw:
+            if not refresh:
+                raise SystemExit(f"Run python3 tools/release.py to rebuild {path}")
+            data = gzip.compress(raw, compresslevel=7, mtime=0) if encoding == "gzip" else raw
+            target.write_bytes(data)
+        records.append({
+            "path": path, "encoding": encoding, "size": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(), "members": members,
+        })
+    return records
+
+
+def manifest(game, refresh=False):
     # The website reuses the same files as the offline build, so no second
     # copy of the models, maps or entire game binary needs to be committed.
     template = "garden/garden.html.in"
@@ -35,6 +70,7 @@ def manifest(game):
         "sha256": hashlib.sha256(game).hexdigest(),
         "template": template, "head": head, "episode": episode,
         "sources": sources, "sizes": sizes, "digests": digests,
+        "bundles": shards(sizes, refresh),
     }, ensure_ascii=False, indent=2) + "\n"
 
 
@@ -71,7 +107,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     game = rebuild.assemble()
     f = ROOT / "web/manifest.json"
-    plan = manifest(game).encode("utf-8")
+    plan = manifest(game, refresh=not args.check).encode("utf-8")
     if args.check:
         if not f.is_file() or f.read_bytes() != plan:
             raise SystemExit("Run python3 tools/release.py to refresh web/manifest.json")
