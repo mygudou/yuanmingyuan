@@ -2,6 +2,17 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 先装一把
+
+```sh
+DT=.04 node pace/offline.cjs paircheck
+TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs paircheck
+node pace/offline.cjs rideshotcheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs rideshotcheck
+```
+
+两种操作各 13 组，核对只剩一发、先后手、短按、松开瞄准、收手、保留进度、快装好时扣扳机和暂停。再从守兵处取枪，骑马过桥，打断闸销。装第二把时先用短铳还击，核对五次枪响、剩余备弹和线膛枪停下的那一步。
+
 ## 架着走
 
 ```sh
