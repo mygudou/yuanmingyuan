@@ -2,6 +2,15 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 架着走
+
+```sh
+DT=.04 node pace/offline.cjs ninthcheck
+TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs ninthcheck
+```
+
+从三处走到伤兵跟前。核对守兵、木障和地上两人的身份，逐帧跟踪两人的落脚、两肩距离、石板上的湿痕和停步。挡路再退开，暂停再继续。陪他们走几步或早早离开，到河边问人，检查没有多花药子和伤布。
+
 ## 还有一把
 
 ```sh
