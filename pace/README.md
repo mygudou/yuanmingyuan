@@ -2,6 +2,17 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 捎个平安
+
+```sh
+node pace/offline.cjs shoecheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs shoecheck
+SHOE_WATER=1 node pace/offline.cjs shoecheck
+SHOE_HAIL=1 node pace/offline.cjs shoecheck
+```
+
+从鞋摊、鱼篓和栈桥分别出发，检查当面递鞋、空手报信、追及取回、再托带、存档接续和抵达后的陈设。沿路设置四处临时木障，按不同帧长核对转向、碰撞和抵达。另测骑马喊住毛豆、船行与跑腿同时推进、暂停时等待。
+
 ## 错身
 
 ```sh
