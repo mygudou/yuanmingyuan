@@ -3161,7 +3161,8 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const mobileReload=root.classList.contains('touch');
     const reloadHint=d.reserve===0?'':resume?(mobileReload?'点续装':'R 续装')+(d.swap?'':' · '+d.nextGrip):
       mobileReload?'点装填':'R 装填';
-    const waiting=d.boating||busy||d.quietHands||d.canTake&&!reload?'':reload?('一二三四'[Math.max(d.loadFrom||0,GardenMusket.cue(d.reload))]+' · '+d.loadStep):
+    const waiting=d.boating||busy||d.quietHands||d.canTake&&!reload?'':reload?
+      (d.pendingFire?d.loadStep+' · 待发':'一二三四'[Math.max(d.loadFrom||0,GardenMusket.cue(d.reload))]+' · '+d.loadStep):
       d.loadStop&&!(resume&&d.loadStop==='换枪')?d.loadStop+' · 装填中断':d.ammo===0?[d.swap,reloadHint].filter(Boolean).join('　')||'无药子':'';
     const name=d.aimDevice||d.sightName;
     const distance=(d.ads>.63&&d.aimRange>0&&d.sightTime-d.sightShot>.24)?
