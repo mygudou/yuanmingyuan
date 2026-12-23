@@ -92,6 +92,8 @@ function validGardenRecord(r){
       same.add(where)
     }
   }
+  const shoe=Object.hasOwn(r,'shoe');
+  if(shoe&&!GardenSole.valid(r.shoe))return false;
   const wick=Object.hasOwn(r,'wick');
   if(wick&&!['Q','L','LQ','QL','QLQ'].includes(r.wick))return false;
   const answered=Object.hasOwn(r,'watchman');
@@ -100,7 +102,7 @@ function validGardenRecord(r){
   if(show&&(typeof r.theatre!=='string'||!/^(ride|(skiff|fly)(\/ride)?)(\/silk)?$/.test(r.theatre)))return false;
   const dial=Object.hasOwn(r,'dial');
   if(dial&&(typeof r.dial!=='string'||!/^(luo|cheng)(\/(word|hand|shot)(\/kept)?)?$/.test(r.dial)))return false;
-  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(show)+Number(answered)+Number(hasParcel)+Number(album)+Number(wick);
+  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(show)+Number(answered)+Number(hasParcel)+Number(album)+Number(wick)+Number(shoe);
 }
 // The same offline file may be open in two windows. Compare against
 // the exact bytes this page last read or wrote before replacing a slot.

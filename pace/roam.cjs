@@ -60,7 +60,7 @@ function pilot({story,inputDevice},{document,innerWidth,innerHeight,localStorage
    const job=story.actions.previewRoad(x,z,name);
    do{result=job.next()}while(!result.done);
    const r=result.value;
-   assert(r,'no direction '+[x,z]);assert.equal(state().chart,q.chart);
+   assert(r,'no direction '+[x,z]);assert.deepEqual(state().chart,q.chart);
    assert.deepEqual(state().p,q.p);
    assert.equal(state().elapsed,q.elapsed);
    assert(story.actions.chooseRoad(true));

@@ -62,10 +62,11 @@ function makeGardenFall(T,root,e,nav,streets,sheet){
    const V=(...args)=>new T.Vector3(...args),Y=V(0,1,0);
    const a=root.position.clone(),start=root.quaternion.clone();
    const dir=V(1,0,0).applyQuaternion(start),theta=atan2(-dir.z,dir.x);
-   const scale=root.scale.x,span=.772*scale;
+   const shoe=sheet.kind==='stare';
+   const scale=root.scale.x,span=(shoe?.151:.772)*scale;
    let best=null;
    for(const turn of [0,.22,-.22,.51,-.51,1.02,-1.02,PI/2]){
-     const yaw=theta+turn,c=cos(yaw),s=sin(yaw);
+     const yaw=theta+turn+(shoe?PI/2:0),c=cos(yaw),s=sin(yaw);
      for(const f of [.27,.11,0,-.18]){
        const x=a.x+sin(e.dir)*f,z=a.z+cos(e.dir)*f,y=floor(x,z);
        let penalty=0,low=y,high=y;
@@ -81,18 +82,19 @@ function makeGardenFall(T,root,e,nav,streets,sheet){
    const {x,z,c,s,yaw}=best;
    const h=t=>floor(x+t*span*c,z-t*span*s);
    const slope=atan2(h(1)-h(-1),span*2);
-   const finish=new T.Quaternion().setFromEuler(new T.Euler(-PI/2,yaw,slope,'YZX'));
+   const settle=shoe?new T.Euler(slope,yaw-PI/2,.13,'YXZ'):new T.Euler(-PI/2,yaw,slope,'YZX');
+   const finish=new T.Quaternion().setFromEuler(settle);
    const foot=V(),normal=Y.clone().applyQuaternion(finish.clone().invert());
    const attr=root.children[0].geometry.attributes.position;
    let support=0;
    for(let k=0;k<attr.count;k++)
      support=max(support,-foot.fromBufferAttribute(attr,k).multiply(root.scale).dot(normal));
    const y=max(h(-1),h(1),h(0))+.002+support-abs(h(1)-h(-1))*.5;
-   const landing=V(x,max(y,h(0)+scale*.061),z);
+   const landing=V(x,max(y,h(0)+scale*(shoe?.028:.061)),z);
    Object.assign(result,{x,y:landing.y,z});
    for(const t of [-.73,0,.73])anchor(x+c*span*t,h(t),z-s*span*t);
    impact=sqrt(max(.01,2*(a.y-landing.y)/g));
-   const arcs=[impact*.197,impact*.067];
+   const arcs=shoe?[impact*.096,impact*.032]:[impact*.197,impact*.067];
    duration=impact+2*(arcs[0]+arcs[1]);
    const roll=new T.Quaternion(),axis=V(c,0,-s);
    animate=t=>{

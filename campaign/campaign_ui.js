@@ -913,6 +913,15 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stPage .absence p{margin:.46em 0}
 #stPage .paper-note{padding:11px 0;border-bottom:1px solid #81693136}
 #stPage .paper-note p{margin:.35em 0}
+#stPage .shoeleaf{display:flex;align-items:center;flex-wrap:wrap;gap:.4em;margin:.55em 0 .22em}
+#stPage .shoeleaf button{color:#1b493d;background:transparent;border:1px solid #1b493d88;border-radius:3px;padding:.34em .71em;font:15px/1.45 var(--f);min-height:36px}
+#stPage .shoeleaf button:is(:hover,:focus-visible){color:#ffedc5;background:#1b493d}
+#stPage .shoedrawing{position:relative;isolation:isolate;display:flex;align-items:center;justify-content:center;gap:4%;width:100%;padding:3px clamp(5px,1.4vw,16px);box-sizing:border-box;text-align:left;font:15px/1.42 var(--f);color:#672b1c;background:linear-gradient(165deg,#debd7a18,#ab743d1a);border-block:1px solid #9b622f45;border-inline:0;margin:.61em 0 .44em}
+#stPage .shoedrawing:is(:hover,:focus-visible){background:#e9c68950;outline:1px solid #976539}
+#stPage .shoedrawing svg{width:62%;height:auto;max-width:238px;display:block}
+#stPage .shoedrawing span{display:block;text-align:center;font-size:clamp(14px,1vw,17px)}
+#stPage .shoedrawing i{display:block;color:#345643;font-style:normal;font-size:.9em;white-space:nowrap;margin-top:.41em}
+#stPage .shoedrawing span:before{content:"";display:block;width:17px;margin:0 auto .27em;height:2px;background:#9d3526}
 #stPage .paper-head{display:flex;align-items:center;gap:.55em;flex-wrap:wrap}
 #stPage .paper-head b{color:#813721;font-size:17px}
 #stPage .paper-head span{font-size:13px;color:#645344}
@@ -1831,7 +1840,8 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const theatre=GardenShadowPlay.page(kit?.theatre,details.westOpen);
     const baggage=GardenParcel.notes(kit?.parcel,details.westOpen);
     const oil=GardenLampman.page(kit?.wick,details.canChart?(details.isle?GardenLampman.site:GardenWaters.piers[0]):null);
-    if(oil||bridge||kit?.ink||surrender||theatre||baggage.length){
+    const shoe=GardenSole.page(kit?.shoe,details.canChart&&!details.isle);
+    if(shoe||oil||bridge||kit?.ink||surrender||theatre||baggage.length){
       put(notes,'h4','纸背小记','history-title');
       const leaves=kit?.ink?GardenInk.leaves(kit.ink).reverse():[];
       if(surrender)leaves.unshift(surrender);
@@ -1839,11 +1849,49 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       if(bridge)leaves.unshift(bridge);
       if(theatre)leaves.unshift(theatre);
       if(oil)leaves.unshift(oil);
+      if(shoe)leaves.unshift(shoe);
       leaves.push(...baggage);
       for(const item of leaves){
         const card=put(notes,'article','','paper-note');
         const head=put(card,'div','','paper-head');
         put(head,'b',item.place);put(head,'span',item.company);
+        if(item===shoe){
+          put(card,'p',item.words,'inked');
+          const {where,known}=kit.shoe;
+          if(where){
+            const sketch=put(card,'button','','shoedrawing');
+            sketch.type='button';
+            let back=false;
+            const leaf=()=>{
+              // Only static drawing paths. The save can select a face
+              // of the shoe, never any of the lettering or markup.
+              sketch.innerHTML=gardenShoeDrawing(back);
+              const label=put(sketch,'span',back?'线缝的「五」':'虎头鞋样');
+              put(label,'i',back?'看鞋面 ↶':'翻到鞋底 ↷');
+              sketch.setAttribute('aria-label',back?'看虎头鞋面':'翻看鞋底的记号');
+              sketch.setAttribute('aria-pressed',String(back))
+            };
+            sketch.onclick=()=>{back=!back;leaf()};leaf()
+          }
+          if(details.canChart&&!details.isle){
+            const row=put(card,'div','','shoeleaf');
+            const list=actions.chartSites();
+            const add=(who,text)=>{
+              const pin=list.find(q=>q.shoe===who);if(!pin)return;
+              const button=put(row,'button',text);
+              button.type='button';
+              button.onclick=()=>{
+                 centerMap(pin.px,pin.py,Math.max(4.3,map.zoom));
+                 previewPoint(pin.px,pin.py,pin.name,true)
+              }
+            };
+            if(where===2)add('runner','追上毛豆');
+            if(where||known&2)add('father','找周五');
+            if((!where&&!(known&2))||where===1)add('runner','找毛豆');
+            if(!where)add('fish','去找鞋')
+          }
+          continue
+        }
         if(details.canChart&&!item.carried&&item!==watchman&&((item!==surrender&&item!==bridge)||item.mark)){
           const x=item.mark?.px??item.x,z=item.mark?.py??item.z,title=item.mark?.name||item.parcel?.name||item.place;
           const view=put(head,'button',item.mark?'找人':item.parcel?'去找':'看舆图');

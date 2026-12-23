@@ -440,6 +440,19 @@ function makeStorySound() {
         else strike(0,info.count%2?446:557,.68);
         break
       }
+      case 'shoeBell': {
+        // A tiny bell inside cotton. Two slightly detuned partials ring
+        // after the clapper, with a fainter double tap on the return.
+        const v=info.soft?.018/(1+.114*(info.distance||0)):.053;
+        for(const [delay,strength] of info.twice?[[0,.86],[.149,1],[.39,.39]]:[[0,1],[.096,.38]]){
+          const h=t+delay,r=v*strength;
+          hiss(h,3620,.024,r*.64,x,1.28,.001);
+          tone(h,1626,1618,.376,r,x,.002,true);
+          tone(h,1643,1639,.293,r*.51,x,.004,true);
+          tone(h+.003,2511,2507,.237,r*.58,x,.003,true)
+        }
+        break
+      }
       case 'bellString':
         // Three adjacent little cups and a single clapper bouncing back.
         // The great bell used elsewhere has a much longer, lower decay.

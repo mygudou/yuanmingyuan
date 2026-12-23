@@ -29,6 +29,9 @@ const GardenPlunder=Object.freeze({
    case:['撬箱角，别磕了花纹。','锁眼里有半截钥匙。','你听，里头还有一层。'],
    scroll:['别折，里头有画。','抓木头，别抓绢！','把穗子塞进去。'],
    tug:['松手！这头是我的。','那就从当中撕开。'],
+   kite:['线头上系了张纸。','放风筝用的？','这根线够长的。'],
+   junk:['这么小一条船。','连帆都有两面。','船帮上有个字。'],
+   go:['怎么全是白的？','听，石头碰在一起。','黑的那一罐呢？'],
    stare:['就这一只。','这里头还塞着棉花。','这么小的鞋。']
  },
  create(kind){
@@ -330,7 +333,7 @@ function makeRaiderProps(T,layer,nav){
   function carried(kind){
     if(models[kind])return models[kind].root;
     const root=new T.Group();root.visible=false;stage.add(root);
-    root.name=({scroll:'院画 · 双轴',tug:'争夺的金地红绸',stare:'灯下的小棉鞋'})[kind];
+    root.name=({scroll:'院画 · 双轴',tug:'争夺的金地红绸',stare:'灯下的小棉鞋',junk:'彩绘小船',go:'白子棋罐',kite:'纸鸢线板'})[kind];
     if(kind==='tug'){
       const geometry=new T.BufferGeometry();
       const data=new T.BufferAttribute(new Float32Array(21*4*3),3);
@@ -362,11 +365,57 @@ function makeRaiderProps(T,layer,nav){
           add(0xe6cc8c,new T.BoxGeometry(.318,.24,.009),-.563,-.12,.052);
           for(let j=0;j<9;j++)orb(0x496d62,-.685+j*.032,-.157,.061,.029,.044+.038*sin(.98*j),.006);
           add(lacquer,new T.BoxGeometry(.046,.048,.006),-.452,-.065,.062)
+        }else if(kind==='kite'){
+          // Split bamboo winder, crimson cord, loose kite-paper tail.
+          for(const x of [-.061,.061]){
+            rod(0xd7af73,[x,.048,-.151],[x,.048,.151],.015,.017);
+            for(const i of [-1,1])rod(0x653a21,[x,.048,i*.123],[x,.048,i*.154],.018)
+          }
+          for(const z of [-.1,.1])rod(0xd7ad63,[-.059,.05,z],[.059,.05,z],.016);
+          for(let i=0;i<19;i++){
+            const z=-.083+i*.009,j=i%6===4?0xffbb54:0xb12e22;
+            add(j,new T.BoxGeometry(.156,.038,.008),0,.048,z,0,.01*sin(i))
+          }
+          knot(0xeacf8d,[[.034,.062,.018],[.073,.089,.068],[.036,.103,.069],[.011,.083,-.036],[-.061,.078,-.114]],.005);
+          for(const k of [-1,1])
+            add(k<0?0xb0361c:0x248475,new T.BoxGeometry(.047,.005,.133),-.034*k,.076,.096,.14,.23*k)
+        }else if(kind==='junk'){
+          // A thumb-sized painted pleasure boat, mast and two ribbed sails.
+          orb(0x54271f,0,.026,0,.077,.042,.165);
+          orb(0xcd4121,0,.049,0,.081,.032,.174);
+          orb(0xdbab54,0,.063,0,.08,.017,.157);
+          for(const k of [-1,1]){
+             const h=k<0?.156:.221;
+             rod(0x73382b,[0,.076,.062*k],[0,h,.062*k],.005);
+             add(k<0?0x27786e:0xe7b960,new T.BoxGeometry(.007,h-.099,.07),0,(h+.087)/2,.057*k,0,.27,-.112);
+             for(let i=0;i<5;i++){
+               const y=.094+i*(h-.112)/4;
+               rod(0xfad18d,[-.011,y,k*.059-.039],[.013,y-.009,k*.059+.041],.003)
+             }
+          }
+          add(0x942219,new T.BoxGeometry(.011,.017,.049),0,.219,.042,-.05,.25,.104)
+        }else if(kind==='go'){
+          // Lid held ajar on a box of white stones.
+          rod(0x572921,[0,.002,0],[0,.088,0],.078,.092,20);
+          rod(0xdb923b,[0,.077,0],[0,.083,0],.094,.094,20);
+          for(let x=-2;x<=2;x++)for(let z=-2;z<=2;z++){
+             if(x*x+z*z>5)continue;
+             orb(0xfff1d7,x*.029,.094+.002*sin(x+z),z*.029,.015,.009,.015)
+          }
+          add(0x292326,new T.CylinderGeometry(.094,.094,.023,24),0,.138,-.067,0,.1,-.72);
+          orb(0xd09146,0,.152,-.087,.018)
         }else{
           // Cotton sole, contrasting piping and two embroidered eyes
           // on a turned-up toe. The small shoe has to read against a cuff.
           orb(0x4c2720,0,-.012,0,.075,.02,.153);
           orb(0xf6d693,0,.004,0,.076,.022,.155);
+          // A cotton 五 turned along the sole. Match the sketch the
+          // rider drew, including the slant and short broken end.
+          add(0x292d2a,new T.BoxGeometry(.062,.006,.063),0,-.031,.031);
+          const stitch=(x,z,u,v)=>rod(0xffdfb2,[x,-.035,z+.03],[u,-.035,v+.03],.00165);
+          stitch(-.021,.019,.018,.02);stitch(-.002,.02,-.011,-.017);
+          stitch(-.019,.004,.011,.005);stitch(.011,.005,.008,-.017);
+          stitch(-.023,-.019,.023,-.017);
           orb(0xc83513,0,.044,.006,.076,.054,.145);
           orb(0xb4220d,0,.075,.092,.078,.058,.064);
           rod(0xbd3418,[0,.06,-.06],[0,.137,-.065],.07,.077,20);
@@ -384,7 +433,7 @@ function makeRaiderProps(T,layer,nav){
         }
       });
       let fabric=shared;
-      if(kind==='stare'){
+      if(kind!=='scroll'){
         // A little bounced light from the torch. Bake into this one prop,
         // without turning on a real-time light or brightening the uniform.
         const {normal,color}=geometry.attributes;
@@ -473,11 +522,14 @@ function makeRaiderProps(T,layer,nav){
     }
     tip.fromBufferAttribute(attr,41)
   }
-  function bundle(kind,e,other,p){
+  function bundle(kind,e,other,p,id){
     const [a,b]=e.home;
     const actors=other?[e,other]:[e];
-    const root=carried(kind),q=GardenPlunder.create(kind);
-    const w=work={kind,e,actors,root,q,x:a,z:b,y:nav.floor(a,b),contacts:[],near:0,seen:false,
+    // Only one of these figures holds the child's shoe. Other keepsakes
+    // have their own mesh, recollection and words in the original journal.
+    const detail=kind==='stare'&&id!==GardenSole.file.id?['go','kite','junk'][id%3]:kind;
+    const root=carried(detail),q=GardenPlunder.create(kind);
+    const w=work={kind,detail,e,actors,root,q,x:a,z:b,y:nav.floor(a,b),contacts:[],near:0,seen:false,
       maxGap:0,pending:false,posed:0,drop:0,reach:0};
     if(other){
       const [x,z]=other.home;
@@ -588,22 +640,23 @@ function makeRaiderProps(T,layer,nav){
       return d>2.2&&d<8.5&&Math.abs(nav.floor(x,z,h)-h)<.28&&nav.line(a,b,x,z,.14,h)
     });
     const kind=GardenPlunder.job(task.id,other),ring=kind==='bell';
-    const sheet=GardenAlbum.sheet(task.id,kind);
+    const shoe=kind==='stare'&&task.id===GardenSole.file.id;
+    const sheet=shoe?GardenSole.file:GardenAlbum.sheet(task.id,kind);
     if(sheet){
       // Retrying the checkpoint keeps the recovered picture. This
       // group can still patrol, but nobody clutches an empty space.
-      if(GardenAlbum.owned(pack,sheet)){
+      if(shoe?pack.shoe?.where:GardenAlbum.owned(pack,sheet)){
         e.role='patrol';if(kind==='tug')other.role='patrol';
         if(task.id===31&&task.watch)task.watch.unrolled=true;
         return
       }
-      bundle(kind,e,kind==='tug'?other:null,p);
+      bundle(kind,e,kind==='tug'?other:null,p,task.id);
       work.sheet=sheet;work.streets=streets;
       return
     }
-    if(kind==='tug')return bundle(kind,e,other,p);
-    if(kind==='scroll'||kind==='stare')return bundle(kind,e,null,p);
-    if(e.street)return bundle('stare',e,null,p);
+    if(kind==='tug')return bundle(kind,e,other,p,task.id);
+    if(kind==='scroll'||kind==='stare')return bundle(kind,e,null,p,task.id);
+    if(e.street)return bundle('stare',e,null,p,task.id);
     const reach=ring?1.30:1.563;
     for(const bias of [0,.31,-.31,.62,-.63,1.07,-.93]){
       const dir=e.watch+1.88+bias,s=sin(dir),c=cos(dir);
@@ -620,7 +673,7 @@ function makeRaiderProps(T,layer,nav){
       e.caseDir=dir;return
     }
     // A shoulder load needs no stand or space in the firing lane.
-    bundle(task.id%2?'scroll':'stare',e,null,p)
+    bundle(task.id%2?'scroll':'stare',e,null,p,task.id)
   }
   // Resolve the actual end of the prop before either of the two arm solvers.
   // Both uniforms use the same 1.366 m mesh. Rotate and slide it as a rigid
@@ -665,7 +718,7 @@ function makeRaiderProps(T,layer,nav){
     if(e.clear&&e.dist<21&&Math.abs(frame.x)<1&&Math.abs(frame.y)<1&&Math.abs(frame.z)<1&&
        nav.cameraReach(cam.position,tip)+.085>=cam.position.distanceTo(tip)){
       work.seen=true;
-      e.remembered=work.kind;
+      e.remembered=work.detail||work.kind;
       const other=work.actors?.[1];
       if(other?.clear&&other.unit.root.visible){
         frame.set(other.x,other.y+1.17,other.z).project(cam);
@@ -679,15 +732,15 @@ function makeRaiderProps(T,layer,nav){
   function speak(cam,id){
     const w=work;
     if(w?.missing&&!w.regret&&w.e.hp&&w.e.clear&&w.e.dist<15&&w.e.unit.root.visible&&w.e.role==='looting'){
-      w.regret=true;return {actor:w.e,line:w.kind==='tug'?'联军士兵|刚才那匹绸子呢？':'联军士兵|画呢？明明放在这里的。'}
+      w.regret=true;return {actor:w.e,line:w.kind==='stare'?'联军士兵|那只鞋……刚才还响了一声。':w.kind==='tug'?'联军士兵|刚才那匹绸子呢？':'联军士兵|画呢？明明放在这里的。'}
     }
     if(!w||!w.q.state.working||!w.q.state.touch||w.e.dist>17.5||!w.e.clear||!w.e.unit.root.visible||
        w.jobs&&w.posed!==w.jobs.length||w.told&&(w.kind!=='tug'||w.reply))return;
     if(nav.cameraReach(cam.position,tip)+.2<cam.position.distanceTo(tip))return;
-    const lines=GardenPlunder.words[w.kind];
+    const detail=w.detail||w.kind,lines=GardenPlunder.words[detail];
     const reply=w.told,n=reply?1:w.kind==='tug'?0:id%lines.length;
     if(reply)w.reply=true;else w.told=true;
-    return {actor:reply?w.actors[1]:w.e,quote:[w.kind,n],line:(reply?'另一个兵|':'联军士兵|')+lines[n]}
+    return {actor:reply?w.actors[1]:w.e,quote:[detail,n],line:(reply?'另一个兵|':'联军士兵|')+lines[n]}
   }
   function retrieve(p,radius){
     return !work?.taken&&work?.fall?.near(p,radius)?work.sheet:null
@@ -702,6 +755,10 @@ function makeRaiderProps(T,layer,nav){
     const w=work;
     if(!w?.sheet||w.taken)return [];
     const {title,kind,code}=w.sheet,silk=kind==='tug';
+    if(kind==='stare'){
+      const [px,py]=w.fall?[w.x,w.z]:w.e.home;
+      return [{...GardenSole.basket,px,py,kind:w.fall?'落在地上':'有人拿着'}]
+    }
     const name=(silk?'红绸':'画卷 · '+title);
     const [px,py]=w.fall?[w.x,w.z]:silk?[w.x,w.z]:w.e.home;
     return [{px,py,name,art:code,garden:'近旁',kind:w.fall?'落在地上':'有人拿着',
@@ -741,7 +798,7 @@ function makeRaiderProps(T,layer,nav){
     const {kind,x,z,e,seen,near,maxGap,q}=work,{hits,breaks,working,touch,angle,swing}=q.state;
     const sheet=work.sheet&&{code:work.sheet.code,y:work.y,claimed:!!work.taken,landed:!!work.fall?.settled,
       falling:!!work.fall&&!work.fall.settled,checking:e.bendForLoad||0,missing:!!work.missing};
-    return {kind,x,z,sheet,idx:e.idx,partner:work.actors?.[1]?.idx,told:!!work.told,reply:!!work.reply,seen,near,hits,breaks,working,touch,angle,swing,maxGap}
+    return {kind,x,z,sheet,detail:work.detail,idx:e.idx,partner:work.actors?.[1]?.idx,told:!!work.told,reply:!!work.reply,seen,near,hits,breaks,working,touch,angle,swing,maxGap}
   }
   const pool=[],keep=new T.Matrix4(),head=V(),aim=new T.Quaternion();
   let used=0;
@@ -888,5 +945,13 @@ function makeRaiderProps(T,layer,nav){
       }
     }
   }
-  return {spawn,tick,reset,install,begin,compose,check,speak,workState,dress,site,retrieve,releaseTo,checkPost};
+  function shoeCopy(){
+    // Reuse the embroidery geometry, never the looter's transform.
+    const model=carried('stare').clone();
+    model.position.setScalar(0);model.rotation.set(0,0,0);model.scale.setScalar(1);
+    model.name='虎头鞋 · 白线缝的五';model.visible=true;
+    return model
+  }
+  return {spawn,tick,reset,install,begin,compose,check,speak,workState,dress,site,retrieve,releaseTo,checkPost,shoeCopy,
+    get hasShoe(){return work?.sheet?.kind==='stare'&&!work.taken}};
 }

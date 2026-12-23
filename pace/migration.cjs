@@ -218,7 +218,7 @@ module.exports=async function imports(story,api){
 
 function transferCodec(){
  const fs=require('node:fs'),vm=require('node:vm');
- const src=['raiders','memory','checkpoints'].map(k=>fs.readFileSync(__dirname+'/../campaign/'+k+'.js','utf8')).join('\n');
+ const src=['raiders','memory','shoe','checkpoints'].map(k=>fs.readFileSync(__dirname+'/../campaign/'+k+'.js','utf8')).join('\n');
  return vm.runInNewContext(src+'\nmakeCampaignTransfer')
 }
 

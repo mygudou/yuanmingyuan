@@ -257,7 +257,7 @@ function monitor(world,folder){
      const detail=q.kind==='case'&&q.angle>.39||q.kind==='scroll'&&q.angle>1.06;
      const key='loot-'+q.kind+'-'+s.id+(detail?'-lift':'')+(close?'-near':'');
      if(!names.has(key)&&filter.test(key)){
-       const target=world.scene.getObjectByName(({case:'未能合上的漆箱',bell:'取下的铜钟',scroll:'院画 · 双轴',tug:'争夺的金地红绸',stare:'灯下的小棉鞋'})[q.kind]);
+       const target=world.scene.getObjectByName(({case:'未能合上的漆箱',bell:'取下的铜钟',scroll:'院画 · 双轴',tug:'争夺的金地红绸',stare:'灯下的小棉鞋',junk:'彩绘小船',go:'白子棋罐',kite:'纸鸢线板'})[q.detail||q.kind]);
        if(!target?.visible)throw Error('找不到 '+key);
        names.add(key);samples.push(capture(world.scene,world.cam,path.join(folder,key+'.png'),target));
        const side=world.cam.clone(),y=world.nav.floor(q.x,q.z);

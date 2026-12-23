@@ -3,6 +3,7 @@
 // A graph test cannot establish perceived loudness or the accuracy of HRTF.
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const factory=new Function('window','setTimeout',['whisper','sound'].map(file=>fs.readFileSync(__dirname+'/../campaign/'+file+'.js','utf8')).join('\n')+';return makeStorySound()');
+const source=new Function(fs.readFileSync(__dirname+'/../campaign/shoe.js','utf8')+';return GardenSole')();
 for(const m of ['spatial','stereo','mono']){
  let current,started=0,muted=0;
  const graph=[],params=[],buffers=[];
@@ -114,6 +115,31 @@ for(const m of ['spatial','stereo','mono']){
  }
  assert.ok(reflected[0]<reflected[1]&&reflected[1]<reflected[2],reflected);
  if(m==='spatial')console.log('长枪首道回声 · 巷、旷、湖',reflected.map(t=>Math.round(t*1000)),'毫秒，四步装填含火帽共 5 种音，打断后 25 毫秒内停声');
+ current.currentTime+=2;
+ // The runner is facing -Z at yaw zero. A turn of the head should
+ // reverse the bell, without swapping the left/right fallback.
+ for(const [x,z,yaw,right,behind] of [[5,-3,0,1,-1],[-5,3,0,-1,1],[5,-3,Math.PI,-1,1],[-5,3,Math.PI,1,-1]]){
+    current.currentTime+=2;
+    const slot=graph.length,run=started;
+    source.bell(sound,{x:20,z:50},yaw,{x:20+x,z:50+z});
+    const nodes=graph.slice(slot),pots=nodes.filter(v=>v.kind==='Panner');
+    assert.equal(started-run,8);
+    assert.equal(nodes.filter(v=>v.kind==='Oscillator').length,6);
+    const clicks=nodes.filter(v=>v.kind==='BufferSource');
+    assert.equal(clicks.length,2);
+    assert(Math.abs(clicks[1].at-clicks[0].at-.096)<1e-7);
+    if(m==='spatial'){
+      assert.equal(pots.length,1);
+      assert.equal(Math.sign(pots[0].positionX.value),right);
+      assert.equal(Math.sign(pots[0].positionZ.value),behind);
+      assert(Math.abs(Math.hypot(pots[0].positionX.value,pots[0].positionZ.value)-1)<1e-6)
+    }else if(m==='stereo'){
+      const p=nodes.filter(v=>v.kind==='stereo');
+      assert.equal(p.length,8);
+      assert(p.every(v=>Math.sign(v.pan.value)===right))
+    }else assert.equal(nodes.filter(v=>v.kind==='stereo'||v.kind==='Panner').length,0)
+ }
+ console.log('铜铃',m,'前后左右四处，回头、轻响和余音通过');
  current.currentTime+=2;
  const guard=graph.length;
  sound.play('breastplate',-.75);

@@ -291,11 +291,25 @@ function makeGardenTrail(nav,streets,path,plan){
    }
    return null
  }
+ // Follow the person who is actually carrying the shoe. The horse and
+ // the story may already have a search in flight, so use the same queue.
+ function follow(p,index,x,z,landed){
+   if(!run||run.back||pending)return;
+   const r=run.route;
+   if(r.shoe!=='runner')return;
+   if(landed){
+     r.name=r.site='御河鞋摊';r.shoe='father'
+   }
+   const previous=r.requested;
+   const near=hypot(p.x-r.x,p.z-r.z);
+   if(!landed&&hypot(previous[0]-x,previous[1]-z)<Math.max(.96,Math.min(26,near*.31)))return;
+   pending={job:chart.planPath({...p},x,z),previous:run,index,destination:[x,z]}
+ }
  function resolve(p,i){
    if(pending.index!==i){pending=null;return}
    if(pending.restart){
      pending.restart=false;
-     pending.job=chart.planPath({...p},...(pending.previous?.route.requested||pending.point))
+     pending.job=chart.planPath({...p},...(pending.destination||pending.previous?.route.requested||pending.point))
    }
    const end=performance.now()+2;
    do{
@@ -314,7 +328,7 @@ function makeGardenTrail(nav,streets,path,plan){
      break
    }while(performance.now()<end)
  }
- function update(p,i,end,dt,blocked,air,door){
+ function update(p,i,end,dt,blocked,air,door,carrier){
    if(pending){
      resolve(p,i);
      if(pending)return i
@@ -322,9 +336,13 @@ function makeGardenTrail(nav,streets,path,plan){
    if(!run)return story.update(p,i,end,dt,blocked,air,door);
    if(air)return i;
    const r=run,{local,last,route}=r;
-   const stop=hypot(p.x-route.x,p.z-route.z);
-   if(stop<(r.back?3.1:2.6)&&nav.line(p.x,p.z,route.x,route.z,.22,p.y)&&
-        streets.free((p.x+route.x)*.5,(p.z+route.z)*.5,.18)){
+   // The final route node is snapped to the grid, and can be almost
+   // a metre behind a running boy. Finish against the person, with
+   // real line of sight and room to brake before handing over the shoe.
+   const meet=carrier&&route.shoe==='runner'&&!r.back?carrier:route;
+   const stop=hypot(p.x-meet.x,p.z-meet.z);
+   if(stop<(r.back?3.1:2.6)&&nav.line(p.x,p.z,meet.x,meet.z,.22,p.y)&&
+        streets.free((p.x+meet.x)*.5,(p.z+meet.z)*.5,.18)){
      if(r.back){run=null;story.reset()}
      else if(route.pier){finish=route;run=null;story.reset()}
      else{finish=route;cancel(p,i)}
@@ -348,7 +366,7 @@ function makeGardenTrail(nav,streets,path,plan){
    return i
  }
  return {
-   preview,sites:chart.sites,start,cancel,update,rejoin,bankRoad,mainland:chart.mainland,
+   preview,sites:chart.sites,start,cancel,follow,update,rejoin,bankRoad,mainland:chart.mainland,
    select(mark){run=pending=null;story.select(mark)},
    get mark(){return run&&!run.back?run.route:null},
    get goal(){return story.goal},

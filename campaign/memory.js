@@ -85,6 +85,9 @@ const GardenMemory=(()=>{
  // to a line that this particular person actually spoke. Never save prose.
  const details=Object.freeze({
    stare:'他把一只虎头鞋捧到眼前。',
+   kite:'他举着块线板，纸鸢的尾巴缠在上头。',
+   junk:'他端着一只彩绘小船，两片帆，转来转去地瞧。',
+   go:'他两手护着一罐白棋子，盖子斜着。',
    scroll:'他两手托着一幅画。',
    tug:'他攥着绸子的一头，不肯松。',
    other:'绸子那一头，在他手里。',
