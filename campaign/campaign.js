@@ -1101,7 +1101,7 @@ function createCampaign(T,engine,modelBytes,map){
    activeCombat=melee=threat=false;target=lock=null;cleared=true;delay=0
  };
  function setOrders(){
-   task.started=clock;task.holdTime=0;task.underWay=false;task.flanked=false;
+   task.started=clock;task.holdTime=0;task.underWay=false;task.flanked=false;task.gateCall=null;
    task.siegeMode??='sign';
    task.gain=gardenConsequence(task,advantage);
    if(task.gain){
@@ -1172,11 +1172,16 @@ function createCampaign(T,engine,modelBytes,map){
          if(task.id===0&&activeCombat&&!captionTime)say('侍卫|把人往南撤！你先找个木障，别站在路心！',3.5)
        }
        task.holdTime+=dt;
-       if(task.holdTime>=task.holdFor){
+       // Walking to the two on the stones completes a peaceful
+       // crossing early. Waiting by the barricade remains possible.
+       const halt=task.id===0&&task.gateCall;
+       const byMen=halt?.pass&&!halt.done&&crouch&&!ride&&handsClear()&&!activeCombat&&
+           clock-halt.pass>.86&&shelter.near(p)&&foes.some(e=>e.hp&&e.gateSign?.giving&&e.clear);
+       if(byMen||task.holdTime>=task.holdFor){
          const lead=relief.recall(foes,clock);
          if(lead)ear.play('fallIn',lead,p,yaw,clock);
          retreat();
-         const gate=lead?'守军已脱身　·　趁联军收队进园':'守军撤下来了　·　趁现在走';
+         const gate=byMen?'守军过去了　·　两个人还在石板上':lead?'守军已脱身　·　趁联军收队进园':'守军撤下来了　·　趁现在走';
          storyUI.toast(task.id===24?'船已靠岸　·　去见船工':task.id===0?gate:task.id===281?'追兵退开　·　快去开门':'守住了　·　趁空当行动')
        }
      }
@@ -1216,6 +1221,8 @@ function createCampaign(T,engine,modelBytes,map){
    if(task.rung&&cleared)return '钟声已传开　·　穿过'+task.name;
    if(task.extinguished)return cleared?task.interact:'避开余兵'+stage;
    if(task.broken)return '穿过缺口，'+task.interact;
+   if(task.id===0&&!cleared&&task.gateCall?.pass&&!task.gateCall.done&&crouch)
+      return '去石板上那两人身边';
    if(!cleared&&task.holdFor&&task.underWay){
       const act=goalDist()>(task.id===0?27:24)?'回到掩护位置':task.id===0?'掩护撤离':task.id===24?'掩护靠岸':task.id===281?'守住料门':'压住追兵';
       return act+'　'+Math.ceil(task.holdFor-task.holdTime)+' 秒';
@@ -1424,6 +1431,17 @@ function createCampaign(T,engine,modelBytes,map){
    if(!task.slipRead&&!activeCombat&&!ads){
      const sign=wayside.clue(cam);
      if(sign)return sign.side+'蓝穗　·　靠近取烟药和'+((task.id===3||task.id===186)&&pack.cloth<6?'裹布':'巡路图')
+   }
+   if(task.id===0&&!cleared&&!shotCount&&!ride&&!held('Aim')&&!held('Fire')&&ads<.2&&!reload){
+      const note=foes.find(e=>e.gateSign?.giving&&e.hp&&e.clear)?.gateSign;
+      if(note&&note.elapsed>=0){
+        if(note.back&&!crouch)return mobile?'他放低了枪　·　蹲伏后再往前':'他放低了枪　·　按 C 蹲下再往前';
+        return '他放低了枪　·　蹲着往前走'
+      }
+      if(note&&note.age>.22&&!foes.some(e=>e.warning)){
+        if(crouch)return '停住　·　等他放低枪口';
+        return mobile?'他抬手拦路　·　停步点「蹲伏」':'他抬手拦路　·　停步按 C 蹲下'
+      }
    }
    if(task.id===0&&!task.flanked&&gardenSideDoor(p))return roadWind.until>clock?'':'小门也能进前院　·　对准门心走';
    if(crouch&&gunRest.available&&!reload&&!bash&&!threat&&!melee&&!bandage&&!ride&&!arrived&&clip[weapon]){
@@ -4097,7 +4115,7 @@ function wardrobe(king,rider){
    if(e.inquiry)inquiry.cancel(e);
    if(e.trace)cornerWatch.cancel(e);
    // Slipping past a reader shouldn't put a rifle in his hands.
-   e.bound=null;e.search=null;e.warning=0;e.keepWorking=quiet&&task.watch?.actor===e&&!!(raiders.workState()?.working||task.id===169&&task.watch.still);
+   e.gateSign=null;e.bound=null;e.search=null;e.warning=0;e.keepWorking=quiet&&task.watch?.actor===e&&!!(raiders.workState()?.working||task.id===169&&task.watch.still);
    e.withdrewWith=e.hp;
    e.hp=0;e.clear=e.alarm=false;e.bash=e.reload=e.strafe=0;
    e.leaving=quiet?0:2.42;e.quiet=quiet;e.departure=clock;
@@ -4269,6 +4287,14 @@ function wardrobe(king,rider){
        }
     }
     GardenPatrol.relay(foes,clock,canReadHand);
+    if(task.id===0&&!cleared&&!arrived&&(firstFile()||task.gateCall)){
+      GardenPatrol.hail(task,foes,clock,dt,{
+        p,quiet:firstFile()&&!ride&&!shotCount&&handsClear()&&!leap.active&&!evade&&!veil.pose&&
+          !bandage&&!shard.flying&&p.hp>36&&!task.flanked,
+        low:crouch,still:p.speed<.27,see:canSee,visible:canReadHand,
+        call:e=>ear.play('halt',e,p,yaw,clock)
+      })
+    }
     const running=task.siegeMode==='gallop'||task.siegeMode==='push';
     const slipping=task.siegeMode==='slip';
     const scout=!arrived&&!cleared&&!lastStand&&!ride&&!leg&&!task.watch&&!task.dark&&!silent&&!running&&!slipping&&!task.command;
@@ -4385,6 +4411,19 @@ function wardrobe(king,rider){
          GardenPatrol.face(e,atan2(p.x-e.x,p.z-e.z),dt,3.25);
          e.cover+=ease(-e.cover,5.6,dt);continue
        }
+       if(e.gateSign?.elapsed>=0&&e.clear){
+         // Honour the pause while the man can see the lowered weapon.
+         // In particular this does not stop a ball already in flight.
+         const sign=e.gateSign;
+         GardenPatrol.stop(e);lowerGun(e);
+         e.alarm=false;e.alertUntil=e.identifyUntil=e.notice=0;
+         e.search=null;e.trigger=max(1.94,e.trigger);
+         const turn=sign.giving?min(.46,sign.elapsed*.094)*(sign.back?-.5:1):
+           e.side*.56*min(1,sign.elapsed*.68);
+         GardenPatrol.face(e,atan2(p.x-e.x,p.z-e.z)+turn,dt,3.6);
+         e.cover+=ease((sign.giving?.06:.38)-e.cover,5.3,dt);
+         continue
+       }
        const reveal=!cautious||watching;
        const turning=e.drawnTo>clock&&cautious;
        const suspicious=GardenPatrol.notice(e,dt,{
@@ -4435,7 +4474,7 @@ function wardrobe(king,rider){
            if(!e.alerted&&posted&&!e.reload&&!e.stun&&(!leg||signals.aim?.hp)&&!task.dark)e.trigger=raise;
            else e.trigger=max(e.trigger,raise);
            e.alarm=e.alerted=true;
-           e.raisedAt=clock;
+           e.raisedAt=clock;e.firstSpan=firstWarning?e.trigger:0;
            if(!task.watch&&GardenPatrol.point(e,foes,p,clock,canReadHand))ear.play('rally',e,p,yaw,clock);
          }
          if(!cautious||suspicious)e.identifyUntil=clock+3.15;
@@ -5380,7 +5419,8 @@ function wardrobe(king,rider){
       e.gait=(e.gait||0)+ease(pace-(e.gait||0),15,dt);
       e.slide=(e.slide||0)+ease(e.strafe-(e.slide||0),17,dt);
       const readyGun=e.hp&&e.alarm&&e.clear&&!e.tarry&&!e.buddy&&!e.holdFire&&!e.duck&&!(e.balanceAt>clock)&&!e.signal&&!e.relief&&!e.reload&&!e.bound&&!e.bounding;
-      const raise=readyGun?(e.warning||e.fire?1:.45):e.hp&&e.notice>.25?.23:0;
+      const raise=readyGun?GardenPatrol.fileLift(e,clock):e.gateSign?.elapsed>=0?
+        e.gateSign.low:e.hp&&e.notice>.25?.23:0;
       e.watchAim=(e.watchAim||0)+ease(raise-(e.watchAim||0),9,dt);
       if(!e.fellow&&e.die>(e.wounded?6.5:1.7)&&!(clock-e.restSince<.64))continue;
       const work=task.watch?.actor===e&&(e.hp||e.keepWorking)&&task.watch.still&&!e.alarm&&!e.fire&&!e.stun&&!e.reload?
@@ -5922,7 +5962,7 @@ function wardrobe(king,rider){
  return {modeName:'campaign',trimDetail,prepareView,roadAhead,get detachedShot(){return mode==='won'&&storyUI.hasStill||mode==='coda'&&coda?.separate||stagecraft.separate||moment?.state.ch===24||cut?.id==='prologue'||cut?.id==='audience'||cut?.id==='watch'},get active(){return true},get mode(){return mode},actions,advance,after,
    encounter(){
      const sentry=e=>({id:e.number,activity:GardenPatrol.activity(e,clock),x:e.x,y:e.y,z:e.z,dir:e.dir,raised:e.watchAim,
-       hp:e.hp,aiming:e.warning,dist:e.dist,seen:e.clear,shot:e.fire,reload:e.reload,visible:e.unit.root.visible,
+       hp:e.hp,aiming:e.warning,dist:e.dist,seen:e.clear,halt:e.gateSign&&{...e.gateSign},shot:e.fire,reload:e.reload,visible:e.unit.root.visible,
        hunt:e.trace?{stage:e.trace.stage,x:e.trace.mark.x,z:e.trace.mark.z,side:e.trace.side,to:e.trace.target.slice(),heard:e.trace.cue!=null}:null,
        wounded:!!e.wounded,aid:comrade.report(e),holding:!!e.tarry,glance:e.hailYaw||0,shelter:relief.report(e),regroup:e.muster&&e.die<1?{call:e.muster.call,delay:e.muster.leave,age:clock-e.muster.start}:null,
        disarmed:!!e.disarmed,report:e.echo?.state,bearing:e.echo&&e.echo.mark.slice(),whistled:!!e.echo?.sounded,replying:e.tarry?.yielded!=null,answered:e.appeal?.seen||0,hesitation:e.doubt||0,looksTo:e.doubt&&!GardenMercy.ready(e)?e.helpLook?.id:null,retreat:e.retreat?.to||null,

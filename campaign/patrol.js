@@ -245,7 +245,111 @@ const GardenPatrol=(()=>{
  }
  // Lower the barrel with the right hand, glance towards the other post,
  // then sweep the free arm from above the shoulder down the road.
+ // At the palace gate the first man in the open checks the traveller.
+ // He can only judge a deliberate halt or a step back along his own
+ // sight line. No time is added to the firing order for running past.
+ function hail(task,men,now,dt,{p,quiet,low,still,see,visible,call}){
+    for(const e of men)e.gateSign=null;
+    let q=task.gateCall;
+    if(q?.done)return;
+    const end=()=>{if(q)q.done=true};
+    if(!quiet||men.some(e=>e.fire||e.fired!=null||e.sighted||e.bash||!e.hp||e.reload))return end();
+    const possible=e=>e.hp&&e.clear&&e.dist>2.65&&e.dist<43&&!e.signal&&!e.stun&&!e.pathIn?.length&&
+       !(e.attention?.until>now||e.drawnTo>now||e.bound||e.balanceAt>now||e.buddy||e.inquiry||e.duck||e.trace)&&
+       !e.move&&abs(angle(atan2(p.x-e.x,p.z-e.z)-e.dir))<1.12;
+    if(!q){
+       const man=men.find(e=>possible(e)&&e.alarm&&e.dist<=31&&e.dist>8.2&&e.trigger>2.39&&
+          !e.warning&&see(e));
+       if(!man||men.some(e=>e.warning))return;
+       q=task.gateCall={lead:man.number,from:now,closest:hypot(p.x-man.x,p.z-man.z),wait:0}
+    }
+    const lead=men.find(e=>e.number===q.lead);
+    if(!lead||!possible(lead)||!see(lead))return end();
+    const range=hypot(p.x-lead.x,p.z-lead.z);
+    const age=now-q.from;
+    if(!q.pass){
+       if(!lead.alarm||range<=7.7||age>5.55)return end();
+       q.closest=min(q.closest,range);
+       if(!q.called&&age>=.19){q.called=true;call(lead)}
+       q.wait=low&&still?q.wait+dt:0;
+       const back=range-q.closest;
+       if(age>.36&&(q.wait>=.42||back>1.34)){
+         q.pass=now;q.back=back>1.34&&q.wait<.42;q.line=q.closest
+       }
+    }
+    if(q.pass){
+       if(!low&&(!q.back||range<q.line+.78))return end();
+       if(men.some(e=>e.hp&&e.dist<=2.65))return end()
+    }
+    for(const e of men){
+       const giving=e===lead;
+       if(!giving&&(!possible(e)||!see(e)))continue;
+       const elapsed=q.pass?now-q.pass:-1;
+       // The guard at the other barricade looks at the raised palm,
+       // checks his own lane, then comes back to the traveller.
+       const reply=giving||age>2.61&&elapsed<0||!visible(e,lead)?0:
+          clamp(angle(atan2(lead.x-e.x,lead.z-e.z)-e.dir),.68);
+       const t=elapsed-.11-(e.idx%3)*.102;
+       const lower=giving?0:.055*max(0,sin(t*1.22+e.pattern))+.34*min(1,max(0,1-t*3.1));
+       e.gateSign={giving,age,elapsed,back:q.back,reply,low:lower,
+          insist:q.pass?1:min(1,max(0,(lead.trigger-1.53)/.48))}
+    }
+ }
+ // The two hands that cradle the stock cannot also be signalling.
+ // Hold it low in the left hand. The right comes up palm out, drops
+ // toward the ground, and opens to the side only after a real response.
+ function checkHand(e){
+    const note=e.gateSign;
+    if(!note||!e.hp||e.stun||e.signal||e.bash||e.reload||e.warning||e.fire)return null;
+    const {giving,age,elapsed,back,reply}=note;
+    const curve=t=>{t=min(1,max(0,t));return t*t*(3-2*t)};
+    if(!giving){
+       const t=(elapsed<0?age:elapsed)-.145*(e.idx%2);
+       const look=curve((t-.12)/.36)*(1-curve((t-.79)/.66));
+       const check=curve((t-1.92)/.64)*(1-curve((t-2.92)/1.03));
+       const job=()=>{};
+       job.yaw=reply*look+e.side*.305*check;
+       job.gaze=.09*look-.084*check;
+       return job
+    }
+    const wave=curve((elapsed-.08)/.64);
+    const high=curve(age/.28)*(1-curve((elapsed-1.04)/.48))*curve(note.insist);
+    if(high<=0){
+       if(elapsed<0)return null;
+       const study=curve((elapsed-1.67)/.56)*(1-curve((elapsed-2.74)/1.18));
+       const job=()=>{};
+       job.gaze=study*.15-.041*sin(elapsed*1.58);
+       job.yaw=-.31*study-.112*sin(elapsed*1.35);
+       return job
+    }
+    const insist=(1-wave)*curve((age-.48)/.28)*(1-curve((age-.87)/.53));
+    const job=gun=>{
+       gun.rotation.x+=.38*high;
+       gun.rotation.y-=.21*high;
+       gun.position.z-=.041*high
+    };
+    job.gaze=(.078*insist+.093*wave)*high;
+    job.yaw=(back?-.21:.29)*wave*high;job.point=high;job.sweep=.34*insist+.68*wave;
+    job.hands=(side,q)=>{
+       if(side<0)return;
+       q.x+=(.426+(back?-.14:.178)*wave-.032*insist-q.x)*high;
+       q.y+=(1.708-.248*insist-.303*wave-.19*e.cover-q.y)*high;
+       q.z+=(.291+(back?.213:-.105)*wave+.117*insist-q.z)*high
+    };
+    return job
+ }
+ function fileLift(e,now){
+    if(e.warning||e.fire)return 1;
+    if(e.gateSign?.giving)return .06+.5*(1-e.gateSign.insist);
+    if(!e.firstSpan||e.fired!=null||!e.alarm)return .45;
+    // Lower the stock to watch the signal, shoulder it as the order
+    // approaches. Keep the last rise distinct from the cock of the lock.
+    const u=min(1,max(0,(e.firstSpan-e.trigger)/max(.5,e.firstSpan-1.53)));
+    const stock=.13+.52*(u*u*(3-2*u));
+    return stock+.038*sin((now-e.raisedAt)*2.21+e.pattern)
+ }
  function gesture(e,now){
+    if(e.gateSign)return checkHand(e)
     if(e.duck&&e.hp&&!e.stun){
        const k=e.stoop||0,away=e.duck.side*k;
        const job=barrel=>{
@@ -306,6 +410,12 @@ const GardenPatrol=(()=>{
     if(e.reload)return '装填';
     if(e.holdFire)return '等同伴让开';
     if(e.warning>0)return '瞄准';
+    if(e.gateSign?.elapsed>=0){
+       if(!e.gateSign.giving)return '放低枪口';
+       return e.gateSign.elapsed<1.44?(e.gateSign.back?'示意退后':'示意靠边'):'看着来人'
+    }
+    if(e.gateSign?.giving)return '示意停步';
+    if(e.firstSpan&&e.fired==null&&e.alarm&&e.clear&&e.trigger>2.1)return '戒备';
     if(e.alarm&&e.clear)return '举枪';
     if(e.notice>.1)return '起疑';
     if(e.search&&e.searchTime>time)return e.heard==='signal'?'支援':'搜寻';
@@ -313,5 +423,5 @@ const GardenPatrol=(()=>{
     if(e.street||!e.move)return '警戒';
     return '巡逻'
  }
- return {walk,face,stop,nearMiss,duck,commit,connects,recover,circuit,look,position,order,notice,point,attend,relay,gesture,activity}
+ return {hail,fileLift,walk,face,stop,nearMiss,duck,commit,connects,recover,circuit,look,position,order,notice,point,attend,relay,gesture,activity}
 })();

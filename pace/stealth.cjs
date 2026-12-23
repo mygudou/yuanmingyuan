@@ -125,7 +125,7 @@ console.log('近处让路与拒绝条件、跪、叩、松手、走动、举枪�
  assert.equal(ear.read(4.6),'右边　枪机一响');
  ear.play('enemy',e,p,0,4.84);assert.equal(ear.read(4.96),'右边　枪响');
  assert.equal(ear.read(6),'');
- for(const [kind,range] of [['boot',11],['scrape',17],['cock',24],['rammer',16.3],['fallIn',54]]){
+ for(const [kind,range] of [['boot',11],['scrape',17],['cock',24],['halt',34],['rammer',16.3],['fallIn',54]]){
    ear.clear();const before=calls.length;
    ear.play(kind,{x:p.x,z:p.z+range+.01},p,1,8);assert.equal(calls.length,before);
    ear.play(kind,{x:p.x,z:p.z+range},p,1,9);assert.equal(calls.length,before+1)

@@ -59,7 +59,7 @@ module.exports=function hearing({story,scene,cam},{document}){
      const [side,noise]=line;
      assert.ok(['左前','左边','左后','右前','右边','右后','身后','近处','前头'].includes(side),msg);
      if(pair)assert.equal(noise,i?'靴底一转':'瓷响',msg);
-     else assert.ok(['三声梆子','梆子响','收队号','装填声','一声尖哨','靴底一转','枪机一响','枪响','靴声','钟声','木箱响','纸响','马嘶','碎瓷落地','靴声逼近','铜片清响','铜片低响'].includes(noise),msg);
+     else assert.ok(['一声断喝','短短两声','有人唤了一声','背带轻响','一声长哨','三声梆子','梆子响','收队号','装填声','一声尖哨','靴底一转','枪机一响','枪响','靴声','钟声','木箱响','纸响','马嘶','碎瓷落地','靴声逼近','铜片清响','铜片低响'].includes(noise),msg);
      // A boot can turn while the shard is still on screen. The first
      // segment keeps its direction, even if the player has since turned.
      if(old===msg)continue;

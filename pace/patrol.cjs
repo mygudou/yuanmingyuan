@@ -155,3 +155,79 @@ for(const dt of [.016,.04,.078]){
  assert(pass>6&&look>4&&rest>4)
 }
 console.log('巡哨 · 过岗看路、擦身避弹、隔墙、回身、出手与收势通过');
+
+// One man addresses the traveller. The order to point to a comrade,
+// permission to approach and permission to fire cannot stand in for it.
+let stops=0;
+for(const dt of [.008,.016,.04,.064,.078,.1])for(const side of [-1,1]){
+ const start=()=>{
+    const man=(n,x)=>({idx:n,number:n*2,hp:100,side:n?-side:side,x,z:0,y:.18,dir:0,dist:22,
+       clear:true,alarm:true,cover:.05,trigger:4.7,raisedAt:1,firstSpan:4.7,pattern:1.7*n});
+    const a=man(0,0),b=man(1,side*4.7),c=man(2,side*-4.7);
+    const task={},team=[a,b,c],user={x:0,z:22};
+    let time=1,calls=0;
+    const talk=(t,more={})=>{
+       for(let i=0;dt*i<t-1e-6;i++){
+          drill.hail(task,team,time,dt,{p:user,quiet:true,still:true,low:false,
+             see:e=>e!==c,visible:()=>true,call:e=>{calls++;assert.equal(e,a)},...more});
+          time+=dt
+       }
+    };
+    return {a,b,c,task,talk,team,user,get calls(){return calls},get t(){return time}}
+ };
+ for(const what of ['step','back','aim','rush','lure','dark','haze','hit','cock','fire','swivel']){
+    const q=start(),{a,b,c,talk,user}=q;
+    talk(.45);
+    assert.equal(q.calls,1);
+    assert(a.gateSign.giving&&!b.gateSign.giving&&!c.gateSign);
+    assert.equal(drill.activity(a,q.t),'示意停步');
+    assert.equal(drill.activity(b,q.t),'戒备');
+    const work=drill.gesture(a,q.t);
+    assert(work?.point>.9&&work.sweep<.05);
+    const wrist={x:0,y:1,z:0};
+    work.hands(1,wrist);assert(wrist.y>=1.65&&wrist.x>.35);
+    assert(Math.sign(drill.gesture(b,q.t).yaw)===-side);
+    assert(drill.fileLift(a,q.t)<.12);
+    if(what==='step'||what==='back'){
+       const back=what==='back';
+       talk(.37,{low:!back});assert.equal(a.gateSign.elapsed,-1);
+       if(back)user.z+=1.7;
+       talk(.91,{low:!back});
+       assert(a.gateSign.elapsed>.68&&a.gateSign.back===back);
+       assert.equal(drill.activity(a,q.t),back?'示意退后':'示意靠边');
+       assert(!c.gateSign);
+       const point=drill.gesture(a,q.t),hand={x:0,y:1,z:0};
+       point.hands(1,hand);
+       assert(hand.y<1.5&&(back?hand.z>.44:hand.x>.54));
+       talk(.43,{low:!back});assert(b.gateSign.low<.06);
+       if(back)user.z-=1.3;
+       talk(.21)
+    }else{
+       if(what==='rush'){talk(.73,{low:true,still:false});assert.equal(a.gateSign.elapsed,-1);user.z=7}
+       if(what==='lure')a.drawnTo=13;
+       if(what==='dark')a.clear=false;
+       if(what==='hit')a.stun=.8;
+       if(what==='cock')a.sighted={};
+       if(what==='fire')b.fire=1;
+       if(what==='swivel')a.dir=Math.PI;
+       talk(.65,{low:true,quiet:what!=='aim',...(what==='haze'?{see:()=>false}:{})})
+    }
+    assert(q.task.gateCall.done&&!q.team.some(e=>e.gateSign),what);
+    talk(1,{low:true});
+    assert.equal(q.calls,1);stops++
+ }
+ const {a,b,task,talk}=start();
+ a.signal={};b.alarm=false;
+ talk(.36,{low:true});assert(!task.gateCall);
+ a.signal=null;a.clear=false;
+ talk(.81,{low:true});assert(!task.gateCall);
+ a.clear=true;a.warning=1;
+ talk(.48,{low:true});assert(!task.gateCall&&drill.fileLift(a,3)===1);
+ a.warning=0;
+ const depths=[];
+ for(let t=0;t<=3;t+=dt){
+   a.trigger=4.7-t;depths.push(drill.fileLift(a,t+1))
+ }
+ assert(depths[0]<.19&&depths.at(-1)>.59)
+}
+console.log('门内',stops,'组手势，拦路、放低枪、转身、烟和枪机已锁住时的反应通过');

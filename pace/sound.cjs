@@ -228,7 +228,7 @@ for(const m of ['spatial','stereo','mono']){
  sound.whisper(null);assert(lung.until-current.currentTime<.11);
  // Separate the two calls from an intentionally saturated mix.
  current.currentTime+=10;
- for(const [name,n] of [['hailLow',1],['grasp',3],['palmCall',1]]){
+ for(const [name,n] of [['hailLow',1],['grasp',3],['palmCall',1],['halt',1]]){
    const index=graph.length,was=started;
    sound.play(name,-.63,{distance:8,back:.47});assert.equal(started-was,n);
    if(m==='spatial'){
@@ -240,6 +240,7 @@ for(const m of ['spatial','stereo','mono']){
    const data=clip.getChannelData(0),rate=clip.sampleRate;
    const peak=(a,b)=>data.slice(Math.floor(a*rate),Math.floor(b*rate)).reduce((p,x)=>Math.max(p,Math.abs(x)),0);
    assert(peak(0,.16)>.3&&peak(0,.56)<.65);assert(peak(.23,.32)>.08);
+   if(name==='halt')assert(clip.duration>=.374&&clip.duration<.38&&peak(.34,.39)<.18);
    if(name==='palmCall')assert(peak(.174,.191)<.042,'两声间留出气口');
    assert.equal(Math.abs(data.at(-1)),0);
    current.currentTime+=.62

@@ -71,7 +71,7 @@ module.exports=(engine,api)=>{
       assert(team().some(o=>o.hp<100)||team().length===2)
    }
    assert.equal(state().shotCount,prior+1);
-   let first=0,alert=0,mark=false,hp=100,walking=0,travel=0,gap=0,heardAt=0,retired=0;
+   let alarmState='',first=0,alert=0,mark=false,hp=100,walking=0,travel=0,gap=0,heardAt=0,retired=0;
    let headings=0;
    const alarm=new Set(),calls=new Set(),walked=new Set();
    let before=team(),start=new Map(before.map(o=>[o.id,o.bearing]));
@@ -104,7 +104,15 @@ module.exports=(engine,api)=>{
            if(!poses.has(key)){gesture(o,key);poses.add(key)}
         }
         if(o.whistled){calls.add(o.id);if(!first)first=t}
-        if(o.aiming||o.shot||o.reload||o.activity==='举枪'||o.hp<100){alarm.add(o.id);if(!alert)alert=t}
+        // The first alert now starts with the stock down. Both states
+        // require a clear view and an alarm, but only the second means
+        // a raised weapon. Track the first hostile reaction, not the
+        // end of the grace period before the shot.
+        const noticed=o.seen&&(o.activity==='戒备'||o.activity==='举枪');
+        if(o.aiming||o.shot||o.reload||noticed||o.hp<100){
+           alarm.add(o.id);
+           if(!alert){alert=t;alarmState=o.activity}
+        }
         if(o.report==='walk'&&old){
            walked.add(o.id);walking++;
            const dx=o.x-old.x,dz=o.z-old.z,d=Math.hypot(dx,dz);
@@ -121,7 +129,7 @@ module.exports=(engine,api)=>{
      before=now
    }
    press('KeyW',false);press('Aim',false);
-   console.log(tag,kind,JSON.stringify({first,heardAt,retired,hp,alert,calls:[...calls],walked:[...walked],
+   console.log(tag,kind,JSON.stringify({first,heardAt,retired,hp,alert,alarmState,calls:[...calls],walked:[...walked],
       walking,headings,travel:+travel.toFixed(2),gap:+gap.toFixed(3),alarm:[...alarm],rounds:state().shotCount,ammo:state().ammo}));
    if(kind==='reload'||kind==='second'){
       assert.equal(calls.size,1);assert(first>1&&first<3.35);
