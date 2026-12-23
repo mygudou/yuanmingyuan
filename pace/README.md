@@ -2,6 +2,17 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 歪尾鱼
+
+```sh
+node pace/teapot.cjs
+node pace/offline.cjs teacheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs teacheck
+node pace/offline.cjs teareservecheck
+```
+
+随意改变三处落脚点的顺序，检查人物在不同时间说的话、摆在桌上的碗、碗底的鱼和行囊能否对上。两条路线分别走直送和绕道，途中打断、离开和再来。反复打空再补弹，检查没有凭空换枪、扣掉多余物资或覆盖战役存档。
+
 ## 散骑
 
 ```sh
