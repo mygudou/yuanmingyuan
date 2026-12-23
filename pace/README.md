@@ -2,6 +2,17 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 马桩前
+
+```sh
+node pace/hitch.cjs
+node pace/offline.cjs displaycheck
+node pace/offline.cjs forkcheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs forkcheck
+```
+
+对照值房近景实物和遮挡。核对骑乘与步行的收步距离，绕行、斜擦和退步保持原方向。用真实输入从桥头绕到值房，按提示挪开看闸销，继续走到桩头再开枪。打掉红布后换短铳，核对木面、命中数和解开的缰绳。
+
 ## 响在手里
 
 ```sh
@@ -516,7 +527,7 @@ node pace/offline.cjs horse-portrait /tmp/ym-mounted-portrait
 node pace/offline.cjs horse-ferry /tmp/ym-ferry
 ```
 
-`route.cjs` 把 85 段镜头转场与需亲自控制的路程分开。按可玩折线约 12,295 米，反向重走约 746 米。实际人物会提前转弯、绕障和靠近交互，所以步、骑读数之和不等于路线总长。`forward.cjs` 每米采样一次，跳过不足 10.8 米的相邻路段。与早先路段相距不超过 6 米且方向点积小于 −0.6 时计为反走。
+`route.cjs` 把 85 段镜头转场与需亲自控制的路程分开。按可玩折线约 12,297 米，反向重走约 752 米。实际人物会提前转弯、绕障和靠近交互，所以步、骑读数之和不等于路线总长。`forward.cjs` 每米采样一次，跳过不足 10.8 米的相邻路段。与早先路段相距不超过 6 米且方向点积小于 −0.6 时计为反走。
 
 `archivecheck` 在隔离的内存里模拟写满、恢复写入和另一页先改进度。另两例从损坏记录或拒绝读取的状态启动。检查的是暂停后导出按钮生成的文件内容，不触碰浏览器内的玩家存档，也不模拟系统下载确认。
 

@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
   <a href="https://mygudou.github.io/yuanmingyuan/"><strong>▶ 在线试玩</strong></a>　／　<a href="https://github.com/mygudou/yuanmingyuan/releases/latest/download/Yuanmingyuan-1860.zip"><strong>下载离线版</strong></a>　／　<a href="docs/PLAY.md">操作指南</a>　／　<a href="campaign/README.md">分章攻略（含剧透）</a>
 </p>
 
-> 在线试玩和离线包均为 [v5.2.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v5.2.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
+> 在线试玩和离线包均为 [v5.3.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v5.3.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
 
 咸丰十年，英法联军入园。你是御马厩当差的小太监顺子，十九岁。
 
@@ -53,6 +53,16 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 <img src="docs/images/atlas.png" width="100%" alt="舆图上选中圆明园的四宜书屋，虚线穿过水岸到达院前，沿路约 1500 米">
 
 三园里有两座四宜书屋。地名相同，去的路不同。到一处僻静的地方，不妨停一停。在狮子林，顺子独自来时会想起田叔补鞋的样子。牵着枣红来，惹他分神的是马鼻子。
+
+## 马桩前
+
+<img src="docs/images/hitch.jpg" alt="御河东路的值房前，田叔扶着缰绳，另一只手指向黄铜环上的红布。" width="100%">
+
+田叔腾不出手。他一松劲，墨子就要把嚼子扯断。
+
+“顺子！瞧见红布底下那根销子没？”
+
+从东石桥先牵了枣红，听两声短哨。顺着河找过去，能伸手就拔。离得远，举枪也行。
 
 ## 响在手里
 
