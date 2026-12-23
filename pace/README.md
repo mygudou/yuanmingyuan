@@ -2,6 +2,17 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 留一口气
+
+```sh
+node pace/musket.cjs
+node pace/sound.cjs
+TRACE=1 DT=.052 node pace/offline.cjs countercheck
+TOUCH=1 PORTRAIT=1 DT=.052 node pace/offline.cjs countercheck
+```
+
+实地分别用第一人称和跟肩视角，从贴近衣襟和偏开两度的位置还击。核对双方瞄准的时刻、提示、枪管反光、呼吸和击中记录。另两轮等敌兵退到木障后再开枪，以及同时关掉闪光和时间放慢。模拟五档帧间隔，检查提前找人、转开镜头、放下枪和再度屏息。`firelanecheck` 还会在关闭慢放时验证双方同一帧打中，再打开推荐设置，按照来弹实际飞行时间复测。`courtcheck` 不传参数时实测推荐设置下的自动还击窗口。`BREATH=0` 在设置里关闭慢放，`BREATH=1` 主动按住屏息键。
+
 ## 一声长哨
 
 ```sh
