@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 散骑
+
+```sh
+node pace/ramblebook.cjs
+node pace/offline.cjs ramblecheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs ramblecheck
+```
+
+先留一份战役，再从首页进散骑。跑马，手动设标与取消，靠岸后从岛上恢复，在大宫门射击、先走再回去拾枪。越过区域边界再返回，检查物件、巡兵和行囊。每次退出都逐字比对战役存档。另测存储失败与两页同时游戏，以及不同帧率下停车和冲哨的区别。
+
 ## 隔着枪声
 
 ```sh
