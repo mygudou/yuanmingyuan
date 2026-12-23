@@ -2,6 +2,18 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 先别动
+
+```sh
+node pace/patrol.cjs
+node pace/offline.cjs gatecheck
+TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs gatecheck
+LEVEL=0 DT=.052 node pace/offline.cjs gatecheck
+LEVEL=2 DT=.064 node pace/offline.cjs gatecheck
+```
+
+大宫门，按哨兵的视野、声音和手势停步。跑步、步行、换出发时刻，核实见面、蹲下、收枪，提前走到倒地两人身边。退后再向前、站起、举枪、开火另测。低与险境用设置面板选档，先核实备弹。键鼠静音潜行还要逐帧核对声音字幕，区分拦路的断喝、哨声和救人时的轻声。无显示的脚本只检验动作、提示和命中记录，触点与画面另在浏览器复测。
+
 ## 马桩前
 
 ```sh
