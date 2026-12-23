@@ -2,7 +2,7 @@
 // The ride lives alongside a campaign. A malformed excursion, a full disk
 // or another tab taking the next step must not abandon either record.
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const text=['raiders','memory','shoe','album','checkpoints','tea','ramble'].map(k=>fs.readFileSync(__dirname+'/../campaign/'+k+'.js','utf8')).join('\n');
+const text=['raiders','memory','shoe','album','checkpoints','tea','answerboat','ramble'].map(k=>fs.readFileSync(__dirname+'/../campaign/'+k+'.js','utf8')).join('\n');
 const {events}=require('./route.cjs').journey();
 const campaign='story',key='story.ramble',drive=new Map([[campaign,'留在原地']]);
 let denied=false,full=false;
@@ -53,6 +53,18 @@ assert.equal(a.capacity,21);
 assert(save(a,walk));
 const raw=drive.get(key),sample=JSON.parse(raw);
 assert(g.valid(sample));
+{
+  const prior={...sample};delete prior.oars;
+  assert(g.valid(prior));drive.set(key,JSON.stringify(prior));
+  const legacy=blank(),s=legacy.begin(undefined,1,pass);
+  assert(s.resume);assert.equal(legacy.oars.voice.length,0);
+  assert.equal(legacy.oars.visited,0);
+  for(const oars of [[],{},1,{...sample.oars,voice:[0,54]}, {...sample.oars,heard:true},
+     {...sample.oars,rain:-1},{...sample.oars,visited:19},{...sample.oars,voice:[0,204],shelter:1}]){
+    assert(!g.valid({...sample,oars}))
+  }
+  drive.set(key,raw)
+}
 assert(save(b,other));
 assert.equal(drive.get(key),raw);assert(b.warning.includes('另一页'));
 assert.equal(b.begin(undefined,1,pass).x,other.x);

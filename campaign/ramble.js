@@ -19,6 +19,7 @@ const GardenRamble=(()=>{
    if(!s||s.v!==1||!station(s.start)||!between(s.elapsed,0,1e9)||!between(s.x,-30,3600)||
       !between(s.z,-30,2600)||!between(s.yaw,-Math.PI,Math.PI)||typeof s.ride!=='boolean'||
       !['pistol','rifle'].includes(s.weapon)||s.tea!=null&&!GardenTea.valid(s.tea)||
+      s.oars!=null&&!GardenOars.valid(s.oars)||
       !gardenInventory(s.pack,s.tea?.rounds||0)||s.pack.supplied!==0)return false;
    const position=(x,z)=>between(x,-30,3600)&&between(z,-30,2600);
    if(s.moor!=null){
@@ -62,7 +63,7 @@ const GardenRamble=(()=>{
      return valid(s)&&s.pack.fallen.every(v=>roster.has(v&~1))&&
        (s.pack.disarmed||[]).every(v=>roster.has(v))
    }
-   let tea=GardenTea.blank();
+   let tea=GardenTea.blank(),oars=GardenOars.blank();
    let previous=null,record=null,warning='',pending='',from=null,here=null,marks=[],strays=[],storedAt=-1;
    const gap=(p,q)=>hypot(p.x-q.x,p.z-q.z);
    function open(){
@@ -82,7 +83,7 @@ const GardenRamble=(()=>{
      const chosen=station(where),old=read();
      if(!chosen&&!old)return null;
      from=chosen||station(old.start);
-     tea=old?.tea||GardenTea.blank();
+     tea=old?.tea||GardenTea.blank();oars=old?.oars||GardenOars.blank();
      marks=old?.marks||[];strays=old?.strays||[];here=null;storedAt=-1;
      let resume=!!old&&!chosen&&clear(old);
      const {ride,x,z,yaw}=resume?old:from;
@@ -98,7 +99,7 @@ const GardenRamble=(()=>{
    function store(p,ride,yaw,elapsed,weapon,pack,drops,moor,horse){
      if(!from)return;
      const value={v:1,start:from.key,x:p.x,z:p.z,ride,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),
-       elapsed,weapon,pack,marks,drops,strays,moor,tea,
+       elapsed,weapon,pack,marks,drops,strays,moor,tea,oars,
        bank:moor?[horse.x,horse.z,Math.atan2(Math.sin(horse.dir),Math.cos(horse.dir))]:null};
      if(!readable(value)){pending='这里暂时记不下脚步';return}
      const raw=JSON.stringify(value);
@@ -171,7 +172,7 @@ const GardenRamble=(()=>{
      if(here&&gap(p,here)<26&&!marks.includes(here.id))marks.push(here.id)
    }
    function teaSites(){return from?GardenTea.stands.map(o=>GardenTea.site(o,tea)):[]}
-   return {teaSites,get tea(){return tea},open,begin,keep,hearsay,nearby,enter,occupied,sight,loc,store,stop,status,capacity:roster.size,
+   return {teaSites,get oars(){return from?oars:null},get tea(){return tea},open,begin,keep,hearsay,nearby,enter,occupied,sight,loc,store,stop,status,capacity:roster.size,
      get active(){return !!from},get from(){return from},get here(){return here},
      get saved(){return !!record},get warning(){return warning||pending},get when(){return storedAt}}
  }

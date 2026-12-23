@@ -17,6 +17,7 @@ const GardenLampman=(()=>{
    const x=1403.54,z=540.31;
    let root,man,lamp,wax,light,thread;
    let waiting=0,hello=false,work=0,face=1.28,speak=0,lean=0,avoid=0,alarm=0,scared=false;
+   let answer=null,beatAge=9,taps=0;
    const distance=p=>hypot(p.x-x,p.z-z);
    function build(){
      root=new T.Group();root.name='西北汀 · 灯棚';parent.add(root);
@@ -63,6 +64,12 @@ const GardenLampman=(()=>{
        const at=side<0?a:b;
        at.set(side*(.097+.045*cos(winding)+alarm*.19),1.114+.024*press+up+reach+alarm*.33,
          .316+.029*press+reach-alarm*.17);
+       // Bring the spool against the wooden thimble, in the exact
+       // intervals the visitor played on the water.
+       if(beatAge<.28){
+         const stroke=1-Math.cos(beatAge/.28*PI)*.5-.5;
+         at.x=side*(.057+.076*stroke);at.y=1.207+.054*stroke;at.z=.312
+       }
        arm.wrist.copy(at);
        // Follow both fingers, including when he offers a fresh wick.
        axis.subVectors(b,a);
@@ -86,26 +93,40 @@ const GardenLampman=(()=>{
    }
    function close(){
      if(root)root.visible=false;
-     scared=false;waiting=work=speak=lean=avoid=alarm=0;face=1.28;hello=false
+     answer=null;beatAge=9;taps=0;scared=false;waiting=work=speak=lean=avoid=alarm=0;face=1.28;hello=false
    }
    const near=p=>root?.visible&&distance(p)<4.19&&nav.line(p.x,p.z,x,z,.29,p.y);
-   function meet(wick){
+   function meet(wick,family){
      const first=!wick,seen=wick?.includes('L');
      const code=first?'Q':wick==='L'?'LQ':wick==='QL'?'QLQ':wick;
-     const words=first?'我妹子夜里送人过海，数到第六盏，就得摸黑走。你船尾的灯，能匀她一盏么？':
+     let words=first?'我妹子夜里送人过海，数到第六盏，就得摸黑走。你船尾的灯，能匀她一盏么？':
        wick==='Q'?'你船尾那盏，摘得下来。到湖心，挨着断线的浮子放，别把袖口燎了。':
        wick==='L'?'原来是你！船上少了一盏，水上多了一盏。我妹子夜里送人过海，这下有亮啦。':
        wick==='QL'?'十三！齐了。哎，别动，辫梢上沾了点儿灯花。':
        wick==='LQ'?'你问这灯还有人使么？你不就是？手伸来，给你根新灯捻儿。':
        '一会儿走的时候，替我往南岸喊一嗓子，叫她瞧瞧。';
      speak=first?6.4:5.2;waiting=3.1;hello=true;
+     if(family?.voice.length&&!family.heard){
+       answer={family,after:.48,index:0,voice:[...family.voice]};taps=0;
+       words=family.shelter?'九下？我娘连这也跟你说了？最后一个站在雨里头的，是我。':
+         family.rain===1?'檐外那把伞，你替我收了？我娘说有个好心的小哥，就这么敲的。':
+         family.rain===2?'你把伞留下啦？我等的那个人淋不着了。我娘敲的是这几下吧？':
+         '你见到我娘了？小时候她不敢给生人开门，隔着门板学我们敲。';
+       if(!seen)words+='湖心缺一盏灯，你船尾那盏能匀给她么？';
+       else if(wick==='L'||wick==='QL')words+='灯我看见了。拿着，新捻儿。';
+       speak=max(speak,.97+answer.voice.reduce((x,y)=>x+y,0)/1000,words.length/6.4);
+       waiting=max(3.1,speak-.38)
+     }else if(family?.shelter&&seen&&code===wick){
+       words=family.rain===1?'伞挂里头了？这回我也能进门了。':
+         '石堤柳渡亭子底下，能挂八把伞。我的放外头了。'
+     }
      if(seen)work=1.96;
      return {code,text:'柳四|'+words,duration:speak}
    }
    let winding=0;
-   function tick(p,t,dt,show,wick,canHear,yaw,aim,report){
+   function tick(p,t,dt,show,wick,canHear,yaw,aim,report,family){
      const d=distance(p);
-     if(!show||d>67){if(root)root.visible=false;return ''}
+     if(!show||d>67){answer=null;if(root)root.visible=false;return ''}
      if(!root)build();
      root.visible=true;
      waiting=max(0,waiting-dt);work=max(0,work-dt);speak=max(0,speak-dt);
@@ -119,6 +140,17 @@ const GardenLampman=(()=>{
      const direction=atan2(x-p.x,p.z-z)-yaw;
      const pointed=d<12&&aim&&cos(direction)>.95;
      const surprise=(pointed||report)&&d<18;
+     beatAge+=dt;
+     if(answer){
+       if(surprise||d>9||answer.family!==family){answer=null;waiting=0}
+       else if((answer.after-=dt)<=0){
+         const i=answer.index++;
+         beatAge=0;taps++;
+         sound.play('woodReply',sin(direction)*.65,{beat:i});
+         if(answer.index<answer.voice.length)answer.after+=answer.voice[answer.index]/1000;
+         else{family.heard=true;answer=null}
+       }
+     }
      alarm+=(Number(surprise)-alarm)*(1-exp(-dt*(surprise?9:2.6)));
      if(!surprise&&alarm<.035)scared=false;
      const low=alarm*.37+(approach?.04:(.15+.074*cos(t*1.94)));
@@ -137,11 +169,12 @@ const GardenLampman=(()=>{
      }
      if(!surprise&&!hello&&canHear&&approach&&d<6.34){
        hello=true;speak=3.24;
+       if(family?.voice.length&&!family.heard)return '柳四|这一路，船上可有个使筷子敲木头的老太太？';
        return wick?.includes('L')?'柳四|小哥，借点儿亮，手伸来我瞧瞧。':'柳四|劳驾问一句，水上的灯，数了没有？'
      }
      return ''
    }
-   return {near,tick,meet,close,get talking(){return waiting>0},get speaking(){return speak>0}}
+   return {near,tick,meet,close,get taps(){return taps},get talking(){return waiting>0},get speaking(){return speak>0}}
  }
  return {create,site,page}
 })();

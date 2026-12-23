@@ -95,10 +95,22 @@ const GardenWaters=(()=>{
      remember(true);lit=null;v.speed=v.rate=0;
      return back=true
    }
-   function retrace(dt){
+   // Remember the exact fork in our wake when we let the other
+   // oarswoman wait. The older portion still belongs to X, even if
+   // the player changes their mind several times on the way back.
+   function notch(){
+     remember(true);
+     return {count:trace.length,travel,other}
+   }
+   function retrace(dt,mark){
+     if(mark&&!mark.moving){
+       remember(true);mark.moving=true;
+       v.speed=v.rate=0
+     }
+     const floor=mark?mark.count:1;
      const x=v.x,z=v.z;
      let budget=dt;
-     while(trace.length>1&&budget>0){
+     while(trace.length>floor&&budget>0){
        const w=trace[trace.length-2];
        const move=delta(w,v),arc=norm(w.a-v.a);
        const cost=max(move/7.25,abs(arc)/1.43);
@@ -116,12 +128,26 @@ const GardenWaters=(()=>{
        budget-=cost
      }
      v.speed=((v.x-x)*sin(v.a)+(v.z-z)*cos(v.a))/max(.001,dt);v.rate=0;v.lean*=.85;
-     if(trace.length>1)return '';
-     back=false;travel=0;
+     if(trace.length>floor)return '';
+     back=false;travel=mark?mark.travel:0;
+     if(mark)other=mark.other;
      flow.place(v.x,v.z,v.a);flow.step(.001);
-     return 'return'
+     return mark?'caught':'return'
    }
-   function row(dt,thrust,helm,fast){
+   // A second crew can show you a channel. It still has to hold water
+   // under this particular keel, and leave a complete path for X.
+   function alongside(next,arrived){
+     if(back||lit||!flow.clear(next.x,next.z,next.a))return false;
+     travel+=delta(v,next);
+     if(travel>.48)previous=null;
+     flow.place(next.x,next.z,next.a,arrived?0:next.speed);
+     if(!arrived){v.rate=next.rate;v.lean=next.lean}
+     else flow.step(.001);
+     if(abs(v.x-1443)<4.4&&v.z<610)other=0;
+     else if(abs(v.x-1443)<4.4&&v.z>823)other=1;
+     remember(arrived);return true
+   }
+   function row(dt,thrust,helm,fast,yieldTo){
      if(back){
        if(!thrust&&!helm)return retrace(dt);
        back=false;flow.place(v.x,v.z,v.a)
@@ -138,8 +164,11 @@ const GardenWaters=(()=>{
        helm=max(-1,min(1,-angle*3.65));
        thrust=abs(angle)<.31&&d>max(1.19,v.speed*.94)?1:0;fast=d>9
      }
-     const x=v.x,z=v.z;
+     const x=v.x,z=v.z,a=v.a;
      flow.input([thrust,helm],fast);flow.step(dt);
+     if(yieldTo&&yieldTo({x,z,a},v)){
+       flow.place(x,z,a);lit=null;remember(true);return 'neighbour'
+     }
      const move=hypot(x-v.x,z-v.z);
      travel+=move;
      if(travel>.48)previous=null;
@@ -155,7 +184,7 @@ const GardenWaters=(()=>{
      }
      return ''
    }
-   return {place,canReturn,reverse,lights,row,berth,land,heading,
+   return {place,canReturn,reverse,lights,alongside,row,berth,land,heading,notch,rewind:retrace,
      get to(){return back?from:lit||piers[other]},get pos(){return v},
      get lit(){return lit},get back(){return back},get travel(){return travel}}
  }

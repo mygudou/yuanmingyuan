@@ -2,7 +2,7 @@
 // Visit the three stands in every order. A drink needn't lead to an errand.
 // Returning the chipped bowl is an ending in its own right.
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const text=['raiders','memory','shoe','album','checkpoints','tea','ramble'].map(k=>fs.readFileSync(__dirname+'/../campaign/'+k+'.js','utf8')).join('\n');
+const text=['raiders','memory','shoe','album','checkpoints','tea','answerboat','ramble'].map(k=>fs.readFileSync(__dirname+'/../campaign/'+k+'.js','utf8')).join('\n');
 const {t,ride,valid,record}=vm.runInNewContext(text+'\n;({t:GardenTea,ride:GardenRamble,valid:validGardenRecord,record:gardenRecord})');
 const key=q=>[q.visited,q.bowl].join('/');
 const states=new Map(),figures=new Set(),names=new Set();

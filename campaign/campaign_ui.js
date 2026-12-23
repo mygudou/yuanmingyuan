@@ -185,6 +185,8 @@ function makeStoryUI(actions, config = {}) {
         <div id="stAsk" role="status" aria-live="polite"></div>
         <div id="stReplies" role="group" aria-labelledby="stAsk"></div>
       </div>
+      <div id="stCrosslake" role="status" aria-live="polite" hidden><b id="stSpokenBy"></b><span id="stSpeech"></span></div>
+      <div id="stHeartwood" role="img" hidden></div>
       <div id="stHand" data-story-control aria-label="可用动作"></div>
       <div id="stToast" role="status"></div>
       <canvas id="stReticle" width="216" height="216" aria-hidden="true" hidden></canvas>
@@ -1345,6 +1347,25 @@ body[data-rider-type] #storyUI #stPrompt{font-size:calc(clamp(13px,1.32vw,17px) 
  #storyUI.touch.sighting #stPlay #stPrompt[aria-disabled=true]:not(.hauling){top:60.5%;font-size:12px;padding:3px 7px;max-width:86vw}
  #storyUI.touch.sighting #stTrack:not(.loading){font-size:11px;padding:3px 10px}
 }
+#stCrosslake,#stHeartwood{position:absolute;left:50%;transform:translate(-50%,-50%);pointer-events:none;
+ width:max-content;max-width:min(74vw,608px);color:#fff8dd;font:clamp(17px,1.62vw,24px)/1.55 var(--kai);
+ text-shadow:0 1px 4px #16211c,0 0 7px #121c17;letter-spacing:.04em;text-align:center}
+#stCrosslake{top:73%;padding:6px 22px 8px;
+ background:linear-gradient(90deg,transparent,#0d211ddd 8%,#10221de5 91%,transparent)}
+#stSpokenBy{color:#ffd07e;margin-right:.76em;font-weight:normal}
+#stHeartwood{top:64.5%;padding:4px 13px 5px;color:#ffdaa0;font-size:16px;
+ background:#17271edd;box-shadow:inset 0 0 0 1px #f6db9144;border-radius:24px}
+#stHeartwood.small{color:#b0f5e9}
+#stHeartwood i{display:inline-block;width:9px;height:9px;border-radius:50%;vertical-align:.07em;background:currentColor}
+#stHeartwood.hit i:last-child{transform:scale(1.42);box-shadow:0 0 7px currentColor}
+@media (orientation:portrait){
+ #stCrosslake{top:66%;font-size:17px;max-width:89vw;padding:4px 16px 6px}
+ #stHeartwood{top:57.5%;font-size:15px}
+}
+@media (max-height:540px){
+ #stCrosslake{top:73%;max-width:62vw;font-size:15px;line-height:1.4;padding:3px 12px 5px}
+ #stHeartwood{top:59%;font-size:14px;padding:2px 11px}
+}
 /* The left thumb has the oar. Land, turn back and handle the
    lamp with the right, keeping the channel and the rower clear. */
 #storyUI.touch.lanternBoat #stPlay #stHand{
@@ -2112,9 +2133,14 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const pick=(q,text)=>{if(q&&!choices.some(s=>s.q===q))choices.push({q,text,range:dist(q)})};
     const match=(name,text)=>pick(source.find(q=>q.name.includes(name)),text);
     for(const q of source){
-       if(q.lampman)pick(q,kit.wick?.includes('L')?'隔着水，柳四看见你添了那一盏。':'风大了，他蹲下去，双手拢着火。');
-       if(q.u!=null)pick(q,q.i===0?'两行灯往湖心去。数到第七盏，慢点划。':
-         q.i===1?'顺着灯能回南岸。也可以自己掌桨。':'岸边有条船，篷子底下还空着。');
+       if(q.umbrella)pick(q,details.oars?.rain===1?'一把没落下。檐下的伞，数得出九把。':
+         details.oars?.rain===2?'最后一把，你留在外面了。':'八把在里头，还有一把，挂在亭子外边。');
+       if(q.lampman)pick(q,details.oars?.voice.length&&!details.oars.heard?'柳七说四哥在这儿。问问他，听没听过你敲的那几下。':
+         kit.wick?.includes('L')?'隔着水，柳四看见你添了那一盏。':'风大了，他蹲下去，双手拢着火。');
+       if(q.u!=null)pick(q,q.i===2?details.oars?.shelter?'一碧万顷有个亭子，进去，数数伞。':
+         details.oars?.voice.length?'隔船敲过的那几下，柳大娘还能敲给你听。':'蓝篷下坐着一位老太太。她会拿筷子敲响板。':
+         q.i===0?'两行灯往湖心去。数到第七盏，慢点划。':
+         q.i===1?'顺着灯回南岸，或搭柳七的伴去石堤柳渡。':'岸边有条船，篷子底下还空着。');
        if(q.art)pick(q,q.kind==='有人拿着'?'他一撒手，东西就会掉在脚边。':'卷轴落在地上，离手不远。');
        if(q.drop!=null)pick(q,kit.improved?'经过的时候慢些，弹包还没捡。':'长枪落地了。步行捡，骑着马也能挑起来。');
        if(q.shoe==='father')pick(q,kit.shoe?.where===1?'这只虎头鞋，他认得么？':'一根鞋楦子，一卷白线。他今天还没收摊。');
@@ -2913,6 +2939,30 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     el('Timebar').hidden=!(m.progress>0)||m.kind==='porcelain'||m.kind==='unclench'||m.kind==='murmur'||m.kind==='porter'&&m.phase==='file';
     if(m.progress)el('Timebar').firstElementChild.style.transform='scaleX('+m.progress+')'
   }
+  let lakeLine='',lakeDots='';
+  function waterVoice(d){
+    const line=d.lanternBoat&&d.shoreline||'',b=d.lanternBoat&&d.knocking;
+    if(line!==lakeLine){
+      lakeLine=line;
+      const [who,text]=line.split('|');
+      el('Crosslake').hidden=!line;
+      dataText('SpokenBy',who);dataText('Speech',text||'')
+    }
+    const row=el('Heartwood');
+    if(!b){row.hidden=true;lakeDots='';return}
+    row.hidden=false;row.classList.toggle('hit',b.raised);
+    const code=b.who+'/'+b.beats.join('/');
+    if(lakeDots===code)return;
+    lakeDots=code;row.classList.toggle('small',b.who==='柳大娘');
+    const name=document.createElement('span');name.textContent=b.who;row.replaceChildren(name);
+    const label=b.beats.map((ms,i)=>!i?'咚':ms>=480?'　咚':'咚').join('');
+    row.setAttribute('aria-label',b.who+'敲舷，'+label);
+    for(const ms of b.beats){
+      const dot=document.createElement('i');
+      dot.style.marginLeft=(ms?2+Math.min(19,ms*.025):7)+'px';
+      row.append(dot)
+    }
+  }
   let offeredLine=null;
   function conversation(q){
     q=q||null;
@@ -2938,7 +2988,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
   function update(d) {
     if (mode !== 'play') return;
     handControls(d.hand||[]);showHeld();
-    conversation(d.question);
+    conversation(d.question);waterVoice(d);
     root.dataset.mini=d.mini?'1':'0';root.dataset.cover=d.conceal||'';root.classList.toggle('shortBreath',d.breath>6);
     root.classList.toggle('onFuhai',!!d.boating);
     root.classList.toggle('lanternBoat',!!d.lanternBoat);

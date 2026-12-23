@@ -437,6 +437,18 @@ function makeStorySound() {
         hiss(t+.086,545,.082,.036,-side,.87,.006);
         break
       }
+      case 'woodCall':case 'woodReply':{
+        // Fingers on the heavy rail here, a chopstick on hollow wood
+        // across the water. Each strike is made at the actual play time.
+        const small=name==='woodReply',g=(info.beat?.86:1)*(small?.85:1);
+        const f=(small?593:352)*(.992+rnd()*.016);
+        hiss(t,small?1920:963,.047,.126*g,x,.79,.001);
+        tone(t,small?318:208,small?239:118,.132,.143*g,x,.003);
+        tone(t+.002,f*1.035,f,.223,.108*g,x,.002,true);
+        tone(t+.001,f*2.45,f*2.38,.087,.044*g,x,.002,true);
+        tone(t+.081,f,f,.134,.017*g,-x*.54,.006,true);
+        break
+      }
       case 'watchBlock':{
         // Hardwood with an open slit. Two level strikes, a gap, then
         // the tip of the stick near one end of the block.

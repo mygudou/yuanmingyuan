@@ -86,6 +86,15 @@ for(const m of ['spatial','stereo','mono']){
  assert.equal(check(),1);
  const danger={danger:1,hp:20,index:4,chapter:0,dist:8,combat:true,mode:'pass'};
  sound.battle(.04,danger);assert.equal(check(),1);
+ for(const name of ['woodCall','woodReply']){
+   current.currentTime+=2;
+   for(let beat=0;beat<6;beat++){
+     const previous=started;
+     sound.play(name,.56,{beat});
+     assert.equal(started-previous,5,name);
+     current.currentTime+=.114
+   }
+ }
  current.currentTime=72;sound.battle(.04,danger);assert.equal(check(),2);
  const mark=params.length;
  sound.ringing(false);
