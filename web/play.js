@@ -38,10 +38,10 @@
 
   // Only the game's public static files live here. No service worker or
   // browser-wide cleanup. A denied or slow disk must not prevent play.
-  async function attempt(action) {
+  async function attempt(action, ms = 1800) {
     let timer;
     try {
-      const limit = new Promise(resolve => { timer = setTimeout(resolve, 1800); });
+      const limit = new Promise(resolve => { timer = setTimeout(resolve, ms); });
       return await Promise.race([action(), limit]);
     } catch {
       return undefined;
@@ -59,21 +59,27 @@
     for (const [path, id] of Object.entries(plan.digests)) {
       if (/^[0-9a-f]{64}$/.test(id)) keys.set(path, new URL('.garden/' + id, directory).href);
     }
-    let writable = true;
+    // CacheStorage opens before its index is necessarily in memory.
+    // A slow first read used to fetch both archives even on a full disk.
+    // Bound the cost of a stalled backend across the whole visit.
+    let writable = true, present, stalled = 0;
+    const readTime = path => Math.min(7200, 3400 + Math.ceil(plan.sizes[path] / 2000));
     return {
       async list() {
-        return attempt(async () => {
+        present = await attempt(async () => {
           const urls = new Set((await cache.keys()).map(entry => entry.url));
           return new Set([...keys].filter(([, url]) => urls.has(url)).map(([path]) => path));
-        });
+        }, 5400);
+        return present;
       },
       async get(path) {
         const key = keys.get(path);
-        if (!key) return null;
+        if (!key || stalled >= 3 || (present && !present.has(path))) return null;
         const data = await attempt(async () => {
           const response = await cache.match(key);
-          return response && new Uint8Array(await response.arrayBuffer());
-        });
+          return response ? new Uint8Array(await response.arrayBuffer()) : null;
+        }, readTime(path));
+        if (data === undefined) stalled++;
         if (!data) return null;
         if (data.byteLength === plan.sizes[path] && await digest(data) === plan.digests[path]) return data;
         await attempt(() => cache.delete(key));

@@ -36,7 +36,7 @@ class Reader{
     this.result='data:;base64,'+Buffer.from(await blob.arrayBuffer()).toString('base64');this.onload()
   }
 }
-async function visit(cache,build,{fault=()=>'',failure=false,origin=site,connection,traffic,timers,noGzip=false}={}){
+async function visit(cache,build,{fault=()=>'',failure=false,origin=site,connection,traffic,timers,expire,noGzip=false}={}){
   const {files,html,plan}=build,calls=[],errors=[],nodes={};
   let written;
   const get=id=>nodes[id]??={};
@@ -45,6 +45,7 @@ async function visit(cache,build,{fault=()=>'',failure=false,origin=site,connect
     navigator:{connection},Blob,TextDecoder,TextEncoder,Response,FileReader:Reader,AbortController,URL,performance,crypto:webcrypto,
     setTimeout(callback,ms){
       timers?.push(ms);
+      if(expire?.(ms)){queueMicrotask(callback);return}
       return setTimeout(callback,ms)
     },clearTimeout,location:new URL(origin),console:{error:e=>errors.push(String(e))},
     caches:{open:async key=>{
@@ -107,6 +108,28 @@ async function bundles() {
   assert.deepEqual(names(await visit(disk,a)),cold);
   assert.equal(disk.rows.size,5);
   assert.equal((await visit(disk,a)).length,0);
+  // Make a full disk slower than the old one-size-fits-all deadline.
+  // Deliver short timers first, without tying the test to the wall clock.
+  let ready=false;
+  const slowStorage={...disk,async keys(){ready=true;return disk.keys()}};
+  let short=0;
+  const coldStart=ms=>ms<2300&&++short>1;
+  assert.equal((await visit(slowStorage,a,{expire:coldStart})).length,0,'复访慢盘');
+  assert(ready);
+  // Opening the cache can succeed even when its contents have become
+  // inaccessible. The load still has to get through with network files.
+  let reads=0;
+  const stalled={...disk,match(){reads++;return new Promise(()=>{})}};
+  let op=0;
+  const hung=ms=>ms<8200&&++op>2;
+  assert.equal((await visit(stalled,a,{expire:hung})).length,5);
+  assert(reads>0);
+  // A cold index can rule out missing objects without a second disk trip.
+  const fresh=memory();let misses=0;
+  await visit({...fresh,match(){misses++;return undefined}},a);
+  assert.equal(misses,0);
+  assert.equal(fresh.rows.size,5);
+  console.log('慢盘复访无重复请求，缓存无响应时读完网络文件，首次访问免查空记录');
   // Changing a single script or damaging one cached image won't fetch the whole pack.
   const b=packed('石桥那边');
   assert.deepEqual(names(await visit(disk,b)),['campaign/a.js']);
