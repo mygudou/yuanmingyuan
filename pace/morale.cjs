@@ -20,7 +20,7 @@ for(const id of [0,2,4,6,256,768]){
 }
 const seen=()=>true;
 const nav={clear:()=>true,floor:()=>0},streets={free:()=>true};
-let cases=0,steps=0;
+let cases=0,steps=0,turns=0,poses=0;
 for(const dt of [1/15,1/25,1/60,1/120])for(let k=0;k<16;k++)for(const side of [-1,1]){
   const dir=k*PI/8,d=2.25;
   const p={x:d*sin(dir),z:d*cos(dir)};
@@ -45,6 +45,49 @@ for(const dt of [1/15,1/25,1/60,1/120])for(let k=0;k<16;k++)for(const side of [-
     b.doubt=4.30;assert.equal(m.answering(b,level),!level);
     b.doubt=4.31;assert(!m.answering(b,level));
     m.cancel(b);assert(!m.answering(b,level))
+  }
+  // Moving slightly across the old 3.2 m border must never turn a
+  // guaranteed answer into silence. Watch the right hand and the eyes.
+  for(const level of [0,1,2]){
+    const near=g=>({...o,number:5,x:side*g*cos(dir),z:-side*g*sin(dir)});
+    const ask=(g,extra={},line=seen)=>m.glance(q,[q,{...near(g),...extra}],p,line,level);
+    for(const change of [{hp:0},{reload:.1},{tarry:{}},{duck:true},{alarm:false},{clear:false},
+       {dir:dir+PI},{departure:0},{holdFire:true},{approach:'waiting'}]){
+       assert.equal(ask(1.68,change),null)
+    }
+    assert.equal(ask(1.68,{},()=>false),null);
+    const team=[q,near(2)];
+    if(level===2){
+       assert.equal(ask(2),null);assert(!m.willing(q,team,p,seen,level));
+       assert(m.willing(q,team,p,()=>false,level));continue
+    }
+    const a=ask(3.194),b=ask(3.206);
+    assert(a&&b&&a.id===5&&side*a.turn>.56&&a.delay>=b.delay&&a.delay-b.delay<.003);
+    assert.equal(ask(6),null);assert(ask(6,{warning:.3})?.delay>0);
+    const allied={...man(),dist:6,fired:5,knee:side>0?1:0};
+    const squad=[allied,near(1.6)];
+    const allow=()=>m.willing(allied,squad,p,seen,level);
+    const tick=now=>m.tick(allied,p,squad,nav,streets,dt,now,allow(),()=>assert.fail('wait'),seen,level);
+    let hold=false,stopped=false;
+    for(let i=0;i*dt<4.95;i++){
+       tick(i*dt);
+       if(stopped){assert(!allied.doubt&&!allow());continue}
+       if(!allied.doubt){assert(hold);stopped=true;continue}
+       const offer=m.gesture(allied,i*dt);
+       if(allied.doubt>.15&&allied.doubt<.29){assert(offer.yaw*side>.5);turns++}
+       if(!m.ready(allied)){assert(!hold);continue}
+       assert(allied.helpLook.id===5&&offer.point>.99);
+       const stock={x:-.2,y:1,z:.3},open={...stock};
+       offer.hands(-1,stock);offer.hands(1,open);
+       assert(open.y>1&&open.x>.38&&open.z>.3);
+       assert.deepEqual(stock,{x:-.2,y:1,z:.3});
+       const raised=m.gesture({...allied,disarmed:true,departure:2,fingers:m.lifted(allied)},2);
+       const next={...stock};raised.hands(1,next);assert.deepEqual(open,next);
+       hold=true;poses++
+    }
+    assert(hold&&stopped);
+    squad[1].reload=2;assert(allow());
+    squad[1].reload=0;allied.fired++;assert(allow())
   }
   const far={...o,x:4.2*cos(dir),z:-4.2*sin(dir)};
   assert(!m.cover(q,[q,far],p,seen));assert(m.cover(q,[q,{...far,warning:.54}],p,seen));
@@ -79,4 +122,5 @@ for(const dt of [1/15,1/25,1/60,1/120])for(let k=0;k<16;k++)for(const side of [-
   }
   cases++
 }
+console.log('回望',turns,'帧，空手抬起、持枪手留在枪托与接续举手',poses,'帧');
 console.log('身边有枪、同伴隔墙、空枪受逼、举手、放行与存档有效，转身',cases,'次，走开',steps,'帧');

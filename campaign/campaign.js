@@ -4148,25 +4148,25 @@ function wardrobe(king,rider){
       !held('Fire')&&queued<clock&&!veil.pose&&!taken&&!ride&&!leap.air&&!evade&&
       !gunRest.waiting&&p.speed<1.2&&!pack.disarmed?.includes(e.number)&&
       cos(e.dir-atan2(p.x-e.x,p.z-e.z))>.47&&
-      (GardenMercy.answering(e,options.difficulty)||!GardenMercy.cover(e,foes,p,canReadHand))
+      GardenMercy.willing(e,foes,p,canReadHand,options.difficulty)
  }
  function mayDisarm(){
     const e=target;
-    return !!(e&&e.doubt>=.25&&mode==='play'&&!arrived&&!cleared&&
+    return !!(e&&GardenMercy.ready(e)&&mode==='play'&&!arrived&&!cleared&&
       GardenMercy.exposed(e)&&challenge(e)&&canSee(e))
  }
  function disarm(e){
     e.handed=e.side||1;
-    salvage.spill(e,clock,p,guide.mark?.drop,ramble.active?ramble.capacity:undefined);
+    const passed=salvage.spill(e,clock,p,guide.mark?.drop,ramble.active?ramble.capacity:undefined,foes);
     if(e.shedAt==null)return;
     // The card, ammunition and weapon travel through the next checkpoint
     // together. Retrying before then must not duplicate his packet.
     pack.disarmed=[...(pack.disarmed||[]),e.number];
-    e.disarmed=true;standDown(e,false);
+    e.fingers=GardenMercy.lifted(e);e.disarmed=true;standDown(e,false);
     comrade.appeal(e,foes,clock);target=lock=onPress=null;aimPoint=null;
     concentration.stop();
     say('顺子|搁下。你走吧。',2.48);
-    sound.play('setDown',sin(bearing(e.x-p.x,e.z-p.z)-yaw))
+    sound.play('setDown',sin(bearing(e.x-p.x,e.z-p.z)-yaw),passed||{})
  }
  function ai(dt){
     streets.tick(dt,fallenBoard);
@@ -4370,7 +4370,7 @@ function wardrobe(king,rider){
        }
        if(e.alarm&&e.clear){activeCombat=true;melee||=e.dist<(ride?3.53:2.90)}
        if(scout&&e.reload&&GardenMercy.tick(e,p,foes,nav,streets,dt,clock,
-          GardenMercy.exposed(e)&&challenge(e),infantryStep)){
+          GardenMercy.exposed(e)&&challenge(e),infantryStep,canReadHand,options.difficulty)){
          relief.finish(e,clock);continue
        }
        if(e.relief){
@@ -5845,7 +5845,7 @@ function wardrobe(king,rider){
        hp:e.hp,aiming:e.warning,dist:e.dist,seen:e.clear,shot:e.fire,reload:e.reload,visible:e.unit.root.visible,
        hunt:e.trace?{stage:e.trace.stage,x:e.trace.mark.x,z:e.trace.mark.z,side:e.trace.side,to:e.trace.target.slice(),heard:e.trace.cue!=null}:null,
        wounded:!!e.wounded,aid:comrade.report(e),holding:!!e.tarry,glance:e.hailYaw||0,shelter:relief.report(e),regroup:e.muster&&e.die<1?{call:e.muster.call,delay:e.muster.leave,age:clock-e.muster.start}:null,
-       disarmed:!!e.disarmed,report:e.echo?.state,bearing:e.echo&&e.echo.mark.slice(),whistled:!!e.echo?.sounded,replying:e.tarry?.yielded!=null,answered:e.appeal?.seen||0,hesitation:e.doubt||0,retreat:e.retreat?.to||null,
+       disarmed:!!e.disarmed,report:e.echo?.state,bearing:e.echo&&e.echo.mark.slice(),whistled:!!e.echo?.sounded,replying:e.tarry?.yielded!=null,answered:e.appeal?.seen||0,hesitation:e.doubt||0,looksTo:e.doubt&&!GardenMercy.ready(e)?e.helpLook?.id:null,retreat:e.retreat?.to||null,
        stoop:e.stoop||0,knee:e.knee||0,chest:chest(e),inquiry:e.inquiry?{role:e.inquiry.lead?'probe':'hold',phase:e.inquiry.phase,
          x:e.inquiry.x,z:e.inquiry.z,close:!!e.inquiry.close,kind:e.inquiry.kind}:null,
        speed:e.pace||0,notice:e.notice||0,signal:!!e.signal,responding:e.signalledAt!=null&&clock-e.signalledAt<3.6,leaving:e.departure!=null});

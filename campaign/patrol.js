@@ -291,6 +291,7 @@ const GardenPatrol=(()=>{
     if(e.duck)return '低头避弹';
     if(e.stun||e.pinUntil>time)return '躲避';
     if(e.retreat)return e.retreat.to?'找退路':'护住枪';
+    if(e.doubt&&e.helpLook&&e.doubt<.25+e.helpLook.delay)return '回望同伴';
     if(e.doubt>=.14)return '犹豫';
     if(e.relief?.state)return ({look:'望向掩体',run:'奔向掩体',down:'掩后装填',out:'探出掩体'})[e.relief.state];
     if(e.bash)return '扑来';

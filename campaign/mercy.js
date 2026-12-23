@@ -15,12 +15,40 @@ const GardenMercy=(()=>{
    }
    return false
  }
+ // On the first challenge he glances toward the closest man who
+ // could actually assist. An extra pace changes the length of the
+ // look, not whether the player is allowed to speak to him at all.
+ function glance(e,team,p,line,level){
+   if(level===2||!line)return null;
+   let best=null,score=0;
+   for(const o of team){
+      if(o===e||!o.hp||o.stun||o.reload||o.bash||o.duck||o.tarry||o.buddy||o.holdFire||
+         !o.alarm||!o.clear||o.dist>22||o.approach==='waiting'||o.departure!=null)continue;
+      const dx=o.x-e.x,dz=o.z-e.z,gap=hypot(dx,dz);
+      const facing=cos(o.dir-atan2(p.x-o.x,p.z-o.z));
+      const help=max(o.warning>0?.93:0,ramp((4.53-gap)/2.86))*ramp((facing-.34)/.46);
+      if(help<=score||!line(e,o))continue;
+      const a=atan2(dx,dz)-e.dir;
+      score=help;best={id:o.number,turn:max(-.81,min(.81,atan2(sin(a),cos(a)))),
+         delay:help*(level===0?.19:.32)}
+   }
+   return best
+ }
+ function ready(e){return (e.doubt||0)>=.25+(e.helpLook?.delay||0)}
  // Once he has visibly lowered his muzzle, let the player answer.
  // A comrade raising a gun an instant later cannot take the word
  // back for him. Looking away or moving still breaks the exchange.
  function answering(e,difficulty){
-   const t=e.doubt||0;
+   const t=(e.doubt||0)-(e.helpLook?.delay||0);
    return t>=.25&&t<(difficulty===0?4.31:difficulty===1?3.54:1.28)
+ }
+ // A close comrade delays the decision. Once time to answer runs
+ // out he can lean on that protection, but never cycle the offer on
+ // and off every other frame while still loading the same round.
+ function willing(e,team,p,line,level){
+   if(answering(e,level))return true;
+   if(level!==2&&!ready(e)&&(e.resolved==null||e.resolved!==e.fired))return true;
+   return !cover(e,team,p,line)
  }
  function exposed(e){
    return !!(e&&e.hp&&e.alarm&&e.clear&&e.reload>.28&&e.fire<.23&&!e.retreat&&!e.stun&&!e.bash&&
@@ -65,9 +93,10 @@ const GardenMercy=(()=>{
    e.trigger=max(e.trigger,1.2);GardenPatrol.stop(e)
  }
  function cancel(e){
-   e.retreat=null;e.doubt=0
+   e.retreat=e.helpLook=null;e.doubt=0
  }
- function tick(e,p,team,nav,streets,dt,now,pinned,walk){
+ function tick(e,p,team,nav,streets,dt,now,pinned,walk,line,level){
+   if(!pinned)e.helpLook=null;
    if(e.retreat){
      const a=e.retreat,age=now-a.start;
      if(e.stun||e.bash||!e.hp||!e.reload){finish(e,now);return false}
@@ -99,7 +128,9 @@ const GardenMercy=(()=>{
    if(pinned){
      // Stop the hands and look for an ally. The player still decides
      // whether to call out. There is no automatic disarm on a slow aim.
-     e.doubt=min(4.5,(e.doubt||0)+dt);
+     if(!e.doubt)e.helpLook=glance(e,team,p,line,level);
+     e.doubt=min(4.88,(e.doubt||0)+dt);
+     if(ready(e)&&!answering(e,level))e.resolved=e.fired;
      e.cover+=(-e.cover)*(1-Math.exp(-dt*5.7));
      GardenPatrol.stop(e);
      GardenPatrol.face(e,atan2(p.x-e.x,p.z-e.z),dt,5.6);
@@ -113,6 +144,16 @@ const GardenMercy=(()=>{
    }
    return false
  }
+ // The free hand leaves the fore-end first, fingers up. His
+ // trigger hand keeps the stock until the player actually responds.
+ function lifted(e){return ramp(((e.doubt||0)-.085)/.224)}
+ function offerHand(w,e,k){
+    // Arm IK lives in the body's frame. The parent has already
+    // lowered both shoulders when he knelt or bent over the box.
+    w.x+=(.412-w.x)*k;
+    w.y+=(1.575-.054*(e.knee||0)-.064*(e.cover||0)-w.y)*k;
+    w.z+=(.314-w.z)*k
+ }
  function gesture(e,now){
    if(e.disarmed&&e.departure!=null){
      const t=max(0,now-e.departure),up=ramp(t/.33),raise=up*(1-ramp((t-1.04)/.63));
@@ -121,6 +162,9 @@ const GardenMercy=(()=>{
      job.gaze=.21*raise;
      job.hands=(s,w)=>{
        const swing=.18*sin(t*8.3)*s*(1-raise);
+       const early=s>0?e.fingers||0:0;
+       if(early)offerHand(w,e,early);
+       job.palms=max(raise,early*(1-up));
        w.x+=(s*(.285+.163*raise)-w.x)*up;
        w.y+=(.98+.686*raise+.035*s*raise-w.y)*up;
        w.z+=(.09+.187*raise+swing-w.z)*up
@@ -167,8 +211,15 @@ const GardenMercy=(()=>{
      barrel.rotation.x+=.27*amount;
      barrel.rotation.y-=.35*amount
    };
-   job.yaw=(e.side||1)*.59*amount*(1-ramp((t-.31)/.43));
+   const help=pause&&e.helpLook;
+   job.yaw=help?help.turn*amount*(1-ramp((t-.22-help.delay)/.33)):
+       (e.side||1)*.59*amount*(1-ramp((t-.31)/.43));
    job.gaze=-.17*amount;
+   if(pause&&t>.085){
+      const open=lifted(e);
+      job.point=open;job.sweep=.035;
+      job.hands=(s,w)=>{if(s>0)offerHand(w,e,open)}
+   }
    return job
  }
  function page(kit){
@@ -180,5 +231,5 @@ const GardenMercy=(()=>{
        '他把枪一松，双手举过肩，掌心跟我的一个颜色。都是黑的。都是刚抹过火药的。';
    return {place:'放下枪的人',company:blue?'蓝衣':'红衣',words}
  }
- return {cover,answering,exposed,corner,reload,finish,cancel,tick,gesture,page}
+ return {cover,glance,ready,willing,lifted,answering,exposed,corner,reload,finish,cancel,tick,gesture,page}
 })();

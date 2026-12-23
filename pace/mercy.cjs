@@ -44,10 +44,15 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
  function take(){
    const id=approach();level(id);
    if(!onAcquire&&!onGround){
+     const stance=by(id).knee,dir=state().yaw;
      play(1.86);
+     assert.equal(by(id).knee,stance,'等玩家读完决定时保持膝盖高度');
+     assert.equal(state().yaw,dir,'不跟着士兵转动镜头');
      assert(state().mayDisarm&&!by(id).disarmed,'出现提示后容许停下来读字');
      if(pad)assert(find('stHand').children.some(b=>!b.hidden&&b.dataset.key==='KeyU'&&b.textContent==='缴械'))
    }
+   const here=state().p,span=o=>Math.hypot(here.x-o.x,here.z-o.z);
+   const beforePass=span(by(id));
    tap('KeyU');step();
    assert.equal(by(id).activity,'举手');assert(by(id).disarmed&&by(id).leaving);
    assert(!state().mayDisarm);
@@ -59,6 +64,9 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
    press('Aim',false);
    play(1.4,s=>front().drops[0].landed);assert(front().drops[0].landed);
    if(!onGround&&!onAcquire){
+     const reach=beforePass-span(front().drops[0]);
+     assert(reach>=1&&reach<=3.31,'空地上向玩家推枪，留出走去接枪的距离');
+     console.log(tag,'保持姿势，枪向前送了',reach.toFixed(2),'米');
      play(.82,()=>by(id).answered>0);
      assert(by(id).answered>0&&team().some(o=>o.replying&&!o.shot),'同伴看见手势，收住枪口');
    }

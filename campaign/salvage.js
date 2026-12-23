@@ -54,16 +54,106 @@ function makeGardenSalvage(T,actors,nav,streets){
    }
    tick(time,p,false)
  }
- function spill(e,time,p,keep,limit=12){
+ // On giving up an arm the man can put it in open ground between
+ // the two of you. Sweep the whole stock, including the short skid.
+ // Choose the spot once, at release. It can't home in on a moving rider.
+ // The flight and the collision sweep share a clock and a trajectory.
+ // The muzzle turns first and stops swinging as the brass hits the ground.
+ function along(a,b,fall,slide){
+   return (a*fall+slide*b*(1-b*.5))/(fall+.5*slide)
+ }
+ function sendAcross(e,p,start,others,q){
+   const dist=distance(e,p),forward=Math.atan2(p.x-e.x,p.z-e.z);
+   if(dist<4.1||dist>12||abs(p.y-e.y)>.74)return null;
+   const clear=(x,z,y)=>streets.free(x,z,.119)&&nav.clear(x,z,y,.116)&&
+     abs(nav.floor(x,z,y)-y)<.124&&
+     !others.some(o=>o!==e&&o.hp&&o.approach!=='waiting'&&hypot(x-o.x,z-o.z)<.436);
+   // Give it sideways if possible. When up against a box, tuck the
+   // butt in and turn it along the gap. Never bounce it around a corner.
+   for(const turn of [PI*.5-.082,1.9,1.14,2.29,.8]){
+      const hand=pass(forward,forward+e.handed*turn);
+      if(hand)return hand
+   }
+   // A waist-high chest next to the post can block one end. If the
+   // space beside it is clear, put the butt through the gap first.
+   for(const side of [e.handed,-e.handed]){
+      const lane=forward+.42*side;
+      for(const turn of [PI+.23,PI-.16,2.61,1.61]){
+        const hand=pass(lane,lane+side*turn);
+        if(hand)return hand
+      }
+   }
+   return null;
+   function pass(lane,angle){
+     const dx=sin(lane),dz=cos(lane);
+     const projection=(start.x-e.x)*dx+(start.z-e.z)*dz;
+     const reach=min(3.28,dist-3.37,max(0,projection)+2.72);
+     if(reach<.74)return null;
+     // A loaded gun, the attached pouch and the brass on the sling
+     // land together. Check the run-out on the actual floor, even if
+     // the sight from head height cleared the top of a fence.
+     const samples=Math.ceil(reach/.153);
+     const s=sin(angle),c=cos(angle);
+     let goal=null;
+     outer:for(let i=0;i<=samples;i++){
+       const r=reach*i/samples;
+       const x=e.x+r*dx,z=e.z+r*dz,y=nav.floor(x,z,e.y);
+       if(!Number.isFinite(y)||abs(y-e.y)>.222)break;
+       if(!nav.line(e.x,e.z,x,z,.151,e.y))break;
+       // The hand can be off to one side of the man's centre line.
+       // Sweep that side too before allowing the stock to swing across.
+       const across=(start.x-e.x)*s+(start.z-e.z)*c;
+       const diff=across*max(0,1-r/max(1,reach));
+       const left=-.768+min(0,diff),right=.768+max(0,diff);
+       for(let j=0;j<=10;j++){
+          const k=left+(right-left)*j/10;
+          const X=x+s*k,Z=z+c*k;
+          if(!clear(X,Z,y))break outer
+       }
+       if(r<max(.74,projection+.61))continue;
+       goal={x,z,y}
+     }
+     if(!goal)return null;
+     const {x,z,y}=goal;
+     const len=hypot(x-start.x,z-start.z),lift=.19;
+     const fall=(lift+Math.sqrt(lift*lift+19.62*max(.16,start.y-y-.061)))/9.81;
+     const slide=min(.447,.15+len*.109);
+     if(fall>.648||len>5.3*(fall+slide*.5))return null;
+     // Check the barrel and stock as they turn from the actual hand
+     // pose. A post behind the muzzle must block the swing as well.
+     const dest=pose(x,z,y,angle),axis=v(),pivot=q.clone();
+     const speed=len/(fall+.5*slide)+1.54*q.angleTo(dest)/fall;
+     const steps=Math.ceil(speed*(fall+slide)/.151);
+     for(let n=0;n<=steps;n++){
+        const t=n/steps*(fall+slide);
+        const a=min(1,t/fall),b=min(1,max(0,(t-fall)/slide));
+        const u=along(a,b,fall,slide);
+        const X=start.x+(x-start.x)*u,Z=start.z+(z-start.z)*u;
+        const Y=nav.floor(X,Z,y);
+        // In the air the gun turns at a constant angular velocity.
+        // Easing here would whip the muzzle into the nearest box.
+        pivot.copy(q).slerp(dest,a);
+        axis.set(0,0,1).applyQuaternion(pivot);
+        for(let i=-5;i<=5;i++)
+           if(!clear(X+i*.1536*axis.x,Z+i*.1536*axis.z,Y))return null
+     }
+     return {x,z,y,angle,fall,slide,len}
+   }
+ }
+ function spill(e,time,p,keep,limit=12,others=null){
    if(e.shedAt!=null||!e.unit?.barrel)return;
    // Keep the close drops if a later group arrives while the player is
    // exploring the same courtyard. Weapons share geometry and materials.
    if(items.length>=limit)remove(items.filter(d=>d.number!==keep).reduce((a,b)=>distance(p,a)>distance(p,b)?a:b));
    const prop=acquire();
+   const gun=e.unit.barrel;
+   const start=gun.localToWorld(v(0,0,.676)),q=gun.getWorldQuaternion(new T.Quaternion());
+   const hand=others&&sendAcross(e,p,start,others,q);
    let x=e.x,z=e.z,y=e.y,angle=e.dir+e.handed*1.24;
    // Look for room for *both* ends of the gun. A full-length musket at
    // the base of a wall lies along it rather than clipping through it.
-   outer:for(const a of [e.dir+e.handed*1.13,e.dir,e.dir-e.handed*1.13,e.dir+PI]){
+   if(hand)({x,z,y,angle}=hand);
+   else outer:for(const a of [e.dir+e.handed*1.13,e.dir,e.dir-e.handed*1.13,e.dir+PI]){
      for(const r of [.91,.47,0]){
        const X=e.x+sin(a)*r,Z=e.z+cos(a)*r;
        if(!nav.line(e.x,e.z,X,Z,.13,e.y)||!streets.free(X,Z,.16))continue;
@@ -76,14 +166,29 @@ function makeGardenSalvage(T,actors,nav,streets){
        }
      }
    }
-   const gun=e.unit.barrel;
-   const start=gun.localToWorld(v(0,0,.676)),q=gun.getWorldQuaternion(new T.Quaternion());
    const dest=pose(x,z,y,angle);
    e.shedAt=time;
    gun.visible=false;
    prop.root.visible=true;prop.root.position.copy(start);prop.root.quaternion.copy(q);
    prop.barrel.rotation.z=0;prop.pouch.visible=prop.gleam.visible=false;
-   items.push({x,z,y,number:++serial,at:time,id:e.number,prop,start,q,dest,angle,side:e.handed,landed:false})
+   items.push({x,z,y,number:++serial,at:time,id:e.number,prop,start,q,dest,angle,side:e.handed,hand,landed:false});
+   return hand
+ }
+ function receive(d,age){
+   const {root,barrel,pouch}=d.prop,{fall,slide}=d.hand;
+   const t=max(0,age),a=min(1,t/fall),b=min(1,max(0,(t-fall)/slide));
+   // Continue with the same horizontal velocity at first contact and
+   // let friction carry the butt to a stop. A small bounce dies first.
+   const u=along(a,b,fall,slide);
+   const x=d.start.x+(d.x-d.start.x)*u,z=d.start.z+(d.z-d.start.z)*u;
+   const floor=b===1?d.y:nav.floor(x,z,d.y);
+   const bounce=.039*sin(PI*min(1,b*2.57));
+   const drop=d.start.y+fall*.19*a-4.905*(fall*a)**2;
+   root.position.set(x,a<1?max(floor+.061,drop):floor+.061+bounce,z);
+   root.quaternion.copy(d.q).slerp(d.dest,a);
+   barrel.rotation.z=d.side*(PI*.5*min(1,a*1.17)+bounce*1.87);
+   pouch.visible=a>.71;
+   d.landed=b===1
  }
  function tick(time,p,flash){
    for(let i=items.length-1;i>=0;--i){
@@ -91,7 +196,8 @@ function makeGardenSalvage(T,actors,nav,streets){
      const {root,barrel,pouch,gleam}=d.prop;
      root.visible=dist<=94;
      if(!root.visible&&d.landed)continue;
-     if(!d.landed){
+     if(!d.landed&&d.hand)receive(d,age);
+     else if(!d.landed){
        const a=min(1,max(0,age/.48)),b=min(1,max(0,(age-.48)/.19));
        const bounce=.057*sin(PI*b);
        root.position.set(d.start.x+(d.x-d.start.x)*a,d.start.y+(d.y+.061-d.start.y)*a*a+.14*a*(1-a)+bounce,d.start.z+(d.z-d.start.z)*a);

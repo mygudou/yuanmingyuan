@@ -406,6 +406,15 @@ function makeStorySound() {
       case 'setDown':
         // Wood, then a small metal ring at the second contact.
         hiss(t,1426,.137,.066,x,.56,.02);
+        if(info.fall){
+           const hit=t+info.fall,stop=hit+info.slide;
+           tone(hit,211*k,104,.16,.109,x,.006);
+           hiss(hit,690,.117,.093,x,.77,.008);
+           hiss(hit+.025,1227,info.slide*.92,.052,x,.64,.031);
+           tone(hit+.012,932*k,857,.19,.045,x,.005,true);
+           tone(stop-.04,354*k,226,.096,.037,x,.004);
+           break
+        }
         tone(t+.47,211*k,104,.16,.109,x,.006);
         hiss(t+.48,690,.117,.093,x,.77,.008);
         tone(t+.49,932*k,857,.19,.045,x,.005,true);

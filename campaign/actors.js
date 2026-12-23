@@ -354,7 +354,12 @@ function makeStoryActors(T,scene,glbData,config={}){
       // a sudden retreat or a run to the next barricade. The same pose
       // drives the shot query even on frames without a visible mesh.
       if(!e.hp&&e.departure==null)return;
-      const lower=help??(e.retreat||e.relief?.state==='look'?0:charge(reload));
+      // A man waiting with one hand up holds his actual stance. Don't
+      // finish folding his knees under the sight as the player reads.
+      // Releasing him resumes the ordinary drill at its usual speed.
+      const hold=e.doubt>0&&!e.bash&&!e.stun&&e.reload>0;
+      const lower=help??(e.retreat||e.relief?.state==='look'?0:
+        hold&&e.kneeDepth!=null?e.kneeDepth:charge(reload));
       const t=e.kneeDepth??lower;
       e.kneeDepth=max(t-2.92*dt,min(t+2.35*dt,lower));
       e.knee=ease(e.kneeDepth)

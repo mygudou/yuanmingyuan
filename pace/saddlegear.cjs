@@ -11,7 +11,7 @@ module.exports=T=>{
   const world=street(T,scene,nav);
   const actors={fieldArm(){
     const root=new T.Group();scene.add(root);
-    const parts={root};
+    root.userData.groundGun=true;const parts={root};
     for(const tag of ['barrel','pouch','gleam']){parts[tag]=new T.Group();root.add(parts[tag])}
     parts.gleam.material={opacity:0};
     return parts
@@ -97,5 +97,106 @@ module.exports=T=>{
   assert.equal(retrieved.prop.root.position.distanceTo(X.set(retrieved.x,retrieved.y+.061,retrieved.z))<1e-7,true);
   drops.reset();assert.equal(drops.sites(false,[]).length,0);
   console.log('挑枪',pulled,'次，检查',frames,'帧，枪身端点最低',Math.round(low*1000),'毫米，过远',outside,'次，木障',behind,'次，墙隔中断和重复收取',ignored,'次');
+  // Handed over, knocked loose and left behind must remain different.
+  // The shutter can miss the centre by half a metre but clip the stock.
+  let paths=0,hands=0,catches=0,stages=0;
+  for(let i=0;i<16;i++)for(const side of [-1,1]){
+    const a=i*Math.PI/8,c=Math.cos(a),s=Math.sin(a),p={x:s*6,z:c*6,y:.04};
+    const at=(d,b=0)=>({x:s*d+c*b,z:c*d-s*b});
+    const along=q=>s*q.x+c*q.z;
+    gun.position.set(0,1.34,0);gun.rotation.y=a;
+    for(const mode of ['level','post','board','guard','step','fallen']){
+      world.clear();drops.reset();
+      const e={unit:{barrel:gun},dir:a,handed:side,number:i+1,x:0,z:0,y:.04};
+      const crew=[e];gun.visible=true;
+      if(mode==='board'||mode==='post')world.place({...at(2.4,mode==='post'?.57:0),s,c,w:.089,d:.139,h:1,y:.04});
+      if(mode==='guard')crew.push({...at(2.4,.24),hp:55});
+      if(mode==='step')nav.floor=(x,z)=>s*x+c*z>2.4?.7:.04;
+      const given=drops.spill(e,0,p,null,12,mode==='fallen'?null:crew);
+      assert.equal(gun.visible,false);assert.equal(drops.report().length,1);
+      assert.equal(drops.report()[0].landed,false);assert.equal(drops.nearest(p,14,true),null);
+      const to=drops.report()[0];
+      if(mode==='fallen'){assert(!given);assert(Math.hypot(to.x,to.z)<.92)}
+      else{
+        assert(given,'没有交枪 '+mode);
+        assert(Math.abs(c*to.x-s*to.z)<.001);
+        if(mode==='level'){assert(along(to)>2.54);hands++}
+        else{assert(along(to)<2.2,'拦不住 '+mode+' '+along(to));catches++}
+      }
+      const mover={...p};let old=.676,visible=null;
+      for(let n=0;n<=72;n++){
+         const t=n/48;
+         if(n===9)Object.assign(mover,at(5,2.1));
+         drops.tick(t,mover,false);
+         if(!given)continue;
+         const target=scene.children.find(o=>o.visible&&o.userData.groundGun);
+         assert(target);
+         if(!visible)visible=target;
+         const here=along(target.position);
+         assert(target===visible&&here>=old-.0001&&here-old<.126,'枪身滑动');
+         old=here;
+         assert(target.position.y>=.1009);
+         assert(here<=along(to)+.0001);
+         assert.equal(drops.within(p,drops.droppedBy(i+1),14),mode!=='board'&&drops.report()[0].landed,mode+' '+i+' '+n);
+         stages++
+      }
+      const d=drops.droppedBy(e.number);
+      assert(d.landed&&drops.report().length===1);
+      assert(Math.hypot(d.prop.root.position.x-to.x,d.prop.root.position.z-to.z)<.0001);
+      if(given)assert(d.prop.root.quaternion.angleTo(d.dest)<1e-5);
+      const snapshot=drops.snapshot();drops.place(snapshot,p,2);
+      const restored=drops.snapshot();
+      assert.equal(restored.length,1);
+      for(let s=0;s<5;s++)assert(Math.abs(restored[0][s]-snapshot[0][s])<1e-12);
+      assert(drops.remove(drops.droppedBy(e.number)));assert(!drops.remove(d));assert.equal(drops.report().length,0);
+      nav.floor=()=>.04;paths++
+    }
+  }
+  console.log('交枪',hands,'有木障、枪身擦柱、同伴或台阶止步',catches,'种，含击落',paths,'条，检查',stages,'帧');
+  const to={x:669,y:.04,z:1189.588};
+  let ok=0,framesInGap=0,lowest=1;
+  const axis=new T.Vector3(),test=new T.Vector3();
+  // Actual first-court box and adjacent high screen. Deliver stock
+  // first without passing through the low wood, even during rotation.
+  const poses=[null];
+  for(const yaw of [-.85,-1.01,-1.26])for(const tilt of [.17,.38,.66,.98])poses.push([tilt,yaw]);
+  for(const pose of poses){
+   drops.reset();world.clear();
+   const man={number:2,x:672.6091148112387,z:1185,y:.04,dir:-.6665605,handed:-1,unit:{barrel:gun}};
+   gun.visible=true;
+   if(pose)gun.rotation.set(...pose,.08,'YXZ');
+   else gun.quaternion.fromArray([.285684885,-.424845816,.098563781,.853331916]).normalize();
+   const delta=new T.Vector3(0,0,.676).applyQuaternion(gun.quaternion);
+   gun.position.set(672.03147,1.04312,1185.31895).sub(delta);
+   // The post is offset from his assigned home, not from where
+   // his boots ended up after turning to the player.
+   const post=672.5+.98;
+   for(const [x,w,d,h]of [[post,.58,.41,1.59],[post-.93,.34,.38,.73]]){
+      world.place({x,z:1185.98,w,d,h:h/2,s:0,c:1,y:h/2+.04})
+   }
+   const given=drops.spill(man,0,to,null,12,[man]);
+   assert(given,'矮箱 '+JSON.stringify(pose));
+   const v=drops.droppedBy(2);
+   assert(Math.hypot(v.x-to.x,v.z-to.z)<3.95);
+   assert(Math.cos(given.angle-man.dir)<-.64,'枪托朝向玩家');
+   let touch=null;
+   for(let n=0;n<115;n++){
+      drops.tick(n/112,to,false);
+      const o=v.prop.root;
+      assert(o.visible);
+      axis.set(0,0,1).applyQuaternion(o.quaternion);
+      for(let k=-7;k<=7;k++){
+        test.copy(o.position).addScaledVector(axis,k*.1);
+        lowest=Math.min(lowest,test.y-.04);
+        assert(world.free(test.x,test.z,.075),'枪托碰到木障');
+        assert(test.y>.0399,'枪身穿地')
+      }
+      if(!touch&&v.landed)touch=n;
+      framesInGap++
+   }
+   assert(touch&&drops.within(to,v,4));
+   ok++
+  }
+  console.log('矮箱旁',ok,'种持枪姿势，转动',framesInGap,'帧，端点最低',Math.round(lowest*1000),'毫米');
   assert(low>-.009,'gun clipping below the paving');assert.equal(frames,seen)
 };
