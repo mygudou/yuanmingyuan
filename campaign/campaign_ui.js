@@ -2099,6 +2099,8 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
          ['看地上的印子',choose('按 K 看落叶，长按向前路看一眼','点「辨路」看落叶，长按看前路')],
          ['绕障','慢行时长按辨路，近处拐角会收一步。转头、横移或加速可接手。']]],
        ['避哨',[
+         ['板沿架枪',choose('站着用长枪瞄准，看到「F 架枪」时按 F','站着用长枪瞄准，屏息变成「架枪」时'+(actions.toggle?'点一下':'按住它'))+
+           '。等准星认出目标再打。'+(actions.toggle?'再按一次撤回。':'松手撤回。')],
          ['木障后探身',choose('对着横木按 C 蹲下，再按右键','对着横木点「蹲伏」，再按「瞄准」')+
            (actions.toggle?'，再按一次缩回。':'，松开缩回。')+'露头时敌人也看得见你。'],
          ['掷碎瓷',choose('J，朝落点引开守兵','点「投瓷片」')],
@@ -2804,7 +2806,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     }
     weapon = d.weapon;
     const weaponName = weapon==='pistol'?'短铳':d.improved?'线膛枪':'鸟枪';
-    dataText('Position',d.boating?'摇橹':d.ride?'骑乘':d.peeking?'探身':d.crouch?'蹲伏':'步行');
+    dataText('Position',d.boating?'摇橹':d.ride?'骑乘':d.onBoard?'架枪':d.peeking?'探身':d.crouch?'蹲伏':'步行');
     el('Pose').classList.toggle('riding',!!d.ride);
     drawSight(d);
     const viewTitle = d.fps?'切换第三人称':'切换第一人称';
@@ -2841,6 +2843,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     el('Butt').classList.toggle('counter',!!d.counter);
     visibility('Butt',!d.practice&&!d.boating&&!d.guarding&&(!d.ride||!!d.melee||d.counter||!!d.prompt?.includes('枪托')));
     setButton('Aim',d.melee?'格挡':'瞄准');
+    setButton('Focus',d.onBoard?'已架枪':d.canSetStock?'架枪':'屏息');
     setButton('Dodge',d.dodge>0?Math.ceil(d.dodge)+'秒':'闪避');
     el('Focus').classList.toggle('onHold',!!d.focus);
     el('Aim').classList.toggle('onHold',!!d.parry || d.ads>.5);
@@ -2866,8 +2869,11 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     el('Track').classList.toggle('riposte',counter&&!use&&!prompt);
     el('Track').classList.toggle('counter',counter);
     if(counter)el('Track').style.setProperty('--stockTime',d.counter.toFixed(3));
+    const brace=!d.canSetStock?'':!root.classList.contains('touch')?'　·　F 架枪':
+      actions.toggle?'　·　点架枪':'　·　按住架枪';
+    const timber=d.settingStock?'抬枪中':d.raiseHint?'抬高一点'+brace:d.muzzleCovered?'枪口被挡'+brace:'';
     const answer=root.classList.contains('touch')?'挡住了　点「反击」':'挡住了　B 反击';
-    dataText('Track',d.onPalm?'':counter?answer:d.parry&&!d.loadStop?'格挡中':waiting||(d.muzzleCovered?'枪口被挡':focus&&distance?focus+'　'+distance:focus||distance));
+    dataText('Track',d.onPalm?'':counter?answer:d.parry&&!d.loadStop?'格挡中':waiting||timber||(focus&&distance?focus+'　'+distance:focus||distance));
     el('Ammo').classList.toggle('low',!reload&&!d.ammo);
     if(Number.isFinite(d.sightTime)){
       const gap=d.sightTime-strikeAt;
@@ -2950,6 +2956,13 @@ function drawBoreSight(ctx, d) {
     }
     mark(4.65-lift*.36,dark);mark(2.06-lift*.18,ink);
   }
+  if(!closed&&!load&&d.raiseHint){
+    ctx.beginPath();
+    ctx.moveTo(-5.1,-16);ctx.lineTo(0,-21.5);ctx.lineTo(5.1,-16);
+    mark(4.55,dark);mark(2.15,'#ffe7b5');
+    ctx.beginPath();ctx.moveTo(-6,8.2);ctx.lineTo(6,8.2);
+    mark(4.55,dark);mark(1.65,'#ffe7b5')
+  }
   if(!closed||load){
     const radius=load?1.46:2.26-.42*lift;
     dot(radius+1.45,dark);dot(radius,load?brass:light);
@@ -3001,7 +3014,7 @@ function drawBoreSight(ctx, d) {
     stride+=(moving-stride)*(1-Math.exp(-Math.max(0,t-lastTime)*(moving>stride?13:9)));
     lastTime=t;
     const shotAge=Math.min(.45,t-d.sightShot), strikeAge=Math.min(.38,t-strikeAt);
-    const sig=[+d.crouch,+d.ride,d.weapon,+d.aim,+!!d.aimDevice,+d.fps,+d.blocked,d.ammo,Math.round(stride*40),
+    const sig=[+d.crouch,+d.ride,d.weapon,+d.aim,+!!d.aimDevice,+!!d.surrendered,+!!d.raiseHint,+d.fps,+d.blocked,d.ammo,Math.round(stride*40),
       Math.round(d.ads*160),Math.round((d.concentration||0)*110),Math.round((d.braced||0)*50),Math.round(shotAge*480),Math.round(d.reload*360),strike,Math.round(strikeAge*480)].join('/');
     if(lastStroke===sig)return;
     lastStroke=sig;

@@ -128,19 +128,26 @@ function makeStoryActors(T,scene,glbData,config={}){
         cord(gold,[[0,-.051,.241],[0,-.084,.268],[0,-.076,.32],[0,-.038,.332]],.005);
         rod(steel,[0,-.043,.29],[0,-.075,.274],.005);
       });
-    let barrel=long,service=null,loading=0;
+    let barrel=long,service=null,loading=0,resting=0;
     short.visible=false;
     const grip=V(),axis=V(),q=new T.Quaternion(),local=new T.Quaternion();
     function bind(...actors){
       for(let target of actors.filter(Boolean)){
         let data=target.userData;
         if(data.storyHold)continue;
-        data.storyHold=(sign,limb)=>{
+        data.storyHold=(sign,limb,pole)=>{
           if(!root.visible)return;
           const off=sign>0;
           if(barrel===short&&off)return;
           const load=sin(PI*loading);
-          grip.set(off?.027:-.034,off?-.078:-.066,off?.448:.183);
+          // Raise the collar on the stock side. Keep the elbow beside
+          // the ribs instead of folding both arms behind the head.
+          if(resting){
+            limb.shoulder.y+=resting*(off?.058:.097);
+            limb.shoulder.z+=resting*(off?.042:.008);
+            if(pole)pole.lerp(axis.set(off?.49:-.88,-.94,-.14),resting)
+          }
+          grip.set(off?.027:-.034,off?-.078:-.066,off?.448-.019*resting:.183);
           if(off&&load>0)grip.lerp(axis.set(.052,.034,.324),load);
           barrel.localToWorld(grip);
           target.worldToLocal(grip);
@@ -162,8 +169,8 @@ function makeStoryActors(T,scene,glbData,config={}){
     }
     const ramp=(x,a,b)=>ease(max(0,min(1,(x-a)/(b-a))));
     const windowed=(x,a,b,c,d)=>ramp(x,a,b)*(1-ramp(x,c,d));
-    function pose({fire=0,pitch=0,time=0,move=0,reload=0,weapon="rifle",improved=false,bash=0,parry=0,bore=null}={}){
-      loading=reload;
+    function pose({fire=0,pitch=0,time=0,move=0,reload=0,weapon="rifle",improved=false,bash=0,parry=0,bore=null,rest=0}={}){
+      loading=reload;resting=rest;
       short.visible=weapon==="pistol";
       if(!short.visible&&improved&&!service)service=rifle(root,false);
       long.visible=!short.visible&&!improved;

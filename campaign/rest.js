@@ -39,25 +39,33 @@ function makeGardenRest(T,reach){
    if(reach(a,b)<eye+.085-low-.04)return null;
    return {x:p.x,y:p.y,z:p.z,yaw,near,top,eye}
  }
- let at=null,post=null,pending=false,phase=0,height=low,check=0,previous=null;
+ let at=null,post=null,pending=false,phase=0,height=low,check=0,previous=null,upright=false;
  const changed=(p,yaw)=>!previous||hypot(previous.x-p.x,previous.z-p.z)>.11||
    abs(p.y-previous.y)>.045||cos(yaw-previous.yaw)<.997;
  function reset(){
-   post=at=previous=null;pending=false;phase=check=0;height=low
+   post=at=previous=null;pending=upright=false;phase=check=0;height=low
+ }
+ function stance(standing){
+   if(standing===upright)return;
+   reset();upright=standing
  }
  function survey(p,yaw){
    previous={x:p.x,y:p.y,z:p.z,yaw};
-   at=lip(p,yaw);check=.12
+   at=lip(p,yaw);check=.12;
+   // A crate below shoulder height doesn't need the higher stance.
+   if(upright&&at&&at.top<1.29)at=null
  }
  // The aim and trigger can both arrive between two paints, even
  // directly after crouching. Decide if the trigger needs to wait now.
- function ask(p,yaw){
+ function ask(p,yaw,standing=false){
+   stance(standing);
    if(p.speed>.68)return;
    survey(p,yaw);pending=!!at
  }
  function lower(){post=null;pending=false}
- function tick(p,yaw,dt,allowed,holding){
+ function tick(p,yaw,dt,allowed,holding,standing=false){
    if(!allowed){reset();return}
+   stance(standing);
    check-=dt;
    if(p.speed>.68){at=previous=null;lower()}
    else if(!post&&(pending||check<=0)&&changed(p,yaw))survey(p,yaw);
@@ -67,11 +75,15 @@ function makeGardenRest(T,reach){
    if(post){
      // Keep the same shoulder height for this aim, even when the
      // muzzle slides past the corner. No lurching as the view pans.
-     height=post.eye;phase=min(1,phase+dt/.30)
+     height=post.eye;phase=min(1,phase+dt/(upright?.232:.30))
    }else phase=max(0,phase-dt/.213)
  }
+ function heightNow(){
+   const base=upright?1.63:low;
+   return base+max(0,height-base)*smooth(phase)
+ }
  function status(){
-   return {near:at?.near||0,edge:at?.top||0,eye:low+(height-low)*smooth(phase),up:!!post,phase}
+   return {near:at?.near||0,edge:at?.top||0,eye:heightNow(),up:!!post,phase,high:upright&&!!post}
  }
  return {reset,ask,lower,tick,lip,status,
    get available(){return !!at},
@@ -80,7 +92,9 @@ function makeGardenRest(T,reach){
    get weight(){return smooth(phase)},
    get waiting(){return !!post&&phase<1},
    get moving(){return phase>0},
-   get lift(){return (height-low)*smooth(phase)},
+   get standing(){return upright},
+   get lift(){return upright?0:(height-low)*smooth(phase)},
+   get standLift(){return upright?heightNow()-1.63:0},
    get straight(){return min(1,(height-low)*smooth(phase)/.59)}
  }
 }
