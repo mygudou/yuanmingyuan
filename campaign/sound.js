@@ -536,6 +536,30 @@ function makeStorySound() {
         if(pull)hiss(t+.188,315,.133,.11,-.21,1.45,.012);
         break
       }
+      case 'ladle':
+      case 'teaPour': {
+        const thick=name==='ladle';
+        // The cavity gets shallower as the bowl fills. Short drops rise
+        // through the pour, with fewer, slower bubbles for porridge.
+        hiss(t,thick?421:1340,.46,thick?.063:.05,x,.84,.085);
+        hiss(t+.12,thick?654:2480,.31,.029,x,1.01,.06);
+        const drops=thick?3:5;
+        for(let j=0;j<drops;j++){
+           const f=(thick?310:720)*(1+.16*j)*k;
+           tone(t+.039+j*.347/drops,f,f*(thick?1.64:2.03),.063,.014,x,.007)
+        }
+        break
+      }
+      case 'teaBowl':
+      case 'staple': {
+        const hammer=name==='staple';
+        tone(t,hammer?461:321,hammer?344:213,.057,hammer?.057:.035,x,.002);
+        hiss(t,hammer?1842:1353,.053,.039,x,1.52);
+        tone(t+.002,1188,1185,.176,.027,x,.001,true);
+        tone(t+.002,2253,2250,hammer?.23:.118,.017,x,.001,true);
+        if(hammer)tone(t+.003,3176,3176,.41,.013,x,.001,true);
+        break
+      }
       case 'rustle':
         hiss(t,790,.21,.037,x,.5,.06);hiss(t+.124,1540,.31,.031,x,.66,.1);break;
       case 'flutter':

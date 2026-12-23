@@ -69,7 +69,7 @@ function makeGardenDetailRange(T,scene){
 // foliage close to the camera, keeping trunks, cover and shadows intact.
 // Thin the edges of the existing leaf texture before its normal alpha
 // test. No extra pass and no screen-space dots at the edge of a spray.
-function clearLowBoughs(scene,light){
+function clearLowBoughs(scene,light,shoulder){
  const materials=new Set();
  scene.traverse(o=>{
    if(!o.isInstancedMesh||!/^Boughs \d+$/.test(o.name))return;
@@ -77,16 +77,21 @@ function clearLowBoughs(scene,light){
    if(materials.has(m))return;
    materials.add(m);
    const old=m.onBeforeCompile,key=m.customProgramCacheKey();
-   m.customProgramCacheKey=()=>key+'-rider-boughs';
+   m.customProgramCacheKey=()=>key+'-rider-boughs-arm';
    m.onBeforeCompile=function(shader,renderer){
      old.call(this,shader,renderer);
      const seam='#include <alphatest_fragment>';
      if(!shader.fragmentShader.includes(seam)||!shader.fragmentShader.includes('vSpray.w'))return;
      shader.uniforms.gardenView=light;
-     shader.fragmentShader='uniform vec4 gardenView;\n'+shader.fragmentShader.replace(seam,`
-       if(gardenView.w>.5&&vSpray.w<=1.5&&vViewPosition.z<2.68){
-         float reach=dot(vViewPosition,vViewPosition);
-         diffuseColor.a*=smoothstep(.68,7.15,reach);
+     shader.uniforms.shoulderArm=shoulder;
+     shader.fragmentShader='uniform vec4 gardenView;uniform float shoulderArm;\n'+shader.fragmentShader.replace(seam,`
+       if(gardenView.w>.5&&vSpray.w<=1.5&&vViewPosition.z<2.68+shoulderArm){
+         // Distance from the segment joining the eye to the rider, in view space.
+         // Its end follows the actual shortened boom near gates. Keep the canopy
+         // around the frame as well as all bark and the depth used for shadows.
+         vec3 leaf=vViewPosition;
+         leaf.z=max(0.,leaf.z-shoulderArm);
+         diffuseColor.a*=smoothstep(.68,7.15,dot(leaf,leaf));
        }
      `+seam)
    };
@@ -130,7 +135,8 @@ function makeGardenDusk(T,engine){
  const seam='gl_FragColor=vec4(c,1.);';
  if(!mat.fragmentShader.includes(seam))throw Error('园林天穹已变更');
  mat.uniforms.riderGlow={value:glow};
- clearLowBoughs(scene,mat.uniforms.riderGlow);
+ const shoulder={value:0};
+ clearLowBoughs(scene,mat.uniforms.riderGlow,shoulder);
  mat.fragmentShader='uniform vec4 riderGlow;\n'+mat.fragmentShader.replace(seam,`
    if(riderGlow.w>.5){
      float west=riderGlow.x, fire=riderGlow.y, east=riderGlow.z;
@@ -189,7 +195,7 @@ function makeGardenDusk(T,engine){
    }
    ink={mark,setting,embers,east,fog:scene.fog.color.getHex(),fill:fill.intensity}
  }
- return {set,clear,glare(x,z,power){lake.value.set(x,z,power,lake.value.w)},get status(){return ink}}
+ return {set,clear,arm(metres){shoulder.value=metres},glare(x,z,power){lake.value.set(x,z,power,lake.value.w)},get status(){return ink}}
 }
 
 // Layers of wind-driven haze over the actual strip of road revealed by a

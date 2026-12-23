@@ -983,6 +983,8 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
     liang:["梁守义","duty",39,429],luo:["罗平","attendant",51,327],cheng:["成安","player",22,259],
     liu:["柳四","boatman",48,1079,"aman"],
     cobbler:["周五","gardener",39,1711,"ge"],runner:["毛豆","boatman",22,1591,"aman"],
+    lu:["陆叔","gardener",51,983,"sun"],tong:["铜匠","boatman",57,1353,"aman"],
+    ning:["小宁","attendant",18,1781,"an"],
     guan:["关九","gardener",58,875],geng:["冯六","duty",43,185]
   };
   const leadCast={1:"wei",2:"an",3:"aman",4:"aman",5:"zhou",6:"zhou",7:"stone",9:"sun",11:"ge",

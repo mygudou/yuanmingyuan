@@ -342,7 +342,10 @@ function makeGardenTrail(nav,streets,path,plan){
    // real line of sight and room to brake before handing over the shoe.
    const meet=carrier&&route.shoe==='runner'&&!r.back?carrier:route;
    const stop=hypot(p.x-meet.x,p.z-meet.z);
-   if(stop<(r.back?3.1:2.6)&&nav.line(p.x,p.z,meet.x,meet.z,.22,p.y)&&
+   // A named tea stop marks the clear paving in front of its counter.
+   // Stopping the usual 2.6 m short can put the cup out of reach from
+   // one direction, even though the destination is on level ground.
+   if(stop<(r.back?3.1:route.tea?.84:2.6)&&nav.line(p.x,p.z,meet.x,meet.z,.22,p.y)&&
         streets.free((p.x+meet.x)*.5,(p.z+meet.z)*.5,.18)){
      if(r.back){run=null;story.reset()}
      else if(route.pier){finish=route;run=null;story.reset()}

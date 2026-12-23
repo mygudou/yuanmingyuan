@@ -1310,6 +1310,7 @@ body[data-rider-type] #storyUI #stPrompt{font-size:calc(clamp(13px,1.32vw,17px) 
  }
 }
 #storyUI.atHorse :is(#stSmoke,#stWalkKeys,#stReticle),#storyUI.atHorse #stTouch>:not(#stMount){display:none!important}
+#storyUI #stPlay #stPrompt.serving[aria-disabled=true]{top:max(15%,calc(45px + env(safe-area-inset-top)));min-height:29px;padding:5px 13px;pointer-events:none}
 #storyUI #stPlay #stPrompt.hauling[aria-disabled=true]{top:26%;padding:6px 14px;min-height:31px;pointer-events:none}
 @media(orientation:portrait){
  #storyUI.atKeeper.touch #stHand{left:auto;right:4%;top:27%;bottom:auto;transform:none}
@@ -1416,6 +1417,23 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
  #stOuting :is(header,footer) button{padding:7px 14px;font-size:14px}
 }`;
   css.textContent+=`
+#stPage .teaBook{--fir:#223f39;display:block;margin:.25em 0 1.1em;background:#f2dfb2;border:1px solid #aa8859;border-radius:4px;overflow:hidden}
+#stPage .teaBook button{touch-action:manipulation}
+#stPage button.teaView{white-space:normal;overflow-wrap:anywhere;width:100%;box-sizing:border-box;display:grid;grid-template-columns:min(32%,133px) minmax(0,1fr);align-items:center;gap:5px;padding:12px 12px 12px 9px;background:linear-gradient(135deg,#1d3733,#2c5046);text-align:left;border:0;color:#ffedc7;border-radius:0}
+#stPage button.teaView:is(:hover,:focus-visible){outline:2px solid #d1974b;outline-offset:-4px}
+#stPage .teaView>span:first-child{display:grid;justify-items:center;align-items:center;gap:3px}
+#stPage .teaView>span{min-width:0}
+#stPage .teaView>span:first-child span{display:block;width:100%}
+#stPage .teaView svg{display:block;width:100%;height:auto}
+#stPage .teaView em{font:500 13px/1.5 var(--f);color:#f7d39b;text-decoration:underline;text-underline-offset:.23em}
+#stPage .teaView :is(b,small,i){display:block;margin:0;text-align:left}
+#stPage .teaView small{font:500 12px/1.4 var(--ui);letter-spacing:.15em;color:#eed29e}
+#stPage .teaView b{font:600 20px/1.53 var(--f);letter-spacing:.04em;color:#ffebbb}
+#stPage .teaView i{font:14px/1.55 var(--f);color:#f9efd8}
+#stPage .teaWays{display:flex;align-items:stretch;gap:1px;flex-wrap:wrap;background-color:#af9169}
+#stPage .teaWays button{flex:auto;border:none;min-height:44px;text-align:center;background:#f0dbaf;color:var(--fir);padding:7px 4px;letter-spacing:.03em;font:600 14px var(--f)}
+#stPage .teaWays button:hover,#stPage .teaWays button:focus-visible{background:#e6c68b}
+@media(max-width:480px){#stPage .teaView b{font-size:18px}#stPage .teaView i{font-size:14px}#stPage button.teaView{padding:9px 10px 9px 6px;gap:8px}}
 #stPage .rambleTalk{display:flex;flex-direction:column;margin:5px 0 16px}
 #stPage .rambleTalk button{white-space:normal;overflow-wrap:anywhere;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;padding:.84em .4em;text-align:left;background:none;border:0;border-bottom:1px solid #a17c5047;border-radius:0;line-height:1.4;color:#244941;align-items:baseline}
 #stPage .rambleTalk button:is(:focus-visible,:hover){background:#af885124}
@@ -2054,8 +2072,40 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
   }
  // Only point to things that still exist in the current garden. The
  // straight-line distance is a hint. Opening a leaf plans a walk on foot.
- function drawRamble(hearsay){
+  function drawBowl(source,tea){
+    if(!tea?.bowl)return;
+    const tile=put(notes,'div','','teaBook');
+    const flip=put(tile,'button','','teaView');flip.type='button';
+    const figure=put(flip,'span',''),art=put(figure,'span',''),action=put(figure,'em','');
+    const desc=put(flip,'span','');
+    put(desc,'small',GardenTea.home(tea)?'柳荫下 · 送到了':'怀里 · 带着走');
+    const heading=put(desc,'b',''),body=put(desc,'i','');
+    let reverse=false;
+    const show=()=>{
+       const view=GardenTea.account(tea,reverse);
+       art.innerHTML=GardenTea.bowlPrint(tea,reverse);
+       action.textContent=reverse?'看碗沿':'翻看碗底';
+       heading.textContent=view.heading;body.textContent=view.line;
+       flip.setAttribute('aria-pressed',String(reverse))
+    };
+    flip.onclick=()=>{reverse=!reverse;show()};show();
+    if(!details.canChart||details.isle)return;
+    const nav=put(tile,'div','','teaWays');
+    const links=GardenTea.home(tea)?[[4,'去看小宁']]:[[1,'回柳荫茶担']];
+    if(tea.bowl===1)links.push([2,'去找铜匠']);
+    for(const [bit,title] of links){
+       const q=source.find(o=>o.tea===bit);
+       if(!q)continue;
+       const b=put(nav,'button',title);b.type='button';
+       b.onclick=()=>{
+         centerMap(q.px,q.py,Math.max(4.4,map.zoom));
+         previewPoint(q.px,q.py,q.name,true)
+       }
+    }
+  }
+  function drawRamble(hearsay){
     const source=actions.chartSites(),kit=details.book;
+    if(!hearsay)drawBowl(source,details.tea);
     const choices=[];
     const dist=o=>Math.hypot(details.x-o.px,details.z-o.py);
     const pick=(q,text)=>{if(q&&!choices.some(s=>s.q===q))choices.push({q,text,range:dist(q)})};
@@ -2306,6 +2356,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
          ['慢过巡兵','离开大宫门，低和标准难度可收枪慢走。'+(touch?'轻推半程摇杆':'松开 Shift')+'，见人拦路先停步。交火后先离开视线。'],
          ['舆图',touch?'暂停后点地图，选一处地方标记':'M 选地方，T 取消标记'],
          ['枣红',touch?'点唤马，靠近点上马':'X 唤马，靠近再按 X'],
+         ['沿途歇脚','找写着茶或粥的幌子。'+(touch?'点喝茶或喝粥':'停稳按 U')+'补足体力、裹伤布和备弹。问话、捎碗都随你。'],
          ['留步','平安时自动记住脚步和行囊，另选起点也能带走物件。']
        ]])
     }
@@ -2941,7 +2992,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     if(d.practice){
       dataText('Rings',d.practice.score);dataText('Targets',15-d.practice.total)
     }
-    const use = !d.hauling&&!d.helping&&!!(d.use || d.interaction);
+    const use = !d.hauling&&!d.helping&&!d.serving&&!!(d.use || d.interaction);
     const looking=d.ads>.63&&!d.melee&&!d.parry&&!d.reload&&!d.holstered&&root.classList.contains('touch');
     const readyShot=looking&&d.steadyTarget&&d.ammo>0;
     root.classList.toggle('sighting',looking);
@@ -2962,6 +3013,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
        else if(d.frontSight?.help&&prompt.startsWith('手腕稳住'))prompt=''
     }
     el('Prompt').classList.toggle('hauling',!!(d.hauling||d.helping));
+    el('Prompt').classList.toggle('serving',!!d.serving);
     root.classList.toggle('atKeeper',!!d.atKeeper);
     if (prompt!==lastPrompt || use!==lastUse) renderPrompt(prompt,use);
     el('Prompt').classList.toggle('binding',!!d.binding&&interactionId===null);

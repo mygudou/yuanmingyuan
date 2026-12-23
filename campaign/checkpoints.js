@@ -8,7 +8,10 @@ function gardenRecord(difficulty=1){
 // had been visited *before* the picture was rescued.
 const gardenRolls='ABCDEFGHJKLMN';
 const gardenSources=[31,50,105,129,153,158,203,244,61,113,154,156,244];
-function validGardenRecord(r){
+function validGardenRecord(r){return gardenInventory(r,0)}
+// Campaign imports always take the zero allowance above. Only the
+// separate ramble ledger can account for cartridges issued at a tea stop.
+function gardenInventory(r,extraRounds){
   if(!r||typeof r!=='object'||Array.isArray(r))return false;
   // Early version-5 files had no page for travellers. Keep every other
   // field (including wounds and an empty gun) when opening those saves.
@@ -57,7 +60,7 @@ function validGardenRecord(r){
        ![0,1,2,4].includes(a.first)||!Number.isSafeInteger(a.held)||a.held<1||a.held>7||
        a.first&&!(a.first&a.held)||![0,2,4,6].includes(a.used)||(a.held&a.used)!==a.used)return false;
   }
-  const issued=60+r.refill+r.salvaged+(hasParcel&&(r.parcel.held&1)?6:0);
+  const issued=60+extraRounds+r.refill+r.salvaged+(hasParcel&&(r.parcel.held&1)?6:0);
   const limits={silver:3,loadLong:1,loadShort:1,reserve:issued,cloth:10,shots:issued,hits:r.shots,clean:r.hits};
   if(!Number.isSafeInteger(r.reinforced)||r.reinforced< -1||r.reinforced>23||!Number.isFinite(r.noise)||r.noise<0||r.noise>100)return false;
   if(!Number.isFinite(r.hp)||r.hp<=0||r.hp>100||typeof r.improved!=='boolean')return false;

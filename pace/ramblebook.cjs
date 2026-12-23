@@ -2,7 +2,7 @@
 // The ride lives alongside a campaign. A malformed excursion, a full disk
 // or another tab taking the next step must not abandon either record.
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const text=['raiders','memory','shoe','album','checkpoints','ramble'].map(k=>fs.readFileSync(__dirname+'/../campaign/'+k+'.js','utf8')).join('\n');
+const text=['raiders','memory','shoe','album','checkpoints','tea','ramble'].map(k=>fs.readFileSync(__dirname+'/../campaign/'+k+'.js','utf8')).join('\n');
 const {events}=require('./route.cjs').journey();
 const campaign='story',key='story.ramble',drive=new Map([[campaign,'留在原地']]);
 let denied=false,full=false;
