@@ -2,6 +2,26 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 让一步
+
+```sh
+node pace/column.cjs
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs reliefcheck
+node pace/offline.cjs lanescheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs lanescheck
+node pace/offline.cjs paintcheck
+node pace/offline.cjs comradecheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs comradecheck
+node pace/offline.cjs firelanecheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs firelanecheck
+node pace/offline.cjs courtcheck
+EXPOSED=1 node pace/offline.cjs courtcheck
+node pace/offline.cjs gatecheck
+TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs gatecheck
+```
+
+模拟单人绕障、会车、相交、跟队、双排过门、排头装填与坡道往返。逐步核对脚下距离、最大转角、真实行进方位与身体方向的差值、同伴间距，以及收步后保留下来的最后一步。位置检查走实际游戏里的巡逻代码。窄屏下移开镜头，队伍仍应等领队挥完手，错开撤离。战役入口另测停下读手势、继续冲、等候过期和举枪打断。标记敌兵手中的画卷，走到他松手后画卷落地的地方。检查过门、停步距离和收画，尤其是西坡亭下。再分别瞄准宫门左右两名守兵，向每个人的两侧各打偏九十一厘米。偏向木障时应打在木头上，穿过空当才应看见他低头，另验正中和远离。门前屏息时原地留枪，让守兵走出准星。用鼠标或滑屏重新跟到他胸前，确认视点没有凭空升高，扳机的一发落在他身上。再分别提前停步和走进缺口，向同一人开火。核对两处位置放烟与不放烟的四种援手结果，以及近手、抛布、给布、反悔和拾回。门前四十二次交火统计中弹次数和慢瞄容错，另从新的一局开始，在六处放下武器站住，记录守兵开火与真实受伤的次数。六处都须遇到至少两枪，至少四处在二十四秒内被打中两次。
+
 ## 先别动
 
 ```sh
