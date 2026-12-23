@@ -130,7 +130,14 @@ function makeGardenPost(task){
    e.exchange=g.show;
    e.glance=g.show*max(-.97,min(.97,atan2(Math.sin(angle),cos(angle))))+(g.no ? .36*Math.sin(g.no*14):0);
    let opportunity=focused&&work.swing>.75,masked=hidden;
-   if(task.id===60){
+   if(task.id===31&&(g.unrolled||work?.sheet?.falling||work?.sheet?.landed)){
+     // The yellow tassel can still be taken after the painting has
+     // fallen. A crouched player can slip past as he checks the post.
+     g.unrolled=true;
+     const looking=work?.sheet?.checking>.34;
+     g.hunting=!!looking;
+     opportunity=looking||away||e.searchTime>clock&&e.dist>2.25||!e.clear||e.dist>5.8;
+   }else if(task.id===60){
      // A moving patrol can expose its white crossbelts long before reaching
      // the end of the walk. He can still hear the paper at arm's length.
      opportunity=cos(angle)<-.61&&e.dist>2.15&&calm;
@@ -152,7 +159,7 @@ function makeGardenPost(task){
      g.canCall=s.canCall
    }
    g.open=!!((masked||opportunity)&&!armed&&!e.alarm&&!g.scare);
-   g.opening=masked?(task.id===134?'巡兵走远了':'他看不见这边'):site.open;
+   g.opening=masked?(task.id===134?'巡兵走远了':'他看不见这边'):g.unrolled?(g.hunting?'他正低头找画':'他顾不上这边'):site.open;
    g.still=calm&&(g.show>.02||g.wrap>0);
    // Make the bargain visible before the man steps aside. Moving away
    // or lowering the hands never repeats a payment or cancels his answer.
@@ -197,6 +204,7 @@ function makeGardenPost(task){
    if(g.reach&&g.open)return g.opening+'　·　'+(mobile?'点「行动」':'E ')+site.take;
    const approach=g.reach?'':duck?'再靠近些　·　':mobile?'蹲着靠近　·　':'C 蹲着靠近　·　';
    if(task.id===134)return approach+(g.canCall&&g.reach?(mobile?'点「马嘶」掩住问话声':'N 马嘶　·　趁响声问话'):'等水面传来马嘶，老兵会招手');
+   if(g.unrolled)return approach+(mobile?'引开他或放烟，趁机取黄绦':'J 引开他或 G 放烟，趁机取黄绦');
    if(g.reach&&g.misses>1&&!smokeWait)return site.watch+(mobile?'　·　或放烟':'　·　或 G 放烟');
    const ask=g.parley?(mobile?'　·　长按「示意」':'　·　按住 H 示意'):'';
    return approach+site.watch+ask

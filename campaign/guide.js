@@ -269,5 +269,21 @@ function makeGardenGuide(nav,streets,path,openRoad=false) {
    if(step===i&&via.length)return via[1]||path[i];
    return i<limit?path[i+1]:null
  }
- return {reset,update,info,points,readGround,beyond,get waiting(){return !!search||failed},target(i){return step===i&&via.length?via[0]:path[i]}}
+ // The atlas has a one metre survey. When that grid misses a narrow
+ // sill, walk a small, finer search through real scenery from the same
+ // feet. Never discard an unfinished search as a line through the wall.
+ function* threshold(p,to){
+   const here=[p.x,p.z];
+   for(const fine of [false,true]){
+     const job=planner(here,to,to,p.y,fine);
+     for(let i=0;i<170;i++){
+       const route=job.next();
+       if(route===false)break;
+       if(route)return [here,...route,to];
+       yield
+     }
+   }
+   return null
+ }
+ return {reset,update,info,points,readGround,beyond,threshold,get waiting(){return !!search||failed},target(i){return step===i&&via.length?via[0]:path[i]}}
 }

@@ -20,9 +20,9 @@ const GardenPlunder=Object.freeze({
  // other and their feet stay planted. No actors are added to the wave.
  job(id,pair){
    if(pair&&[61,113,154,156,244].includes(id))return 'tug';
-   if([31,50,105,129,154,158,203,244].includes(id))return 'scroll';
+   if([31,50,105,129,153,158,203,244].includes(id))return 'scroll';
    if([43,49,78,131,146,155,181,209,238].includes(id))return 'stare';
-   return [12,27,30,69,153,159,166,171].includes(id)?'bell':'case'
+   return [12,27,30,69,159,166,171].includes(id)?'bell':'case'
  },
  words:{
    bell:['把绳子割了。','钟舌也拿走。','轻点，震得手麻。'],
@@ -516,8 +516,43 @@ function makeRaiderProps(T,layer,nav){
     const w=work;
     if(!w?.jobs)return;
     w.posed=0;
-    const acting=w.jobs.every(at=>at.actor.keepWorking||GardenPlunder.allowed(at.actor,clock,at));
+    const acting=!w.fall&&w.jobs.every(at=>at.actor.keepWorking||GardenPlunder.allowed(at.actor,clock,at));
     w.pending=w.q.advance(dt,acting);
+    if(!acting&&w.sheet&&!w.fall&&!w.root.visible&&dt>0&&
+       w.actors.some(a=>a.street||!a.hp||a.alarm||a.stun||a.searchTime>clock||a.alertUntil>clock)){
+       // He may be guarding a barricade or already engaged when the
+       // courtyard opens. The parcel then starts where he left it. It
+       // cannot require a hand pose the player may never see.
+       if(w.kind==='tug'){
+         for(const [i,a] of w.actors.entries()){
+           const [x,z]=a.home;
+           for(const [j,s] of [-.19,.19].entries()){
+             w.contacts[i][j].set(x+s*cos(a.caseDir),nav.floor(x,z)+.16,z-s*sin(a.caseDir))
+           }
+         }
+         silk(w)
+       }else{
+         const [x,z]=w.e.home;
+         w.root.scale.setScalar(1);w.root.position.set(x,nav.floor(x,z)+.51,z);
+         w.root.rotation.set(0,w.e.caseDir,0)
+       }
+       w.root.visible=true;
+       w.fall=makeGardenFall(T,w.root,w.e,nav,w.streets,w.sheet);
+       w.fall.step(3);w.x=w.fall.x;w.y=w.fall.y;w.z=w.fall.z
+    }
+    if(!acting&&w.sheet&&w.root.visible){
+      if(!dt)return;
+      if(!w.fall){
+        // A hidden actor crossing the visibility cut-off has not been
+        // disturbed. Never put that actor's load on the ground from afar.
+        if(w.actors.every(a=>a.hp>0&&a.dist>145))return;
+        w.fall=makeGardenFall(T,w.root,w.e,nav,w.streets,w.sheet);
+        w.x=w.fall.x;w.y=w.fall.y;w.z=w.fall.z
+      }
+      if(w.fall.step(dt))return w.fall;
+      return
+    }
+    if(w.fall)return;
     if(!acting){
       if(w.root.visible&&w.drop<1){
         const f=w.drop=min(1,w.drop+dt*2.48);
@@ -541,7 +576,7 @@ function makeRaiderProps(T,layer,nav){
       actor.cover=w.kind==='tug'?.24+.19*w.q.state.angle*(i?-1:1):.55*w.q.state.bend
     }
   }
-  function install(task,foes,path,streets,p){
+  function install(task,foes,path,streets,p,pack){
     if(task.obj==='royal'||!Number.isFinite(task.approach))return;
     const e=foes.find(e=>e.role==='looting'&&!e.street&&!e.forward&&e.unit?.root)||
       foes.find(e=>e.role==='looting'&&!e.forward&&e.unit?.root);
@@ -553,6 +588,19 @@ function makeRaiderProps(T,layer,nav){
       return d>2.2&&d<8.5&&Math.abs(nav.floor(x,z,h)-h)<.28&&nav.line(a,b,x,z,.14,h)
     });
     const kind=GardenPlunder.job(task.id,other),ring=kind==='bell';
+    const sheet=GardenAlbum.sheet(task.id,kind);
+    if(sheet){
+      // Retrying the checkpoint keeps the recovered picture. This
+      // group can still patrol, but nobody clutches an empty space.
+      if(GardenAlbum.owned(pack,sheet)){
+        e.role='patrol';if(kind==='tug')other.role='patrol';
+        if(task.id===31&&task.watch)task.watch.unrolled=true;
+        return
+      }
+      bundle(kind,e,kind==='tug'?other:null,p);
+      work.sheet=sheet;work.streets=streets;
+      return
+    }
     if(kind==='tug')return bundle(kind,e,other,p);
     if(kind==='scroll'||kind==='stare')return bundle(kind,e,null,p);
     if(e.street)return bundle('stare',e,null,p);
@@ -630,6 +678,9 @@ function makeRaiderProps(T,layer,nav){
   }
   function speak(cam,id){
     const w=work;
+    if(w?.missing&&!w.regret&&w.e.hp&&w.e.clear&&w.e.dist<15&&w.e.unit.root.visible&&w.e.role==='looting'){
+      w.regret=true;return {actor:w.e,line:w.kind==='tug'?'联军士兵|刚才那匹绸子呢？':'联军士兵|画呢？明明放在这里的。'}
+    }
     if(!w||!w.q.state.working||!w.q.state.touch||w.e.dist>17.5||!w.e.clear||!w.e.unit.root.visible||
        w.jobs&&w.posed!==w.jobs.length||w.told&&(w.kind!=='tug'||w.reply))return;
     if(nav.cameraReach(cam.position,tip)+.2<cam.position.distanceTo(tip))return;
@@ -638,10 +689,59 @@ function makeRaiderProps(T,layer,nav){
     if(reply)w.reply=true;else w.told=true;
     return {actor:reply?w.actors[1]:w.e,quote:[w.kind,n],line:(reply?'另一个兵|':'联军士兵|')+lines[n]}
   }
+  function retrieve(p,radius){
+    return !work?.taken&&work?.fall?.near(p,radius)?work.sheet:null
+  }
+  function releaseTo(p,radius){
+    const item=retrieve(p,radius);
+    if(!item)return;
+    work.taken=true;work.root.visible=false;
+    return item
+  }
+  function site(){
+    const w=work;
+    if(!w?.sheet||w.taken)return [];
+    const {title,kind,code}=w.sheet,silk=kind==='tug';
+    const name=(silk?'红绸':'画卷 · '+title);
+    const [px,py]=w.fall?[w.x,w.z]:silk?[w.x,w.z]:w.e.home;
+    return [{px,py,name,art:code,garden:'近旁',kind:w.fall?'落在地上':'有人拿着',
+      aliases:silk?['红绸','绸缎','包扎','拾绸']:['画轴','画卷','院画','收画',title]}]
+  }
+  // An interrupted looter follows the existing search while it lasts.
+  // Once it's quiet he checks his post, looking down before looking
+  // around. His partner covers the way back. Neither knows who took it.
+  function checkPost(e,dt,clock,step){
+    const w=work;
+    if(!w?.fall||!w.actors.includes(e))return false;
+    if(e.alarm||e.alertUntil>clock||e.warning||e.reload||e.stun||e.signal)return false;
+    e.checkedForLoad=(e.checkedForLoad||0)+dt;
+    const distance=Math.hypot(e.x-e.home[0],e.z-e.home[1]);
+    if(distance>.32&&e.checkedForLoad<8&&e.blocked<.9){
+      step(e,...e.home,1.85,dt);return true
+    }
+    const partner=e!==w.e;
+    const phase=e.lookedForLoad=(e.lookedForLoad||0)+dt;
+    if(phase>(partner?1.82:3.68)){
+      e.role='patrol';e.scan=clock+.88;e.direction=0;e.atLoot=false;
+      e.bendForLoad=0;return false
+    }
+    GardenPatrol.stop(e);
+    const at=atanLoad(e,w),turn=partner?e.watch+.52*sin(phase*2):
+       phase<1.6?at:at+1.25*sin((phase-1.6)*3.15);
+    GardenPatrol.face(e,turn,dt,3.55);
+    const bend=partner?0:smooth(phase/.65)*(1-smooth((phase-1.15)/.76));
+    e.cover=.17+.63*bend;
+    e.bendForLoad=bend;
+    if(!partner&&phase>1.06&&w.taken&&!w.missing&&distance<1.4)w.missing=true;
+    return true
+  }
+  const atanLoad=(e,w)=>Math.atan2(w.x-e.x,w.z-e.z);
   function workState(){
     if(!work)return null;
     const {kind,x,z,e,seen,near,maxGap,q}=work,{hits,breaks,working,touch,angle,swing}=q.state;
-    return {kind,x,z,idx:e.idx,partner:work.actors?.[1]?.idx,told:!!work.told,reply:!!work.reply,seen,near,hits,breaks,working,touch,angle,swing,maxGap}
+    const sheet=work.sheet&&{code:work.sheet.code,y:work.y,claimed:!!work.taken,landed:!!work.fall?.settled,
+      falling:!!work.fall&&!work.fall.settled,checking:e.bendForLoad||0,missing:!!work.missing};
+    return {kind,x,z,sheet,idx:e.idx,partner:work.actors?.[1]?.idx,told:!!work.told,reply:!!work.reply,seen,near,hits,breaks,working,touch,angle,swing,maxGap}
   }
   const pool=[],keep=new T.Matrix4(),head=V(),aim=new T.Quaternion();
   let used=0;
@@ -788,5 +888,5 @@ function makeRaiderProps(T,layer,nav){
       }
     }
   }
-  return {spawn,tick,reset,install,begin,compose,check,speak,workState,dress};
+  return {spawn,tick,reset,install,begin,compose,check,speak,workState,dress,site,retrieve,releaseTo,checkPost};
 }

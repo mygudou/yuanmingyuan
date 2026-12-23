@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 module.exports=function audit({nav,plan}){
- const code=['survey','cartography'].map(key=>fs.readFileSync(path.resolve(__dirname,'../campaign/'+key+'.js'),'utf8')).join('\n');
+ const code=['guide','survey','cartography'].map(key=>fs.readFileSync(path.resolve(__dirname,'../campaign/'+key+'.js'),'utf8')).join('\n');
  const make=new Function(code+'\nreturn makeGardenCartography')();
  const atlas=make(nav,{free:()=>true},plan);
  const solve=(...args)=>{

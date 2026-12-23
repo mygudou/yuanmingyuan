@@ -4,6 +4,10 @@ function gardenRecord(difficulty=1){
   return {smokeWait:0,roadBook:'-'.repeat(11),recall:0,moments:'-'.repeat(24),tooth:0,royal:{fear:.27,strength:.91,trust:.21,hand:0,slips:0,mounts:0,answers:'-'.repeat(18),firstPerson:-1,rested:-1,guarded:-1},
     hp:100,loadLong:1,loadShort:1,reserve:0,refill:0,salvaged:0,cloth:[5,3,2][difficulty],supplied:-1,improved:false,shots:0,hits:0,clean:0,reinforced:-1,noise:0,fallen:[],witness:[],silver:3,horse:{trust:.19,panic:0,tired:0,injury:0,wood:false,memories:0}};
 }
+// Loot comes from one scene. A lower case code means the landmark
+// had been visited *before* the picture was rescued.
+const gardenRolls='ABCDEFGHJKLMN';
+const gardenSources=[31,50,105,129,153,158,203,244,61,113,154,156,244];
 function validGardenRecord(r){
   if(!r||typeof r!=='object'||Array.isArray(r))return false;
   // Early version-5 files had no page for travellers. Keep every other
@@ -77,13 +81,24 @@ function validGardenRecord(r){
   }
   // The watch is a memory. Like margin notes it cannot change
   // checkpoint health or rounds. No dialogue is read from the record.
+  const album=Object.hasOwn(r,'album');
+  if(album){
+    const a=r.album;
+    if(typeof a!=='string'||a.length>12||!/^[A-Ha-hJ-N]+$/.test(a))return false;
+    const same=new Set();
+    for(const code of a){
+      const n=gardenRolls.indexOf(code.toUpperCase()),where=gardenSources[n];
+      if(same.has(where)||code!==gardenRolls[n]&&!r.ink?.includes('GBJHKEMP'[n]))return false;
+      same.add(where)
+    }
+  }
   const answered=Object.hasOwn(r,'watchman');
   if(answered&&(!['road','hands'].includes(r.watchman)||!r.disarmed?.some(n=>n<=4)))return false;
   const show=Object.hasOwn(r,'theatre');
   if(show&&(typeof r.theatre!=='string'||!/^(ride|(skiff|fly)(\/ride)?)(\/silk)?$/.test(r.theatre)))return false;
   const dial=Object.hasOwn(r,'dial');
   if(dial&&(typeof r.dial!=='string'||!/^(luo|cheng)(\/(word|hand|shot)(\/kept)?)?$/.test(r.dial)))return false;
-  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(show)+Number(answered)+Number(hasParcel);
+  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(show)+Number(answered)+Number(hasParcel)+Number(album);
 }
 // The same offline file may be open in two windows. Compare against
 // the exact bytes this page last read or wrote before replacing a slot.
@@ -180,6 +195,7 @@ function makeCampaignTransfer({events,chapters,read,accept}){
     }
     if(file.version===5&&isRecord(file.slot?.pack)){
       const old=file.slot.pack;
+      if(Object.hasOwn(old,'album'))fail('旧版没有画卷。');
       if(Object.hasOwn(old,'refill')||Object.hasOwn(old,'salvaged')||Object.hasOwn(old,'disarmed'))fail('旧版弹药记录有误。');
       file={...file,version,slot:{...file.slot,pack:{...old,refill:0,salvaged:0}}}
     }
@@ -190,6 +206,15 @@ function makeCampaignTransfer({events,chapters,read,accept}){
     if(!integer(s.index,0,events.length-1))fail('存档的任务编号无效。');
     const e=events[s.index],arc=e.arc,c=chapters[arc];
     if(!validGardenRecord(s.pack)||s.pack.supplied>arc)fail('随身物品或伤势记录无效。');
+    if(s.pack.album){
+      let last=-1;
+      for(const code of s.pack.album){
+        const id=gardenSources[gardenRolls.indexOf(code.toUpperCase())];
+        const i=events.findIndex(t=>t.id===id);
+        if(i<=last||i>s.index||i===s.index&&s.leg)fail('画卷记下的先后与途中经历不符。');
+        last=i
+      }
+    }
     if(s.pack.watchman&&s.index<5)fail('值更人还在宫门外。');
     if(s.pack.disarmed?.some(n=>(n>>8)>s.index))fail('缴械记录早于相遇。');
     if(s.pack.firstRide&&s.index<=events.findIndex(t=>t.id===4))fail('解缰的记载早于桥头。');

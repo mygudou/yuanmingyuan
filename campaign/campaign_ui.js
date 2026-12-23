@@ -66,6 +66,27 @@ function makeStoryUI(actions, config = {}) {
       </div>
     </section>
     <section id="stAtlas" hidden role="dialog" aria-modal="true" aria-labelledby="stAtlasTitle" data-story-control>
+      <section id="stGallery" hidden role="dialog" aria-labelledby="stRollName" aria-modal="true">
+        <header>
+          <div><span id="stRollSource"></span><h2 id="stRollName"></h2></div>
+          <div class="rollTools">
+            <button type="button" id="stRollFit">细看</button>
+            <button type="button" id="stRollClose">合卷</button>
+          </div>
+        </header>
+        <div id="stRollWindow" tabindex="0" aria-label="拖动画面或用左右方向键看画">
+          <div id="stRollFilm"><canvas id="stHandPaint" role="img"></canvas></div>
+        </div>
+        <div id="stRollTrack"><i id="stRollThumb"></i></div>
+        <div class="rollBottom">
+          <div><small id="stRollWhere"></small><p id="stRollWords"></p></div>
+          <div class="rollTools">
+            <button type="button" id="stRollPrev" aria-label="上一卷">上一卷</button>
+            <button type="button" id="stRollNext" aria-label="下一卷">下一卷</button>
+            <button type="button" id="stRollPin">找画中景</button>
+          </div>
+        </div>
+      </section>
       <div id="stMapPane">
         <div id="stMapHead"><span>三园舆图</span><span id="stMapHint">拖动平移 · 点选地点</span></div>
         <div id="stMapBox"><canvas id="stChart" aria-label="战役路线、行迹和方位"></canvas>
@@ -894,6 +915,51 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stPage .paper-head span{font-size:13px;color:#645344}
 #stPage .paper-head button{margin-left:auto;background:transparent;border:1px solid #27614e85;border-radius:3px;color:#1d4e3f;font:15px/1.4 var(--f);padding:5px 9px}
 #stPage .paper-head button:hover,#stPage .paper-head button:focus-visible{color:#fff0c4;background:#18493b}
+#stGallery:not([hidden]){position:absolute;inset:0;z-index:42;background:radial-gradient(ellipse at 54% 30%,#384337,#192820 60%,#091912);display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;gap:clamp(7px,1.9vh,26px);padding:clamp(16px,4vh,45px) clamp(16px,4vw,85px);color:#f8e7be;pointer-events:auto;user-select:none}
+#stGallery header,#stGallery .rollBottom,#stGallery .rollTools,#stShelf{display:flex;align-items:center;justify-content:space-between;gap:clamp(7px,1vw,20px)}
+#stGallery .rollTools{justify-content:flex-end;flex:none}
+#stGallery header span,#stGallery small,#stShelf small{font:clamp(12px,1.1vw,16px)/1.5 var(--ui);letter-spacing:.095em}
+#stGallery header span,#stGallery small{color:#d5bd8f}
+#stGallery h2{font:clamp(22px,3.15vw,50px)/1.3 var(--f);letter-spacing:.11em;margin:.12em 0 0}
+#stGallery p{font:clamp(17px,1.6vw,25px)/1.58 var(--kai);text-wrap:pretty;max-width:40em;margin:.2em 0 0}
+#stGallery button,#stShelf button{border:1px solid #dfcb9b6b;background:#14261a66;border-radius:3px;color:#f8e3ba;font:clamp(15px,1.3vw,20px)/1.2 var(--f);letter-spacing:.05em;min-height:42px;padding:.65em 1em;white-space:nowrap}
+#stGallery #stRollPin,#stShelf button{background:#823322;border-color:#e4a36a9e;box-shadow:inset 0 0 0 2px #e8b67d29}
+#stGallery button:is(:hover,:focus-visible),#stGallery #stRollPin:is(:hover,:focus-visible),#stShelf button:is(:hover,:focus-visible){background:#eedcb6;color:#3f281a}
+#stRollWindow{min-height:0;min-width:0;overflow:hidden;position:relative;touch-action:none;cursor:grab;outline-offset:5px}
+#stRollWindow:active{cursor:grabbing}
+#stRollFilm{position:absolute;top:50%;left:0;background:#d7ba7e;isolation:isolate;box-shadow:0 5px 21px #0008;aspect-ratio:3/1}
+#stHandPaint{display:block;position:relative;inset:auto;width:100%;height:100%;pointer-events:none;touch-action:none}
+#stRollFilm:before,#stRollFilm:after{content:'';position:absolute;top:-2%;bottom:-2%;width:clamp(6px,.72vw,20px);border-radius:2px;background:linear-gradient(to right,#3c2117,#ab7647 38%,#68391d 75%,#361909);box-shadow:2px 0 4px #23090060;z-index:1}
+#stRollFilm:before{left:0}
+#stRollFilm:after{right:0}
+#stRollTrack{width:100%;height:2px;background:#eee4b226;position:relative}
+#stRollThumb{position:absolute;display:block;left:0;top:-1px;height:4px;background:#ccb783ad;border-radius:2px}
+#stShelf{margin:10px 0 0;padding:.75em .85em;border:1px solid #9973436b;background:linear-gradient(110deg,#af9b6136,#dbc78f1f);box-shadow:inset 0 0 0 2px #ffffd533}
+#stShelf small{color:#7b4633;display:block;font-size:12px}
+#stShelf strong{font:clamp(17px,1.38vw,25px)/1.4 var(--f);display:block;letter-spacing:.07em}
+#stShelf button{padding:.53em .88em}
+@media(max-width:740px){
+ #stGallery:not([hidden]){padding-inline:15px}
+ #stGallery .rollBottom{display:grid;grid-template-columns:auto;gap:12px}
+ #stGallery p{font-size:17px}
+ #stGallery .rollTools{gap:6px;flex-wrap:wrap}
+ #stGallery button{min-height:38px;padding:.55em .64em}
+ #stGallery header span{font-size:11px;letter-spacing:.02em}
+}
+@media(max-height:540px){
+ #stGallery:not([hidden]){gap:6px;padding:8px 16px}
+ #stGallery header>div:first-child{display:flex;flex-direction:row-reverse;gap:10px;align-items:center}
+ #stGallery h2{font-size:20px;margin:0}
+ #stGallery button{font-size:14px;min-height:34px;padding:.48em .7em}
+ #stGallery p{font-size:15px;line-height:1.4}
+ #stGallery .rollBottom{display:flex;max-height:31vh;overflow:auto}
+ #stGallery .rollBottom .rollTools{max-width:180px;flex-wrap:wrap}
+ #stGallery small{font-size:12px}
+}
+@media(max-height:400px) and (max-width:720px){
+ #stGallery small{display:none}
+ #stGallery .rollBottom .rollTools{max-width:155px}
+}
 #stPage .history-title{padding-top:15px;margin-top:18px;border-top:1px solid #283d2c33}
 #stPage .source{border:0;margin-top:0;padding:0;font-size:15px}
 @media(max-width:940px),(max-height:560px){
@@ -1419,7 +1485,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     root.hidden = mode === 'idle';
     scene.hidden = mode === 'play' || mode === 'pause';
     el('Play').hidden = mode !== 'play';
-    atlas.hidden = true;
+    gallery.hide(false);atlas.hidden = true;
     if (mode === 'idle') return;
     if (mode === 'play') {
       if (root.contains(document.activeElement)) document.activeElement.blur();
@@ -1618,12 +1684,14 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     displayPage();
     chart.tabIndex=details.canChart?0:-1;
     chart.setAttribute('aria-label',details.canChart?'三园舆图。方向键移动落点，回车预览去处':'战役路线、行迹和方位');
-    dataText('MapHint',details.canChart?'拖动平移 · 点图选去处':'拖动平移 · 点选地点');
+    dataText('MapHint',details.seatMark?(details.canChart?'上下马中 · 从落脚处指路':'先回到战役 · 站稳后可标路'):
+      details.canChart?'拖动平移 · 点图选去处':'拖动平移 · 点选地点');
     updateMarkTray();
     if (pause || mode==='lost' || mode==='brief') locateTask(5.6);
     else fitMap();
   }
   function closeAtlas() {
+    if(gallery.hide())return true;
     if (mode==='pause' || atlas.hidden) return false;
     atlas.hidden = true;
     scene.hidden = false;
@@ -1657,10 +1725,14 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       const row=put(rows,'span','');put(row,'i',title);put(row,'strong',line)
     }
   }
+  const gallery=makeGardenGallery(el,put,({px,py,name})=>{
+    centerMap(px,py,Math.max(4.3,map.zoom));previewPoint(px,py,name,true)
+  });
   let journal='memo';
   function drawBook(){
     const kit=details.book;
     put(notes,'h3','顺子手记');
+    gallery.shelf(notes,kit,details.canChart);
     const row=put(notes,'div','','leaves');
     for(const [id,label] of [['met','擦肩的人'],['dead','亡者录'],['lost','失物录'],['memo','顺子记得的事']]){
       const leaf=put(row,'button',label);

@@ -123,6 +123,10 @@ function makeGardenCartography(nav,streets,plan,survey=GardenSurvey){
      for(let d=0;d<8;d++)if(mask&(1<<d)){
        const j=i+step[d],before=cost[j],next=g+(d&1?14:10);
        if((before>>>24)===epoch&&((before&8)||((before>>>4)&0xfffff)<=next))continue;
+       // A cart being used as cover does not appear on the old survey.
+       // Do not give the local guide an intermediate goal inside it.
+       const x=j%w,z=floor(j/w);
+       if(!free(x,z)||!free((x+i%w)*.5,(z+floor(i/w))*.5))continue;
        push(j,next,d)
      }
    }
@@ -169,14 +173,42 @@ function makeGardenCartography(nav,streets,plan,survey=GardenSurvey){
  function* planPath(p,x,z){
    if(!Number.isFinite(x)||!Number.isFinite(z)||x<0||z<0||x>=w||z>=h)return null;
    ready();
-   const origin=entry(p);
+   let origin=entry(p);
    if(origin<0)return null;
    const part=component(origin);
-   const goal=nearest(x,z,390,(i,a,b)=>(field[i]&part)&&free(a,b));
+   let goal=nearest(x,z,390,(i,a,b)=>(field[i]&part)&&free(a,b));
    if(goal<0)return null;
-   const steps=yield* search(origin,goal);
-   if(!steps)return null;
-   const path=yield* simplify(p,steps);
+   let path,approach;
+   const [gx,gz]=point(goal),gap=hypot(x-gx,z-gz);
+   if(gap>2.65){
+     const next=nearest(x,z,Math.min(390,Math.ceil(gap)),(i,a,b)=>links(i)&&free(a,b));
+     if(next>=0){
+       const to=point(next);
+       if(hypot(x-to[0],z-to[1])+.9<gap){
+         const local=makeGardenGuide(nav,streets,[],true);
+         if(hypot(to[0]-p.x,to[1]-p.z)<48){
+           path=yield* local.threshold(p,to);
+           if(path)goal=next
+         }
+         // A service courtyard can be isolated only on paper. Join
+         // it to the main survey through its door before a long walk.
+         if(!path&&part===32&&(field[next]&16)){
+           const door=nearest(p.x,p.z,21,(i,a,b)=>(field[i]&16)&&links(i)&&free(a,b));
+           if(door>=0){
+             approach=yield* local.threshold(p,point(door));
+             if(approach){origin=door;goal=next}
+           }
+         }
+       }
+     }
+   }
+   if(!path){
+     const steps=yield* search(origin,goal);
+     if(!steps)return null;
+     const [a,b]=steps[0];
+     path=yield* simplify(approach?{x:a,z:b,y:nav.floor(a,b)}:p,steps);
+     if(approach)path=approach.slice(0,-1).concat(path)
+   }
    const [u,v]=point(goal);
    let distance=0;
    for(let i=1;i<path.length;i++)distance+=hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]);
@@ -265,7 +297,8 @@ function makeGardenTrail(nav,streets,path,plan){
    if(air)return i;
    const r=run,{local,last,route}=r;
    const stop=hypot(p.x-route.x,p.z-route.z);
-   if(stop<(r.back?3.1:2.6)&&nav.line(p.x,p.z,route.x,route.z,.22,p.y)){
+   if(stop<(r.back?3.1:2.6)&&nav.line(p.x,p.z,route.x,route.z,.22,p.y)&&
+        streets.free((p.x+route.x)*.5,(p.z+route.z)*.5,.18)){
      if(r.back){run=null;story.reset()}
      else{finish=route;cancel(p,i)}
      return i
