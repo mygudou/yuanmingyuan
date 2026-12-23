@@ -1,0 +1,297 @@
+// 散骑。This ride shares the garden, the player's settings and the laws
+// of movement with the story. It has no chapter counter or exit trigger.
+const GardenRamble=(()=>{
+ const gates=[
+   {key:'bridge',name:'东石桥',land:'御河',kind:'骑马',x:716,z:1163,yaw:Math.PI/2,ride:true,
+    line:'河堤长，枣红认得路。',aside:'难得这条河堤没人。枣红，咱俩跑一阵？'},
+   {key:'lake',name:'南岸灯渡',land:'福海',kind:'行船',x:1443,z:831,yaw:0,ride:false,
+    line:'有一盏灯没亮。',aside:'船还搁在岸边。顺着灯，能划到岛上。'},
+   {key:'gate',name:'大宫门',land:'前院',kind:'交火',x:669,z:1238,yaw:0,ride:false,
+    line:'门里有一股火药味。',aside:'我的枪在手里。走哪扇门，我自己挑。'}
+ ];
+ const {hypot,abs}=Math;
+ // A post owns its place, including after the rider leaves the district.
+ // Do not refill an empty post when a player leaves and doubles back.
+ const spots=[0,31,43,50,61,105,113,129,153,154,156,158,203,244];
+ const between=(n,a,b)=>Number.isFinite(n)&&n>=a&&n<=b;
+ const station=key=>gates.find(q=>q.key===key);
+ function valid(s){
+   if(!s||s.v!==1||!station(s.start)||!between(s.elapsed,0,1e9)||!between(s.x,-30,3600)||
+      !between(s.z,-30,2600)||!between(s.yaw,-Math.PI,Math.PI)||typeof s.ride!=='boolean'||
+      !['pistol','rifle'].includes(s.weapon)||!validGardenRecord(s.pack)||s.pack.supplied!==0)return false;
+   const position=(x,z)=>between(x,-30,3600)&&between(z,-30,2600);
+   if(s.moor!=null){
+     if(!Array.isArray(s.moor)||s.moor.length!==6||s.ride||![-1,1].includes(s.moor[0])||
+        !Array.isArray(s.bank)||s.bank.length!==3||!position(...s.bank)||!between(s.bank[2],-Math.PI,Math.PI))return false;
+     const [i,x,z,u,v,a]=s.moor;
+     if(!between(x,975,1838)||!between(z,170,979)||!between(u,x-9,x+9)||!between(v,z-9,z+9)||
+        !between(a,-Math.PI,Math.PI)||i===1&&(x!==1443||z!==601||hypot(u-1443,v-608)>3.06||hypot(x-u,z-v)>8.85))return false;
+   }
+   if(s.drops!=null){
+     const ids=new Set([...(s.pack.disarmed||[]),...s.pack.fallen.map(v=>v&~1)]);
+     if(!Array.isArray(s.drops)||s.drops.length>spots.length*3||!s.drops.every(row=>
+       Array.isArray(row)&&row.length===5&&ids.delete(row[0])&&position(row[1],row[2])&&
+       between(row[3],-Math.PI,Math.PI)&&[1,-1].includes(row[4])))return false;
+   }
+   if(s.strays!=null){
+      if(!Array.isArray(s.strays)||s.strays.length>=spots.length)return false;
+      const ids=new Set();
+      const vector=(a,n,limit)=>Array.isArray(a)&&a.length===n&&a.every(k=>between(k,-limit,limit));
+      for(const v of s.strays){
+         if(!v||!spots.includes(v.id)||!v.id||ids.has(v.id)||!between(v.y,-30,120)||
+           !between(v.a,-Math.PI,Math.PI)||!vector(v.point,3,3600)||!vector(v.scale,3,3)||
+           !position(v.point[0],v.point[2])||!between(v.point[1],-30,120)||
+           !vector(v.turn,4,1.0001)||Math.abs(Math.hypot(...v.turn)-1)>.001)return false;
+         if(v.kind==='stare'?v.id!==43:
+            !['scroll','tug'].includes(v.kind)||!GardenAlbum.sheet(v.id,v.kind))return false;
+         if(v.kind==='tug'&&!vector(v.hem,252,3600))return false;
+         ids.add(v.id)
+      }
+   }
+   return s.marks==null||Array.isArray(s.marks)&&s.marks.length<=spots.length&&
+     s.marks.every(id=>spots.includes(id))&&new Set(s.marks).size===s.marks.length
+ }
+ function create(events,key){
+   const posts=spots.map(id=>{const seq=events.findIndex(e=>e.id===id);return {...events[seq],seq}});
+   // Each man can leave one weapon here. A larger expedition should not
+   // silently evict its first rifles when more than a dozen are on the map.
+   const roster=new Set();
+   for(const q of posts)for(let i=0;i<Math.min(q.count,3,q.enemies.length);i++)roster.add(q.seq*256+2*i);
+   function readable(s){
+     return valid(s)&&s.pack.fallen.every(v=>roster.has(v&~1))&&
+       (s.pack.disarmed||[]).every(v=>roster.has(v))
+   }
+   let previous=null,record=null,warning='',pending='',from=null,here=null,marks=[],strays=[],storedAt=-1;
+   const gap=(p,q)=>hypot(p.x-q.x,p.z-q.z);
+   function open(){
+     let raw;
+     try{
+        raw=previous=localStorage.getItem(key);
+        if(!raw)return;
+        const v=JSON.parse(raw);
+        if(readable(v)){record=v;return}
+     }catch{
+        if(!raw){warning='当前浏览器无法保留散骑进度';return}
+     }
+     warning='上回散骑的记录读不全，只在本页继续'
+   }
+   function read(){return record&&JSON.parse(JSON.stringify(record))}
+   function begin(where,difficulty,clear){
+     const chosen=station(where),old=read();
+     if(!chosen&&!old)return null;
+     from=chosen||station(old.start);
+     marks=old?.marks||[];strays=old?.strays||[];here=null;storedAt=-1;
+     let resume=!!old&&!chosen&&clear(old);
+     const {ride,x,z,yaw}=resume?old:from;
+     const pack=old?.pack||gardenRecord(difficulty);
+     if(!old){
+        pack.supplied=0;pack.reserve=[22,18,14][difficulty];
+        pack.cloth=Math.max(pack.cloth,4)
+     }
+     return {ride,x,z,yaw,pack,weapon:old?.weapon||'rifle',elapsed:old?.elapsed||0,
+       drops:old?.drops||[],moor:resume&&old.moor,bank:resume&&old.bank,
+       kills:pack.fallen.length,resume,returned:!!old&&!chosen&&!resume}
+   }
+   function store(p,ride,yaw,elapsed,weapon,pack,drops,moor,horse){
+     if(!from)return;
+     const value={v:1,start:from.key,x:p.x,z:p.z,ride,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),
+       elapsed,weapon,pack,marks,drops,strays,moor,
+       bank:moor?[horse.x,horse.z,Math.atan2(Math.sin(horse.dir),Math.cos(horse.dir))]:null};
+     if(!readable(value)){pending='这里暂时记不下脚步';return}
+     const raw=JSON.stringify(value);
+     if(!warning){
+        try{
+          if(localStorage.getItem(key)!==previous)warning='另一页已改动散骑进度，这一页只在窗口里继续';
+          else{localStorage.setItem(key,raw);previous=raw}
+        }
+        catch{warning='散骑只记在本页，请保持这个窗口打开'}
+     }
+     storedAt=elapsed;record=JSON.parse(raw);pending='';
+     return true
+   }
+   function nearby(p){
+     let nearest=here?gap(p,here):Infinity,chosen=here;
+     for(const q of posts){
+        const d=gap(p,q);
+        if(d<=65&&(!here||nearest>76||d+19<nearest)&&d<nearest){nearest=d;chosen=q}
+     }
+     return nearest<92?chosen:null
+   }
+   function enter(q){
+     here=q;
+     if(!q)return null;
+     // Only borrow a post's scenery and roster. The campaign's fuse,
+     // escort, fixed approach and completion predicates never come along.
+     const {x,z,i,approach,role,id,name,enemies,seq}=q;
+     return {x,z,i,approach,role,id,name,enemies,seq,roam:true,arc:0,
+       obj:'roam',kind:id===0?'line':'sneak',waves:1,count:Math.min(q.count,3),noReinforce:true,
+       region:name,caption:'散骑',stray:strays.find(a=>a.id===id),performed:true}
+   }
+   function keep(q){
+     if(!here||q===undefined)return;
+     const index=strays.findIndex(s=>s.id===here.id);
+     if(!q){if(index>=0)strays.splice(index,1);return}
+     if(q.id===here.id&&index<0)strays.push(q)
+   }
+   function occupied(q,pack,i){
+     const number=q.seq*256+2*i;
+     return !pack.fallen.some(v=>(v&~1)===number)&&!pack.disarmed?.includes(number)
+   }
+   function hearsay(kit){
+     if(!from)return [];
+     const out=[];
+     for(const q of posts){
+       if(q.id===0){
+         if([0,1,2].some(i=>occupied(q,kit,i)))out.push({name:'门里的枪声',px:669,py:1208,
+           kind:'哨位',garden:'大宫门',aliases:['缴枪','长枪','联军','卫兵','宫门','打枪'],
+           invitation:'前院有人放哨。想试试那杆长枪，可以从门边绕进去。'});
+         continue
+       }
+       const roll=GardenAlbum.sheet(q.id,'scroll');
+       if(!roll||GardenAlbum.owned(kit,roll))continue;
+       out.push({name:q.name+' · 画轴',px:q.x,py:q.z,kind:'画卷',garden:q.name,aliases:['画轴','画卷','院画','收画',q.name,roll.title],
+         invitation:'有人瞧见一卷画。躲起来往旁边扔块瓷片，听听有没有脚步声。'})
+     }
+     return out
+   }
+   function stop(){from=here=null;pending='';storedAt=-1}
+   function loc(p){
+     if(here&&gap(p,here)<43)return here.name;
+     const q=gates.find(q=>gap(p,q)<50);
+     return q?q.name:'三园'
+   }
+   function status(){
+     return {active:!!from,key:from?.key,place:here?.name,visits:marks.length,
+       saved:!!record,at:storedAt,warning:warning||pending}
+   }
+   function sight(p){
+     if(here&&gap(p,here)<26&&!marks.includes(here.id))marks.push(here.id)
+   }
+   return {open,begin,keep,hearsay,nearby,enter,occupied,sight,loc,store,stop,status,capacity:roster.size,
+     get active(){return !!from},get from(){return from},get here(){return here},
+     get saved(){return !!record},get warning(){return warning||pending},get when(){return storedAt}}
+ }
+ // Three small landscape prints. Each horizon picks up the line
+ // of the previous leaf. These are also used on the handheld selector.
+ function view(key){
+   const v=(d,fill='#29463c')=>'<path fill="'+fill+'" d="'+d+'"/>';
+   const pen=(d,w=1,c='#fbde9c')=>'<path d="'+d+'" fill="none" stroke="'+c+'" stroke-width="'+w+'" stroke-linecap="round"/>';
+   const round=(x,y,r,c)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+c+'"/>';
+   const repeat=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
+   const group=(x,y,k,paths)=>'<g transform="translate('+x+' '+y+') scale('+k+')">'+paths+'</g>';
+   function tree(x,y,k){
+     return group(x,y,k,pen('M0 0Q2 -15 0 -18T-1 -37M1 -14L-13 -21M0 -25L13 -29',2,'#263e33')+
+        v('M-19 -20Q-24 -24 -15 -24Q-11 -30 -5 -25Q0 -28 1 -22L8 -22Q5 -16 -19 -20M0 -28Q2 -34 7 -32Q14 -36 16 -31Q25 -29 14 -26ZM-12 -34Q-16 -38 -7 -38Q-6 -44 0 -42Q6 -43 8 -39Q17 -36 11 -35L0 -34Z','#294335'))
+   }
+   const lake=key==='lake',bridge=key==='bridge';
+   const sky=bridge?'#cfbc86':lake?'#5a7773':'#c58a63';
+   const mist=bridge?'#ece1b3':lake?'#ecc891':'#ffe3a5';
+   let art='<defs><linearGradient x2="0" y2="1" id="stDawn'+key+'"><stop stop-color="'+sky+'"/><stop offset="1" stop-color="'+mist+'"/></linearGradient></defs>';
+   art+=v('M0 0h280v178H0z','url(#stDawn'+key+')')+round(bridge?73:lake?174:202,55,lake?21:25,lake?'#fff1c2':'#fae7ad');
+   art+=v('M0 86L39 70L55 71Q74 57 114 75L138 81L189 67L231 77L264 68L280 71V124H0Z',lake?'#738378':'#a09d76');
+   art+=v('M0 91L17 85L30 89L60 82L111 97L151 88L192 84L242 98L280 83V128H0Z',lake?'#506e64':'#69765a');
+   art+=repeat(4,i=>group(bridge?201+i*8:31+i*10,42+Math.sin(i*1.31)*9,.56+i*.068,pen('M-6 -3Q-2 -3 0 0Q2 -5 6 -5',1.5,'#364e44')));
+   art+=v('M0 104H280V178H0Z',lake?'#456661':'#859381');
+   art+=repeat(16,i=>pen('M'+((i*47)%262)+' '+(104+i*4.2)+'h'+(3+(i*11)%45),i%4===0?2:1,lake?'#c2b384':'#cdc699'));
+   if(bridge){
+     art+=tree(226,108,1.6)+tree(246,108,.97)+tree(17,104,1.44);
+     art+=v('M0 111L31 108Q139 52 248 108L280 110V139H213C198 81 82 81 67 139H0Z','#657163')+
+       v('M0 110H32Q140 54 248 110H280V116H248Q140 62 32 116H0Z','#f9df9b');
+     art+=pen('M28 101Q140 42 252 101',2.1)+repeat(16,i=>{
+       const x=(i/15)*216+32,y=82+27*((x-140)/108)**2;
+       return pen('M'+x+' '+y+'v-13',2.42)+round(x,y-13,1.88,'#ffe2a9')
+     });
+     art+=group(136,88,.91,v('M-22 -19Q-16 -24 4 -21L12 -34L12 -39L16 -36L21 -38L20 -34L28 -27L25 -24L17 -26L14 -14L9 -9L13 0H10L5 -10L6 -1L3 -1L1 -11L-13 -10L-18 -1H-21L-18 -11L-24 -6L-26 -1H-29L-28 -8L-22 -14Z','#1e372e')+
+       pen('M-20 -19Q-29 -22 -32 -12L-33 -6',3,'#263a32')+round(-2,-38,3.8,'#21352b')+
+       v('M-11 -20L-6 -35L0 -35L6 -23L2 -19L1 -12H-3L-4 -21Z','#92422c')+pen('M-1 -33L7 -28L20 -29',1.7,'#3a3220'));
+     art+=v('M0 128L40 132L79 145L35 152L0 150ZM280 129L229 135L215 145L280 151Z','#294639');
+   }else if(lake){
+      art+=tree(17,107,1.41)+tree(40,106,.92)+tree(100,105,.87);
+      art+=group(65,103,.7,v('M-25 0V-8H-20V-26H20V-8H25V0H-25M-36 -27Q-23 -25 0 -50Q20 -25 36 -27L30 -21H-30Z')+
+        pen('M-14 -20V-8M14 -20V-8M-35 -27Q-29 -20 30 -24',2,'#d7b478'));
+      art+=v('M0 103H109L135 109L84 114H0ZM254 102H280V112H218Z');
+      art+=repeat(9,i=>pen('M'+(161+(i%3)*7)+' '+(108+4.8*i)+'h'+(23-i%4*5),1.38));
+      art+=v('M84 137L112 140L129 123H145L164 139L196 135L184 148H97Z','#1e3830')+pen('M89 136Q139 145 193 135',2.3,'#c99654')+
+        pen('M111 139L128 121L145 120L160 137M142 120V139',1.56,'#d1a061')+pen('M97 126L122 151M172 138V115',2,'#243a31');
+      art+=repeat(6,i=>group(178+i*17,120+i*6,.45+i*.154,pen('M0 0V-16',1.7,'#48351f')+round(0,-19,8,'#f6ba4950')+round(0,-19,4.8,'#d96933')+round(0,-19,2.65,'#ffdf80')));
+      art+=v('M0 123L41 127L74 151L0 159Z');
+   }else{
+      art+=v('M0 103H280V178H0Z','#af9367')+v('M0 91L280 96V118H0Z','#924d39');
+      art+=tree(25,116,1.57)+tree(246,115,1.05);
+      art+=v('M48 117V72H232V117Z','#6c3529')+
+        v('M69 112V78H101V112ZM119 112V78H161V112ZM179 112V78H211V112Z','#1e3630')+
+        v('M25 58Q36 66 63 53L89 36L191 36L218 53Q243 66 255 58L238 75Q140 85 42 75Z','#2c4d41')+
+        pen('M24 58Q45 80 140 73Q235 80 256 58M87 36H193',2.18,'#ecb966')+
+        repeat(6,i=>v('M'+(52+i*34.4)+' 77h6v38h-6Z','#b96440'))+
+        v('M114 80H166V88H114Z','#293929')+pen('M127 84H153',2.55,'#e8bb79')+
+        v('M115 112H165L216 178H59Z','#d8b783')+
+        repeat(3,i=>pen('M'+(39-i*4)+' '+(115+3.4*i)+'h'+(202+i*8),2.5,'#dec492'));
+      art+=v('M20 154V125H46V108H69V126H86V154ZM199 154L201 135H215V119H261V154Z','#533f2b')+
+        pen('M45 125H83M64 127V151M22 150L41 128M217 121L258 143M218 142L256 121',2,'#97734a')+
+        repeat(3,i=>group(104+i*39,130+i*3,.7+i*.04,v('M-5 0L-4 -25H4L6 0H2L0 -10L-2 0Z','#3a3229')+v('M-5 -11L-7 -23L5 -24L6 -11Z','#953a23')+round(0,-27,5,'#1f312d')+pen('M-7 -3L-9 -38',1.7,'#362f21')));
+   }
+   return '<svg aria-hidden="true" viewBox="0 0 280 178" preserveAspectRatio="xMidYMid slice">'+art+v('M0 145Q40 153 83 153L189 164L236 154L280 150V178H0Z','#1e372eee')+'</svg>'
+ }
+ // A guard can wave a traveller past or ask them to slow down. Eyes
+ // and ears are local to this man. The rest of his file do not inherit
+ // a sighting until he gives a real alarm. No aim assist is attached.
+ function passage(e,now,dt,facing,slow,mounted,level,quiet){
+    e.palm=null;
+    if(!quiet||e.alarm||e.alertUntil>now||e.identifyUntil>now||e.bash||e.warning||
+       e.stun||e.reload||e.fire||e.duck||e.trace||e.signal||e.tarry||e.buddy||
+       e.rejectedUntil>now||e.braveAt>now||e.retreat||e.bound){
+       e.crossing=null;return 0
+    }
+    const working=e.role==='looting';
+    const audible=e.searchTime>now&&(e.heard==='step'||e.heard==='hooves');
+    const sees=e.clear&&!(e.drawnTo>now)&&!e.inquiry&&(
+       e.dist<(working?3.3:3.7)||abs(facing)<(working?.61:1.13)&&e.dist<(working?9.6:slow?13.6:29)||
+       audible&&e.dist<(mounted?11:6)&&abs(facing)<2.36
+    );
+    let c=e.crossing;
+    if(!sees){
+       if(c&&now-c.last>.46)e.crossing=null;
+       return slow?1:0
+    }
+    if(c&&now-c.last>.46)c=e.crossing=null;
+    if(!c){
+       c=e.crossing={last:now,began:now,halt:!slow,spent:0};
+    }
+    c.last=now;
+    if(!slow&&!c.halt){c.halt=true;c.began=now}
+    if(!slow){
+       c.spent+=dt;
+       if(c.spent>(level===0?3.1:2.15)){
+          e.crossing=null;e.rejectedUntil=now+6.5;
+          return 0
+       }
+    }else if(c.halt){
+       c.halt=false;c.began=now;c.spent=0;c.passed=true
+    }
+    const t=now-c.began;
+    if(!c.halt&&t>1.76)return 1;
+    e.palm={t,halt:c.halt,passed:!!c.passed};
+    return 2
+ }
+ function palm(e){
+    if(!e.hp||e.alarm||e.stun||!e.palm)return null;
+    const {t,halt}=e.palm;
+    const ease=u=>{u=Math.max(0,Math.min(1,u));return u*u*(3-2*u)};
+    const k=ease(t/.29)*(halt?1:1-ease((t-1.05)/.42));
+    const sweep=halt?0:ease((t-.42)/.58);
+    const job=gun=>{
+       gun.rotation.x+=.36*k;
+       gun.rotation.y-=.17*k;
+       gun.position.z-=.035*k
+    };
+    job.gaze=-.04*k;job.yaw=.16*k*sweep;job.point=k;job.sweep=sweep*.76;
+    job.hands=(side,q)=>{
+       if(side<0)return;
+       q.x+=(.365+.215*sweep-q.x)*k;
+       q.y+=(1.644-.255*sweep-.21*e.cover-q.y)*k;
+       q.z+=(.35-.18*sweep-q.z)*k
+    };
+    return job
+ }
+ return {gates,station,valid,create,view,passage,palm}
+})();

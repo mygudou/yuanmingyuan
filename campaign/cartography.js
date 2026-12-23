@@ -239,7 +239,7 @@ function makeGardenCartography(nav,streets,plan,survey=GardenSurvey){
 function makeGardenTrail(nav,streets,path,plan){
  const story=makeGardenFork(nav,streets,path),chart=makeGardenCartography(nav,streets,plan);
  const {hypot}=Math;
- let run=null,finish=null,pending=null;
+ let run=null,finish=null,pending=null,free=false;
  function* preview(p,x,z,name,visit){
    // A pause may interrupt the return search. A preview temporarily
    // borrows its grid, so restore the pending walk on resume even if the
@@ -276,6 +276,7 @@ function makeGardenTrail(nav,streets,path,plan){
      if(hypot(p.x-pier.x,p.z-pier.z)>2.5)pending={job:chart.planPath({...p},...point),point,index,pier};
      return
    }
+   if(free)return;
    const point=story.target(index);
    if(!point||hypot(p.x-point[0],p.z-point[1])<32)return;
    pending={job:chart.planPath({...p},...point),point,index}
@@ -333,7 +334,7 @@ function makeGardenTrail(nav,streets,path,plan){
      resolve(p,i);
      if(pending)return i
    }
-   if(!run)return story.update(p,i,end,dt,blocked,air,door);
+   if(!run)return free?i:story.update(p,i,end,dt,blocked,air,door);
    if(air)return i;
    const r=run,{local,last,route}=r;
    // The final route node is snapped to the grid, and can be almost
@@ -367,6 +368,7 @@ function makeGardenTrail(nav,streets,path,plan){
  }
  return {
    preview,sites:chart.sites,start,cancel,follow,update,rejoin,bankRoad,mainland:chart.mainland,
+   free(v){free=!!v;run=pending=finish=null;story.select(null);story.reset()},
    select(mark){run=pending=null;story.select(mark)},
    get mark(){return run&&!run.back?run.route:null},
    get goal(){return story.goal},
@@ -379,7 +381,7 @@ function makeGardenTrail(nav,streets,path,plan){
      if(pending)pending.restart=true;
      if(run){run.local.reset();run.wait=run.age=0}
    },
-   points(i,end){return run?run.local.points(run.i,run.last):story.points(i,end)},
+   points(i,end){return run?run.local.points(run.i,run.last):free?[]:story.points(i,end)},
    target(i){return run?run.local.target(run.i):story.target(i)},
    beyond(i,end){return run?run.local.beyond(run.i,run.last):story.beyond(i,end)},
    info(p,yaw,i,task,foes){

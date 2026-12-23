@@ -309,6 +309,25 @@ function makeGardenFerry(T,engine,nav,streets,sound,options,king,leave){
      goal:to.name,distance:distance(v,to),angle:norm(turn+follow*PI+look-atan2(to.x-v.x,to.z-v.z)),
      prompt:text,auto:!!auto,progress:'行舟',allies:home?'同船':'独舟'}
  }
+ // A parked skiff on an island is the only way back. Save the actual
+ // steps or quiet beach. Build the landing geometry again on reopening.
+ function mooring(){
+   if(!away||!ashore||active)return null;
+   const {i,x,z,u,v,a}=ashore;
+   return [i,x,z,u,v,norm(a)]
+ }
+ function recall(tuple,p){
+   if(!tuple||active)return false;
+   const [i,x,z,u,v,a]=tuple;
+   const q=i===1?{...piers[1],u,v,a}:{x,z,i:-1,u,v,a,px:x,py:z,garden:'福海',
+       name:island(x,z)?'蓬岛石岸':'系舟处',kind:'刚停的小船',aliases:['船','福海','渡口','返航','灯船']};
+   if(i!==1&&(i!==-1||!nav.clear(x,z,null,.39)||!streets.free(x,z,.39)||
+      hypot(x-u,z-v)>8.82||hypot(x-u,z-v)<1.4))return false;
+   if(distance(p,q)>420)return false;
+   build();if(!flow.clear(q.u,q.v,q.a))return false;
+   ashore=seat=q;away=true;berth=null;
+   return true
+ }
  function survey(guide,p){
    if(!ashore)return;
    away=!guide.mainland(p)
@@ -338,6 +357,6 @@ function makeGardenFerry(T,engine,nav,streets,sound,options,king,leave){
       phase:transition?transition.back?'land':'board':'row',back:sail.back,
       lit:sail.lit?.name||'',travel:sail.travel,escort:!!home}:{})}
  }
- return {here,sites,begin,watch,press,row,hud,glance,close,status,survey,heading,
+ return {here,sites,begin,watch,press,row,hud,glance,close,status,survey,heading,mooring,recall,
    get active(){return active},get ashore(){return away?ashore:null}}
 }

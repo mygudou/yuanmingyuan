@@ -5,7 +5,7 @@ function makeGardenSalvage(T,actors,nav,streets){
  const {sin,cos,hypot,abs,PI,min,max}=Math;
  const pool=[],items=[];
  let serial=0;
- // Keep twelve physical articles in the current expedition. Travelling to
+ // By default twelve articles travel with a column. Travelling to
  // a different courtyard hides the meshes, but leaves the brass on the map.
  const has=number=>items.some(d=>d.number===number);
  function sites(improved,plan){
@@ -27,13 +27,37 @@ function makeGardenSalvage(T,actors,nav,streets){
    if(i<0)return false;
    item.prop.root.visible=false;items.splice(i,1);return true
  }
- function spill(e,time,p,keep){
+ function pose(x,z,y,angle){
+   const dz=cos(angle)*.63,dx=sin(angle)*.63;
+   const slope=max(-.3,min(.3,(nav.floor(x-dx,z-dz,y)-nav.floor(x+dx,z+dz,y))/1.26));
+   return new T.Quaternion().setFromEuler(new T.Euler(Math.atan(slope),angle,0,'YXZ'))
+ }
+ function acquire(){
+   let prop=pool.find(a=>!a.root.visible&&!items.some(d=>d.prop===a));
+   if(!prop){prop=actors.fieldArm();pool.push(prop)}
+   return prop
+ }
+ function snapshot(){
+   return items.map(({id,x,z,angle,side})=>[id,x,z,Math.atan2(sin(angle),cos(angle)),side])
+ }
+ function place(entries,p,time){
+   reset();
+   for(const [id,x,z,angle,side] of entries){
+      const y=nav.floor(x,z);
+      if(!Number.isFinite(y)||!nav.clear(x,z,y,.1))continue;
+      const dest=pose(x,z,y,angle),prop=acquire(),start=v(x,y+.061,z);
+      prop.root.position.copy(start);prop.root.quaternion.copy(dest);
+      prop.barrel.rotation.z=side*PI*.5;prop.pouch.visible=true;prop.gleam.visible=false;
+      items.push({x,z,y,number:++serial,at:time-1,id,prop,start,q:dest,angle,dest,side,landed:true})
+   }
+   tick(time,p,false)
+ }
+ function spill(e,time,p,keep,limit=12){
    if(e.shedAt!=null||!e.unit?.barrel)return;
    // Keep the close drops if a later group arrives while the player is
    // exploring the same courtyard. Weapons share geometry and materials.
-   if(items.length>=12)remove(items.filter(d=>d.number!==keep).reduce((a,b)=>distance(p,a)>distance(p,b)?a:b));
-   let prop=pool.find(a=>!a.root.visible&&!items.some(d=>d.prop===a));
-   if(!prop){prop=actors.fieldArm();pool.push(prop)}
+   if(items.length>=limit)remove(items.filter(d=>d.number!==keep).reduce((a,b)=>distance(p,a)>distance(p,b)?a:b));
+   const prop=acquire();
    let x=e.x,z=e.z,y=e.y,angle=e.dir+e.handed*1.24;
    // Look for room for *both* ends of the gun. A full-length musket at
    // the base of a wall lies along it rather than clipping through it.
@@ -52,14 +76,12 @@ function makeGardenSalvage(T,actors,nav,streets){
    }
    const gun=e.unit.barrel;
    const start=gun.localToWorld(v(0,0,.676)),q=gun.getWorldQuaternion(new T.Quaternion());
-   const dz=cos(angle)*.63,dx=sin(angle)*.63;
-   const slope=max(-.3,min(.3,(nav.floor(x-dx,z-dz,y)-nav.floor(x+dx,z+dz,y))/1.26));
-   const dest=new T.Quaternion().setFromEuler(new T.Euler(Math.atan(slope),angle,0,'YXZ'));
+   const dest=pose(x,z,y,angle);
    e.shedAt=time;
    gun.visible=false;
    prop.root.visible=true;prop.root.position.copy(start);prop.root.quaternion.copy(q);
    prop.barrel.rotation.z=0;prop.pouch.visible=prop.gleam.visible=false;
-   items.push({x,z,y,number:++serial,at:time,id:e.number,prop,start,q,dest,side:e.handed,landed:false})
+   items.push({x,z,y,number:++serial,at:time,id:e.number,prop,start,q,dest,angle,side:e.handed,landed:false})
  }
  function tick(time,p,flash){
    for(let i=items.length-1;i>=0;--i){
@@ -105,5 +127,5 @@ function makeGardenSalvage(T,actors,nav,streets){
    }
    return selected
  }
- return {reset,spill,remove,nearest,within,tick,sites,has,report:()=>items.map(({id,x,y,z,landed})=>({id,x,y,z,landed}))}
+ return {reset,spill,remove,nearest,snapshot,place,within,tick,sites,has,report:()=>items.map(({id,x,y,z,landed})=>({id,x,y,z,landed}))}
 }

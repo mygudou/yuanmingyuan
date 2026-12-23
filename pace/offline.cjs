@@ -145,7 +145,7 @@ if(process.env.LEVEL!=null){
  settings.difficulty=Number(process.env.LEVEL)
 }
 async function run(){
- const inputs=(process.env.INPUTS||["comradecheck","firelanecheck","shoecheck","lanescheck","skiffcheck","inputcheck","bearingcheck","guardcheck","sightcheck","fightcheck","courtcheck","forkcheck","roamcheck","saddlecheck","listencheck","westcheck","cornercheck","restcheck","mercycheck","showcheck","rideshotcheck","reliefcheck","snagcheck","answercheck","finecheck","parcelcheck","paintcheck","cordcheck"].includes(mode))&&require("./inputs.cjs")(api,html);
+ const inputs=(process.env.INPUTS||["ramblecheck","comradecheck","firelanecheck","shoecheck","lanescheck","skiffcheck","inputcheck","bearingcheck","guardcheck","sightcheck","fightcheck","courtcheck","forkcheck","roamcheck","saddlecheck","listencheck","westcheck","cornercheck","restcheck","mercycheck","showcheck","rideshotcheck","reliefcheck","snagcheck","answercheck","finecheck","parcelcheck","paintcheck","cordcheck"].includes(mode))&&require("./inputs.cjs")(api,html);
  // A previous campaign unlocks chapter replay. Exercise the normal menu,
  // never write to live game state or feed the pilot a fabricated position.
  if(mode==='tourcheck')storage.set('threeGardens.rider.1860.solo.tour','1');
@@ -221,14 +221,14 @@ async function run(){
    if(failed)process.exitCode=1;
    return
  }
- if(['inputcheck','sightcheck','fightcheck','courtcheck','forkcheck','roamcheck','saddlecheck','listencheck','westcheck','cornercheck','restcheck','mercycheck','showcheck','rideshotcheck','reliefcheck','snagcheck','answercheck','finecheck','parcelcheck','paintcheck','cordcheck','lanescheck','shoecheck','firelanecheck','comradecheck'].includes(mode)){
-   const test={inputcheck:'practice',sightcheck:'sight',fightcheck:'fight',courtcheck:'courtyard',forkcheck:'fork',roamcheck:'roam',saddlecheck:'saddle',listencheck:'listen',westcheck:'westbell',cornercheck:'corner',restcheck:'rest',mercycheck:'mercy',showcheck:'show',rideshotcheck:'ridingshot',reliefcheck:'exchange',snagcheck:'snag',answercheck:'answer',finecheck:'fineaim',parcelcheck:'parcel',paintcheck:'paint',cordcheck:'cord',lanescheck:'lanes',shoecheck:'cobbler',firelanecheck:'firelane',comradecheck:'comrade'}[mode];
+ if(['inputcheck','sightcheck','fightcheck','courtcheck','forkcheck','roamcheck','saddlecheck','listencheck','westcheck','cornercheck','restcheck','mercycheck','showcheck','rideshotcheck','reliefcheck','snagcheck','answercheck','finecheck','parcelcheck','paintcheck','cordcheck','lanescheck','shoecheck','firelanecheck','comradecheck','ramblecheck'].includes(mode)){
+   const test={inputcheck:'practice',sightcheck:'sight',fightcheck:'fight',courtcheck:'courtyard',forkcheck:'fork',roamcheck:'roam',saddlecheck:'saddle',listencheck:'listen',westcheck:'westbell',cornercheck:'corner',restcheck:'rest',mercycheck:'mercy',showcheck:'show',rideshotcheck:'ridingshot',reliefcheck:'exchange',snagcheck:'snag',answercheck:'answer',finecheck:'fineaim',parcelcheck:'parcel',paintcheck:'paint',cordcheck:'cord',lanescheck:'lanes',shoecheck:'cobbler',firelanecheck:'firelane',comradecheck:'comrade',ramblecheck:'ramble'}[mode];
    // The player can pause before lifting the second weapon. Fix the
    // sequence of enemy volleys so a change to the rules can be compared
    // against the same inputs. Use SEED to test a different sequence.
    const ordinary=Math.random;
    let seed=settings.random;
-   if(mode==='fightcheck'||mode==='courtcheck'||mode==='forkcheck'||mode==='roamcheck'||mode==='listencheck'||mode==='westcheck'||mode==='cornercheck'||mode==='restcheck'||mode==='mercycheck'||mode==='showcheck'||mode==='rideshotcheck'||mode==='reliefcheck'||mode==='snagcheck'||mode==='answercheck'||mode==='finecheck'||mode==='parcelcheck'||mode==='paintcheck'||mode==='cordcheck'||mode==='lanescheck'||mode==='shoecheck'||mode==='firelanecheck'||mode==='comradecheck')Math.random=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
+   if(mode==='fightcheck'||mode==='courtcheck'||mode==='forkcheck'||mode==='roamcheck'||mode==='listencheck'||mode==='westcheck'||mode==='cornercheck'||mode==='restcheck'||mode==='mercycheck'||mode==='showcheck'||mode==='rideshotcheck'||mode==='reliefcheck'||mode==='snagcheck'||mode==='answercheck'||mode==='finecheck'||mode==='parcelcheck'||mode==='paintcheck'||mode==='cordcheck'||mode==='lanescheck'||mode==='shoecheck'||mode==='firelanecheck'||mode==='comradecheck'||mode==='ramblecheck')Math.random=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
    const shoes=process.env.BOOT_TEST&&require('./footing.cjs')(engine);
    const advance=engine.story.advance;
    if(shoes)engine.story.advance=(dt)=>{advance(dt);shoes.sample()};

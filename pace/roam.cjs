@@ -36,7 +36,7 @@ function pilot({story,inputDevice},{document,innerWidth,innerHeight,localStorage
    assert.equal(s.shotCount,0);
    return s
  };
- const walk=(done,limit=Number(process.env.ROAM_LIMIT||1200))=>{
+ const walk=(done,limit=Number(process.env.ROAM_LIMIT||1200),run=null)=>{
    let q=state(),still=0,meters=0;
    const describe=()=>JSON.stringify([q.id,q.mode,q.p,q.fork,q.chart,q.route.slice(0,3),q.waiting,q.navBlock,q.elapsed]);
    for(let tick=0;tick*dt<limit&&!done(q);tick++){
@@ -45,7 +45,8 @@ function pilot({story,inputDevice},{document,innerWidth,innerHeight,localStorage
      if(!q.waiting&&Math.abs(angle)>.003)look(Math.min(143,Math.max(-143,angle/.00255)),0);
      const d=Math.hypot(x-q.p.x,z-q.p.z);
      const go=!q.waiting&&Math.abs(angle)<.225&&d>.021;
-     press('KeyW',go);if(!pad)press('ShiftLeft',go&&d>5);
+     const quick=!run||run(q);
+     press('KeyW',go);if(!pad)press('ShiftLeft',go&&d>5&&quick);
      const v=step(),length=Math.hypot(v.p.x-q.p.x,v.p.z-q.p.z);
      assert(length<=dt*14.42,'jumped '+length);
      q=v;meters+=length;still=q.p.speed<.04?still+dt:0;

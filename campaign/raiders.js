@@ -563,6 +563,42 @@ function makeRaiderProps(T,layer,nav){
     band.visible=true;band.position.copy(wrist);band.scale.set(progress,progress,1.26);
     band.rotation.y=.49+.58*progress
   }
+  // Keep the pose at the instant a guard lets go. Rebuild the same
+  // fall on returning to a courtyard, without manufacturing a new guard.
+  function dropLoad(w){
+    const {root,e,kind,sheet}=w;
+    if(w.roaming){
+       const {position:p,quaternion:q,scale:s}=root;
+       w.origin={id:sheet.id,kind,y:e.y,a:Math.atan2(Math.sin(e.dir),Math.cos(e.dir)),
+          point:[p.x,p.y,p.z],scale:[s.x,s.y,s.z],turn:[q.x,q.y,q.z,q.w]};
+       if(kind==='tug')w.origin.hem=Array.from(root.children[0].geometry.attributes.position.array)
+    }
+    return makeGardenFall(T,root,e,nav,w.streets,sheet)
+  }
+  function recover(task,pack,streets){
+    const pose=task.stray;
+    if(!pose)return false;
+    const {id,kind}=pose;
+    const shoe=kind==='stare'&&id===GardenSole.file.id;
+    const sheet=shoe?GardenSole.file:GardenAlbum.sheet(id,kind);
+    if(!sheet||(shoe?pack.shoe?.where:GardenAlbum.owned(pack,sheet)))return true;
+    const root=carried(kind);
+    root.position.set(...pose.point);root.scale.set(...pose.scale);
+    root.quaternion.set(...pose.turn);
+    if(kind==='tug'){
+       const data=root.children[0].geometry.attributes.position;
+       data.array.set(pose.hem);data.needsUpdate=true
+    }
+    const fall=makeGardenFall(T,root,{y:pose.y,dir:pose.a},nav,streets,sheet);
+    fall.step(30);root.visible=true;
+    found={origin:pose,sheet,root,fall,x:fall.x,y:fall.y,z:fall.z};
+    return true
+  }
+  let found=null;
+  function left(){
+    const item=found||work;
+    return item?.taken?null:item?.origin
+  }
   function begin(dt,clock){
     if(band)band.visible=false;
     const w=work;
@@ -589,7 +625,7 @@ function makeRaiderProps(T,layer,nav){
          w.root.rotation.set(0,w.e.caseDir,0)
        }
        w.root.visible=true;
-       w.fall=makeGardenFall(T,w.root,w.e,nav,w.streets,w.sheet);
+       w.fall=dropLoad(w);
        w.fall.step(3);w.x=w.fall.x;w.y=w.fall.y;w.z=w.fall.z
     }
     if(!acting&&w.sheet&&w.root.visible){
@@ -598,7 +634,7 @@ function makeRaiderProps(T,layer,nav){
         // A hidden actor crossing the visibility cut-off has not been
         // disturbed. Never put that actor's load on the ground from afar.
         if(w.actors.every(a=>a.hp>0&&a.dist>145))return;
-        w.fall=makeGardenFall(T,w.root,w.e,nav,w.streets,w.sheet);
+        w.fall=dropLoad(w);
         w.x=w.fall.x;w.y=w.fall.y;w.z=w.fall.z
       }
       if(w.fall.step(dt))return w.fall;
@@ -629,6 +665,10 @@ function makeRaiderProps(T,layer,nav){
     }
   }
   function install(task,foes,path,streets,p,pack){
+    if(task.roam&&recover(task,pack,streets)){
+       for(const e of foes)e.role='patrol';
+       return
+    }
     if(task.obj==='royal'||!Number.isFinite(task.approach))return;
     const e=foes.find(e=>e.role==='looting'&&!e.street&&!e.forward&&e.unit?.root)||
       foes.find(e=>e.role==='looting'&&!e.forward&&e.unit?.root);
@@ -639,7 +679,7 @@ function makeRaiderProps(T,layer,nav){
       const [x,z]=o.home,d=Math.hypot(x-a,z-b);
       return d>2.2&&d<8.5&&Math.abs(nav.floor(x,z,h)-h)<.28&&nav.line(a,b,x,z,.14,h)
     });
-    const kind=GardenPlunder.job(task.id,other),ring=kind==='bell';
+    const kind=GardenPlunder.job(task.id,task.roam&&task.id===244?null:other),ring=kind==='bell';
     const shoe=kind==='stare'&&task.id===GardenSole.file.id;
     const sheet=shoe?GardenSole.file:GardenAlbum.sheet(task.id,kind);
     if(sheet){
@@ -651,7 +691,7 @@ function makeRaiderProps(T,layer,nav){
         return
       }
       bundle(kind,e,kind==='tug'?other:null,p,task.id);
-      work.sheet=sheet;work.streets=streets;
+      work.sheet=sheet;work.streets=streets;work.roaming=task.roam;
       return
     }
     if(kind==='tug')return bundle(kind,e,other,p,task.id);
@@ -743,16 +783,17 @@ function makeRaiderProps(T,layer,nav){
     return {actor:reply?w.actors[1]:w.e,quote:[detail,n],line:(reply?'另一个兵|':'联军士兵|')+lines[n]}
   }
   function retrieve(p,radius){
-    return !work?.taken&&work?.fall?.near(p,radius)?work.sheet:null
+    const w=found||work;
+    return !w?.taken&&w?.fall?.near(p,radius)?w.sheet:null
   }
   function releaseTo(p,radius){
     const item=retrieve(p,radius);
     if(!item)return;
-    work.taken=true;work.root.visible=false;
+    const w=found||work;w.taken=true;w.root.visible=false;
     return item
   }
   function site(){
-    const w=work;
+    const w=found||work;
     if(!w?.sheet||w.taken)return [];
     const {title,kind,code}=w.sheet,silk=kind==='tug';
     if(kind==='stare'){
@@ -804,6 +845,7 @@ function makeRaiderProps(T,layer,nav){
   let used=0;
   function reset(){
     band?.removeFromParent();
+    if(found){found.root.visible=false;found=null}
     if(work){work.root.visible=false;work=null}
     for(const a of pool){
       a.mesh.visible=false;if(a.fx)a.fx.g.visible=false;
@@ -952,6 +994,6 @@ function makeRaiderProps(T,layer,nav){
     model.name='虎头鞋 · 白线缝的五';model.visible=true;
     return model
   }
-  return {spawn,tick,reset,install,begin,compose,check,speak,workState,dress,site,retrieve,releaseTo,checkPost,shoeCopy,
-    get hasShoe(){return work?.sheet?.kind==='stare'&&!work.taken}};
+  return {spawn,tick,reset,install,begin,left,compose,check,speak,workState,dress,site,retrieve,releaseTo,checkPost,shoeCopy,
+    get hasShoe(){const w=found||work;return w?.sheet?.kind==='stare'&&!w.taken}};
 }

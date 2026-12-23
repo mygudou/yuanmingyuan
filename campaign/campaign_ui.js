@@ -48,6 +48,7 @@ function makeStoryUI(actions, config = {}) {
         </div>
         <div id="stActions">
           <button type="button" id="stMain">${flag}<span></span></button>
+          <button type="button" id="stRamble">${horse}散骑</button>
           <button type="button" id="stFresh">新战役</button>
           <button type="button" id="stWalk" hidden>游园</button>
           <button type="button" id="stDrill">${aimIcon}演武场</button>
@@ -65,6 +66,19 @@ function makeStoryUI(actions, config = {}) {
         </section>
 
       </div>
+      <section id="stOuting" hidden aria-labelledby="stRiding">
+        <header>
+          <div><small>圆明三园　/　散骑</small><h2 id="stRiding">从哪儿动身？</h2></div>
+          <button id="stShelve" type="button">返回</button>
+        </header>
+        <div id="stVistas">${GardenRamble.gates.map(q=>`
+          <button type="button" id="stFrom${q.key}" data-from="${q.key}">
+            ${GardenRamble.view(q.key)}
+            <span><small>${q.kind}</small><b>${q.name}</b><i>${q.line}</i></span>
+          </button>`).join('')}
+        </div>
+        <footer><button id="stReturnTo" type="button">接着走　→</button><span id="stWaybook"></span></footer>
+      </section>
     </section>
     <section id="stAtlas" hidden role="dialog" aria-modal="true" aria-labelledby="stAtlasTitle" data-story-control>
       <section id="stGallery" hidden role="dialog" aria-labelledby="stRollName" aria-modal="true">
@@ -155,6 +169,7 @@ function makeStoryUI(actions, config = {}) {
       <div id="stStatus">
         <div id="stGuide">${compass}<canvas id="stLocal" width="252" height="252" aria-label="前方朝上，金线表示任务路线，红点表示已发现的敌军"></canvas>
           <div><div id="stStep"><span id="stAct"></span><span id="stProgress"></span><span id="stDist"></span>
+          <button id="stFreeMap" type="button" title="打开舆图，选一处想去的地方" data-story-control aria-controls="stAtlas" hidden>舆图<kbd>M</kbd></button>
           <button id="stReadRoad" type="button" title="点按看风向，长按转向前路"  data-story-control aria-controls="stTrail" aria-pressed="false" hidden>辨路<kbd>K</kbd></button><span id="stTimer" hidden></span></div><div id="stGoal" aria-live="polite"></div><div id="stTrail" role="status" hidden></div><div id="stNoise" role="status" hidden></div><div id="stAllies"></div><div id="stBearing"><i id="stVector">↑</i><span id="stCue"></span><small id="stMoving"></small></div></div>
         </div>
         <div id="stCounts"><div><span id="stTime"></span><span id="stRangeScore" hidden>得环 <b id="stRings"></b></span><span id="stRangeLeft" hidden>余靶 <b id="stTargets"></b></span></div>
@@ -1184,11 +1199,11 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
 #stGuide.routeOn #stStep{font-size:13px;line-height:1.23}
 #stGuide.routeOn #stGoal{font-size:clamp(17px,1.6vw,25px);letter-spacing:.025em;color:ivory;text-shadow:0 1px 5px #071817,0 0 9px #0c221a}
 #stGuide.routeOn #stAllies{display:none}
-#storyUI #stReadRoad{font:inherit;letter-spacing:.06em;color:var(--gold);border:1px solid #dfbd8270;border-radius:4px;
+#storyUI :is(#stReadRoad,#stFreeMap){font:inherit;letter-spacing:.06em;color:var(--gold);border:1px solid #dfbd8270;border-radius:4px;
  padding:3px 7px;min-height:25px;line-height:1;background:#142620c7;text-shadow:none;cursor:pointer}
-#stReadRoad kbd{font:inherit;margin-left:.48em;color:inherit}
-#storyUI.touch #stReadRoad{min-height:35px;min-width:44px}
-#storyUI.touch #stReadRoad kbd{display:none}
+:is(#stReadRoad,#stFreeMap) kbd{font:inherit;margin-left:.48em;color:inherit}
+#storyUI.touch :is(#stReadRoad,#stFreeMap){min-height:35px;min-width:44px}
+#storyUI.touch :is(#stReadRoad,#stFreeMap) kbd{display:none}
 #stTrail{font:500 clamp(14px,1.15vw,18px)/1.4 var(--f);letter-spacing:.06em;color:#ffdfa2;margin-top:4px;
  max-width:min(59vw,34em);text-shadow:0 1px 3px #0a1110,0 0 7px #15130f}
 #stNoise{margin-top:4px;letter-spacing:.06em;color:#e1f6eb;text-shadow:0 1px 4px #071819;
@@ -1352,6 +1367,62 @@ body[data-rider-type] #storyUI #stPrompt{font-size:calc(clamp(13px,1.32vw,17px) 
 body[data-rider-steady] #storyUI :is(#stPaper,#stStatus,#stToast,#stCallout,#stHand){animation:none;transition:none}
 body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
 `;
+  css.textContent+=`
+#storyUI[data-mode=intro] #stActions{flex-wrap:wrap}
+#stActions #stRamble{display:inline-flex;align-items:center;gap:.45em;color:#fff2ce;background:#304e43d9;border:1px solid #e6c27c99}
+#stActions #stRamble:hover{background:#476958}
+#stRamble svg{width:1.24em;height:1.24em;color:#f3d497}
+#stOuting{display:flex;flex-direction:column;gap:clamp(12px,3.3vh,36px);margin:auto;width:min(93vw,calc(102vh + 190px),988px);color:#ffedc3;font-family:var(--f)}
+#storyUI[data-mode=intro] #stScene:has(#stOuting:not([hidden])){align-items:center;justify-content:center;padding:clamp(12px,4vh,40px) 0;background:linear-gradient(180deg,#071b1cdb,#0b1d1ded 87%);letter-spacing:.02em}
+#stOuting :is(header,footer){display:flex;align-items:center;justify-content:space-between;gap:16px}
+#stOuting :is(small,footer){font:14px/1.56 var(--f);color:#e7cb98;letter-spacing:.13em}
+#stOuting h2{margin:5px 0 0;font:normal clamp(26px,4vw,40px)/1.34 var(--f);letter-spacing:.12em}
+#stOuting button{color:inherit;background:#182f2c91;border:1px solid #e2c08780;border-radius:2px;font:16px/1.45 var(--f);padding:.64em 1.12em;flex:none;letter-spacing:.1em}
+#stOuting #stReturnTo{background:#993526;color:#fff2c6}
+#stOuting :is(button:focus-visible,button:hover){border-color:#ffe1a3;box-shadow:0 0 0 2px #ffeab55e}
+#stVistas{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(9px,1.4vw,25px)}
+#stVistas button{text-align:left;position:relative;min-width:0;display:flex;flex-direction:column;padding:0;overflow:hidden;background:#18352d}
+#stVistas svg{display:block;width:100%;aspect-ratio:280/177;fill:revert;stroke:none;height:auto}
+#stVistas span{padding:2px 9% 9%;display:flex;flex-direction:column;align-items:start;position:relative;width:100%;gap:5px}
+#stVistas span:before{content:"";position:absolute;inset:auto 0 100%;height:30px;background:linear-gradient(0deg,#18352d,#18352d00)}
+#stVistas b{font:normal clamp(20px,2.75vw,32px)/1.32 var(--f);letter-spacing:.14em}
+#stVistas i{color:#f0dbb5;font:14px/1.6 var(--f);letter-spacing:.04em}
+#stVistas span small{position:absolute;right:8%;top:.33em;padding:.05em .45em .08em .51em;font-size:13px;color:#ffcb93;border:1px solid #d899648c}
+#stOuting footer{letter-spacing:.055em;color:#e8d9b5;font-size:15px}
+#storyUI.unbound #stVector{visibility:hidden}
+@media(max-width:710px) and (orientation:portrait){
+ #stOuting{width:min(91vw,490px);gap:min(3.2vh,25px)}
+ #stVistas{display:flex;flex-direction:column;gap:min(2vh,18px)}
+ #stVistas button{flex-direction:row;align-items:center}
+ #stVistas svg{width:39%;height:clamp(88px,16.7vh,155px);flex:none}
+ #stVistas span{padding:5px 12px 6px;gap:3px}
+ #stVistas span:before{inset:0 100% 0 auto;height:auto;width:24px;background:linear-gradient(-90deg,#18352d,#18352d00)}
+ #stVistas span small{position:static;padding:0;border:none;font-size:12px}
+ #stVistas b{font-size:21px}
+ #stVistas i{font-size:13px;letter-spacing:0}
+ #stOuting footer{flex-wrap:wrap;gap:10px;font-size:14px}
+ #stOuting #stReturnTo{width:100%}
+}
+@media(max-height:550px) and (orientation:landscape){
+ #stOuting{gap:9px;width:86vw}
+ #stOuting h2{font-size:24px;margin:0}
+ #stOuting header small{display:none}
+ #stOuting #stVistas svg{height:33vh}
+ #stVistas span{padding:1px 5% 6px;gap:2px}
+ #stVistas b{font-size:20px}
+ #stVistas i{font-size:12px}
+ #stVistas span small{font-size:11px;top:3px}
+ #stOuting footer{font-size:12px}
+ #stOuting :is(header,footer) button{padding:7px 14px;font-size:14px}
+}`;
+  css.textContent+=`
+#stPage .rambleTalk{display:flex;flex-direction:column;margin:5px 0 16px}
+#stPage .rambleTalk button{white-space:normal;overflow-wrap:anywhere;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;padding:.84em .4em;text-align:left;background:none;border:0;border-bottom:1px solid #a17c5047;border-radius:0;line-height:1.4;color:#244941;align-items:baseline}
+#stPage .rambleTalk button:is(:focus-visible,:hover){background:#af885124}
+#stPage .rambleTalk button span{font:600 16px/1.45 var(--f)}
+#stPage .rambleTalk button small{white-space:nowrap;font:13px var(--f);color:#805332}
+#stPage .rambleTalk button em{grid-column:1/-1;font:14px/1.55 var(--f);color:#534735}
+#stAtlas[data-roaming="yes"] #stLegend span:nth-child(3){display:none}`;
   document.head.append(css);
   for(const b of root.querySelectorAll('#stReels button'))b.onclick=()=>actions.replayShot(b.dataset.shot);
   document.body.append(root);
@@ -1530,6 +1601,10 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     root.dataset.mode = mode;root.classList.toggle('isRange',!!info.practice);
     el('Folio').hidden=true;
     el('Drill').hidden=mode!=='intro';
+    el('Ramble').hidden=mode!=='intro';
+    el('Outing').hidden=true;el('Paper').hidden=false;
+    scene.setAttribute('aria-labelledby','stHeading');
+    root.classList.remove('unbound');
     el('Walk').hidden=!(info.unlocked&&(mode==='intro'||mode==='won'));
     el('Callout').style.opacity='0';lastCall=null;el('Callout').textContent='';
     el('RangeScore').hidden=el('RangeLeft').hidden=!info.practice;
@@ -1611,19 +1686,44 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     el('Back').hidden = won || intro;
     setButton('Open',intro?'章节 · 舆图 · 手记':'舆图 · 操作 · 手记');
     setButton('Main',intro?(review?'重看尾声':canContinue?'继续战役':'新战役'):brief?(fresh?'从头出发':'出发'):clear?'下一章':won?'战役首页':'从存档点重试');
+    if(info.roaming&&mode==='lost'){
+       dataText('Year','散骑　·　'+info.where);dataText('Type','负伤');
+       dataText('Title','枣红还在等你');dataText('Sub','从上回歇脚的地方接着走。');
+       setButton('Main','再走一趟');el('Result').hidden=true
+    }
     const action = intro?(canContinue?'continue':'start'):(brief||clear)?'next':won?'quit':'retry';
     main.onclick = () => actions[action]();
     scene.scrollTop = 0;
     main.focus({preventScroll:true});
   }
+  el('Ramble').onclick=()=>{
+    if(mode!=='intro')return;
+    el('Paper').hidden=true;el('Outing').hidden=false;scene.scrollTop=0;
+    scene.setAttribute('aria-labelledby','stRiding');
+    const has=details.ramble?.saved;
+    el('ReturnTo').hidden=!has;
+    dataText('Waybook',details.ramble?.warning||(has?'换个起点，随身物品也跟着走。战役进度另存。':'平安时自动记下位置，战役进度另存。'));
+    el(has?'ReturnTo':'Frombridge').focus({preventScroll:true})
+  };
+  el('Shelve').onclick=()=>{
+    el('Outing').hidden=true;el('Paper').hidden=false;
+    scene.setAttribute('aria-labelledby','stHeading');
+    el('Ramble').focus({preventScroll:true})
+  };
+  for(const q of GardenRamble.gates)el('From'+q.key).onclick=()=>actions.goOutside(q.key);
+  el('ReturnTo').onclick=()=>actions.goOutside();
   el('Walk').onclick=()=>actions.tour();
   el('Drill').onclick = actions.practise;
   el('Fresh').onclick = () => actions.start();
   el('Back').onclick = el('Quit').onclick = () => actions.quit();
-  el('Retry').onclick = () => actions.retry();
+  el('Retry').onclick = () => {
+    if(details.roaming){actions.quit();el('Ramble').onclick();return}
+    actions.retry()
+  };
   el('TransitPause').onclick=el('Pause').onclick = () => pulse('Escape');
   el('CutShort').onclick=()=>pulse('Space');
   el('Smoke').onclick=()=>pulse('KeyG');
+  el('FreeMap').onclick=()=>pulse('KeyM');
   trackPointer(el('ReadRoad'),e=>{
     if(roadFinger!==null)return false;
     roadFinger=e.pointerId;hold('KeyK',true)
@@ -1727,6 +1827,16 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     dataText('ChapterNo', chapterTag(current)+' / 共'+chapters.length+'章');
     dataText('Return',pause?(details.practice?'继续试射':'继续战役'):'返回');
     dataText('Retry',details.practice?'重开演武场':'重试本段');
+    atlas.dataset.roaming=details.roaming?'yes':'no';
+    for(const tab of tabButtons){
+       if(tab.dataset.leaf==='progress')tab.textContent=details.roaming?'附近':'行程';
+       if(tab.dataset.leaf==='clues')tab.textContent=details.roaming?'听说':'线索'
+    }
+    dataText('Quit',details.roaming?'回首页':'战役首页');
+    if(details.roaming){
+       dataText('AtlasTitle','散骑');dataText('ChapterNo',details.where);
+       dataText('Return','接着走');dataText('Retry','换起点');
+    }
     if(details.practice){dataText('AtlasTitle','演武场暂停');dataText('ChapterNo','大宫门');leaf='controls'}
     el('Quit').hidden = el('Retry').hidden = !pause;
     el('Return').focus({preventScroll:true});
@@ -1740,6 +1850,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     else fitMap();
   }
   function closeAtlas() {
+    if(!el('Outing').hidden){el('Shelve').onclick();return true}
     if(gallery.hide())return true;
     if (mode==='pause' || atlas.hidden) return false;
     atlas.hidden = true;
@@ -1941,6 +2052,57 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       put(notes,'p',date,'detail');put(notes,'p',text)
     }
   }
+ // Only point to things that still exist in the current garden. The
+ // straight-line distance is a hint. Opening a leaf plans a walk on foot.
+ function drawRamble(hearsay){
+    const source=actions.chartSites(),kit=details.book;
+    const choices=[];
+    const dist=o=>Math.hypot(details.x-o.px,details.z-o.py);
+    const pick=(q,text)=>{if(q&&!choices.some(s=>s.q===q))choices.push({q,text,range:dist(q)})};
+    const match=(name,text)=>pick(source.find(q=>q.name.includes(name)),text);
+    for(const q of source){
+       if(q.lampman)pick(q,kit.wick?.includes('L')?'隔着水，柳四看见你添了那一盏。':'风大了，他蹲下去，双手拢着火。');
+       if(q.u!=null)pick(q,q.i===0?'两行灯往湖心去。数到第七盏，慢点划。':
+         q.i===1?'顺着灯能回南岸。也可以自己掌桨。':'岸边有条船，篷子底下还空着。');
+       if(q.art)pick(q,q.kind==='有人拿着'?'他一撒手，东西就会掉在脚边。':'卷轴落在地上，离手不远。');
+       if(q.drop!=null)pick(q,kit.improved?'经过的时候慢些，弹包还没捡。':'长枪落地了。步行捡，骑着马也能挑起来。');
+       if(q.shoe==='father')pick(q,kit.shoe?.where===1?'这只虎头鞋，他认得么？':'一根鞋楦子，一卷白线。他今天还没收摊。');
+       if(q.shoe==='runner')pick(q,kit.shoe?.where===2?'喊他一声，还能把鞋接回来。':'毛豆两头带信，认得御河边的人。');
+       if(q.shoe==='fish')pick(q,'鱼篓旁落下的那只鞋，鞋底缝着一个字。');
+       if(q.invitation)pick(q,q.invitation)
+    }
+    match('炒黄豆','枣红听得出布口袋里是什么。');
+    match('罗平','钟匠站在西桥边，一只耳朵朝着水面。');
+    match('成安','过桥去听听，北岸的表是不是慢了。');
+    match('纸马过河','掌灯的人在等观众。枣红也能去。');
+    match('护心镜','真挨了枪，它能替你挡一回。');
+    match('纸药包','包里还剩六发药子。');
+    choices.sort((a,b)=>a.range-b.range);
+    const shortList=choices.filter(o=>o.range<=260);
+    const soon=choices.slice(0,Math.min(5,Math.max(3,shortList.length)));
+    const further=choices.slice(soon.length);
+    put(notes,'h3',hearsay?'隔墙听来的':details.marked?'路上还能去':'附近的动静');
+    const group=put(notes,'div','','rambleTalk');
+    if(!details.canChart){
+       put(group,'p',details.urgent?'先避开眼前的险处。':'站稳或靠岸后，能在图上指路。')
+    }else{
+       const list=hearsay?further:soon;
+       if(!list.length)put(group,'p',details.isle?'只听见水响。找回小船，回岸上走走。':'这会儿没别的消息。点舆图，哪儿都能试着去。');
+       for(const {q,text,range} of list){
+          const row=put(group,'button','');row.type='button';
+          put(row,'span',q.name);put(row,'small',range<4?'就在身旁':'直线 '+Math.round(range)+' 米');
+          put(row,'em',text);
+          row.onclick=()=>{
+             centerMap(q.px,q.py,Math.max(4.4,map.zoom));
+             previewPoint(q.px,q.py,q.name,true)
+          }
+       }
+    }
+    const mark=details.ramble;
+    const save=mark.warning||
+      (mark.at<0?'还没歇过脚':details.time-mark.at<.15?'已记下这里':('上回歇脚　'+timeCode(mark.at)));
+    put(notes,'p',save+'　·　'+(kit.improved?'线膛枪':'鸟枪')+'　备弹 '+details.reserve+'　布 '+kit.cloth,'detail')
+ }
   function displayPage() {
     storageNotice();
     const c=chapters[selected];
@@ -1958,7 +2120,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     }
     notes.hidden = false;
     if (leaf==='options') {
-      put(notes,'h4','战役设置');
+      put(notes,'h4',details.roaming?'游戏设置':'战役设置');
       actions.options(notes);
       if(mode==='intro' && details.backup && actions.recover) {
         const row=put(notes,'p','','riderOpt');
@@ -1969,6 +2131,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       }
       return;
     }
+    if(details.roaming&&['progress','clues'].includes(leaf)){drawRamble(leaf==='clues');return}
     if (leaf==='clues') {
       if(details.done>0&&config.events){
          const mainEvents=config.events.slice(0,details.done);
@@ -2087,7 +2250,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     ]:[
       ['移动',[['前后左右','W A S D'],['转身','移动鼠标或按 ← →，按住转得更快'],['加速','Shift'],['老马识途','骑马在熟路按住 Q，松手停'],['手动接管','W A S D'],['跳跃越障','空格'],['唤马与骑乘','解缰后按 X 唤马，靠近再按 X 上马，骑乘中按 X 下马'],['蹲伏与起身','C / Ctrl'],['闪避','Z']]],
       ['战斗',[['射击','鼠标左键'],['举枪瞄准','按住右键'],['屏息稳手','按住 F'],['枪托近战','B / 鼠标中键'],['近身格挡','按住右键'],['挡后回击','金线消失前按 B'],['鸟枪 / 短铳','1 / 2，骑马时也能换'],['备用枪','实心金点表示已经装好，空圈表示还要装填'],['四步装填','R 开始，再按中断'],['施放烟幕','G']]],
-      ['查探',[['拾物与问话','靠近即可'],['查看线索','面向物件或按 E'],['引线与机关','按提示长按 E'],['第一或第三人称','V'],['返回上一个路标','T'],['暂停与舆图','Esc']]]
+      ['查探',[['拾物与问话','靠近即可'],['查看线索','面向物件或按 E'],['引线与机关','按提示长按 E'],['第一或第三人称','V'],[details.roaming?'撤下舆图标记':'返回上一个路标','T'],['暂停与舆图','Esc']]]
     ];
     if(!details.practice){
       const choose=(key,btn)=>touch?btn:key;
@@ -2133,6 +2296,19 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       )
     }
     else groups.splice(2,1,['试射',[['目标','击落全部十五靶'],['正中靶心','每靶十环'],['计时','从第一枪开始'],['个人纪录','仅记录未用辅助的试射']]]);
+    if(details.roaming){
+       const skip=['宫门外听见马嘶','遇见枣红','听见两声短哨','一起上马','下马搀扶','东湖门岸歇脚',
+         '替他裹伤或喂水','过哨','备弹','蓝穗灯','号灯和铜锣','旗扣和铜锁'];
+       const care=groups.find(([title])=>title==='照料与护驾');
+       if(care){care[0]='照料';care[1]=care[1].slice(0,2)}
+       for(const group of groups)group[1]=group[1].filter(([a])=>!skip.includes(a));
+       groups.unshift(['散骑',[
+         ['慢过巡兵','离开大宫门，低和标准难度可收枪慢走。'+(touch?'轻推半程摇杆':'松开 Shift')+'，见人拦路先停步。交火后先离开视线。'],
+         ['舆图',touch?'暂停后点地图，选一处地方标记':'M 选地方，T 取消标记'],
+         ['枣红',touch?'点唤马，靠近点上马':'X 唤马，靠近再按 X'],
+         ['留步','平安时自动记住脚步和行囊，另选起点也能带走物件。']
+       ]])
+    }
     if(actions.toggle)groups.unshift(['点按切换',[['持续动作','点一下保持，再点松手。可逐个点按几处。暂停会全部松开。']]]);
     for (const [title,lines] of groups) {
       put(controls,'h4',title);
@@ -2140,7 +2316,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     }
     if(mode==='pause'){
       if(details.practice)return;
-      const back = put(controls,'button','回到上一个路标');
+      const back = put(controls,'button',details.roaming?'撤下舆图标记':'回到上一个路标');
       back.type='button';
       back.onclick=()=>{actions.resume();pulse('KeyT')};
     }
@@ -2176,7 +2352,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
   function destinationPoint(index) {
     if(index===current&&activeLeg()&&details.returnTo)return [details.returnTo.x,details.returnTo.z];
     if(index===current&&activeLeg()&&details.trail)return [details.trail.x,details.trail.z];
-    return route[destination(index)]
+    return details.roaming?playerOnMap():route[destination(index)]
   }
   function locateTask(zoom) {
     const [x,y]=playerOnMap();
@@ -2448,14 +2624,14 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       ctx.setLineDash([]);
     }
     const branching=details.trail&&activeLeg()&&selected===current;
-    if(current!==0||!details.book?.firstRide)trace(0,nearest,'#9dd9c5df',[]);
+    if(!details.roaming&&(current!==0||!details.book?.firstRide))trace(0,nearest,'#9dd9c5df',[]);
     if(actions.showLine()&&details.liveRoute?.length&&activeLeg()&&selected===current&&goal===details.taskIndex){
       ctx.beginPath();ctx.moveTo(...mapPoint(...player));
       for(const n of details.liveRoute)ctx.lineTo(...mapPoint(...n));
       ctx.strokeStyle='#241808';ctx.lineWidth=4.4;ctx.stroke();
       ctx.strokeStyle='#ffdc78';ctx.lineWidth=2.6;ctx.stroke()
-    }else if(actions.showLine()&&!branching)trace(nearest,goal,'#ffdf83',[6,5]);
-    if(!branching)trace(goal,chapters[reached].i,'#ede6c29c',[2,6]);
+    }else if(!details.roaming&&actions.showLine()&&!branching)trace(nearest,goal,'#ffdf83',[6,5]);
+    if(!details.roaming&&!branching)trace(goal,chapters[reached].i,'#ede6c29c',[2,6]);
     const [px,py]=mapPoint(...player);
     const small=w<540||h<320, r=small?10:14;
     function disk(x,y,size,fill,stroke,line=1.3) {
@@ -2474,7 +2650,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     // Keep the route fixed on the survey. Only a label can be displaced, with a leader.
     map.marks=[];
     ctx.textAlign='center';ctx.textBaseline='middle';
-    const indexes=chapters.slice(0,reached+1).map((_,i)=>i).sort((a,b)=>(b===selected)-(a===selected)||(b===current)-(a===current));
+    const indexes=details.roaming?[]:chapters.slice(0,reached+1).map((_,i)=>i).sort((a,b)=>(b===selected)-(a===selected)||(b===current)-(a===current));
     for(const index of indexes) {
       const point=destinationPoint(index);
       if(!point)continue;
@@ -2725,7 +2901,9 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       el('Bar').firstElementChild.style.transform = 'scaleX('+hp/100+')';
     }
     dataText('Goal',d.objective);
-    el('ReadRoad').hidden=d.reading==null;
+    const pick=d.roaming&&!d.marked&&!d.boating;
+    el('FreeMap').hidden=!pick;
+    el('ReadRoad').hidden=pick||d.reading==null;
     const reading=!!d.reading;
     if(reading===el('Trail').hidden){
       el('Trail').hidden=!reading;
@@ -2741,8 +2919,10 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
        el('Smoke').setAttribute('aria-label',d.smoke>0?'烟药还需'+smokeText:'施放烟幕')
     }
     el('Smoke').hidden=!!d.practice||!!d.boating||!!d.guarding||!root.classList.contains('touch')&&!d.nearby&&!d.smoke;
-    dataText('Act',d.practice?'演武场':chapterTag(d.chapter) + ' · ' + chapters[chapterNo(d.chapter)].name);
-    dataText('Dist',Math.round(d.distance)+' 米');
+    dataText('Act',d.roaming?'散骑　·　'+d.where:d.practice?'演武场':chapterTag(d.chapter) + ' · ' + chapters[chapterNo(d.chapter)].name);
+    const free=pick;
+    root.classList.toggle('unbound',!!free);
+    dataText('Dist',free?'':Math.round(d.distance)+' 米');
     el('Guide').classList.toggle('routeOn',!!d.road&&!!d.mini);
     if(d.road&&d.mini){
       dial.paint(d);
@@ -2750,10 +2930,10 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       dataText('Cue',d.use?'到达 · '+d.goal:d.road.cue);
       dataText('Moving',d.escort?d.allies:d.road.waiting||d.use?'':d.road.detour?'绕行':d.auto?d.road.fast?(d.ride?'策马疾行':'快步赶路'):'沿熟路走':d.goal);
     }
-    const reins=d.ride||d.access;
+    const reins=!free&&(d.ride||d.access);
     dataText('StepKey',reins?'Q':'WASD');
-    dataText('StepVerb',d.access?'安全路段代行':d.ride?'熟路松缰':'行走');
-    visibility('Auto',!!(d.boating||reins));
+    dataText('StepVerb',free?d.ride?'骑行':'行走':d.access?'安全路段代行':d.ride?'熟路松缰':'行走');
+    visibility('Auto',!!(d.boating||reins&&!free));
     setButton('Auto',d.auto?(actions.toggle?'再点停':'松手停'):d.boating?'划船':d.access?'代行':'松缰');
     el('Auto').classList.toggle('onHold',!!d.auto);
     el('Arrow').style.transform = 'rotate('+(d.angle||0).toFixed(4)+'rad)';

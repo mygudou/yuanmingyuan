@@ -281,6 +281,7 @@ const GardenPatrol=(()=>{
     if(e.departure!=null)return e.quiet?'警戒':'撤走';
     if(!e.hp)return e.wounded&&e.fellow?.buddy?.clasp>.65?'有人照看':e.wounded&&e.die>1&&e.die<3.82&&e.restSince==null?'招手':'倒地';
     if(e.tarry)return '放低枪口';
+    if(e.palm)return e.palm.halt?'示意慢行':'让行';
     if(e.buddy?.accepted&&e.buddy.wave>.45)return '示意停火';
     if(e.buddy?.accepted&&e.buddy.phase==='hand')return '照看同伴';
     if(e.buddy)return ({look:'回头看',go:'赶去救人',turn:'俯身',kneel:'俯身',hand:'握住同伴',up:'起身'})[e.buddy.phase];
