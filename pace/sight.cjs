@@ -16,11 +16,27 @@ module.exports=function sight({story,cam,scene,inputDevice:keys},{document}){
      const q=pt.clone().project(cam),k=Math.tan(cam.fov*Math.PI/360);
      return [Math.atan(q.x*k*cam.aspect),Math.atan(.10*k)-Math.atan(q.y*k)]
    };
+   // A pen or finger can be followed by a loose mouse movement before
+   // the first button event changes the visible control scheme.
+   const mark=story.status();
+   for(let sign of [-1,1]){
+      story.actions.look(17*sign,6*sign,'touch');
+      look(-sign*17*.004/.00255,-sign*6*.003/.00226);
+      const again=step();
+      assert(Math.abs(again.yaw-mark.yaw)<1e-6&&Math.abs(again.pitch-mark.pitch)<1e-6)
+   }
    const [dx,dy]=offset();
    look(dx/.00255,dy/.00226);
    const loose=step();
    assert(loose.target&&loose.ammo&&!loose.locked);
-   press('Aim',true);press('KeyF',true);
+   press('Aim',true);
+   if(cam.aspect<.55){
+     const free=step(24);
+     assert(free.ads>.99&&Math.abs(cam.fov-56)<.1);
+     assert(Math.hypot(...offset())*15<.128);
+     assert(free.target);
+   }
+   press('KeyF',true);
    let drift=0;
    for(let i=0;i<20;i++){
      const s=step();
@@ -29,6 +45,7 @@ module.exports=function sight({story,cam,scene,inputDevice:keys},{document}){
      assert.equal(s.pitch,loose.pitch);
      assert(s.target&&!s.locked,'举枪时靶心移出准星 '+gun+' '+drift);
    }
+   if(cam.aspect<.55)assert(Math.abs(cam.fov-(gun==='Digit1'?34:50))<.1);
    assert(drift<.045,'举枪偏离 '+drift);
    tap('Fire');
    const shot=step();

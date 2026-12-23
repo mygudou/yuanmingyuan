@@ -99,6 +99,15 @@ const GardenMusket=Object.freeze({
  },
  // The sight lies above the optical centre. Optical zoom must be about
  // that ray. A change of FOV otherwise lowers the point of aim ~36 mm/m.
+ // On a phone in portrait, a 34 degree vertical lens leaves just
+ // 16 degrees across. Keep both shoulders visible while searching,
+ // and leave the full magnification available on breath hold.
+ liftLens(base,first,rifle,aspect,wide,breath){
+   const close=first?(rifle?37:21):(rifle?24:14);
+   if(!wide||aspect>=.76)return close;
+   const narrow=Math.min(1,(.76-aspect)/.28);
+   return close-Math.max(0,56-(base-close))*narrow*(1-breath)
+ },
  sightElevation:fov=>Math.atan(.10*Math.tan(fov*Math.PI/360)),
  // World-space silhouette. Give the tunic, sleeves and shako their full
  // width. Small input tolerance has a hard cap, even at the far gate.

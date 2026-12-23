@@ -64,7 +64,10 @@ module.exports=async(engine,api)=>{
       const e=front().soldiers.find(e=>e.id===target.id);
       const k=Math.tan(cam.fov*Math.PI/360),p=cam.position.clone().set(e.x,e.chest+.034,e.z).project(cam);
       const d=1-state().ads*(state().weapon==='pistol'?.49:.63);
-      look(Math.atan(p.x*k*cam.aspect)/(d*.00255),-Math.atan(p.y*k)/(d*.00226));
+      // The painted iron sight sits at 45% of screen height, just as
+      // in fight.cjs. At the wider portrait FOV the centre misses high.
+      const elevation=Math.atan(.1*k)-Math.atan(p.y*k);
+      look(Math.atan(p.x*k*cam.aspect)/(d*.00255),elevation/(d*.00226));
       const run=step();
       if(run.ads>.95&&run.target&&j>=12)break;
    }

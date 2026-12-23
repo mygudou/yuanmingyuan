@@ -2371,6 +2371,8 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
          ['缴械',choose('举枪瞄住正在装填的守兵。见他犹豫，按 U','按住「瞄准」对着正在装填的守兵。见他犹豫，点「缴械」')+'。走到他放下的枪旁再拾。近旁有人掩护时，他不肯松手。'],
          ['马背挑枪',choose('放慢马步靠近长枪，U 挑起。U 另有用处时按 3','放慢马步靠近长枪，点「挑枪」或「收弹包」')+'。举枪、换枪或跳跃会松绳。'],
          ['缴枪',choose('步行靠近掉落的长枪，按 1 换枪','步行靠近掉落的长枪，点「拾枪」')+'。换过后路过弹包自动补弹。'],
+         ['竖屏瞄准','竖起手机，举枪先看两侧。'+choose('按住 F','按「屏息」')+'再放大看远处。设置里能改回举枪直接放大。'],
+         ['补射','低或标准强度下，第一枪后保持瞄准，'+choose('再扣一次扳机','再点一次「射击」')+'，就用另一把装好弹的枪补射。拔枪时放下瞄准可以收手。想接着用原枪，'+choose('按 R','点「装填」')+'。'],
          ['续装','倒药、送弹、压实后换枪或收手，做完的步骤还在。'+choose('按 R 续装','点「续装」')+'。两把枪各记各的，用最后一发时只装一把。'],
          ['装药','标准难度下，鸟枪约 4.6 秒，线膛枪约 3 秒，短铳约 3.3 秒。站定或蹲下会快一些。'],
          ['备弹','换章时，低、标准、险境分别补到 14、10、6 发。箱里的药子另外算。'],
@@ -3053,7 +3055,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     }
     const use = !d.hauling&&!d.helping&&!d.serving&&!!(d.use || d.interaction);
     const looking=d.ads>.63&&!d.melee&&!d.parry&&!d.reload&&!d.holstered&&root.classList.contains('touch');
-    const readyShot=looking&&d.steadyTarget&&d.ammo>0;
+    const readyShot=looking&&d.steadyTarget&&(d.ammo>0||d.follow);
     root.classList.toggle('sighting',looking);
     // The fingers already have dedicated attack, block and dodge
     // buttons. Keep optional distractions off the other man's face.
@@ -3170,6 +3172,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       mobileReload?'点装填':'R 装填';
     const waiting=d.boating||busy||d.quietHands||d.canTake&&!reload?'':reload?
       (d.pendingFire?d.loadStep+' · 待发':'一二三四'[Math.max(d.loadFrom||0,GardenMusket.cue(d.reload))]+' · '+d.loadStep):
+      d.drawingSecond?'拔枪中':d.follow?d.swap:
       d.loadStop&&!(resume&&d.loadStop==='换枪')?d.loadStop+' · 装填中断':d.ammo===0?[d.swap,reloadHint].filter(Boolean).join('　')||'无药子':'';
     const name=d.aimDevice||d.sightName;
     const distance=(d.ads>.63&&d.aimRange>0&&d.sightTime-d.sightShot>.24)?
@@ -3183,7 +3186,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       actions.toggle?'　·　点架枪':'　·　按住架枪';
     const timber=d.settingStock?'抬枪中':d.raiseHint?'抬高一点'+brace:d.muzzleCovered?'枪口被挡'+brace:'';
     const answer=root.classList.contains('touch')?'挡住了　点「反击」':'挡住了　B 反击';
-    dataText('Track',d.onPalm?'':counter?answer:d.parry&&!d.loadStop?'格挡中':waiting||timber||(focus&&distance?focus+'　'+distance:focus||distance));
+    dataText('Track',d.onPalm?'':counter?answer:d.parry&&!d.loadStop?'格挡中':d.follow&&timber?timber:waiting||timber||(focus&&distance?focus+'　'+distance:focus||distance));
     el('Ammo').classList.toggle('low',!reload&&!d.ammo);
     if(Number.isFinite(d.sightTime)){
       const gap=d.sightTime-strikeAt;
@@ -3210,7 +3213,9 @@ function drawBoreSight(ctx, d) {
   const hit = strike && hs>=0 ? step((hs+.002)/.035)*(1-step((hs-(practiceHit?.155:.094))/(practiceHit?.181:.119))) : 0;
   const recoil=age<0?0:(.25+.75*step(age/.046))*(1-step((age-.055)/(pistol?.207:.348)));
   const load = d.reload>0;
-  const closed = d.blocked || d.ammo===0, onTarget = d.aim && !d.aimDevice && !d.surrendered;
+  // The gun in view can be empty and the trigger still live. Keep the
+  // sight on the same ray; cover always has priority over the offer.
+  const closed = !d.follow&&(d.blocked||d.ammo===0), onTarget = d.aim && !d.aimDevice && !d.surrendered;
   const irons = d.fps && lift>.82;
   const gap = (10.8-(d.crouch?1.6:0))*(1-lift)+8.7*lift+
               run*(d.ride?9.1:7.5)*(1-.88*lift)+(pistol?10.6:14)*recoil;
@@ -3330,7 +3335,7 @@ function drawBoreSight(ctx, d) {
     stride+=(moving-stride)*(1-Math.exp(-Math.max(0,t-lastTime)*(moving>stride?13:9)));
     lastTime=t;
     const shotAge=Math.min(.45,t-d.sightShot), strikeAge=Math.min(.38,t-strikeAt);
-    const sig=[+d.crouch,+d.ride,d.weapon,+d.aim,+!!d.aimDevice,+!!d.surrendered,+!!d.raiseHint,+d.fps,+d.blocked,d.ammo,Math.round(stride*40),
+    const sig=[+d.crouch,+d.ride,d.weapon,+d.aim,+!!d.aimDevice,+!!d.surrendered,+!!d.raiseHint,+d.fps,+d.blocked,+!!d.follow,d.ammo,Math.round(stride*40),
       Math.round(d.ads*160),Math.round((d.concentration||0)*110),Math.round((d.braced||0)*50),Math.round(shotAge*480),Math.round(d.reload*360),strike,Math.round(strikeAge*480)].join('/');
     if(lastStroke===sig)return;
     lastStroke=sig;
