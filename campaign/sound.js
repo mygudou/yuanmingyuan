@@ -1419,6 +1419,18 @@ function makeStorySound() {
           playBuffer(lap,t,.087+rnd()*.104,x,.71+rnd()*.44);
           break
         }
+        case 'slats':{
+          const fall=design(name,.91,({grain,wood,tick})=>{
+            for(const [at,f,v] of [[0,218,.81],[.052,136,1],[.089,188,.8],[.134,146,.61],[.22,311,.32]]){
+              grain(at,.071,218,2741,.49*v,.003);
+              wood(at,.263,f*1.08,f,.57*v);wood(at,.093,2.12*f,2.08*f,.23*v);
+              tick(at+.006,.72,.29*v)
+            }
+            wood(.184,.492,1053,1040,.11);
+            grain(.21,.37,96,1712,.16,.025)
+          });
+          playBuffer(fall,t,.64,x,k);break
+        }
         case 'setBox':{
           const load=design(name,.95,({grain,wood,tick})=>{
             for(const [at,v] of [[0,1],[.048,.78]]){

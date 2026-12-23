@@ -193,11 +193,21 @@ function control({story,cam,scene},document){
   console.log('演武场 250 帧镜头角偏差，瞄准',normal.toFixed(4),'度，屏息',steady.toFixed(4),'度，全程无吸附');
   tap('Fire');assert.equal(step().ammo,0);press('Aim',false);press('KeyF',false);
   const haze=scene.getObjectByName('铳口 · 白烟');
-  const opacity=()=>haze.children.filter(q=>q.visible).reduce((a,b)=>a+b.material.opacity,0);
-  step(4);assert.ok(opacity()>2);
+  // Alpha compositing sets an upper bound even if every lobe covers
+  // the same point. Require the smoke to appear, thin out, and move
+  // in world space with the same six sprites after the weapon swap.
+  const mist=()=>haze.children.filter(q=>q.visible);
+  const opacity=()=>1-mist().reduce((a,b)=>a*(1-b.material.opacity),1);
+  step(4);
+  const first=opacity(),six=mist();
+  assert.equal(six.length,6);assert(first>.63&&first<.86,first);
   const cross=haze.children[0],point=cross.position.clone(),before=point.clone().project(cam);
   tap('Digit2');for(let i=0;i<3;i++){look(160,0);step()}
-  assert.ok(opacity()>2&&cross.position.distanceTo(point)<.4&&Math.abs(before.x-cross.position.clone().project(cam).x)>.7,[opacity(),cross.position.distanceTo(point),before.x,cross.position.clone().project(cam).x]);
+  const second=opacity();
+  assert(second>.53&&second<.76&&second<first-.05,JSON.stringify([first,second]));
+  assert.equal(mist().length,6);assert(mist().every((b,i)=>b===six[i]));
+  console.log('换枪时烟团叠加上界',first.toFixed(3),second.toFixed(3));
+  assert.ok(cross.position.distanceTo(point)<.4&&Math.abs(before.x-cross.position.clone().project(cam).x)>.7,[opacity(),cross.position.distanceTo(point),before.x,cross.position.clone().project(cam).x]);
   tap('Digit1');step(30);
   assert.ok(opacity()>0);step(4);assert.equal(opacity(),0);
   console.log('转头、换枪后烟仍在原地。1.48 秒可见，1.64 秒消散');

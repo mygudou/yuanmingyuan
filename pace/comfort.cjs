@@ -66,7 +66,14 @@ module.exports=function check({story,renderer,scene,cam},{document,localStorage}
  tap('Shoot');s=step();assert.equal(s.ammo,0);
  step(5);assert.ok(frames>0);assert.equal(maxLight,0);
  const smoke=scene.getObjectByName('铳口 · 白烟');
- assert.ok(smoke.children.some(p=>p.visible&&p.material.opacity>.12));
+ const lobes=smoke.children.filter(p=>p.visible);
+ assert.equal(lobes.length,6);
+ // A muted flash leaves a visible, thinner puff. Check all six
+ // contributors and the combined upper bound at the same instant.
+ const opacity=1-lobes.reduce((a,p)=>a*(1-p.material.opacity),1);
+ assert(lobes.every(p=>p.material.opacity>.058&&p.material.opacity<.14));
+ assert(opacity>.34&&opacity<.55,opacity);
+ console.log('低闪光下白烟叠加上界',opacity.toFixed(3));
  tap('Aim');tap('Reload');s=step(9);
  assert.ok(s.reload>0);tap('Reload');assert.ok(step().loadStop);
  by('Switch').click();step(13);pause();

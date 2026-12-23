@@ -1263,14 +1263,19 @@ function makeEscortFPS(T,field,options={}){
         puff.visible=t>=0&&t<life;
         if(!puff.visible)continue;
         const jet=1-Math.exp(-t*13),a=i*2.24+gust*.34;
-        puff.position.copy(c.from).addScaledVector(c.axis,jet*size*(.5+(5-i)*.093));
-        puff.position.addScaledVector(c.side,jet*size*(.155*cos(a)+.071*sin(a*2.67)));
-        puff.position.x-=(.13-.096*gust)*t;
-        puff.position.y+=jet*size*(.035+.077*sin(a))+t*(.1+.064*cos(a*1.41));
-        const radius=size*(.118+sqrt(t)*(.86+.17*cos(a))+.191*jet);
-        puff.scale.set(radius*(1.19+.224*sin(a)),radius,1);puff.material.rotation=a+t*(1.43*cos(a)-.18);
-        puff.material.opacity=.76*(.84+.16*cos(a*3.65))*windowed(t,.001,.053,.67,life);
-        puff.material.color.setRGB(.94,.984,1)
+        // The primer flares beside the stock. The heavy plume first
+        // rolls out of the muzzle, then curls off the line of fire.
+        // Dilute as it expands. Six opaque billboards used to turn the
+        // whole sight white just as the hit reaction played.
+        const roll=1-Math.exp(-4.3*t);
+        puff.position.copy(c.from).addScaledVector(c.axis,jet*size*(.76+(5-i)*.139));
+        puff.position.addScaledVector(c.side,size*(jet*.076*cos(a)+(i%2?1:-1)*roll*(.286+.11*cos(a*2.67))));
+        puff.position.x-=(.247-.154*gust)*t;
+        puff.position.y+=size*(jet*(.048+.057*sin(a))+roll*(.246+.081*cos(a*1.41)))+.331*t;
+        const radius=size*(.105+sqrt(t)*(.68+.11*cos(a))+.126*jet);
+        puff.scale.set(radius*(1.14+.181*sin(a)),radius,1);puff.material.rotation=a+t*(1.43*cos(a)-.18);
+        puff.material.opacity=(options.flash===0?.19:.39)*(.88+.12*cos(a*3.65))*windowed(t,.001,.033,.42,life)/(1+3.8*t);
+        puff.material.color.setRGB(.82,.814,.785)
       }
       if(age>=1.58)c.at=null
     }

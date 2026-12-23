@@ -79,6 +79,22 @@ const GardenMercy=(()=>{
      }
      return true
    }
+   // When the chest loses its screen, get the loose powder out of
+   // that lane. Use the board's original facing, even after the shooter
+   // moves. A close challenge still has priority over leaving.
+   const door=e.brokenPost;
+   if(door){
+     e.brokenPost=null;
+     if(door.round===e.fired&&now<=door.until&&!pinned&&e.reload>.6&&!e.stun&&!e.bash&&
+        !e.street&&!e.inquiry&&!e.trace&&!e.signal&&e.soughtRoom!==e.fired){
+       const to=corner(e,door,team,nav,streets);
+       if(to){
+         e.soughtRoom=e.fired;e.bound=e.pathIn=null;e.blocked=0;
+         e.retreat={to,face:atan2(door.x-e.x,door.z-e.z),start:now};
+         GardenPatrol.stop(e);return true
+       }
+     }
+   }
    if(!exposed(e)){e.doubt=0;return false}
    if(pinned){
      // Stop the hands and look for an ally. The player still decides

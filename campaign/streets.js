@@ -36,7 +36,59 @@ function makeStreets(T,layer,nav,path){
     for(const o of obstacles)if(inside(x,z,r,o))return false;
     return true;
   }
+  // Keep collision and hands in step with the visible slats, also when a
+  // fresh wave uses the same post. No physics state crosses a retry.
+  const seals=[],screens=[];
+  function hang(frame,mesh){
+    const o=frame.parts[0];
+    const seal={...at(frame,0,.443),y:frame.y+1.239,device:'cord',object:true,
+      s:frame.s,c:frame.c,w:.209,h:.213,hp:frame.fell?0:1,dist:Infinity};
+    const q={frame,o,seal,mesh,t:frame.fell?1:0};
+    screens.push(q);seals.push(seal);
+    if(frame.fell)lower(q,0)
+  }
+  function lower(q,dt){
+    const {o,mesh,frame}=q;
+    const t=q.t=min(1,q.t+dt);
+    let hi=.746;
+    for(let i=0;i<4;i++){
+      const board=mesh.children[i+1],start=.856+i*.21,end=.139+.11*i;
+      const g=9.81,fall=Math.sqrt(2*(start-end)/g);
+      const a=max(0,t-i*.019),r=min(1,a/fall),bounce=max(0,a-fall);
+      const up=max(0,.5*g*bounce*(.093-bounce));
+      board.position.y=max(end,start-.5*g*a*a)+up;
+      board.position.z=.263-.058*smooth(r)+.007*sin(i)*r;
+      board.rotation.x=-Math.PI*.5*smooth((r-.19)/.81)+up*3;
+      board.rotation.z=.051*sin(5*i+9*r)*sin(Math.PI*r);
+      // Y extent of the rotated, finite mesh including its two metal bands.
+      const pitch=board.rotation.x;
+      hi=max(hi,board.position.y+.106*abs(cos(pitch))+.073*abs(sin(pitch))+.556*abs(sin(board.rotation.z)))
+    }
+    const knot=mesh.children[5],k=min(1,t/.52);
+    knot.position.set(.17*k,1.239-1.182*k*k,.433+.125*k);
+    knot.rotation.set(-Math.PI*.5*smooth(k),-.83*smooth(k),.62*sin(Math.PI*k));
+    o.h=hi*.5+.015;o.y=frame.y+hi*.5-.015;
+    return t
+  }
+  function tick(dt,hit){
+    for(const q of screens){
+      if(!q.frame.fell||q.t>=1)continue;
+      const first=q.t<.383;
+      if(lower(q,dt)>=.383&&first)hit(q.frame)
+    }
+  }
+  function cut(seal){
+    const q=screens.find(s=>s.seal===seal);
+    if(!q||!seal.hp||q.frame.fell)return;
+    q.frame.fell=true;seal.hp=0;
+    return q.frame
+  }
+  function report(){
+    return screens.map(({seal,frame,mesh,o,t})=>({x:seal.x,y:seal.y,z:seal.z,idx:frame.idx,cut:!!frame.fell,
+      height:o.y+o.h-frame.y,age:t,boards:mesh.children.slice(1,5).map(m=>m.position.y)}))
+  }
   function clear(){
+    seals.length=screens.length=0;
     root.visible=false;root.clear();obstacles.length=frames.length=0;
   }
   function activate(frame){
@@ -45,6 +97,7 @@ function makeStreets(T,layer,nav,path){
     const mesh=designs[kind].clone();
     mesh.position.set(x,y,z);mesh.scale.x=side;mesh.rotation.y=atan2(s,c);
     root.add(mesh);obstacles.push(...parts);frames.push(frame);
+    if(kind===3)hang(frame,mesh);
     root.visible=true;
   }
   const at=(o,u,v)=>({x:o.x+u*o.c+v*o.s,z:o.z-u*o.s+v*o.c});
@@ -153,6 +206,9 @@ function makeStreets(T,layer,nav,path){
           if(q)break;
         }
         if(!q)continue;
+        // One curtain faces the approach, never the player's cover.
+        // In the palace gate choose the first defender's post.
+        if(!frames.some(f=>!f.player)&&(!task.id||task.id%3!==0))q.kind=3;
         activate(q);
         if(!wave){
           // A high barrier masks the waiting rifleman. He must step into the
@@ -222,7 +278,7 @@ function makeStreets(T,layer,nav,path){
     }
     return false
   }
-  return {set,clear,free,reach,update,root,atBoard,place:o=>obstacles.push(o),get frames(){return frames}};
+  return {set,clear,free,reach,update,root,atBoard,seals,tick,cut,report,place:o=>obstacles.push(o),get frames(){return frames}};
 }
 
 // 程序生成、离线可用的三套掩体。使用同一材质与图集，每处只提交一次绘制。
@@ -339,7 +395,20 @@ function streetModels(T){
       });
       put(new T.TubeGeometry(new T.CatmullRomCurve3(edge),14,.007,5,false),0x907051,3);
     }
-    if(kind===0){
+    if(kind===3){
+      // Four slats hang from one lashing. The rear chest and its iron
+      // guide shoes stay put when the front curtain drops into the trough.
+      box(0,0,-.179,1.109,.732,.416,0);
+      for(const sign of [-1,1]){
+        band(sign*.511,.316,.207,.062,.623,.37);
+        band(sign*.514,.658,.206,.074,.065,.413);
+        timber(sign*.492,.697,-.043,.163,.059,.676,0xb48a5d);
+        pin(sign*.513,.613,.402,.023,brass)
+      }
+      timber(0,.036,.193,1.04,.059,.392,0x725337);
+      timber(0,.092,.371,1.119,.134,.073,0x795637);
+      rod([-.54,.122,.414],[.54,.122,.414],.013,0xe3bd7e,3)
+    }else if(kind===0){
       box(0,0,0,1.074,.759,.688,0);
       box(.008,.769,.021,1.04,.779,.648,1);
       rod([-.47,.776,.387],[.45,.776,.387],.015,0xdeb990,3);
@@ -404,13 +473,53 @@ function streetModels(T){
       const x=rnd()*.745-.375,y=.302+rnd()*1.079,z=kind===0?(y<.75?.347:.348):.15;
       pin(x,y,z,.017,0x361708);
     }
-    const g=new T.BufferGeometry();
-    g.setAttribute('position',new T.Float32BufferAttribute(p,3));
-    g.setAttribute('normal',new T.Float32BufferAttribute(n,3));
-    g.setAttribute('color',new T.Float32BufferAttribute(color,3));
-    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-    const mesh=new T.Mesh(g,finish);mesh.name=['绑扎运箱','朱漆门扇','倾覆木车'][kind];
-    mesh.castShadow=mesh.receiveShadow=true;return mesh;
+    function finishPart(name){
+      const g=new T.BufferGeometry();
+      for(const [attr,values,size] of [['position',p,3],['normal',n,3],['uv',uv,2],['color',color,3]]){
+        g.setAttribute(attr,new T.Float32BufferAttribute(values,size));values.length=0
+      }
+      const mesh=new T.Mesh(g,finish);mesh.name=name;
+      mesh.castShadow=mesh.receiveShadow=true;return mesh
+    }
+    if(kind!==3)return finishPart(['绑扎运箱','朱漆门扇','倾覆木车'][kind]);
+    const screen=new T.Group();screen.name='军需箱 · 垂板';
+    screen.add(finishPart('箱体与承槽'));
+    for(let i=0;i<4;i++){
+      const tone=[0xf0bb73,0xdba665,0xf2c286,0xeab175][i];
+      timber(0,0,0,1.107,.203,.097,tone,.004*sin(i*6),i%2);
+      timber(.011,.092,.051,1.087,.009,.007,0xe5b879);
+      for(const sign of [-1,1]){
+        band(sign*.448,0,0,.064,.206,.105);
+        for(const y of [-.058,.058])pin(sign*.448,y,.057,.014,brass);
+        // The two hemp strands disappear over the back of each slat.
+        for(const dx of [-.012,.012])rod([sign*.338+dx,-.105,.052],[sign*.338+dx,.105,.052],
+          .011,dx>0?0xfed087:0xc08e51,3);
+        for(let j=0;j<3;j++){
+          const x=sign*(.137+.259*rnd()),y=rnd()*.173-.09;
+          timber(x,y,.05,.052+rnd()*.067,.004,.002,0x795332,rnd()*.11)
+        }
+      }
+      const plank=finishPart('横板 '+(i+1));
+      plank.position.set(0,.856+i*.21,.263);screen.add(plank)
+    }
+    // A vermilion knot, two frayed tails, a brass toggle and a pale cord.
+    // Its centre is the exact plane tested by the sight.
+    const red=0xff3522,silk=0xff6a3f;
+    for(const sign of [-1,1]){
+      for(let j=0;j<2;j++)rod([sign*.39,.289+j*.038,-.121],[.023*sign,0,-.056+j*.027],.018,0xffe7ac,3);
+      const knots=[[0,0,.026],[.072,.094,.035],[.154,.091,.012],[.183,.037,-.015],[.134,-.022,-.012],[.036,-.016,.014]];
+      const loop=new T.CatmullRomCurve3(knots.map(([x,y,z])=>V(sign*x,y,z)));
+      put(new T.TubeGeometry(loop,22,.033,8,false),red,2);
+      for(let j=0;j<4;j++){
+        const t=j*.25;
+        timber(sign*(.044+.088*t),-.065-.26*t,.012+.022*sin(j*2),.085,.069,.034,j%2?silk:red,-sign*1.21,2)
+      }
+    }
+    put(new T.CylinderGeometry(.099,.101,.032,16),0xe89833,2,0,0,.042,0,PI/2);
+    put(new T.TorusGeometry(.079,.014,6,18),0xffecac,2,0,0,.066);
+    pin(0,0,.068,.052,red);
+    const cord=finishPart('朱结');
+    cord.position.set(0,1.239,.433);screen.add(cord);return screen;
   }
-  return [0,1,2].map(build);
+  return [0,1,2,3].map(build);
 }

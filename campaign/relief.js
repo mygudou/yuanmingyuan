@@ -31,7 +31,7 @@ function makeGardenRelief(nav,streets,clear){
    const room=(x,z)=>!shared(e,team,x,z,1.25);
    let pick,best=Infinity;
    for(const frame of streets.frames){
-     if(frame.player||gap(frame,e)>7.9)continue;
+     if(frame.player||frame.fell||gap(frame,e)>7.9)continue;
      const post=frame.parts.find(o=>o.h>.65);
      if(!post)continue;
      const span=gap(m,post);
@@ -58,7 +58,7 @@ function makeGardenRelief(nav,streets,clear){
        }
        if(blocked||!out)continue;
        const hide={x,y,z},cost=d+.26*gap(hide,out)+.83*abs(side)+.09*away;
-       if(cost<best){best=cost;pick={hide,out,mark:m}}
+       if(cost<best){best=cost;pick={hide,out,mark:m,post:frame}}
      }
    }
    return pick

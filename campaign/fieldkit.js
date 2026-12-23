@@ -1351,6 +1351,21 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
       // sheltered side would hit the very obstacle we mean to use.
       if(!streets)return null;
       let best=null,least=Infinity;
+      // Choose once. Thereafter the guard can dip his head when the
+      // barrel swings over him, but a pan never pulls him sideways.
+      function cost(a,to,d){
+        if(!Number.isFinite(frame.view))return 0;
+        let fee=0;
+        const turns=Math.ceil(d/.46),s=sin(frame.view),c=cos(frame.view);
+        for(let i=1;i<=turns;i++){
+          const x=a.x+(to.x-a.x)*i/turns-frame.x,z=a.z+(to.z-a.z)*i/turns-frame.z;
+          const ahead=x*s-z*c,lateral=abs(x*c+z*s);
+          if(ahead<-.75||ahead>23)continue;
+          const m=clamp((2.65-lateral)/1.92);
+          fee+=(frame.aim?2.23:1.12)*m*m+.67*clamp((1.64-abs(x))/1.15)
+        }
+        return fee*d/turns
+      }
       for(const b of streets.frames)if(b.player){
         for(const side of [-b.side,b.side])for(const width of [1.84,2.31,2.83]){
           const line=[{x:b.x+side*width,z:b.z-1.9},{x:b.x+side*width,z:b.z+1.44},
@@ -1360,7 +1375,7 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
             const d=distance(a,target);
             const next=pathEnd(a,bearing(a,target),d);
             if(distance(next,target)>.1||!nav.line(origin.x,origin.z,next.x,next.z,.2,origin.y)){ok=false;break}
-            total+=d+(distance(frame,target)<1.45?5:0);
+            total+=d+(distance(frame,target)<1.45?5:0)+cost(a,target,d);
             Object.assign(target,next);a=next
           }
           if(ok&&total<least){best=line;least=total}
@@ -1370,7 +1385,7 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
     }
     const handTool=tool.children.length>0;
     const trail=[origin];
-    let dip=0;
+    let dip=0,duck=0;
     body.userData.storyFoot=(sign,leg)=>{
       leg.foot.y+=dip;
       leg.foot.z+=dip*(sign===side?.33:-.48);
@@ -1561,7 +1576,17 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
       torso.twist=-.15*q.signal+.087*q.turn+.044*run*twist+.03*beat;
       torso.bank=.025*beat+.058*run*twist+side*(limp*.44+.068*q.fear);
       torso.lower=.17*q.work+.21*q.fear+limp*.8;
-      dip+=((gateGuard?.39:.21)*q.fear*(1-run*.68)+(hurt?.11+.037*beat:0)-dip)*recover;
+      if(gateGuard){
+        const dx=q.x-x,dz=q.z-z,a=frame.view??0;
+        const front=dx*sin(a)-dz*cos(a),lateral=dx*cos(a)+dz*sin(a);
+        const ahead=lateral+.35*q.velocity*sin(q.dir+a);
+        const gap=lateral*ahead<0?0:min(abs(ahead),abs(lateral));
+        const cross=role===1&&frame.aim&&front>.49&&front<16.8&&gap<1.67;
+        duck+=((cross?1:0)-duck)*(1-exp(-dt*(cross?13.5:6.4)));
+        torso.lean+=.274*duck;torso.lower+=.122*duck;
+      }
+      const headroom=gateGuard?.39*q.fear*(1-run*.68)+duck*(.11+.217*run):.21*q.fear*(1-run*.68);
+      dip+=(headroom+(hurt?.11+.037*beat:0)-dip)*recover;
       q.eye=human.size*(1.479-.14*torso.lean-dip);
       body.rotation.y=q.dir;body.position.set(q.x,q.y,q.z);foot.position.copy(body.position);body.position.y-=human.size*dip;
       if(accrued>=clothInterval(near*near)||q.age===dt){

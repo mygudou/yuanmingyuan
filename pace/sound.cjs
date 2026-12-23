@@ -64,6 +64,8 @@ for(const m of ['spatial','stereo','mono']){
      assert.equal(p.positionX.value,-.8);assert.equal(p.positionZ.value,.6)
    }
  }
+ const boards=started;
+ sound.play('slats',-.46,{distance:19});assert.equal(started-boards,1);
  const coast=started;
  sound.play('lap',-.2,{back:-.46});assert.equal(started-coast,3);
  current.currentTime=1;

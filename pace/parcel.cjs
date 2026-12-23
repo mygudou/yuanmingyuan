@@ -66,19 +66,33 @@ module.exports=(engine,api)=>{
  open(1);assert(store().backup?.pack.parcel);
  take(4);assert.equal(state().kit.parcel.held,5);
  open(0);assert.equal(state().kit.parcel,undefined);assert.equal(items().length,3);
- open(2);const go=on=>pad?pad.steer(0,on?-1:0):(press('KeyW',on),press('ShiftLeft',on));
- go(true);play(18,q=>q.p.z<1201);go(false);
- play(35,q=>q.kit.parcel.used===2||q.p.hp<100);say('抵枪');
- assert.equal(state().kit.parcel.used,2);assert.equal(state().p.hp,100);
- step();assert(!find('stHeart').classList.contains('plated'));
- // Take several more steps beyond the edge of the wooden screen so a
- // second volley really has an open line to the player on both layouts.
- go(true);play(5,q=>q.p.z<1194.5||q.p.hp<100);go(false);
- play(34,q=>q.p.hp<100);
- const after=state();
- console.log('下一枪',tag,after.p.x.toFixed(1),after.p.z.toFixed(1),after.p.hp,after.elapsed.toFixed(2),
-   story.encounter().soldiers.map(e=>e.id+e.activity+Math.round(e.dist)).join(' '));
- assert(state().p.hp<100,'second hit must not be stopped');
+ // The post withdraws at the end of the holding action, even if a
+ // volley missed. Observe two real hits in one round. A timeout or a
+ // withdrawal is never accepted as proof that the plate was spent.
+ const go=on=>pad?pad.steer(0,on?-1:0):(press('KeyW',on),press('ShiftLeft',on));
+ let witnessed=false;
+ for(let n=0;n<7&&!witnessed;n++){
+   if(n){reset();story.actions.quit()}
+   open(2);
+   go(true);play(18,q=>q.p.z<1194.4||q.kit.parcel.used===2||q.p.hp<100);go(false);
+   play(15,q=>q.kit.parcel.used===2||q.p.hp<100);
+   assert.equal(state().p.hp,100,'the first shot must not cause a wound');
+   if(!state().kit.parcel.used){console.log('这一轮没打到镜面');continue}
+   say('抵枪');
+   assert.equal(state().kit.parcel.used,2);
+   step();assert(!find('stHeart').classList.contains('plated'));
+   go(true);play(5,q=>q.p.z<1192.4||q.p.hp<100);go(false);
+   play(14,q=>q.p.hp<100);
+   const after=state();
+   console.log('下一枪',tag,after.p.x.toFixed(1),after.p.z.toFixed(1),after.p.hp,after.elapsed.toFixed(2),
+     story.encounter().soldiers.map(e=>e.id+e.activity+Math.round(e.dist)).join(' '));
+   assert.equal(after.kit.parcel.used,2);
+   if(after.p.hp<100){
+     assert.equal(after.p.hp,68,'full rifle damage on the next hit');
+     witnessed=true
+   }
+ }
+ assert(witnessed,'must observe an unprotected second hit during the same engagement');
  reset();story.actions.quit();
  const kept=store();
  panel.choice=1;story.actions.practise();play(.75);
