@@ -60,5 +60,28 @@ module.exports=(engine,api)=>require('./mercy.cjs')(engine,api,({play,state,pres
  swap('rifle');assert.equal(state().nextGrip,'送弹');
  tap('KeyR');step();assert.equal(state().loadFrom,1);
  play(4);loadout('rifle',1,0,14);assert.equal(state().kit.partial,undefined);
+ // The salvaged rifle is loaded already. The same long press should
+ // take only one more cartridge, returning it to hand on horseback.
+ press('KeyR',true);play(.55);press('KeyR',false);
+ assert.equal(state().loadPlan,'spare');
+ assert.equal(state().weapon,'pistol');assert.equal(state().kit.loadLong,1);
+ assert.equal(state().stock,14);
+ play(5);loadout('rifle',1,1,13);
+ assert.equal(state().shotCount,2);assert.equal(saved().weapon,'rifle');
+ // Discharge both chambers, then use the loaded pistol halfway through
+ // priming the captured long gun. No extra shot should cross a switch.
+ tap('Fire');play(.76);loadout('rifle',0,1,13);
+ swap('pistol');tap('Fire');play(.75);loadout('pistol',0,0,13);
+ press('KeyR',true);play(.57);press('KeyR',false);
+ assert.equal(state().loadPlan,'both');
+ const back=play(9,s=>s.loadPlan==='spare'&&s.loadProgress>.282);
+ assert.equal(back.loadPlan,'spare');assert.equal(back.stock,12);
+ assert.equal(back.kit.loadShort,1);assert.equal(back.weapon,'rifle');
+ assert.match(find('stTrack').textContent,/短铳可还击/);
+ tap('Fire');play(.86);
+ loadout('pistol',0,0,12,true);
+ assert.equal(state().shotCount,5);assert.equal(saved().weapon,'pistol');
+ assert.match(find('stTrack').textContent,/线膛枪.+已倒药.+可续装/);
+ console.log('马上长按',tag,'换回缴枪，短铳还击，5 响、备弹 12，线膛枪留在已倒药')
  console.log('马上换枪',tag,'缴枪、牵马、两次读档、长枪打断闸销、中断装填改射短枪，装回长枪只花一发备弹')
 });

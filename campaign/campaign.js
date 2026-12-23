@@ -614,6 +614,7 @@ function createCampaign(T,engine,modelBytes,map){
  // The two grips remember separate stages but share one inventory.
  const stored={rifle:0,pistol:0};
  let loadFrom=0,raiseLeft=0,raiseDuration=0;
+ let twoLoads=null;
  const retained=which=>!stock||clip[which]?0:max(stored[which],
    reload&&which===weapon?GardenMusket.secured(progress()):0);
  const loadStep=()=>reload?GardenMusket.stage(progress(),weapon,pack.improved,loadFrom):'';
@@ -639,7 +640,7 @@ function createCampaign(T,engine,modelBytes,map){
    if(chapter>0&&chapter%level().cloth===0)pack.cloth=min(6,pack.cloth+1)
  }
  function interrupt(why=''){
-   forgetSecond();
+   twoLoads=null;forgetSecond();
    finishingPress=null;
    if(reload){
      stored[weapon]=retained(weapon);
@@ -3015,6 +3016,56 @@ function wardrobe(king,rider){
   if(document.hidden)cutAudio.pause();else cutAudio.play().catch(()=>{})
  });
 
+ // Holding R commits only to the extra *work*. Starting the second
+ // weapon is reversible, and no shot or powder is reserved in advance.
+ // The same two chamber bits and one pouch are used by saves and drops.
+ function freeToLoad(){
+    return mode==='play'&&!range.active&&!moment&&!cut&&!ford.active&&!ferry.active&&
+       !arrived&&!interact&&!pickup&&!bandage&&!bash&&!steed.motion&&!kneeling&&
+       !supporting()&&!handsFull()&&!royal.faint&&!evade&&!leap.active&&!shield&&
+       !veil.pose&&!saddleLine.active&&!gunRest.active&&!gunRest.preparing&&!gunRest.waiting&&
+       !melee&&!parry
+ }
+ function canFillBoth(){
+    return !otherLoaded()&&stock>=(clip[weapon]?1:2)&&freeToLoad()
+ }
+ function reloadPlan(){
+    if(twoLoads?.phase==='spare'&&!freeToLoad())return '';
+    if(twoLoads)return twoLoads.phase;
+    return !reload&&!clip[weapon]&&canFillBoth()?'offer':''
+ }
+ function fillSpare(){
+    const first=weapon;
+    twoLoads=null;
+    if(!clip[first]||!canFillBoth())return;
+    switchGun(first==='rifle'?'pistol':'rifle');
+    if(weapon===first)return;
+    load();
+    if(reload){
+       // Finish the reach before opening the next paper cartridge.
+       raiseLeft=raiseDuration=drawTime;
+       twoLoads={first,phase:'spare'}
+    }
+ }
+ function prepareBoth(dt){
+    if(!twoLoads)return;
+    if(twoLoads.phase==='spare'){
+       if(!otherLoaded()||!reload)twoLoads=null;
+       return
+    }
+    if(!canFillBoth()||twoLoads.first!==weapon||!reload&&!clip[weapon]){
+       twoLoads=null;return
+    }
+    if(twoLoads.phase!=='hold')return;
+    if(!held('KeyR')){
+       if(clip[weapon]&&!captionTime)storyUI.toast(touch?'长按「装填」装另一把':'长按 R 装另一把');
+       twoLoads=null;return
+    }
+    twoLoads.wait-=dt;
+    if(twoLoads.wait>0)return;
+    if(clip[weapon])fillSpare();
+    else twoLoads.phase='both'
+ }
  function load(){
     if(taken&&(royal.faint||supporting())||kneeling||handsFull())return;
     if(clip[weapon]||reload>0||pickup>0||bash>0||!stock)return;
@@ -3064,6 +3115,14 @@ function wardrobe(king,rider){
        hushLoad();stock--;clip[weapon]=1;stored[weapon]=loadFrom=0;
        if(!stock)stored.rifle=stored.pistol=0;
        loadCue=-1;sound.play('ready');
+       const plan=twoLoads;
+       twoLoads=null;
+       if(!finishingPress&&plan?.phase==='both'){fillSpare();return}
+       if(!finishingPress&&plan?.phase==='spare'&&freeToLoad()){
+          switchGun(plan.first);
+          storyUI.toast('长短枪都装好了');
+          return
+       }
        if(finishingPress){
          finishingPress=null;
          // selectTarget, fire and muzzle obstruction still run this tick.
@@ -3139,6 +3198,7 @@ function wardrobe(king,rider){
     secondGun=false;secondPress=null
  }
  function canFollow(){
+    if(secondPress?.urgent)return !reload&&freeToLoad()&&(!secondPress.aim||held('Aim'));
     return options.followShot&&options.difficulty!==2&&mode==='play'&&held('Aim')&&
       !moment&&!arrived&&!interact&&!pickup&&!bandage&&!bash&&!melee&&!steed.motion&&
       !kneeling&&!supporting()&&!handsFull()&&!royal.faint&&!evade&&!leap.active&&!shield&&
@@ -3165,7 +3225,9 @@ function wardrobe(king,rider){
  }
  function switchGun(which){
     if(weapon===which||pickup>0||handsFull())return;
-    interrupt('换枪');weapon=which;onPress=null;flash=0;
+    if(loadStop==='换回')loadUntil=0;
+    interrupt(twoLoads?.phase==='spare'&&twoLoads.first===which?'换回':'换枪');
+    weapon=which;onPress=null;flash=0;
     gunTime=elapsed+drawTime;draw=drawTime;focusDraw();sound.play('ready');
     settle=confirm=0;
     if(ride&&!replay&&slot&&retryStats&&slot.index===index&&slot.leg===leg&&slot.ride&&!slot.completed){
@@ -3192,6 +3254,7 @@ function wardrobe(king,rider){
     if(risingShot){risingShot=false;queued=-1;onPress=null}
  }
  function lift(code){
+    if(code==='KeyR'&&twoLoads?.phase==='hold')twoLoads=null;
     if(code==='Aim')forgetSecond();
     if(code==='Aim'&&finishingPress?.aim)finishingPress=null;
     if(code==='Aim'||code==='KeyF'&&gunRest.standing)leaveRest();
@@ -3202,6 +3265,7 @@ function wardrobe(king,rider){
     pressed.delete(code)
  }
  function resetInput(){
+    if(!reload||twoLoads?.phase!=='spare')twoLoads=null;
     forgetSecond();breathZoom=0;
     finishingPress=null;wrapAfter=-1;
     leaveRest();gunRest.reset();
@@ -3211,6 +3275,7 @@ function wardrobe(king,rider){
     if(!down){
        if(device==='cancel'){
           switches.drop(code);
+          if(code==='KeyR'&&twoLoads?.phase!=='spare')twoLoads=null;
           if(code==='Fire'||code==='Aim'){finishingPress=null;forgetSecond()}
        }
        if(!switches.has(code))lift(code);
@@ -3382,6 +3447,14 @@ function wardrobe(king,rider){
     }
     if(code==='Fire'){
       if(secondPress)return;
+      if(twoLoads?.phase==='hold')twoLoads=null;
+      if(twoLoads?.phase==='spare'&&otherLoaded()&&freeToLoad()){
+         // Commit to one trigger, not a person. Looking away, giving up
+         // the aim or entering a conversation will still lower this gun.
+         switchGun(twoLoads.first);
+         secondPress={urgent:true,aim:held('Aim'),yaw,pitch,until:clock+drawTime+.095};
+         return
+      }
       if(mayDrawSecond()){
         switchGun(weapon==='rifle'?'pistol':'rifle');
         secondPress={yaw,pitch,until:clock+drawTime+.095};
@@ -3410,12 +3483,21 @@ function wardrobe(king,rider){
     }
     if(code==='KeyR'){
       if(reload){
+         if(twoLoads?.phase==='spare'&&otherLoaded()&&freeToLoad()){
+            switchGun(twoLoads.first);
+            storyUI.toast('先用装好的那把');
+            return
+         }
          interrupt('收手');
          const next=nextGrip();
          storyUI.toast(next?(touch?'点「续装」':'R 续装')+'　·　从'+next+'接着来':
            touch?'药子没丢　·　再点装填':'药子没丢　·　按 R 重新装填')
       }
-      else if(!bandage)load()
+      else if(!bandage){
+        if(!clip[weapon])load();
+        if((reload||clip[weapon])&&canFillBoth())
+           twoLoads={first:weapon,phase:'hold',wait:.39}
+      }
     }
     if(code==='KeyG'&&!arrived){
        if(!pack.smokeWait&&vfx?.deploy(p,yaw)){
@@ -5865,6 +5947,7 @@ function wardrobe(king,rider){
      binding:!!bandage||crossingWatch.assisting?.job==='shelf',feeding:bond.action==='bean'||bond.action==='drink',catching:ride&&taken&&royal.sliding,guarding:handsFull(),atKeeper:!!keeper.key,helping:!!keeper.work,serving:kettle.busy||ramble.active&&eaves.working&&calmTea(),hauling:saddleLine.active,holstered:kettle.near(p,ride)&&calmTea()||keeper.work?.method==='hands'||saddleLine.active||watchAt>=0&&clock-watchAt<3.16||lowerAtGathering()||!!passage.visit?.pulling||handsFull()||!!bond.action||!!steed.motion||pickup>0||!gliding()&&(arrived||interact>0)||(inspecting()&&!held('Fire')&&!held('Aim'))||(ready&&['rally','royal'].includes(task.obj)),
      quietHands:!ride&&ads<.22&&!held('Fire')&&!reload&&abs(p.speed)<.34&&
        (!!dressingCue||foes.some(e=>e.buddy?.noticed||e.buddy?.accepted)),
+     loadPlan:reloadPlan(),reachingLoad:!!(reload&&raiseLeft),
      nearby:foes.some(e=>e.hp>0&&e.approach!=='waiting'),hp:p.hp,ammo:clip[weapon],reload:progress(),loadFrom,nextGrip:nextGrip(),partial:retained(weapon),spareGrip:spareGrip(),loadStop:loadUntil>clock?loadStop:'',escort:taken,
      onPalm:showWatch(),swap:otherLoaded()?swapHint():'',canTake:!!fallenGun&&!threat&&!ready,
      objective:goal,reading:roadReading(road),noise:ear.read(clock),mini:aids.mini,line:aids.line,access:!!options.access,conceal:veil.pose,breath:veil.age,prompt:actionTip(prompt,fallenGun,saddleDrop),loadStep:loadStep(),pendingFire:!!finishingPress,improved:pack.improved,cloth:pack.cloth,shield,shieldRest,distance,angle,road,auto:looseRein,aim:!!target&&!target.disarmed&&!boreObstructed&&!gunRest.waiting,use:!!(task.watch?.reach&&!cleared)||kneeling||carrying()||ready&&!arrived||offerBandage()||!!careHint&&!parcel,focus:aimed,ads,dodge,timer,melee,counter:canAnswerBlow()?retaliate/answerSpan:0,parry:parry>.42,smoke:pack.smokeWait,goal:destination?.name||task.name,near,hiddenShot:!options.aid,
@@ -5943,6 +6026,7 @@ function wardrobe(king,rider){
      }
      shield=ride?max(0,shield-dt):0;shieldRest=max(0,shieldRest-dt);shieldPose+=ease(+(shield>0)-shieldPose,10,dt);
      leap.tick(dt);dodge=max(0,dodge-dt);evade=max(0,evade-dt);perfect=max(0,perfect-dt);retaliate=max(0,retaliate-dt);
+     if(twoLoads)prepareBoth(dt);
      if(reload>0)advanceLoad(dt);
      draw=max(0,draw-dt);flash=max(0,flash-dt*3.1);settle=max(0,settle-dt);
      if(clock-firedAt>.29)confirm=0;
@@ -6150,6 +6234,7 @@ function wardrobe(king,rider){
       supporting:royal.support,guarding:guarding(),faint:royal.faint,side:royal.side,corner,pose:royal.pose()},concealed:veil.pose,plea:veil.pose==='bow'?{knee:veil.knee,dip:veil.dip,response:veil.answer,yielded:!!task.acquiesced}:null,breath:veil.wind,canDive:canDive(),fallen:byBody(),
       transit:panShot.distance,packed,road:roadState(),combat:activeCombat,visibleMen:foes.concat(rearGuard).filter(e=>e.unit.root.visible&&e.approach!=='waiting').map(e=>e.number),
       sentries:foes.map(e=>[e.alarm||e.alertUntil>clock?'alert':e.role,e.heard||'',e.searchTime>clock&&e.search?e.search.slice():null,e.reserveMan]),
+      loadPlan:reloadPlan(),reachingLoad:!!(reload&&raiseLeft),
       bandage,loadStep:loadStep(),pendingFire:!!finishingPress,follow:!!mayDrawSecond(),drawingSecond:!!secondPress,loadCue,loadFrom,raiseLeft,loadProgress:progress(),nextGrip:nextGrip(),loadStop:loadUntil>clock?loadStop:'',canBind:canBind(),smoke:pack.smokeWait,horse:{...steed.status(p),earCount:tracks.earCount,opportunity:careHint,care:bond.action,handling:stagecraft.care,stroke:bond.progress,led,refusal,earBack,scared:bond.scared,buck:bond.buck,pace:bond.pace},action:handling(),roadside,advantage,benefit:task.gain,roadLeft:passage.remaining,trial:!!task.wonTrial,gait,objectiveMode:task.siegeMode,flanked:task.flanked,unseen:task.unseen,hold:task.holdTime,shield,shieldRest,
       carryingNinth:shelter.called?.journey?.report()||null,
       steadySight:[frontSight.x,frontSight.y],mayDisarm:mayDisarm(),rest:gunRest.status(),eye:eye(),crouch,intel,clue:wayside.clue(cam),hot:pursuit>=55,locked:!!lock,leader:task.command?task.leader??0:-1,broken:task.broken,signalCut:!!task.noReinforce,warning:foes.filter(e=>e.hp&&e.warning).length,last:events.length-1,waiting:guide.waiting,route:guide.points(step,task.i),speaker:field.speaker?{...field.speaker}:null,ninth:task?.id===0?{hand:shelter.arm,call:!!canCallGuard(),called:!!task.ninth,byStone:!!task.byStone,heard:!!task.quietWord,arrived:!!shelter.called?.arrived,held:!!shelter.called?.held,behind:!!shelter.called?.behind}:null,airborne:leap.air,elevated:leap.active,mode,chapter,index,step,at,kills,boating:ford.active,elapsed,weapon,ammo:clip[weapon],stock,reload,yaw,pitch,cleared,taken,auto:looseRein,p:{...p},fps,ride,ads,bash,parry,navBlock,ready,near,arrived,interact,task:task.name,kind:task.kind,obj:task.obj,wave,meters:journey.traveled[at],dist:goalDist(),target:!!target,melee,aimed,timer,saved,found,loot,marks,safe,stamina,tripo:actors.tripoReady,
