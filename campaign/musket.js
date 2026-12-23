@@ -64,10 +64,15 @@ const GardenMusket=Object.freeze({
    const width=dy<-.50?.236:dy<-.27?.303:.348;
    return off<=width+rim
  },
+ // An open hand between two tools is a safe place to put the gun down.
+ // Resume with the next object, not halfway through a hand contact.
+ // Do not advance to the next stage on the initial sound of a tool.
+ secured:progress=>progress>=.757?3:progress>=.491?2:progress>=.24?1:0,
+ takeup:stage=>[0,.24,.491,.757][stage],
  // Cues follow the grip closing on each object, not wall time.
  cue:progress=>progress<.101?-1:progress<.321?0:progress<.557?1:progress<.818?2:3,
- stage(progress,type,improved){
-   return ['倒药','送弹','通条压实',improved&&type==='rifle'?'上火帽':'添引药'][Math.max(0,this.cue(progress))]
+ stage(progress,type,improved,from=0){
+   return ['倒药','送弹','通条压实',improved&&type==='rifle'?'上火帽':'添引药'][Math.max(from,this.cue(progress))]
  },
  advance:(left,dt,still)=>Math.max(0,left-dt*(still?1.15:1)),
  assists:(distance,radians,options)=>options.difficulty!==2&&!!options.assist&&distance<=30&&Math.abs(radians)<=Math.PI/60,

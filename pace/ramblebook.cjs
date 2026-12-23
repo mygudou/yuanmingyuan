@@ -11,6 +11,27 @@ const localStorage={
   setItem(k,v){if(full)throw Error();drive.set(k,v)}
 };
 const g=vm.runInNewContext(text+'\n;GardenRamble',{localStorage});
+// New records may remember where an unloaded gun was put down.
+{
+  const {make,valid}=vm.runInNewContext(text+'\n;({make:gardenRecord,valid:validGardenRecord})');
+  const old=make(),first={...old,loadLong:0,loadShort:0,reserve:1};
+  assert(valid(old)&&valid(first));
+  let cases=0;
+  for(let long=0;long<=3;long++)for(let short=0;short<=3;short++){
+    const partial=[long,short];
+    for(const loadLong of [0,1])for(const loadShort of [0,1])for(const reserve of [0,1,13]){
+      const ok=!!(reserve&&(long||short)&&!(long&&loadLong||short&&loadShort));
+      assert.equal(valid({...first,reserve,loadLong,loadShort,partial}),ok);
+      cases++
+    }
+  }
+  for(const partial of [undefined,null,[],[3],[2,1,2],[-1,0],[0,4],[.4,0],['1',0],[3,NaN],{0:1,1:0},true]){
+    assert(!valid({...first,partial}));cases++
+  }
+  const trial=JSON.parse(JSON.stringify(first));
+  assert(valid(trial)&&!Object.hasOwn(trial,'partial'));
+  console.log('两把枪的进度与弹药',cases,'种组合，原有存档无需补字段')
+}
 const blank=()=>{const ride=g.create(events,key);ride.open();return ride};
 const pass=()=>true;
 for(const [i,rounds] of [22,18,14].entries()){

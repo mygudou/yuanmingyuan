@@ -58,7 +58,7 @@ async function play({screen,click,down,up,pause,shot,fire}){
  const snap=async label=>{
    console.log(label,(await screen()).text.slice(0,258));await shot('10-screen-'+label)
  };
- const rounds=/鸟枪\s*([01])\s*\/\s*1\s*药子\s*(\d+)/;
+ const rounds=/(?:鸟枪|倒药|送弹|通条压实|添引药)\s*([01])\s*发\s*备弹\s*(\d+)/;
  const ammo=async()=>{const [,n,p]=await read(rounds);return [+n,+p]};
  await choose(/^新战役$/);await choose(/^(?:从头)?出发$/);
  await read(/弯腰拾枪/,120000);await snap('ground');
@@ -82,20 +82,22 @@ async function play({screen,click,down,up,pause,shot,fire}){
  assert.deepEqual(await ammo(),full);
  await fire();await read(/装填|一发打完/);await snap('empty');
  assert.deepEqual(await ammo(),[0,full[1]]);
- await fire();await pause(245);
- assert.deepEqual(await ammo(),[0,full[1]]);
  const load=(await read(/([A-Z]) 装填/))[1];
- const reload=async()=>{await down(load);await pause(112);await up(load)};
- await reload();await read(/二 ?· ?送弹/,7000);
+ const reload=async()=>{await down(load);await pause(88);await up(load)};
+ // A second trigger pull on an empty chamber starts loading.
+ await fire();await read(/一 ?· ?倒药/,7000);
+ assert.deepEqual(await ammo(),[0,full[1]]);
+ await read(/二 ?· ?送弹/,7000);
  await reload();await read(/收手.*装填中断/);await snap('interrupted');
  assert.deepEqual(await ammo(),[0,full[1]]);
  await reload();
- for(const step of ['倒药','送弹','通条压实','上火帽|添引药']){
+ // The first operation was finished before taking the hand away.
+ for(const step of ['送弹','通条压实','上火帽|添引药']){
    const re=new RegExp('(?:一|二|三|四) ?· ?(?:'+step+')');
    await read(re,7000);
    console.log('装填',last.match(re)[0])
  }
- await read(/鸟枪\s*1\s*\/\s*1/);await snap('loaded');
+ await read(/鸟枪\s*1\s*发/);await snap('loaded');
  assert.deepEqual(await ammo(),[1,full[1]-1]);
  await down('Escape');await pause(98);await up('Escape');
  await read(/战役暂停/);await choose(/^继续战役$/);await pause(456);

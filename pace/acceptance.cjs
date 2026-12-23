@@ -41,6 +41,8 @@ if(replay){
  console.log(node('pace/offline.cjs','displaycheck').trim());
  console.log(run(process.execPath,['pace/offline.cjs','displaycheck'],{LOW:'1'}).trim());
  for(const mode of ['stonecheck','opencheck','roadcheck','inputcheck','sightcheck','listencheck','forkcheck','westcheck','cornercheck','restcheck','mercycheck','showcheck','rideshotcheck','reliefcheck','snagcheck','answercheck','finecheck','parcelcheck','paintcheck','cordcheck','skiffcheck','lanescheck','shoecheck','firelanecheck','comradecheck','ramblecheck','teacheck','courtcheck','loadcheck','comfortcheck','companycheck','talkcheck','bearingcheck','guardcheck','reincheck','fieldcheck','savecheck','archivecheck','tourcheck','mapcheck','saddlecheck'])console.log(node('pace/offline.cjs',mode).trim());
+ console.log(run(process.execPath,['pace/offline.cjs','drycheck'],{DT:'.067'}).trim());
+ console.log(run(process.execPath,['pace/offline.cjs','drycheck'],{TOUCH:'1',PORTRAIT:'1',DT:'.043'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','teareservecheck'],{DT:'.073'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','roamcheck'],{SADDLE:'1',LONGRIDE:'1'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','roamcheck'],{TOUCH:'1',PORTRAIT:'1',MARK:'1172,1438',NOTE:'R0',INTERRUPT:'1'}).trim());

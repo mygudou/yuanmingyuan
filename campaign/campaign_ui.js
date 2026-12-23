@@ -199,7 +199,7 @@ function makeStoryUI(actions, config = {}) {
         </div>
         <div id="stAssist">
           <span id="stRouteKeys"><span id="stWalkKeys"><kbd id="stStepKey">WASD</kbd> <span id="stStepVerb">行走</span>　<kbd>空格</kbd> 跳跃　</span><span id="stHorseKey"><kbd>X</kbd> <span id="stHorseVerb">上马</span>　</span><kbd>V</kbd> 视角</span>
-          <span id="stCombatKeys" hidden><kbd>F</kbd> 屏息　<kbd>R</kbd> 装填　<kbd>1 / 2</kbd> 换枪</span>
+          <span id="stCombatKeys" hidden><kbd>F</kbd> <span id="stFocusVerb">屏息</span>　<kbd>R</kbd> <span id="stLoadVerb">装填</span>　<kbd>1 / 2</kbd> 换枪</span>
           <span id="stBrawlKeys" hidden><kbd>右键</kbd> 格挡　<kbd>B</kbd> <span id="stStockKey">枪托</span>　<kbd>Z</kbd> 闪避</span>
           　<kbd>Esc</kbd> 舆图
         </div>
@@ -435,12 +435,13 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 }
 #stTouch #stSwitch::after{position:absolute;right:0;top:1px;width:12px;height:12px}
 #stSecond.charged::after,#stTouch #stSwitch.charged::after{background:radial-gradient(circle at 32% 25%,#ffffe6,#ffc966 47%,#ad5e22);box-shadow:0 0 0 2px #2d200eb8,0 0 6px #e1b04eab}
+#stTouch #stSwitch.partway::after,#stSecond.partway::after{background:conic-gradient(#ffd488 var(--packed),#102e30 var(--packed))}
 #stTouch #stSwitch.nextShot:not(.pressed){border-color:#ffd285;color:#ffe3a6;box-shadow:0 0 0 1px #88632684,inset 0 0 0 2px #f5c57f42}
 #stAmmo .stCaption{justify-content:flex-end}
 #stMax{font-size:16px;letter-spacing:0}
 #stAmmo.loading #stLoad{color:#ffdc94}
-#stAmmo.loading #stPips{position:relative;overflow:hidden}
-#stAmmo.loading #stPips:after{content:'';position:absolute;inset:0;transform-origin:left;background:repeating-linear-gradient(90deg,#f7d39c 0 calc(25% - 2px),transparent calc(25% - 2px) 25%);clip-path:inset(0 var(--empty,100%) 0 0)}
+#stAmmo.loading #stPips,#stAmmo.stowed #stPips{position:relative;overflow:hidden}
+#stAmmo.loading #stPips:after,#stAmmo.stowed #stPips:after{content:'';position:absolute;inset:0;transform-origin:left;background:repeating-linear-gradient(90deg,#f7d39c 0 calc(25% - 2px),transparent calc(25% - 2px) 25%);clip-path:inset(0 var(--empty,100%) 0 0)}
 #storyUI #stTrack.loading{top:68%;font-family:var(--serif,serif);letter-spacing:.13em;color:#fff1c5}
 #stPips{display:flex;gap:4px}
 #stPips>i{flex:1;border-radius:2px;background:#fff9d33d;border:1px solid #ffebc52a}
@@ -2337,6 +2338,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
          ['缴械',choose('举枪瞄住正在装填的守兵。见他犹豫，按 U','按住「瞄准」对着正在装填的守兵。见他犹豫，点「缴械」')+'。走到他放下的枪旁再拾。近旁有人掩护时，他不肯松手。'],
          ['马背挑枪',choose('放慢马步靠近长枪，U 挑起。U 另有用处时按 3','放慢马步靠近长枪，点「挑枪」或「收弹包」')+'。举枪、换枪或跳跃会松绳。'],
          ['缴枪',choose('步行靠近掉落的长枪，按 1 换枪','步行靠近掉落的长枪，点「拾枪」')+'。换过后路过弹包自动补弹。'],
+         ['续装','倒药、送弹、压实后换枪或收手，做完的步骤还在。'+choose('按 R 续装','点「续装」')+'。两把枪各记各的，用最后一发时只装一把。'],
          ['装药','标准难度下，鸟枪约 4.6 秒，线膛枪约 3 秒，短铳约 3.3 秒。站定或蹲下会快一些。'],
          ['备弹','换章时，低、标准、险境分别补到 14、10、6 发。箱里的药子另外算。'],
          ['蓝穗灯','靠近取烟药，可绕过本章一队增援'],
@@ -3061,12 +3063,22 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     visibility('Switch',canSwap);
     // The two chambers are independent. Keep a loaded backup legible
     // while the primary is empty or midway through a reload.
-    const second=(weapon==='rifle'?'短铳':d.improved?'线膛枪':'鸟枪')+(d.swap?' · 已装好':' · 空膛');
+    const otherStage=d.spareGrip||0;
+    const filled=d.swap?'已装好':['空膛','已倒药','已送弹','已压实'][otherStage];
+    const second=(weapon==='rifle'?'短铳':d.improved?'线膛枪':'鸟枪')+' · '+filled;
+    for(const e of [el('Switch'),el('Second')]){
+      e.classList.toggle('partway',!!otherStage&&!d.swap);
+      if(otherStage&&e.dataset.saved!==String(otherStage)){
+         e.dataset.saved=String(otherStage);
+         e.style.setProperty('--packed',otherStage*25+'%')
+      }
+    }
     visibility('Second',canSwap&&!d.question&&!d.canTake);
     dataText('OtherKey',weapon==='rifle'?'2':'1');
     dataText('Other',second);
     el('Second').classList.toggle('charged',!!d.swap);
-    const change=el('Switch'),label='换枪，'+second;
+    const change=el('Switch');
+    const label='换枪，'+(otherStage?second.replace(' · ',' · 空膛，'):second);
     if(change.getAttribute('aria-label')!==label)change.setAttribute('aria-label',label);
     change.classList.toggle('charged',!!d.swap);
     change.classList.toggle('nextShot',!!d.swap&&!d.ammo);
@@ -3075,7 +3087,8 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     el('Butt').classList.toggle('counter',!!d.counter);
     visibility('Butt',!d.practice&&!d.boating&&!d.guarding&&(!d.ride||!!d.melee||d.counter||!!d.prompt?.includes('枪托')));
     setButton('Aim',d.melee?'格挡':'瞄准');
-    setButton('Focus',d.onBoard?'已架枪':d.canSetStock?'架枪':'屏息');
+    const focusing=d.onBoard?'已架枪':d.canSetStock?'架枪':'屏息';
+    setButton('Focus',focusing);dataText('FocusVerb',focusing);
     setButton('Dodge',d.dodge>0?Math.ceil(d.dodge)+'秒':'闪避');
     el('Focus').classList.toggle('onHold',!!d.focus);
     el('Aim').classList.toggle('onHold',!!d.parry || d.ads>.5);
@@ -3086,13 +3099,20 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       dataText('Rounds',lastAmmo);el('Chamber').classList.toggle('ready',!!lastAmmo)
     }
     const reload = d.reload>0;
+    const resume=!!d.nextGrip&&!reload&&d.ammo===0;
+    const reloadVerb=reload?'收手':resume?'续装':'装填';
+    setButton('Reload',reloadVerb);dataText('LoadVerb',reloadVerb);
+    el('Ammo').classList.toggle('stowed',resume);
+    if(resume)el('Pips').style.setProperty('--empty',(4-d.partial)*25+'%');
     el('Ammo').classList.toggle('loading',reload);
     dataText('Load',d.guarding?'收枪':reload?d.loadStep||'装填中':weaponName);
     el('Track').classList.toggle('loading',reload);
     if(reload)el('Pips').style.setProperty('--empty',Math.ceil(100-d.reload*100)+'%');
-    const reloadHint=d.reserve===0?'':root.classList.contains('touch')?'点装填':'R 装填';
-    const waiting=d.boating||busy||d.quietHands||d.canTake&&!reload?'':reload?('一二三四'[Math.max(0,GardenMusket.cue(d.reload))]+' · '+d.loadStep):
-      d.loadStop?d.loadStop+' · 装填中断':d.ammo===0?[d.swap,reloadHint].filter(Boolean).join('　')||'无药子':'';
+    const mobileReload=root.classList.contains('touch');
+    const reloadHint=d.reserve===0?'':resume?(mobileReload?'点续装':'R 续装')+(d.swap?'':' · '+d.nextGrip):
+      mobileReload?'点装填':'R 装填';
+    const waiting=d.boating||busy||d.quietHands||d.canTake&&!reload?'':reload?('一二三四'[Math.max(d.loadFrom||0,GardenMusket.cue(d.reload))]+' · '+d.loadStep):
+      d.loadStop&&!(resume&&d.loadStop==='换枪')?d.loadStop+' · 装填中断':d.ammo===0?[d.swap,reloadHint].filter(Boolean).join('　')||'无药子':'';
     const name=d.aimDevice||d.sightName;
     const distance=(d.ads>.63&&d.aimRange>0&&d.sightTime-d.sightShot>.24)?
       (d.hiddenShot?d.sightName||'':(name?name+'　':'')+Math.ceil(d.aimRange)+' 米'):'';

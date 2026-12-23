@@ -83,6 +83,37 @@ module.exports=function inspect(engine,{document}){
         assert.ok(mm<=5&&mm>=-12,type+' '+i+' '+mm);
         shot(type+'-'+i,obj,mm)
       }
+      // At the start of a resumed load there must be no tool in
+      // flight and the wrists must start from the idle gun, not the muzzle.
+      const rule=Function(fs.readFileSync(path.join(__dirname,'../campaign/musket.js'),'utf8')+';return GardenMusket')();
+      const gunName=type==='improved'?'线膛枪':weapon==='rifle'?'长火枪':'短火铳';
+      const handName=ride?'咸丰 · 左手':'左手 · 护木';
+      let jumps=0,frames=0;
+      for(const stage of [1,2,3]){
+        const pose=extra=>{
+           gun.render(renderer,{...props,time:13,dt:.016,...extra});
+           scene.updateMatrixWorld(true);
+           return [gunName,handName,'右手 · 扳机'].map(key=>scene.getObjectByName(key).getWorldPosition(cam.position.clone()))
+        };
+        pose({dt:.68});
+        const home=pose({});
+        let last=home;
+        const reload=rule.takeup(stage);
+        assert.equal(rule.secured(reload),stage);
+        for(let i=0;i<=12;i++){
+           const t=i/12,raise=t*t*(3-2*t);
+           const now=pose({raise,reload});
+           for(const item of ['纸包药子','铅丸','通条','火帽','药匙']){
+              const thing=scene.getObjectByName(item);
+              assert(!thing?.visible,gunName+' 抬枪前已出现 '+item+' '+stage+' '+i)
+           }
+           const gap=Math.max(...last.map((p,n)=>now[n].distanceTo(p)));
+           if(i===0)assert(gap<.0011,[type,stage,'初次接手跳动',gap]);
+           jumps=Math.max(jumps,gap);last=now;frames++
+        }
+      }
+      assert(jumps<.46,[type,'抬枪跳动',jumps]);
+      console.log('抬枪',type,slim?'窄':'宽',frames,'帧，最大手腕和枪位变化',jumps.toFixed(4),'米');
       if(type==='rifle'||ride)for(const part of [.072,.235,.488,.767,.889,.956]){
         gun.render(renderer,{...props,reload:part,time:part*8});shot(type+'-entry-'+part)
       }
@@ -216,16 +247,25 @@ function control({story,cam,scene},document){
       tap('Digit2');step(28);tap('Fire');assert.equal(step().ammo,0)
     }
     const stock=story.status().stock;
-    for(let part=0;part<=4;part++){
+    const counts=[0,0,0,0];
+    const actions=['倒药','送弹','通条压实','添引药'];
+    for(let part=0;part<=5;part++){
+      const from=[0,0,1,2,3,0][part];
+      if(part===5){
+        step(14);tap('Fire');assert.equal(step().ammo,0);step(24);
+      }
+      const before=story.status();assert.equal(before.nextGrip,from?actions[from]:'');
       tap('KeyR');
       const cues=[],steps=new Set();let t=0;
       while(t<10){
         const s=step();t+=.04;
         if(!s.reload)break;
         assert.equal(s.ammo,0);assert.equal(s.stock,stock);
+        assert.equal(s.loadFrom,from);
+        assert(actions.indexOf(s.loadStep)>=from,'做完的一步没有重演');
         steps.add(s.loadStep);
         if(s.loadCue>=0&&s.loadCue!==cues.at(-1)){
-          cues.push(s.loadCue);
+          cues.push(s.loadCue);if(part===5)counts[s.loadCue]++;
           assert.ok(id('Track').textContent.includes(s.loadStep));
           if(part===s.loadCue){
             const swap=part===2,swapKey=weapon==='rifle'?'Digit2':'Digit1';
@@ -238,13 +278,19 @@ function control({story,cam,scene},document){
             break
           }
         }
-        if(part===4&&s.loadCue===1&&t%1<.04){
+        if(part===5&&s.loadCue===1&&t%1<.04){
           tap('Escape');const frozen=step(30);assert.equal(frozen.reload,s.reload);
           story.actions.resume()
         }
       }
-      assert.deepEqual(cues,Array.from({length:Math.min(4,part+1)},(_,i)=>i));
+      assert.deepEqual(cues,[0,1,2,3].slice(from,Math.min(4,part+1)));
       if(part===4){
+        assert.deepEqual([...steps],['添引药']);assert(t<1.31);
+        assert.equal(story.status().ammo,1);
+        console.log(weapon,'四次打断不耗弹，压实后只需添引药',t.toFixed(2),'秒');
+      }
+      if(part===5){
+        assert.deepEqual(counts,[1,1,1,1]);
         const end=story.status();
         // The range replenishes reserve after each load. Fieldcheck tests the actual cost.
         assert.equal(end.stock,stock);assert.equal(end.ammo,1);assert.equal(end.reload,0);

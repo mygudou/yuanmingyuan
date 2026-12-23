@@ -66,6 +66,15 @@ function gardenInventory(r,extraRounds){
   if(!Number.isFinite(r.hp)||r.hp<=0||r.hp>100||typeof r.improved!=='boolean')return false;
   for(const [k,limit] of Object.entries(limits))if(!Number.isSafeInteger(r[k])||r[k]<0||r[k]>limit)return false;
   if(r.shots+r.reserve+r.loadShort+r.loadLong>issued)return false;
+  // A saved motion never adds a round to the pouch or the breech.
+  // Old saves and a traveller with two full guns have no such pair.
+  const partial=Object.hasOwn(r,'partial');
+  if(partial){
+    const stages=r.partial;
+    if(!Array.isArray(stages)||stages.length!==2||!r.reserve||
+       ![0,1].every(i=>Number.isInteger(stages[i])&&stages[i]>=0&&stages[i]<=3)||
+       !(stages[0]||stages[1])||stages[0]&&r.loadLong||stages[1]&&r.loadShort)return false;
+  }
   // Only riders who freed the horse early have this page. Keep regular
   // and earlier version-6 records byte-for-byte compatible.
   const alternate=Object.hasOwn(r,'firstRide');
@@ -106,7 +115,7 @@ function gardenInventory(r,extraRounds){
   if(show&&(typeof r.theatre!=='string'||!/^(ride|(skiff|fly)(\/ride)?)(\/silk)?$/.test(r.theatre)))return false;
   const dial=Object.hasOwn(r,'dial');
   if(dial&&(typeof r.dial!=='string'||!/^(luo|cheng)(\/(word|hand|shot)(\/kept)?)?$/.test(r.dial)))return false;
-  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(show)+Number(answered)+Number(hasParcel)+Number(album)+Number(wick)+Number(shoe)+Number(Object.hasOwn(r,'reached'));
+  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(partial)+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(show)+Number(answered)+Number(hasParcel)+Number(album)+Number(wick)+Number(shoe)+Number(Object.hasOwn(r,'reached'));
 }
 // The same offline file may be open in two windows. Compare against
 // the exact bytes this page last read or wrote before replacing a slot.

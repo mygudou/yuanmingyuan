@@ -609,7 +609,7 @@ function makeEscortFPS(T,field,options={}){
     const out=V(),contact=V(),ring=V();
     const fetching=new T.Euler(0,0,0,"ZYX");
     const pinch=V(),reachTurn=new T.Quaternion();
-    function update(gun,load,bob,release,beg,slim,improved){
+    function update(gun,load,bob,release,beg,slim,improved,raise=1){
       const {pistol,c}=gun;
       let grip=.83,handling=0;
       if(side>0){
@@ -663,7 +663,7 @@ function makeEscortFPS(T,field,options={}){
           tool.rotation.z=-.63+.51*drop;
           contact.lerp(tool.position,prime);tool.position.copy(contact)
         }
-        handling=windowed(load,.028,.109,.91,.989);
+        handling=raise*windowed(load,.028,.109,.91,.989);
         pinch.copy(contact).applyQuaternion(weaponMount.quaternion).add(weaponMount.position);
         const fit=improved?prime:0;
         pinch.x-=.103+.006*pour-.035*ball-.009*ram-.003*push*ram+.009*fit;
@@ -678,7 +678,7 @@ function makeEscortFPS(T,field,options={}){
       hand.morphTargetInfluences[4]=grip;
       elbow.set(side*(side>0?.352:.393),-.392+bob,side>0?.065:-.138);
       if(side<0&&pistol)elbow.z=.035;
-      if(side<0){elbow.x-=.144*release;elbow.y+=.225*windowed(load,.209,.397,.772,.943);elbow.z+=.091*release;}
+      if(side<0){elbow.x-=.144*release;elbow.y+=.225*raise*windowed(load,.209,.397,.772,.943);elbow.z+=.091*release;}
       if(beg?.job==='watch'){
         const {age}=beg,rise=range(age,0,.62),close=range(age,.45,1.24);
         const away=range(age,2.44,3.16),low=.291*(1-rise)+.31*away,breath=.009*sin(age*5);
@@ -1334,7 +1334,7 @@ function makeEscortFPS(T,field,options={}){
     }
   }
   const baseIron=V(),movedIron=V();
-  function render(renderer,{toss=null,frontSight=null,dt=.016,time=0,move=0,ride=false,duck=0,weapon="rifle",aim=0,pitch=0,fire=0,reload=0,dodge=0,bash=0,parry=0,elapsedShot,confirm=0,improved=false,escort=null,beg=null,holster=false,folio=null,watching=false,lowered=false,wall=null,present=null}={}){
+  function render(renderer,{toss=null,frontSight=null,dt=.016,time=0,move=0,ride=false,duck=0,weapon="rifle",aim=0,pitch=0,fire=0,reload=0,raise=1,dodge=0,bash=0,parry=0,elapsedShot,confirm=0,improved=false,escort=null,beg=null,holster=false,folio=null,watching=false,lowered=false,wall=null,present=null}={}){
     const gun=weapon==="pistol"?pistol:improved?fieldGun():rifle;
     if(gun.pistol)improved=false;
     if(previous&&previous!==gun)draw=0;
@@ -1343,7 +1343,10 @@ function makeEscortFPS(T,field,options={}){
     if(service)service.root.visible=gun===service;
     const W=renderer.getSize(screen);eye.aspect=W.x/max(1,W.y);
     const slim=1-range(eye.aspect,.55,1.46);
-    const load=windowed(reload,0,.19,.8,1),ready=1-load;
+    // Bring the stock up empty-handed when returning to a half load.
+    // Moving the reload clock through earlier beats would show the
+    // old ball and paper in the fingers for a second time.
+    const load=raise*windowed(reload,0,.19,.8,1),ready=1-load;
     const S=smooth(aim)*ready,free=1-S,walk=sin(time*(ride?9.1:7.8)),k=move*(ride?1.23:1);
     eye.fov=54+slim*16+3*S;eye.updateProjectionMatrix();
     // Rotate the wrists, sights and stock together about the eye.
@@ -1365,28 +1368,28 @@ function makeEscortFPS(T,field,options={}){
     const snap=windowed(age,0,.014,.021,.051);
     const rebound=windowed(age,.084,.159,.172,.305);
     const recock=windowed(age,gun.pistol?.052:.169,gun.pistol?.202:.321,gun.pistol?.226:.356,gun.pistol?.278:.433);
-    const capping=windowed(reload,.705,.795,.811,.852);
+    const capping=raise*windowed(reload,.705,.795,.811,.852);
     // First the primer fires on-axis, then the shoulder takes the impulse.
     // A longer recovery stroke lowers the sights to clear the impact area.
     const kick=windowed(age,.007,.047,.054,gun.pistol?.199:.181);
     const stroke=windowed(age,.065,gun.pistol?.175:.222,gun.pistol?.186:.318,gun.pistol?.364:.64);
     const reset=windowed(age,.55,.657,.678,.774)*(gun.pistol?0:1);
     const lift=4*S*free*(1-load);
-    const carry=windowed(reload,.136,.275,.38,.537);
-    const reseat=windowed(reload,.409,.61,.66,.787);
-    const swingIn=windowed(reload,.714,.839,.854,.991);
+    const carry=raise*windowed(reload,.136,.275,.38,.537);
+    const reseat=raise*windowed(reload,.409,.61,.66,.787);
+    const swingIn=raise*windowed(reload,.714,.839,.854,.991);
     const landing=.008*reseat+.013*swingIn;
     const sightLine=Math.atan(.1*Math.tan(eye.fov*PI/360));
     const drift=free*(gun.pistol?.178:.151)*(1-.37*slim);
-    const slide=free*(gun.pistol?-.136:-.132)+.064*load-.007*windowed(reload,.376,.45,.543,.738);
+    const slide=free*(gun.pistol?-.136:-.132)+.064*load-.007*raise*windowed(reload,.376,.45,.543,.738);
     const offset=.066*slim+.064+(gun.pistol?.181:.264)*S;
     weaponMount.position.set(drift+sway+.021*load+.014*carry+.009*reseat-.019*swingIn-.009*lift+.012*kick+.057*S*stroke-.009*rebound+.007*capping,
       slide+bob+S*(offset*Math.tan(sightLine)-sightHeight/Math.cos(sightLine))-.285*rise-.107*dodge+.008*kick-.047*S*stroke-landing-.004*recock-.008*capping-.022*free*min(.8,abs(pitch)),
       -offset+(gun.pistol?.052:.046)*kick+.004*snap-.009*rebound-.163*load+.039*reseat-.092*free-.025*S*stroke);
     weaponMount.rotation.set(
       mix(.086,sightLine,S)+.007*free*walk*k+(gun.pistol?.157:.093)*kick-.011*rebound+.062*load+.043*carry+.022*reseat-.027*swingIn-.27*rise-(gun.pistol?.044:.105)*stroke+.004*reset,
-      free*(gun.pistol?.187:.132)*(1-.41*slim)+.009*free*k*walk+.405*load+.076*windowed(reload,.2,.33,.42,.517)+.014*kick-.044*stroke-.012*rebound,
-      (gun.pistol?.091:.036)*free+.027*k*free*walk-.175*load-.091*windowed(reload,.18,.294,.424,.633)+.22*dodge+.16*rise+.064*lift-.052*kick-.157*stroke+.032*recock-.023*capping+.008*reset,"YXZ");
+      free*(gun.pistol?.187:.132)*(1-.41*slim)+.009*free*k*walk+.405*load+.076*raise*windowed(reload,.2,.33,.42,.517)+.014*kick-.044*stroke-.012*rebound,
+      (gun.pistol?.091:.036)*free+.027*k*free*walk-.175*load-.091*raise*windowed(reload,.18,.294,.424,.633)+.22*dodge+.16*rise+.064*lift-.052*kick-.157*stroke+.032*recock-.023*capping+.008*reset,"YXZ");
     const wind=windowed(bash,.002,.145,.153,.331),swing=windowed(bash,.139,.367,.395,.998);
     const block=parry*(1-max(wind,swing));
     const settle=windowed(bash,.356,.503,.52,.853);
@@ -1402,7 +1405,7 @@ function makeEscortFPS(T,field,options={}){
     }
     // Pivot around the mouth of the barrel. Simply sliding a level
     // stock toward the player puts the camera through the gun.
-    const muzzle=windowed(reload,.012,.115,.708,.816);
+    const muzzle=raise*windowed(reload,.012,.115,.708,.816);
     if(muzzle>0){
       weaponMount.rotation.x=mix(weaponMount.rotation.x,1.06+.029*reseat,muzzle);
       weaponMount.rotation.y=mix(weaponMount.rotation.y,1.04-.065*slim+.036*carry,muzzle);
@@ -1413,8 +1416,8 @@ function makeEscortFPS(T,field,options={}){
     }
     weaponMount.rotation.z+=.376*block+.245*wind-.204*swing;
     gun.lever.rotation.x=.739-.952*(1-range(age,gun.pistol?.071:.139,gun.pistol?.229:.378))
-      +.09*recock+.108*windowed(age,.008,.02,.024,.056)-.561*windowed(reload,.55,.71,.78,.9);
-    gun.cap.rotation.z=-1.41*windowed(reload,.725,.805,.895,.95);
+      +.09*recock+.108*windowed(age,.008,.02,.024,.056)-.561*raise*windowed(reload,.55,.71,.78,.9);
+    gun.cap.rotation.z=-1.41*raise*windowed(reload,.725,.805,.895,.95);
     gun.trigger.rotation.x=.39*(1-range(age,.071,.19));
 
     // At the south wall he holds the muzzle up and clear of the
@@ -1442,7 +1445,7 @@ function makeEscortFPS(T,field,options={}){
     if(!binding)winding?.hide();
     takeIron(beg,slim,bob);
     drape(beg);drawTail(beg);
-    left.update(gun,reload,bob,load,beg||toss,slim,improved);right.update(gun,reload,bob,load,beg,slim,improved);
+    left.update(gun,reload,bob,load,beg||toss,slim,improved,raise);right.update(gun,reload,bob,load,beg,slim,improved);
     if(beg?.job==='sleeve'){
        sleeveStrip??=GardenKnocker.ribbon(T,actor,use);
        sleeveStrip.pull(left.root,right.root,beg.work)

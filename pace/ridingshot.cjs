@@ -6,16 +6,17 @@ module.exports=(engine,api)=>require('./mercy.cjs')(engine,api,({play,state,pres
  const {story,cam}=engine;
  const tag=pad?'触屏':'键鼠';
  const saved=()=>JSON.parse(api.localStorage.getItem('threeGardens.rider.1860.solo')).slot;
- function loadout(expected,rifle=1,pistol=1,reserve=15){
+ function loadout(expected,rifle=1,pistol=1,reserve=15,partial=false){
    const {ride,kit,weapon,ammo,stock}=state();
    assert(ride&&kit.improved);
    assert.deepEqual([weapon,kit.loadLong,kit.loadShort,ammo,stock],
      [expected,rifle,pistol,expected==='pistol'?pistol:rifle,reserve]);
    const other=expected==='rifle'?pistol:rifle;
-   const text=(expected==='rifle'?'短铳':'线膛枪')+(other?' · 已装好':' · 空膛');
+   const text=(expected==='rifle'?'短铳':'线膛枪')+(other?' · 已装好':partial?' · 已倒药':' · 空膛');
+   if(partial)assert.deepEqual([...kit.partial],[1,0]);
    assert.equal(find('stOther').textContent,text);
    assert.equal(find('stSwitch').classList.contains('charged'),!!other);
-   assert.equal(find('stSwitch').getAttribute('aria-label'),'换枪，'+text);
+   assert.equal(find('stSwitch').getAttribute('aria-label'),'换枪，'+(partial?'线膛枪 · 空膛，已倒药':text));
    if(pad)assert(!find('stSwitch').hidden,'独骑时可换枪')
  }
  function swap(expected){
@@ -54,8 +55,10 @@ module.exports=(engine,api)=>require('./mercy.cjs')(engine,api,({play,state,pres
  // Two very quick presses cannot be lost on the draw or spend a
  // second round. A reload was interrupted with the old gun still empty.
  tap(pad?'SwapGun':'Digit2');tap('Fire');tap('Fire');
- play(.08);assert.equal(state().reload,0);loadout('pistol',0);assert.equal(state().shotCount,1);
- play(.34);loadout('pistol',0,0);assert.equal(state().shotCount,2);
- swap('rifle');tap('KeyR');play(4);loadout('rifle',1,0,14);
+ play(.08);assert.equal(state().reload,0);loadout('pistol',0,1,15,true);assert.equal(state().shotCount,1);
+ play(.34);loadout('pistol',0,0,15,true);assert.equal(state().shotCount,2);
+ swap('rifle');assert.equal(state().nextGrip,'送弹');
+ tap('KeyR');step();assert.equal(state().loadFrom,1);
+ play(4);loadout('rifle',1,0,14);assert.equal(state().kit.partial,undefined);
  console.log('马上换枪',tag,'缴枪、牵马、两次读档、长枪打断闸销、中断装填改射短枪，装回长枪只花一发备弹')
 });
