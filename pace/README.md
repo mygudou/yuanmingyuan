@@ -2,6 +2,17 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 隔水敲舷
+
+```sh
+node pace/waterkin.cjs
+node pace/ramblebook.cjs
+node pace/offline.cjs kincheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs kincheck
+```
+
+四条航线在四种帧间隔下离队、跟上并循原迹返航。检查船距、让路、改变主意和复敲时长。在实际园林里从南岸行船，按九下，听回音，借伞、补灯、问柳四、还伞，最后回到南岸。先存好一份战役，再检查每次离开散骑都没有动它。
+
 ## 留一口气
 
 ```sh
