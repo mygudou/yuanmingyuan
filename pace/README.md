@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 铳柄上两道刻痕
+
+```sh
+node pace/relief.cjs
+DT=.04 node pace/offline.cjs exchangecheck
+TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs exchangecheck
+```
+
+沿两侧木箱检查侍卫从不同位置赶到同伴身边的路线。两枪打空后分别换枪、装自己的枪、转身、从头尾两端救人问路。核对接枪后第三枪、纸背、读档、正常导出与损坏记录。再将两份换枪记录作为北坡起点，检查重逢的来人和台词。
+
 ## 等他露出枪管
 
 ```sh
