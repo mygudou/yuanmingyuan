@@ -996,7 +996,15 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
     if(costumes.has(key))return costumes.get(key);
     const id=people[key]?.[4]||key;
     const torso=new T.Group(),waist=new T.Group(),wrist=new T.Group();
-    if(id==="an"||id==="stone"){
+    if(id==="ninth"){
+      // The sabre stayed on the paving at the palace. A narrow strip
+      // of the old sleeve now binds the wrist Shunzi saw reaching out.
+      for(let i=-1;i<=1;i++){
+        const turn=hoop(wrist,i?cream:string,0,.037+i*.019,0,.047,.012);
+        turn.rotation.z=i*.077
+      }
+      rope(wrist,cream,[[.037,.058,0],[.056,.038,.004],[.067,-.018,.028]],.008);
+    }else if(id==="an"||id==="stone"){
       const t=tablet(torso,0,-.239,.166,id==="stone"?.72:.645);t.rotation.x=.075;
       for(let s of [-1,1])rope(torso,id==="stone"?coral:string,
         [[.076*s,.002,.048],[.088*s,-.081,.115],[.046*s,-.146,.154],[.003*s,-.194,.179]],.005);
@@ -1236,10 +1244,13 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
   const witnessShadow=own(new T.PlaneGeometry(1.18,.83).rotateX(-PI*.5));
   function makeWitness(site){
     const {x,z,yaw,id,next,voice,streets}=site,origin={x,z,y:nav.floor(x,z)};
-    const code=max(0,jobs.findIndex(j=>j[0].test(voice||'内侍'))),[,role,action,kit,job,baseAge]=jobs[code];
+    const ninth=id===132&&voice==='杨九';
+    const code=ninth?1:max(0,jobs.findIndex(j=>j[0].test(voice||'内侍'))),[,role,action,kit,job,baseAge]=jobs[code];
     const hurt=code===0,guard=code===1,side=id%2?-1:1;
-    const key='w'+id,age=voice==='老兵'?57:voice==='书童'?18:hurt?31:baseAge+((id*17)%11)-4;
-    people[key]=[voice,role,age,521+(hurt?168:id)*19,kit];
+    // The same seed, age and uniform as the second gate guard. Give
+    // him a separate cast key so loading a different save is harmless.
+    const key=ninth?'ninth':'w'+id,age=voice==='老兵'?57:voice==='书童'?18:hurt?31:baseAge+((id*17)%11)-4;
+    people[key]=ninth?[voice,role,24+312%32,312,'ninth']:[voice,role,age,521+(hurt?168:id)*19,kit];
     // Each voice gets a distinct face, even if two workers share a trade.
     const human=actor(key),body=human.g;
     body.position.set(origin.x,origin.y,origin.z);
@@ -1411,6 +1422,18 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
       }
     };
     const palm=vec(),elbow=vec();
+    if(ninth||id===134){
+      const palmUp=new T.Quaternion();
+      // Face the rider with the inside of the right hand. Keep fingers
+      // in their natural shape while the arm hangs at the side.
+      body.userData.storyGrip=(side,hand,rig,i)=>{
+        if(side<0||!q.palm)return;
+        palmUp.setFromUnitVectors(aim.set(0,-1,0),length.set(.21,.93,.29).normalize());
+        hand.quaternion.slerp(palmUp,q.palm);
+        const fingers=rig.tools[i]?.mesh?.morphTargetInfluences;
+        if(fingers)fingers[4]=lerp(fingers[4],.67-.615*q.spread,q.palm)
+      }
+    }
     body.userData.storyHold=(sign,l,pole)=>{
       const w=l.wrist,s=l.shoulder,beat=sin(4*q.age+id),step=sin(TAU*q.phase);
       const reach=(x,y,z,f)=>w.lerp(aim.set(x,y,z),clamp(f));
@@ -1435,6 +1458,11 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
         const listen=q.listen,open=q.hush;
         if(sign<0)reach(-.066-.276*listen,1.417-.304*listen+.062*listen*beat,.22+.256*listen,open);
         else reach(.248,.975+.36*listen,.196+.187*listen,open)
+      }
+      if(sign>0&&q.palm){
+        const w=q.spread;
+        reach(.277+.053*w,1.153+.244*w+.015*beat,.364+.054*w,q.palm);
+        pole?.lerp(aim.set(.64,-.83,-.22),q.palm);
       }
       if(q.care>0){
         if(sign<0){
@@ -1530,8 +1558,13 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
       if(cleared&&siteDist<7)alarm=0;
       const hurry=alarm>0&&(gateGuard&&!cleared||siteDist>3.15)&&!frame.progress;
       const alert=alarm>0&&!q.done&&!frame.progress;
-      const approach=!chat&&!q.done&&!hurry&&(siteDist<7.1||near<5.1||frame.progress);
-      const speakTime=guard&&id===0?1.93:1.52;
+      const signing=id===134&&frame.palm!=null;
+      // Make eye contact before the cue appears. Continuing an idle lap
+      // would put him beyond the player's reach between seeing and tapping.
+      const knowsSign=id===134&&frame.known&&near<8.62&&!ride&&!alarm&&
+        nav.line(q.x,q.z,x,z,.16,q.y);
+      const approach=!chat&&!q.done&&!hurry&&(siteDist<7.1||near<5.1||frame.progress||signing||knowsSign);
+      const speakTime=ninth?2.72:guard&&id===0?1.93:1.52;
       const leave=q.done>speakTime||ending&&near>5;
       const role=aid?5:leave?4:chat?3:approach?2:hurry?1:0;
       const look=bearing(q,frame);
@@ -1553,28 +1586,28 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
           q.returning=false
         }
       }else if(role===4){
-        q.action=hurt?'扶伤避乱':guard?'离开火线':'转往避难处';
+        q.action=ninth?'扶着伤腕':hurt?'扶伤避乱':guard?'离开火线':'转往避难处';
         if(!exit||distance(q,exit)<.12&&!pause){
           const dir=exit?q.dir:toWork+PI+side*.68;
           exit=findPath(q,dir,hurt?3.1:11);
           pause=.65;
         }
-        destination=exit;idea=hurt?.76:guard?4.36:job?2.74:3.56;
+        destination=exit;idea=ninth?1.32:hurt?.76:guard?4.36:job?2.74:3.56;
         direction=q.dir;
       }else if(role===3){
-        q.action='指认去路';idea=0;destination={...q};
-        direction=look+wrap(toWork-look)*.42*ease((q.done-.48)/.58);
+        q.action=ninth?'教顺子打手势':'指认去路';idea=0;destination={...q};
+        direction=ninth?look:look+wrap(toWork-look)*.42*ease((q.done-.48)/.58);
       }else if(role===2){
         q.action=frame.progress?'答话':near<3.3?'辨认来人':'迎上顺子';
-        idea=hurt?.75:2.29;
+        idea=ninth?1.17:hurt?.75:2.29;
         // A safe conversation starts where the two people meet. Returning
         // to the marker mid-sentence used to withdraw the prompt again.
         const faceToFace=cleared&&near<6.2&&nav.line(q.x,q.z,x,z,.16,q.y);
         if(near<1.05&&siteDist<1.35&&!pause&&!frame.progress){
           destination=findPath(q,look+PI,1.12);pause=.65;
-        }else if(frame.progress||faceToFace&&near<(ride?3.85:2.95)&&(!pause||near>1.16)){
+        }else if(frame.progress||signing||knowsSign||faceToFace&&near<(ride?3.85:2.95)&&(!pause||near>1.16)){
           destination={...q};
-        }else if(faceToFace&&(gateGuard||id===3)&&siteDist<6.5&&!hurt){
+        }else if(faceToFace&&(gateGuard||id===3||ninth)&&siteDist<6.5&&!hurt){
           // Take a few steps to meet a stationary rider. Remain by the
           // post if the steps would cross a screen, a cart or a wall.
           const welcome=pathEnd(origin,bearing(origin,frame),min(1.96,max(0,siteDist-(ride?2.9:2.12))));
@@ -1622,11 +1655,22 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
           q.dir+=wrap(direction-q.dir)*(1-exp(-dt*(role===3?5:3.3)));
       }
       const steer=wrap(look-q.dir),beat=sin(q.age*4.48+id),recover=1-exp(-dt*6.5);
+      if(ninth||id===134){
+        const answer=id===134&&!ending&&frame.palm!=null&&role===2;
+        const t=ninth?q.done-.22:answer?frame.palm-.88:-1;
+        const seen=abs(steer)<.81;
+        if(!answer||!seen)q.readAt=undefined;
+        else if(q.readAt==null)q.readAt=frame.palm;
+        const u=answer?t-max(0,(q.readAt??frame.palm)-.53):t;
+        q.palm=ease((u+.12)/.31)*(1-ease((u-1.18)/.4));
+        q.spread=sin(PI*clamp((u-.094)/1.032)*2)**2;
+        if(id===134)q.returned=answer&&seen&&u>=1.054
+      }
       if(id===134){
         const waiting=+(role===2&&frame.signal!=null);
         q.hush=(q.hush||0)+(waiting-(q.hush||0))*recover;
         q.listen=(q.listen||0)+(+!!frame.signal-(q.listen||0))*recover;
-        if(waiting)q.action=frame.signal?'挥手招呼':'掩口等马嘶'
+        if(waiting)q.action=q.palm?'朝顺子松两下手':frame.signal?'挥手招呼':'掩口等马嘶'
       }
       q.fear+=(+alert-q.fear)*recover;
       q.work+=(+(role===0&&!walking)-q.work)*recover;
@@ -1671,7 +1715,7 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
         accrued=0;
       }
     }
-    return {tick,q,props,returnFor,retreat(){ending=true},dispose(){aid?.journey?.release();props.removeFromParent();body.removeFromParent();tool.removeFromParent();delete body.userData.storyHold;delete body.userData.storyFoot;delete body.userData.pillion}};
+    return {tick,q,props,returnFor,retreat(){ending=true},dispose(){aid?.journey?.release();props.removeFromParent();body.removeFromParent();tool.removeFromParent();delete body.userData.storyHold;delete body.userData.storyFoot;delete body.userData.storyGrip;delete body.userData.pillion}};
   }
   function wheel(p,x,y,z){
     const w=group(p,"辐轮",x,y,z),axis=vec(1,0,0);

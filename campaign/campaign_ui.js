@@ -2346,6 +2346,8 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
         road:'我追上马夫，本来要问马。头一句问的却是杨九。马夫说他让人架走了，帽子还戴得好好的。',
         word:'马夫说，杨九叫人架着，走到河边还回头看。说那小子装得还成。'
       }[ninth]});
+      if(kit?.ninthSign)leaves.unshift({place:'山房西岸',company:'杨家兄弟',carried:true,
+        words:'杨九教我把手松两下。那老兵也朝我松了两下手，指了指远处。他没出声。我也没。'});
       if(bridge)leaves.unshift(bridge);
       if(theatre)leaves.unshift(theatre);
       if(oil)leaves.unshift(oil);
@@ -2515,7 +2517,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
          q.i===0?'两行灯往湖心去。数到第七盏，慢点划。':
          q.i===1?'顺着灯回南岸，或搭柳七的伴去石堤柳渡。':'岸边有条船，篷子底下还空着。');
        if(q.art)pick(q,q.kind==='有人拿着'?'他一撒手，东西就会掉在脚边。':'卷轴落在地上，离手不远。');
-       if(q.drop!=null)pick(q,kit.improved?'经过的时候慢些，弹包还没捡。':'长枪落地了。步行捡，骑着马也能挑起来。');
+       if(q.drop!=null)pick(q,kit.improved&&!kit.saddleGun?'放慢马步，收弹包或挂一支备枪。':kit.improved?'经过的时候慢些，弹包还没捡。':'长枪落地了。步行捡，骑着马也能挑起来。');
        if(q.shoe==='father')pick(q,kit.shoe?.where===1?'这只虎头鞋，他认得么？':'一根鞋楦子，一卷白线。他今天还没收摊。');
        if(q.shoe==='runner')pick(q,kit.shoe?.where===2?'喊他一声，还能把鞋接回来。':'毛豆两头带信，认得御河边的人。');
        if(q.shoe==='fish')pick(q,'鱼篓旁落下的那只鞋，鞋底缝着一个字。');
@@ -2551,7 +2553,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const mark=details.ramble;
     const save=trial?'本局不存档':mark.warning||
       (mark.at<0?'还没歇过脚':details.time-mark.at<.15?'已记下这里':('上回歇脚　'+timeCode(mark.at)));
-    put(notes,'p',save+'　·　'+(kit.improved?'线膛枪':'鸟枪')+'　备弹 '+details.reserve+'　布 '+kit.cloth,'detail')
+    put(notes,'p',save+'　·　'+(kit.improved?'线膛枪':'鸟枪')+'　备弹 '+details.reserve+'　布 '+kit.cloth+(kit.saddleGun?'　鞍边有枪 · 一发':''),'detail')
  }
   function displayPage() {
     storageNotice();
@@ -2735,6 +2737,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
        ['前哨与补给',[
          ['过哨',choose('靠近，按住 E','靠近，长按交互提示')],
          ['缴械',choose('举枪瞄住正在装填的守兵。见他犹豫，按 U','按住「瞄准」对着正在装填的守兵。见他犹豫，点「缴械」')+'。走到他放下的枪旁再拾。近旁有人掩护时，他不肯松手。'],
+         ['鞍边备枪',choose('有线膛枪后，骑马靠近另一支，3 收弹包，4 挂枪。长枪空了，在马上或马旁按 4 抽枪','有线膛枪后，骑马靠近另一支，点「挂枪」。长枪空了，在马上或马旁点「抽枪」')+'。有一发留在枪里。'],
          ['马背挑枪',choose('放慢马步靠近长枪，U 挑起。U 另有用处时按 3','放慢马步靠近长枪，点「挑枪」或「收弹包」')+'。举枪、换枪或跳跃会松绳。'],
          ['击落长枪','守兵侧身或装填，枪管会伸到身外。瞄住露出的枪管。准星变成一对青色方括号，出现「打落长枪」再开火。人会松手退走。枪声会惊动旁人，先找掩护，再去拾枪。'],
          ['缴枪',choose(actions.toggle?'步行靠近长枪，按 1 捡。受伤时点 E 包扎。':

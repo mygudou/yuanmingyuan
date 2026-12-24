@@ -3,8 +3,8 @@
 // look and action controls used by the player. A successful crossing
 // must end at the fallen guards, with time still on the old defence.
 const assert=require('node:assert/strict');
-module.exports=function ninth(engine,api){
- const {story}=engine;
+module.exports=async function ninth(engine,api){
+ const {story}=engine,memories=[];
  const {start,step,play,state,press,tap,find,pad,dt,reset,look,walk}=require('./roam.cjs').pilot(engine,api);
  const squad=()=>story.encounter().soldiers.filter(e=>e.visible);
  const carrier=()=>squad().find(e=>e.halt?.giving);
@@ -31,7 +31,7 @@ module.exports=function ninth(engine,api){
  }
  function turnToBridge(){
     if(state().crouch)tap('KeyC');
-    tap('KeyX');play(.77);assert.equal(state().fork?.id,4);
+    assert.equal(state().fork?.id,4);play(.77);assert.equal(state().fork?.id,4);
     let s=state();
     for(let t=0;t<180&&!s.tied;t+=dt){
       assert(s.fork&&s.mode==='play');
@@ -201,14 +201,28 @@ module.exports=function ninth(engine,api){
     assert.equal(s.stock,before.stock);
     assert(s.ready);
     press('KeyE',true);play(1.66,q=>q.arrived||q.id!==0);press('KeyE',false);
+    // The hand-off is still playing. A rider can choose the bridge,
+    // change their mind and choose again, without skipping the line.
+    if(z===1204){
+       assert.equal(state().id,0);assert(state().arrived);
+       for(const expected of [4,undefined,4]){
+          tap('KeyX');const choice=step();
+          console.log(tag,'交接寻马',choice.id,choice.arrived,choice.fork?.id);
+          assert.equal(choice.fork?.id,expected);
+          assert(choice.arrived&&!choice.firstRide&&choice.id===0);
+          assert.equal(choice.shotCount,0);
+       }
+    }
     const after=play(7,q=>q.index>0);
+    if(z===1204)assert.equal(after.fork?.id,4);
+    else assert.equal(after.fork?.id,undefined);
     console.log('答话',after.id,after.index,after.mode);
     assert(after.index>0);
     assert.equal(after.kit.ninth,z===1207?'hush':'hand');
     require('./shoulder.cjs')(engine,{state,press,tap,look,step,play,dt,pad},z);
     readPage(after.kit.ninth,z===1207?/手指头松开/:/侍卫掉头往回跑/);
     const memo=z===1204?turnToBridge():askGroom(z===1207);
-    readPage(...memo);
+    readPage(...memo);memories.push(saved().pack);
     reset();story.actions.quit();story.actions.continue();story.actions.next();play(1.05);
     readPage(...memo)
     assert(!state().carryingNinth);
@@ -236,5 +250,6 @@ module.exports=function ninth(engine,api){
     assert.equal(!!state().carryingNinth,ask);
     if(ask)assert(state().carryingNinth.d>.48)
  }
+ await require('./brothers.cjs')(engine,api,memories);
  console.log('PASS',tag,'三次宫门唤回侍卫，伏低、瞄准、折返、先问路与不救')
 }

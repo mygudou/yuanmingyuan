@@ -27,10 +27,10 @@ function makeGardenPickupLine(T,scene){
    }
    group.visible=false;job=null
  }
- function cast(d,p){
+ function cast(d,p,stow=false){
    if(job||!d?.landed||!d.prop.root.visible)return false;
    const o=d.prop.root,sign=(d.x-p.x)*cos(p.dir)+(d.z-p.z)*sin(p.dir)<0?-1:1;
-   job={d,sign,t:0,original:o.quaternion.clone(),base:o.position.clone(),snap:false};
+   job={d,sign,stow,t:0,original:o.quaternion.clone(),base:o.position.clone(),snap:false};
    group.visible=true;d.prop.gleam.visible=false;
    return true
  }
@@ -106,9 +106,9 @@ function makeGardenPickupLine(T,scene){
    job.t+=dt;
    if(!job.snap&&job.t>=.27){job.snap=true;snap()}
    if(job.t>=duration){
-     const d=job.d;cancel();take(d)
+     const {d,stow}=job;cancel();take(d,stow)
    }
  }
  return {get active(){return !!job},get progress(){return job?min(1,job.t/duration):0},get age(){return job?.t||0},get side(){return job?.sign},get item(){return job?.d},cast,cancel,draw,bend,tick,swing,
-   status(){return job?{id:job.d.id,t:job.t,side:job.sign,hooked:job.snap}:null}}
+   status(){return job?{id:job.d.id,t:job.t,side:job.sign,hooked:job.snap,stow:job.stow}:null}}
 }

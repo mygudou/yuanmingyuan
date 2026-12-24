@@ -223,6 +223,49 @@ module.exports=async function imports(story,api){
    act.press('Escape',true);act.press('Escape',false);act.quit();
  }
  console.log('v6 原档、解缰前后、拔销、打销、西桥捎话、怀表、缴械、临行一物、收画前后、红绸、门班的两种帮法及损坏记录的文件导入通过');
+ // The chamber on the horse has a donor, but never consumes another
+ // cartridge at draw time. Test the original and armoury paths via
+ // the real file picker, also when the short gun was in hand on entry.
+ {
+   const ready={improved:true,loadLong:0,saddleGun:true};
+   const battlefield={...ready,salvaged:9,disarmed:[2],stockOwner:2};
+   const armoury={...ready,salvaged:1,reserve:24};
+   const bag=changes=>file(undefined,current.index,changes);
+   const original=saved();
+   for(const bad of [{...battlefield,saddleGun:1},{...battlefield,improved:false},
+      {...armoury,salvaged:0},{...armoury,supplied:11},{...armoury,stockOwner:2},
+      {...armoury,reserve:60},{...armoury,fallen:[],witness:[]}]){
+      assert(!await select(bag(bad)),JSON.stringify(bad));
+      assert.deepEqual(saved(),original)
+   }
+   for(const prize of [battlefield,armoury]){
+     const f=bag(prize),stock=f.slot.pack.reserve;
+     assert(await select(f),JSON.stringify(f));op('ApplySave');act.continue();act.next();
+     for(let i=0;i<22;i++)story.advance(.04);
+     // This particular legacy checkpoint opens with a fly-over of the
+     // 45 m path. It intentionally accepts only the skip control.
+     const fly=story.status().transit;
+     if(fly){
+        act.press('Digit4',true);act.press('Digit4',false);story.advance(.04);
+        assert(story.status().kit.saddleGun);
+        act.press('Space',true);act.press('Space',false);story.advance(.04);
+        for(let i=0;i<12;i++)story.advance(.04)
+     }
+     const r=story.status();assert(!r.transit);
+     console.log('鞍侧',prize.salvaged,'过场',fly,r.id,r.weapon,r.stock);
+     assert.equal(r.weapon,'pistol');assert(r.ride&&r.kit.saddleGun);assert(!r.kit.loadLong);
+     assert.equal(r.stock,stock);assert.equal(saved().slot.pack.saddleGun,true);
+     act.press('Digit4',true);act.press('Digit4',false);
+     for(let i=0;i<18;i++)story.advance(.04);
+     const after=story.status();
+     assert(!after.kit.saddleGun);
+     assert.deepEqual([after.weapon,after.ammo,after.stock,after.shotCount],['rifle',1,stock,1]);
+     act.press('Digit4',true);act.press('Digit4',false);story.advance(.04);
+     assert.equal(story.status().stock,stock);
+     act.press('Escape',true);act.press('Escape',false);act.quit()
+   }
+   console.log('v6 宫门挂枪和后半程补给换枪，满弹包、抽枪、重复点按和七种无效记录通过')
+ }
  // Go through the same panel for every old position, not just the codec.
  // The fixtures are constructed locally. Version 2 has no outpost flag.
  const {royal}=require('./route.cjs').journey();

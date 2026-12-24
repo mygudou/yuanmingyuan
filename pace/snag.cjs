@@ -86,6 +86,47 @@ module.exports=(engine,api)=>require('./mercy.cjs')(engine,api,null,({play,state
  assert.equal(state().weapon,'pistol');
  if(pad)assert(onPad().includes('Digit3 收弹包'),onPad().join(' / '));
  else assert.match(find('stPrompt').textContent,/收弹包/);
+ if(process.env.SADDLE_LONG){
+   const spare=()=>tap('Digit4');
+   assert.equal(battle().canStow,second.id);
+   if(pad)assert(onPad().includes('Digit4 挂枪'),onPad().join(' / '));
+   const stillHere=()=>{
+      assert(!battle().line&&battle().drops.some(o=>o.id===second.id));
+      assert(!state().kit.saddleGun&&state().stock===reserve+5)
+   };
+   spare();play(.21);assert(battle().line.stow);
+   press('Aim',true);play(.32);press('Aim',false);play(.61);stillHere();
+   spare();play(.41);assert(battle().line?.hooked);
+   tap(pad?'SwapGun':'Digit1');play(.54);stillHere();
+   spare();play(.43);const held=battle().line;
+   assert(held.stow&&held.hooked);tap('Escape');assert.equal(story.mode,'pause');
+   play(1.4);assert.deepEqual(battle().line,held);
+   story.actions.resume();play(.61);show('挂好');
+   const root=()=>engine.scene.getObjectByName('枣红 · 鞍侧备枪');
+   const expected=reserve+8;
+   assert.equal(state().stock,expected);assert.equal(state().kit.salvaged,9);
+   assert(state().kit.saddleGun&&state().ammo===1&&root()?.visible);
+   assert(!battle().drops.length&&!battle().bySling);
+   assert(!mapGuns().length);
+   if(!pad){spare();play(.47);assert(state().kit.saddleGun)}
+   const before=state().shotCount;
+   tap('Fire');play(.63);show('第一枪');
+   assert.equal(state().shotCount,before+1);
+   assert(!state().ammo&&battle().bySling);
+   tap('KeyR');play(.83);assert(state().reload>0);
+   if(pad)assert(onPad().includes('Digit4 抽枪'),onPad().join(' / '));
+   spare();step();show('抽枪');
+   assert(!state().kit.saddleGun&&!state().reload&&!root()?.visible);
+   assert.equal(state().ammo,1);assert.equal(state().stock,expected);
+   assert.equal(state().shotCount,before+1);
+   play(.58);tap('Fire');play(.51);
+   assert.equal(state().shotCount,before+2);
+   assert(!state().ammo&&!battle().bySling);
+   tap('KeyR');play(4.58);show('重新装填');
+   assert.equal(state().stock,expected-1);assert.equal(state().ammo,1);
+   console.log('PASS',tag,'挂枪和抽枪，一发留在鞍边，照常装填，套绳能停');
+   return
+ }
  take();play(.54);assert.equal(state().stock,reserve+5);
  play(.57);show('收好');
  assert.deepEqual([state().weapon,state().stock,state().kit.salvaged,battle().drops.length],['pistol',reserve+9,9,0]);

@@ -152,6 +152,24 @@ function makeStoryActors(T,scene,glbData,config={}){
     root.visible=false;return {root,barrel,pouch,gleam}
   }
   const muzzleOf=gun=>()=>gun.localToWorld(V(0,0,1.366));
+  // The sling sits on the off side of the saddle, out of the leg
+  // and stirrup. Its parent is the horse's animated ribcage.
+  function saddleArm(horse){
+    const root=group(horse.body||horse.g,'枣红 · 鞍侧备枪',.526,1.34,-.046);
+    const barrel=rifle(root,false);
+    barrel.position.set(0,.005,-.662);
+    part(root,'压住枪身的两根皮带',({box,rod,cord})=>{
+      for(const z of [-.186,.192]){
+         cord(0x512719,[[-.243,.12,z],[.008,.027,z],[.049,.00,z],[.041,-.079,z],
+             [.017,-.111,z],[-.044,-.084,z],[-.198,-.043,z]],.018);
+         box(0xd8a552,.052,-.021,z,.009,.046,.046);
+         box(0x512719,.058,-.021,z,.01,.024,.021);
+         rod(0xe7c780,[.061,-.038,z],[.061,-.016,z],.004)
+      }
+    });
+    root.rotation.x=.38;root.visible=false;
+    return root
+  }
   function gun(){
     const root=group(stage,"小太监 · 火器"),long=rifle(root,true),
       short=part(root,"短火铳",({rod,egg,cord,box})=>{
@@ -773,5 +791,5 @@ function makeStoryActors(T,scene,glbData,config={}){
     for(let object of own)object.dispose();
     own.clear();shapes.clear();
   }
-  return {soldier,emperor,gun,fieldArm,shot,passing,hit,tick,effects,dispose,get tripoReady(){return tripoReady}};
+  return {soldier,emperor,gun,fieldArm,saddleArm,shot,passing,hit,tick,effects,dispose,get tripoReady(){return tripoReady}};
 }

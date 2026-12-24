@@ -67,7 +67,15 @@ function gardenInventory(r,extraRounds){
   if(!Number.isSafeInteger(r.reinforced)||r.reinforced< -1||r.reinforced>23||!Number.isFinite(r.noise)||r.noise<0||r.noise>100)return false;
   if(!Number.isFinite(r.hp)||r.hp<=0||r.hp>100||typeof r.improved!=='boolean')return false;
   for(const [k,limit] of Object.entries(limits))if(!Number.isSafeInteger(r[k])||r[k]<0||r[k]>limit)return false;
-  if(r.shots+r.reserve+r.loadShort+r.loadLong>issued)return false;
+  // The saddle holds one of the rounds from a second real pickup.
+  // It is separate from the pouch, including on a full-pouch pickup.
+  const spare=Object.hasOwn(r,'saddleGun');
+  // From chapter 13 an unfired rifle can also come from the armoury.
+  // That route needs just one battlefield gun, even on a full pouch.
+  const issuedRifle=r.supplied>=12&&!Object.hasOwn(r,'stockOwner');
+  if(spare&&(r.saddleGun!==true||!r.improved||sources<(issuedRifle?1:2)||
+     r.salvaged<(issuedRifle?1:5)))return false;
+  if(r.shots+r.reserve+r.loadShort+r.loadLong+Number(spare)>issued)return false;
   // A saved motion never adds a round to the pouch or the breech.
   // Old saves and a traveller with two full guns have no such pair.
   const partial=Object.hasOwn(r,'partial');
@@ -126,6 +134,8 @@ function gardenInventory(r,extraRounds){
   if(leaves&&(typeof r.leaves!=='string'||!/^[-ns]{4}$/.test(r.leaves)))return false;
   const ninth=Object.hasOwn(r,'ninth');
   if(ninth&&!['hand','hush','road','word'].includes(r.ninth))return false;
+  const sign=Object.hasOwn(r,'ninthSign');
+  if(sign&&(!ninth||r.ninthSign!==true))return false;
   // The name cut in the metal goes with the first rifle picked up,
   // never a later pouch or the identity of a different man at the gate.
   // Old records do not tell us whose gun it was.
@@ -144,7 +154,7 @@ function gardenInventory(r,extraRounds){
   if(show&&(typeof r.theatre!=='string'||!/^(ride|(skiff|fly)(\/ride)?)(\/silk)?$/.test(r.theatre)))return false;
   const dial=Object.hasOwn(r,'dial');
   if(dial&&(typeof r.dial!=='string'||!/^(luo|cheng)(\/(word|hand|shot)(\/kept)?)?$/.test(r.dial)))return false;
-  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(partial)+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(loose)+Number(show)+Number(answered)+Number(owner)+Number(heard)+Number(met)+Number(bank)+Number(willow)+Number(porch)+Number(leaves)+Number(ninth)+Number(hasParcel)+Number(album)+Number(wick)+Number(shoe)+Number(Object.hasOwn(r,'reached'));
+  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(partial)+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(loose)+Number(show)+Number(answered)+Number(owner)+Number(heard)+Number(met)+Number(bank)+Number(willow)+Number(porch)+Number(leaves)+Number(ninth)+Number(sign)+Number(spare)+Number(hasParcel)+Number(album)+Number(wick)+Number(shoe)+Number(Object.hasOwn(r,'reached'));
 }
 // The same offline file may be open in two windows. Compare against
 // the exact bytes this page last read or wrote before replacing a slot.
@@ -261,6 +271,7 @@ function makeCampaignTransfer({events,chapters,read,accept}){
         last=i
       }
     }
+    if(s.pack.ninthSign&&s.index<=events.findIndex(t=>t.id===134))fail('老兵还没看见杨九的手势。');
     if(s.pack.ninth){
       const heard=['word','road'].includes(s.pack.ninth);
       const before=s.index<=events.findIndex(t=>t.id===3);
