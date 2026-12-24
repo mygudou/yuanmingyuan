@@ -480,6 +480,16 @@ function makeStorySound() {
         }
         break
       }
+      case 'sling':{
+        // A short leather pull and a single dull sound at the butt.
+        // No second ring or high lock snap that could cue a shot.
+        const v=1/(1+.081*(info.distance||0));
+        hiss(t,814*k,.157,.092*v,x,.71,.014);
+        hiss(t+.104,296*k,.086,.138*v,x,.61,.005);
+        tone(t+.105,228*k,93,.162,.079*v,x,.003);
+        tone(t+.109,317*k,186,.101,.046*v,x,.005,true);
+        break
+      }
       case 'rammer':{
         // A short scrape inside the bore, then two dull taps. Keep the
         // distinct, bright snap of the lock for the pre-shot warning.

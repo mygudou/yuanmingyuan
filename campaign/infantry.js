@@ -182,6 +182,84 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
     gun.geometry=gunFinish.geo;gun.material=gunFinish.mat;
     return gun;
   }
+  // The source meshes have a single rigid fist at each wrist. When
+  // the weapon is offered, use a small cuff insert with a folded and
+  // extended pose. It follows the existing IK and stays out of the
+  // draw list while both hands are on the gun.
+  const palms=new Map();
+  function bareHand(side,french){
+    const id=(french?'blue':'red')+side;
+    if(!palms.has(id)){
+       const faces=[],rgb=[],N=12,geometry=keep(new T.BufferGeometry());
+       const tone=new T.Color(french?0xc38c75:0xd49778);
+       function build(curl){
+          const positions=[];
+          // Ring centres and radii in millimetres in the frame of the
+          // palm. Local +Z goes up the hand. +Y is the thumb side.
+          function skin(rows){
+             const axis=vector(),across=vector(),up=vector(),tangent=vector(0,1,0);
+             for(let i=0;i<rows.length;i++){
+                const a=rows[max(0,i-1)],b=rows[min(rows.length-1,i+1)];
+                const [x,y,z,xr,yr,k=1]=rows[i];
+                axis.set(-side*(b[0]-a[0]),b[1]-a[1],b[2]-a[2]).normalize();
+                across.crossVectors(tangent,axis).normalize();up.crossVectors(axis,across);
+                const base=positions.length/3;
+                for(let j=0;j<N;j++){
+                   const theta=j*2*Math.PI/N,u=cos(theta),v=sin(theta),p=xr*u,q=yr*v;
+                   positions.push((-side*x+across.x*p+up.x*q)*.001,
+                      (y+across.y*p+up.y*q)*.001,(z+across.z*p+up.z*q)*.001);
+                   if(!curl){
+                      const light=k*(.98-.047*u*side+.037*v);
+                      rgb.push(tone.r*light,tone.g*light,tone.b*light);
+                      const f=base+j,h=base+(j+1)%N;
+                      if(i)faces.push(f-N,h-N,h,f-N,h,f)
+                   }
+                }
+             }
+          }
+          // The palm overlaps the cuff and is wider at the knuckles.
+          skin([[0,0,-22,8,14,.66],[0,0,-8,24,29,.71],[0,0,9,24,30,.78],
+              [0,0,28,24,34,.94],[1,3,49,25,43],[0,2,68,22,46],
+              [-1,2,83,19,43],[-1,2,90,13,38,.93],[-1,2,95,1,28,.82],[-1,2,95.1,.07,.07]]);
+          // Each finger has its own three phalanges. Joints and pads
+          // roll towards the palm as the grip starts to close.
+          const digits=[[32,82,81,10.4,.205],[11,87,88,10.8,.053],
+                        [-11,84,81,10.2,-.135],[-31,77,66,9,-.34]];
+          for(let j=0;j<4;j++){
+             let [y,z,len,r,fan]=digits[j],x=1;
+             const finger=[[0,y*.88,z-14,4,5,.65],[x,y,z,r*1.17,r,.88]];
+             const segments=[.493,.28,.227];
+             for(let i=0;i<3;i++){
+                const a=[.018,.098,.216][i]+curl*[.97,1.86,2.39][i]+j*.014,seg=len*segments[i];
+                const dx=sin(a),dy=fan*(1-.79*curl),dz=cos(a);
+                const start=r*(1-i*.086),end=start*.935;
+                finger.push([x+dx*seg*.53,y+dy*seg*.53,z+dz*seg*.53,start,start*.91,.998]);
+                x+=dx*seg;y+=dy*seg;z+=dz*seg;
+                finger.push([x,y,z,end,end,i===2?.94:.89]);
+                if(i<2)finger.push([x+dx*2.1,y+dy*2.1,z+dz*2.1,end*1.06,end*1.04,.982]);
+                else{
+                   finger.push([x+dx*4,y+dy*4,z+dz*4,end*.72,end*.76,.986]);
+                   finger.push([x+dx*6,y+dy*6,z+dz*6,.08,.08])
+                }
+             }
+             skin(finger)
+          }
+          skin([[4,11,16,9,12,.73],[11,22,31,20,22,.92],[15,34,47,17,19],
+             [17+14*curl,48-7*curl,58,14,14],[19+20*curl,58-14*curl,68,12,13,.864],
+             [20+25*curl,68-24*curl,81,12,11.8],[21+24*curl,77-31*curl,91,10,11],
+             [21+23*curl,80-31*curl,96,7,7],[21+22*curl,82-31*curl,99,.1,.1]]);
+          return new T.Float32BufferAttribute(positions,3)
+       }
+       geometry.setAttribute('position',build(0));geometry.setIndex(faces);
+       geometry.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+       geometry.morphAttributes.position=[build(1)];
+       geometry.computeVertexNormals();
+       palms.set(id,[geometry,keep(new T.MeshStandardMaterial({vertexColors:true,roughness:.86}))])
+    }
+    const hand=new T.Mesh(...palms.get(id));
+    hand.name=(side>0?'左':'右')+'掌 · 放枪';
+    hand.castShadow=hand.receiveShadow=true;return hand
+  }
   const library={};for(const m of glb.meshes)library[m.extras.code]=prepare(m);
   if(!library.fr||!library.uk)throw Error('步兵模型未同时加载');
   return function soldier(parent,french,index){
@@ -212,6 +290,22 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
     }
     const thumb=vector(0,0,1);
     const origHand=handDirs.map(d=>orient(new T.Quaternion(),d,thumb).invert());
+    const palmFrame=origHand.map(q=>q.clone().invert()),spread=[];
+    function unfold(i,bone,value){
+       if(value<=.081){
+          if(spread[i]?.visible){spread[i].visible=false;bone.scale.setScalar(1)}
+          return
+       }
+       if(!spread[i]){
+          spread[i]=bareHand(i?-1:1,french);mesh.add(spread[i])
+       }
+       const hand=spread[i],k=min(1,max(0,(value-.081)/.31));
+       hand.visible=true;
+       hand.quaternion.copy(bone.quaternion).multiply(palmFrame[i]);hand.position.copy(bone.position);
+       hand.morphTargetInfluences[0]=1-value;
+       hand.scale.set(.67+.33*k,.77+.23*k,.36+.64*k);
+       bone.scale.setScalar(1-.81*k)
+    }
     const limb={};
     for(const n of [5,8,11,14]){
       const upper=R[n+1].clone().sub(R[n]),lower=R[n+2].clone().sub(R[n+1]);
@@ -366,7 +460,9 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
           if(!i){
             job.hands(1,wrist);
             bend.set(.85,-.61,-.46);
-            orient(roll,dir.set(.17,.96-job.sweep,job.sweep+.13).normalize(),hint.set(.64,.46,-.59)).multiply(origHand[i]);
+            if(job.indicate)
+              orient(roll,dir.set(.843*job.indicate,-.212,.453).normalize(),hint.set(0,1,.24)).multiply(origHand[i]);
+            else orient(roll,dir.set(.17,.96-job.sweep,job.sweep+.13).normalize(),hint.set(.64,.46,-.59)).multiply(origHand[i]);
             h.quaternion.slerp(roll,job.point)
           }
         }else if(job?.reachSide!=null){
@@ -393,6 +489,7 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
           }
         }
         solve(n,wrist,bend);
+        unfold(i,h,job?.offer?(job.palms??(i?0:job.point)):0);
         if(job?.contact){
           // Test the palm after skinning the wrist. A valid wrist alone
           // does not tell us whether the fingers made it to the other hand.

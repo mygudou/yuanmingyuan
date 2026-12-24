@@ -3263,7 +3263,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       d.loadStop&&!(resume&&d.loadStop==='换枪')?d.loadStop+' · 装填中断':d.ammo===0?[d.swap,reloadHint,pair==='offer'&&!d.swap?'长按装两把':''].filter(Boolean).join('　')||'无药子':'';
     const name=d.aimDevice||d.sightName;
     const distance=(d.ads>.63&&d.aimRange>0&&d.sightTime-d.sightShot>.24)?
-      (d.hiddenShot?d.sightName||'':(name?name+'　':'')+Math.ceil(d.aimRange)+' 米'):'';
+      (d.hiddenShot?d.sightName||'':(name?name+'　':'')+Math.ceil(d.aimRange)+' 米'):d.coveredWord?'他躲进掩体了':'';
     const focus=d.frontSight?.help?(d.concentration>0?'凝神稳枪':'稳枪'):d.concentration>0?'凝神':'';
     const counter=!d.onPalm&&d.counter>0;
     el('Track').classList.toggle('riposte',counter&&!use&&!prompt);

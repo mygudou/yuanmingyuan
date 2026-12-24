@@ -58,7 +58,11 @@ for(let j=0;j<16;j++)for(const side of [1,-1])for(const y of [0,2.83])for(const 
      if(job?.point>.72){
        const w={x:0,y:1,z:0};
        job.hands(1,w);
-       assert(w.y>1.33&&abs(job.yaw)>.6);
+       assert(w.y>1.04&&w.y<1.25&&w.z>.26&&abs(job.yaw)>.6);
+       assert.equal(job.indicate,Math.sign(job.yaw));
+       assert((w.x-.235*job.point)*job.indicate>0);
+       const stock={x:.19,y:1.13,z:.24};job.hands(-1,stock);
+       assert.deepEqual(stock,{x:.19,y:1.13,z:.24});
        shown=true
      }
    }

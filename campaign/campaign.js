@@ -1485,6 +1485,8 @@ function createCampaign(T,engine,modelBytes,map){
       if(target?.disarmed)return '他已经举手了'
    }
    if(kettle.busy&&!threat&&!activeCombat)return kettle.title;
+   if(warningTo)return '先稳着　·　看他的手';
+   if(mayCallEarly())return mobile?'瞄稳了　·　可点「缴械」':'瞄稳了　·　U 喝令缴械';
    if(mayDisarm())return mobile?'他犹豫了　·　点「缴械」':'他犹豫了　·　U 让他放下枪';
    if(canCallGuard())return (mobile?'点「救人」':'U 救人')+'　·　招呼侍卫';
    if(task.ninth&&!task.ninth.answered&&field.speaker?.returning&&shelter.near(p,6.35)&&!held('Aim')&&!reload&&!ready&&!veil.pose)
@@ -3511,7 +3513,7 @@ function wardrobe(king,rider){
        else skipping.cancel()
     }
     if(code==='KeyR'&&twoLoads?.phase==='hold')twoLoads=null;
-    if(code==='Aim'){keySight.drop();forgetSecond()}
+    if(code==='Aim'){keySight.drop();forgetSecond();warningTo=watchedCover=occlusionNote=null}
     if(code==='Aim'&&finishingPress?.aim)finishingPress=null;
     if(code==='Aim'||code==='KeyF'&&gunRest.standing)leaveRest();
     if(code==='KeyK')roadWind.release();
@@ -3521,6 +3523,7 @@ function wardrobe(king,rider){
     pressed.delete(code)
  }
  function resetInput(){
+    warningTo=watchedCover=occlusionNote=null;
     skipping?.cancel();
     if(!reload||twoLoads?.phase!=='spare')twoLoads=null;
     forgetSecond();breathZoom=0;
@@ -3605,7 +3608,12 @@ function wardrobe(king,rider){
     if(saddleLine.active&&['Fire','Aim','SwapGun','Digit1','Digit2','KeyX','KeyL','KeyR','KeyJ','KeyG','KeyH','KeyC','Space','KeyB','KeyY','KeyQ','KeyE'].includes(code))saddleLine.cancel();
     if(code==='KeyL'&&handsFull())takeHold();
     if(code==='KeyU'&&mayDisarm()){
-       switches.drop(code);disarm(target);return
+       warningTo=null;switches.drop(code);disarm(target);return
+    }
+    if(code==='KeyU'&&mayCallEarly()){
+       switches.drop(code);
+       if(!warningTo)warningTo={man:target,shot:target.fired,until:clock+.764};
+       return
     }
     if(code==='KeyU'&&(keeper.work||keeper.help())){
        switches.drop(code);takeReins();return
@@ -4825,6 +4833,51 @@ function wardrobe(king,rider){
       !gunRest.waiting&&p.speed<1.2&&!pack.disarmed?.includes(e.number)&&
       cos(e.dir-atan2(p.x-e.x,p.z-e.z))>.47&&
       GardenMercy.willing(e,foes,p,canReadHand,options.difficulty)
+ }
+ // Pressing U is the decision. A guard looking at his mate may take
+ // another half-second to show a palm. Bind the word to this man,
+ // this discharge and this uninterrupted sight line.
+ let warningTo=null,watchedCover=null,occlusionNote=null;
+ function mayCallEarly(){
+    const e=target;
+    return !!(e&&options.difficulty!==2&&mode==='play'&&!range.active&&
+      !arrived&&!cleared&&!lastStand&&!ride&&!leg&&!task.watch&&!task.dark&&!silent&&!task.command&&
+      !['gallop','push','slip'].includes(task.siegeMode)&&!e.tarry&&!e.buddy&&!e.duck&&!e.holdFire&&
+      !GardenMercy.ready(e)&&GardenMercy.exposed(e)&&challenge(e)&&canSee(e))
+ }
+ function readHands(){
+    if(warningTo){
+       const {man,shot,until}=warningTo;
+       if(target!==man||man.fired!==shot||clock>until||(!mayDisarm()&&!mayCallEarly()))warningTo=null;
+       else if(GardenMercy.ready(man)){
+           warningTo=null;disarm(man);return
+       }
+    }
+    if(!held('Aim')||ads<.53||held('Fire')||options.difficulty===2||range.active||melee||arrived){
+        watchedCover=occlusionNote=null;return
+    }
+    const seen=watchedCover;
+    watchedCover=null;
+    if(target){
+       occlusionNote=null;
+       if(!target.unit||target.disarmed||!target.hp)return;
+       if(GardenMercy.ready(target)&&target.slung!==target.fired&&mayDisarm()){
+          target.slung=target.fired;
+          sound.play('sling',sin(bearing(target.x-p.x,target.z-p.z)-yaw),{distance:target.dist})
+       }
+       if(target.dist<=15&&target.clear&&!boreObstructed&&
+          (target.relief?.state==='run'||target.street?.returning||target.retreat?.to))
+          watchedCover={man:target,yaw,pitch,x:p.x,z:p.z};
+       return
+    }
+    // Describe only the disappearance we just saw. Do not follow a
+    // hidden guard, or mark his new position or re-aim the camera.
+    if(seen&&seen.man.hp&&!canSee(seen.man)&&!vfx.blocked(p,seen.man)){
+       seen.man.clear=false;seen.man.check=0;
+       occlusionNote={yaw:seen.yaw,pitch:seen.pitch,x:seen.x,z:seen.z,until:clock+1.32}
+    }
+    if(occlusionNote&&(clock>occlusionNote.until||abs(norm(occlusionNote.yaw-yaw))>.178||
+       abs(occlusionNote.pitch-pitch)>.16||dist(p,occlusionNote.x,occlusionNote.z)>1.6))occlusionNote=null
  }
  function mayDisarm(){
     const e=target;
@@ -6288,7 +6341,7 @@ function wardrobe(king,rider){
    const concealKey=atDock&&crouch?'起身':atDock||ferry.ashore&&!canDive()||ride||arrived||pickup||leap.air||leg&&ready&&!activeCombat||signals.lamp.reach?''
      :offer?'示意':canDive()?'潜水':byBody()?'装死':!index&&crossingWatch.gate?'示弱':
        !cleared&&!ready||foes.some(e=>e.hp>0&&e.approach!=='waiting'&&e.dist<19)?'低头':'';
-   const disarmable=mayDisarm(),parcel=reachWork()||reachParcel()||meetShoe()||meetTea()||reachUmbrella();
+   const disarmable=mayDisarm()||mayCallEarly(),parcel=reachWork()||reachParcel()||meetShoe()||meetTea()||reachUmbrella();
    dressingCue=parcel||atDock||mayVisitLight()||canMeet()||canTakeSilk()?null:rollOffer()?.kind;
    const hand=kneeling||saddleLine.active?[]:veil.pose==='bow'?[...(switches.has('KeyH')?[['KeyH','起身']]:[]),...(offer?task.watch.site.hands.map((label,i)=>['Digit'+(i+1),label]):[['KeyC','跪叩'],['Digit1','递钱'],['Digit2','指路'],['Digit3','装哑']])]:[
      ...(disarmable?[['KeyU','缴械']]:crossingWatch.action?[['KeyU',crossingWatch.action]]:passage.visit?.available?[['KeyU','拉绳']]:[]),
@@ -6319,7 +6372,7 @@ function wardrobe(king,rider){
      peeking:crouch&&gunRest.active,settingStock:gunRest.waiting&&!crouch,canSetStock:canSetStock(),
      onBoard:gunRest.active&&!crouch,raiseHint,muzzleCovered:boreObstructed,aimRange:target&&!boreObstructed?target.dist:0,aimDevice:boreObstructed?'':target?.device==='cord'?'射红结 · 落木障':target?.device==='pin'?'红布闸销':target?.device==='dial'?'报时铜片':target?.object?signals.label:'',
      keySight:keySight.active&&held('Aim'),frontSight,follow:!!mayDrawSecond(),drawingSecond:!!secondPress,surrendered:!!target?.disarmed,
-     steadyTarget:!!(target?.unit&&target.hp&&!target.disarmed&&!boreObstructed&&!gunRest.waiting&&(!triggerBlocked()||mayDrawSecond())),sightName:target?.unit&&options.difficulty!==2?(target.idx%3===1?'法军':'英军')+' · '+GardenPatrol.activity(target,clock):'',sightTime:clock,sightShot:firedAt,blocked:triggerBlocked(),sightSpeed:p.speed/speed(),
+     coveredWord:!!occlusionNote,steadyTarget:!!(target?.unit&&target.hp&&!target.disarmed&&!boreObstructed&&!gunRest.waiting&&(!triggerBlocked()||mayDrawSecond())),sightName:target?.unit&&options.difficulty!==2?(target.idx%3===1?'法军':'英军')+' · '+GardenPatrol.activity(target,clock):'',sightTime:clock,sightShot:firedAt,blocked:triggerBlocked(),sightSpeed:p.speed/speed(),
      onShore:!!ramble.active,heardFrom:shoreBeat.side(cam.aspect),shoreline:shoreBeat.words,knocking:shoreBeat.beats,
      skimming:!!(ramble.active&&!activeCombat&&!held('Aim')&&!held('Fire')&&
        (shore&&atDock&&!parcel||skipping?.winding||skipping?.flying||shore&&!parcel&&skipping?.showing)),
@@ -6509,7 +6562,7 @@ function wardrobe(king,rider){
      revealing=max(0,revealing-dt);healFx=max(0,healFx-dt);
      bullet=null;buttHit=false;
      if(changing){camera(dt);pose(dt);updateHud()}
-     else{acquire(dt);camera(dt);selectTarget(dt);pose(dt);fire(dt);roadsideAction(dt);updateHud()}
+     else{acquire(dt);camera(dt);selectTarget(dt);readHands();pose(dt);fire(dt);roadsideAction(dt);updateHud()}
      if(sound.battle)sound.battle(dt,{index,chapter,mode:task.siegeMode,combat:activeCombat,ride,taken,
        danger:threat||foes.some(e=>e.hp&&e.warning)?1:activeCombat?.6:task.rush?.34:0,dist:goalDist(),hp:p.hp,listening:task.listening,dialogue:captionTime>0});
      else sound.tick(dt,activeCombat)
@@ -6624,7 +6677,7 @@ function wardrobe(king,rider){
       keySight:keySight.active&&held('Aim'),loadPlan:reloadPlan(),reachingLoad:!!(reload&&raiseLeft),
       bandage,loadStep:loadStep(),pendingFire:!!finishingPress,follow:!!mayDrawSecond(),drawingSecond:!!secondPress,loadCue,loadFrom,raiseLeft,loadProgress:progress(),nextGrip:nextGrip(),loadStop:loadUntil>clock?loadStop:'',canBind:canBind(),smoke:pack.smokeWait,horse:{...steed.status(p),earCount:tracks.earCount,opportunity:careHint,care:bond.action,handling:stagecraft.care,stroke:bond.progress,led,refusal,earBack,scared:bond.scared,buck:bond.buck,pace:bond.pace},action:handling(),roadside,advantage,benefit:task.gain,roadLeft:passage.remaining,trial:!!task.wonTrial,gait,objectiveMode:task.siegeMode,flanked:task.flanked,unseen:task.unseen,hold:task.holdTime,shield,shieldRest,
       carryingNinth:shelter.called?.journey?.report()||null,
-      steadySight:[frontSight.x,frontSight.y],mayDisarm:mayDisarm(),rest:gunRest.status(),eye:eye(),crouch,intel,clue:wayside.clue(cam),hot:pursuit>=55,locked:!!lock,leader:task.command?task.leader??0:-1,broken:task.broken,signalCut:!!task.noReinforce,warning:foes.filter(e=>e.hp&&e.warning).length,last:events.length-1,waiting:guide.waiting,route:guide.points(step,task.i),speaker:field.speaker?{...field.speaker}:null,ninth:task?.id===0?{hand:shelter.arm,call:!!canCallGuard(),called:!!task.ninth,byStone:!!task.byStone,heard:!!task.quietWord,arrived:!!shelter.called?.arrived,held:!!shelter.called?.held,behind:!!shelter.called?.behind}:null,airborne:leap.air,elevated:leap.active,mode,chapter,index,step,at,kills,boating:ford.active,elapsed,weapon,ammo:clip[weapon],stock,reload,yaw,pitch,cleared,taken,auto:looseRein,p:{...p},fps,ride,ads,bash,parry,navBlock,ready,near,arrived,interact,task:task.name,kind:task.kind,obj:task.obj,wave,meters:journey.traveled[at],dist:goalDist(),target:!!target,melee,aimed,timer,saved,found,loot,marks,safe,stamina,tripo:actors.tripoReady,
+      steadySight:[frontSight.x,frontSight.y],mayDisarm:mayDisarm(),earlyCall:mayCallEarly(),wordFor:warningTo?.man.number??null,behindBoard:!!occlusionNote,rest:gunRest.status(),eye:eye(),crouch,intel,clue:wayside.clue(cam),hot:pursuit>=55,locked:!!lock,leader:task.command?task.leader??0:-1,broken:task.broken,signalCut:!!task.noReinforce,warning:foes.filter(e=>e.hp&&e.warning).length,last:events.length-1,waiting:guide.waiting,route:guide.points(step,task.i),speaker:field.speaker?{...field.speaker}:null,ninth:task?.id===0?{hand:shelter.arm,call:!!canCallGuard(),called:!!task.ninth,byStone:!!task.byStone,heard:!!task.quietWord,arrived:!!shelter.called?.arrived,held:!!shelter.called?.held,behind:!!shelter.called?.behind}:null,airborne:leap.air,elevated:leap.active,mode,chapter,index,step,at,kills,boating:ford.active,elapsed,weapon,ammo:clip[weapon],stock,reload,yaw,pitch,cleared,taken,auto:looseRein,p:{...p},fps,ride,ads,bash,parry,navBlock,ready,near,arrived,interact,task:task.name,kind:task.kind,obj:task.obj,wave,meters:journey.traveled[at],dist:goalDist(),target:!!target,melee,aimed,timer,saved,found,loot,marks,safe,stamina,tripo:actors.tripoReady,
     leg,practice:range.active?range.result():null,shotCount,shotHits,cleanShots,braced,focusLeft:concentration.left,focusRate:concentration.rate,exchange:concentration.answering,objects:signals.aim?[[!!signals.aim.hp,signals.aim.dist,signals.aim.clear]]:[],
     confirm,settle,foes:foes.map(e=>[e.hp,e.dist,e.clear,e.x,e.z,e.alarm,e.trigger,e.bash,e.order,e.approach,e.move,e.pathIn?.length||0,e.street?.opened||false])}},
    

@@ -34,12 +34,17 @@ const GardenMercy=(()=>{
    }
    return best
  }
- function ready(e){return (e.doubt||0)>=.25+(e.helpLook?.delay||0)}
+ // Use the same microsecond for the posture, decision and UI. For
+ // example eleven 40 ms frames and a 190 ms glance land on 250 ms.
+ function considered(e){
+   return Math.round(((e.doubt||0)-(e.helpLook?.delay||0))*1e6)/1e6
+ }
+ function ready(e){return considered(e)>=.25}
  // Once he has visibly lowered his muzzle, let the player answer.
  // A comrade raising a gun an instant later cannot take the word
  // back for him. Looking away or moving still breaks the exchange.
  function answering(e,difficulty){
-   const t=(e.doubt||0)-(e.helpLook?.delay||0);
+   const t=considered(e);
    return t>=.25&&t<(difficulty===0?4.31:difficulty===1?3.54:1.28)
  }
  // A close comrade delays the decision. Once time to answer runs
@@ -146,7 +151,9 @@ const GardenMercy=(()=>{
  }
  // The free hand leaves the fore-end first, fingers up. His
  // trigger hand keeps the stock until the player actually responds.
- function lifted(e){return ramp(((e.doubt||0)-.085)/.224)}
+ // His eyes find his mate first. The palm only comes clear of the
+ // barrel as he makes up his mind, reaching full height on the offer.
+ function lifted(e){return ready(e)?1:ramp((considered(e)-.068)/.182)}
  function offerHand(w,e,k){
     // Arm IK lives in the body's frame. The parent has already
     // lowered both shoulders when he knelt or bent over the box.
@@ -175,7 +182,7 @@ const GardenMercy=(()=>{
         const q=e.appeal;q.raised=raise;q.posed=now;
         job.contact=(s,w,c)=>e.unit.worldContact(q.hands[s>0?0:1].copy(c||w))
      }
-     job.palms=raise;job.relax=ramp((t-1.04)/.63);return job
+     job.offer=true;job.palms=raise;job.relax=ramp((t-1.04)/.63);return job
    }
    const q=e.tarry;
    if(q?.yielded!=null&&!e.bash&&!e.stun&&e.hp&&!e.reload){
@@ -215,9 +222,9 @@ const GardenMercy=(()=>{
    job.yaw=help?help.turn*amount*(1-ramp((t-.22-help.delay)/.33)):
        (e.side||1)*.59*amount*(1-ramp((t-.31)/.43));
    job.gaze=-.17*amount;
-   if(pause&&t>.085){
+   if(pause&&t>.068){
       const open=lifted(e);
-      job.point=open;job.sweep=.035;
+      job.offer=true;job.point=open;job.sweep=.035;
       job.hands=(s,w)=>{if(s>0)offerHand(w,e,open)}
    }
    return job

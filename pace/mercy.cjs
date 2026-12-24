@@ -157,7 +157,89 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
    assert(!team().some(o=>o.replying)&&by(id).disarmed&&front().drops.length===1);
    console.log('停火',tag,'玩家鸣枪，旁观者重新戒备，放下的枪还在')
  }
+ function beforePalm(change){
+    const id=approach();play(.25);press('Aim',true);
+    for(let i=0;i<48&&!state().earlyCall;i++){
+       face(by(id),true);step()
+    }
+    const early=state(),watch=by(id);
+    console.log(tag,change,'听见喝令前',early.elapsed.toFixed(2),watch.activity,watch.hesitation,watch.dist.toFixed(2),
+       early.earlyCall,early.mayDisarm,find('stPrompt').textContent);
+    assert(early.earlyCall&&!early.mayDisarm);
+    if(pad)assert(find('stHand').children.some(b=>!b.hidden&&b.dataset.key==='KeyU'&&b.textContent==='缴械'));
+    assert.match(find('stPrompt').textContent,/缴械/);
+    assert.equal(early.shotCount,0);assert.equal(front().drops.length,0);
+    tap('KeyU');assert.equal(state().wordFor,id);
+    assert.equal(!!by(id).disarmed,false);assert.equal(front().drops.length,0);
+    if(change==='hold'){
+       play(.86,s=>s.kit.disarmed);
+       const done=state();assert.deepEqual(done.kit.disarmed,[id]);
+       assert.equal(front().drops.length,1);assert.equal(front().drops[0].id,id);
+       assert.equal(done.wordFor,null);
+       assert.equal(done.shotCount,0);assert.equal(done.kills,0);
+       const gap=done.elapsed-early.elapsed;
+       assert(gap>.068&&gap<=.764);
+       console.log(tag,'提前开口',gap.toFixed(3),'秒，枪一把，没有开火');
+       return
+    }
+    if(change==='release'){press('Aim',false);press('Aim',true)}
+    if(change==='pause'){tap('Escape');assert.equal(state().mode,'pause');story.actions.resume()}
+    if(change==='turn'){for(let i=0;i<4;i++){look(129,-78);step()}}
+    if(change==='fire'){tap('Fire');step();press('Aim',false)}
+    play(1.34);
+    assert.equal(state().wordFor,null);
+    assert(!state().kit.disarmed&&!by(id).disarmed);
+    assert.equal(state().shotCount,change==='fire'?1:0);
+    if(change!=='fire')assert.equal(front().drops.length,0);
+    console.log(tag,'打断',change,'没有滞后缴械')
+ }
+ function watch(){
+    let blocked=0,markers=0;
+    for(const range of [1193,1196,1192,1191,1193,1192,1191,1192,1191,1192]){
+       start();move(true);play(18,s=>s.p.z<range);move(false);
+       let runT=0,id=null,last='',began=false;
+       for(let i=0;i<18/dt;i++){
+          const q=state();
+          if(q.mode!=='play'||q.cleared)break;
+          if(id==null){
+             const e=team().find(o=>o.seen&&o.shelter?.state==='look');
+             if(e)id=e.id
+          }
+          const a=id==null?null:by(id);
+          if(a?.seen&&a?.shelter){
+             face(a,true);
+             if(a.shelter.state==='run'&&(runT+=dt)>.337&&!began){press('Aim',true);began=true}
+          }
+          const s=step(),e=id==null?null:by(id);
+          if(!e)continue;
+          const log=[e.activity,e.seen,s.target,s.earlyCall,s.mayDisarm,s.behindBoard].join(' ');
+          if(log!==last){
+              console.log(range,id,s.elapsed.toFixed(3),e.dist.toFixed(2),log,find('stTrack').textContent);
+              last=log
+          }
+          if(s.behindBoard){
+             assert(!s.mayDisarm&&!s.earlyCall&&!s.target&&!e.seen);
+             assert.match(find('stTrack').textContent,/掩体/);
+             markers++;
+             if(!pad)tap('KeyU');
+             play(.36);
+             assert(!state().kit.disarmed);
+             press('Aim',false);step();
+             assert(!state().behindBoard);break
+          }
+          if(e.shelter?.state==='down'){
+             blocked++;assert(!s.mayDisarm);break
+          }
+          if(!e.shelter||!e.hp)break
+       }
+       reset();
+       if(markers>0)break
+    }
+    console.log('退路',tag,blocked,markers);assert(markers>0)
+ }
+ if(process.env.HIDE_LANE)return watch();
  if(onAcquire||onGround)return take();
  require('./palms.cjs')(engine);
- take();reset();leave();reset();close();reset();returnFire();reset()
+ take();reset();leave();reset();close();reset();returnFire();reset();
+ for(const change of ['hold','release','pause','turn','fire']){beforePalm(change);reset()}
 };

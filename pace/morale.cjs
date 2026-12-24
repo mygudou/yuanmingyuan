@@ -37,6 +37,11 @@ for(const dt of [1/15,1/25,1/60,1/120])for(let k=0;k<16;k++)for(const side of [-
     const b=man();b.doubt=.249;
     assert(!m.answering(b,level));
     b.doubt=.25;assert(m.answering(b,level));
+    const boundary={...b,helpLook:{delay:.19},doubt:0};
+    for(let j=0;j<11;j++)boundary.doubt+=.04;
+    assert(m.ready(boundary)&&m.answering(boundary,level));
+    assert.equal(m.lifted(boundary),1);
+    assert.equal(patrol.activity(boundary,10),'犹豫');
     b.doubt+=.97;assert(m.answering(b,level));
     b.doubt=1.82;assert.equal(m.answering(b,level),level!==2);
     b.doubt=2.18;assert.equal(m.answering(b,level),level!==2);
@@ -75,7 +80,11 @@ for(const dt of [1/15,1/25,1/60,1/120])for(let k=0;k<16;k++)for(const side of [-
        if(!allied.doubt){assert(hold);stopped=true;continue}
        const offer=m.gesture(allied,i*dt);
        if(allied.doubt>.15&&allied.doubt<.29){assert(offer.yaw*side>.5);turns++}
-       if(!m.ready(allied)){assert(!hold);continue}
+       if(!m.ready(allied)){
+          assert(!hold);assert((offer.point||0)<1);
+          if(allied.doubt<=allied.helpLook.delay+.068)assert(!offer.point);
+          continue
+       }
        assert(allied.helpLook.id===5&&offer.point>.99);
        const stock={x:-.2,y:1,z:.3},open={...stock};
        offer.hands(-1,stock);offer.hands(1,open);

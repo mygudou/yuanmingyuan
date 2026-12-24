@@ -209,13 +209,16 @@ function makeGardenRelief(nav,streets,clear){
    const job=barrel=>{
      barrel.position.y-=.1*amount;barrel.rotation.x+=.33*amount
    };
-   // Glance over the escape shoulder, briefly show an open hand, then
-   // grip the gun with both hands before taking a step.
+   // A low cut towards the shelter, fingers pointing sideways. Never
+   // show the high palm used to accept a challenge on this beat.
    job.yaw=sign*.93*lift;job.gaze=-.078*amount;
    if(lift){
-     job.point=lift;job.sweep=.24;
+     job.point=lift;job.sweep=.24;job.indicate=sign;
      job.hands=(i,w)=>{
-       w.x+=(.41-w.x)*lift;w.y+=(1.51-w.y)*lift;w.z+=(.29-w.z)*lift
+       if(i<0)return;
+       const cut=ramp((t-.079)/.37);
+       w.x+=(.235+sign*(.119+.152*cut)-w.x)*lift;
+       w.y+=(1.231-.149*cut-w.y)*lift;w.z+=(.369+.062*cut-w.z)*lift
      }
    }
    return job
