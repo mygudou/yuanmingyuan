@@ -3739,7 +3739,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       d.loadStop&&!(resume&&d.loadStop==='换枪')?d.loadStop+' · 装填中断':d.ammo===0?[d.swap,reloadHint,pair==='offer'&&!d.swap?'长按装两把':''].filter(Boolean).join('　')||'无药子':'';
     const name=d.aimDevice||d.sightName;
     const distance=(d.ads>.63&&d.aimRange>0&&d.sightTime-d.sightShot>.24)?
-      (d.hiddenShot?d.sightName||'':(name?name+'　':'')+Math.ceil(d.aimRange)+' 米'):d.coveredWord?'他躲进掩体了':'';
+      (d.hiddenShot?d.sightName||'':(name?name+'　':'')+Math.ceil(d.aimRange)+' 米'):'';
     const focus=d.frontSight?.help?(d.concentration>0?'凝神稳枪':'稳枪'):d.concentration>0?'凝神':'';
     const counter=!d.onPalm&&d.counter>0;
     el('Track').classList.toggle('riposte',counter&&!use&&!prompt);
@@ -3747,12 +3747,21 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     if(counter)el('Track').style.setProperty('--stockTime',d.counter.toFixed(3));
     const brace=!d.canSetStock?'':!root.classList.contains('touch')?'　·　F 架枪':
       actions.toggle?'　·　点架枪':'　·　按住架枪';
-    const timber=d.settingStock?'抬枪中':d.raiseHint?'抬高一点'+brace:d.muzzleCovered?'枪口被挡'+brace:'';
+    const edge=d.sleeveHint<0?'往左一点':d.sleeveHint>0?'往右一点':'';
+    const timber=d.settingStock?'抬枪中':d.raiseHint?'抬高一点'+brace:d.muzzleCovered?'枪口被挡'+brace:edge;
     const answer=root.classList.contains('touch')?'挡住了　点「反击」':'挡住了　B 反击';
     // Keep the countdown clear on small screens. The switch and
     // reload controls remain available while the messenger crosses.
     const byPot=d.atJar&&mobileReload&&!reload&&!d.follow&&!counter&&!d.parry&&!d.loadStop;
-    const track=d.onPalm||byPot&&d.ads<.24?'':counter?answer:d.parry&&!d.loadStop?'格挡中':d.follow&&timber?timber:waiting||timber||(focus&&distance?focus+'　'+distance:focus||distance);
+    // The follow-up switch is available from cover, but an invitation
+    // to fire must not displace a more immediate obstruction.
+    const barrier=edge||d.boardRead||(d.coveredWord?'他躲进掩体了':'');
+    // The cord is a visible part of the board. Hiding enemy markers
+    // also hides the distance field, but must not hide this interaction.
+    const clearKnot=d.follow&&!d.slingNext&&d.aim&&d.ads>.63&&d.aimDevice==='射红结 · 落木障'?
+      (root.classList.contains('touch')?'再点射击':'再扣扳机')+' · 射红结':'';
+    const track=d.onPalm||byPot&&d.ads<.24?'':counter?answer:d.parry&&!d.loadStop?'格挡中':
+      d.follow&&timber?timber:barrier||clearKnot||waiting||timber||(focus&&distance?focus+'　'+distance:focus||distance);
     const kit=!!(actions.gunHints&&waiting&&track===waiting);
     el('Track').classList.toggle('kit',kit);
     el('Track').classList.toggle('together',kit&&!!(use||prompt||which));
@@ -3851,6 +3860,12 @@ function drawBoreSight(ctx, d) {
     }
     mark(4.65-lift*.36,dark);mark(2.06-lift*.18,ink);
   }
+  if(!closed&&!load&&d.sleeveHint){
+    const side=d.sleeveHint;
+    ctx.beginPath();
+    ctx.moveTo(side*18,-4.6);ctx.lineTo(side*23,0);ctx.lineTo(side*18,4.6);
+    mark(4.6,dark);mark(2.18,'#ffe7b5')
+  }
   if(!closed&&!load&&d.raiseHint){
     ctx.beginPath();
     ctx.moveTo(-5.1,-16);ctx.lineTo(0,-21.5);ctx.lineTo(5.1,-16);
@@ -3909,7 +3924,7 @@ function drawBoreSight(ctx, d) {
     stride+=(moving-stride)*(1-Math.exp(-Math.max(0,t-lastTime)*(moving>stride?13:9)));
     lastTime=t;
     const shotAge=Math.min(.45,t-d.sightShot), strikeAge=Math.min(.38,t-strikeAt);
-    const sig=[+d.crouch,+d.ride,d.weapon,+d.aim,d.aimDevice||'',+!!d.surrendered,+!!d.raiseHint,+d.fps,+d.blocked,+!!d.follow,d.ammo,Math.round(stride*40),
+    const sig=[+d.crouch,+d.ride,d.weapon,+d.aim,d.aimDevice||'',+!!d.surrendered,+!!d.raiseHint,d.sleeveHint||0,+d.fps,+d.blocked,+!!d.follow,d.ammo,Math.round(stride*40),
       Math.round(d.ads*160),Math.round((d.concentration||0)*110),Math.round((d.braced||0)*50),Math.round(shotAge*480),Math.round(d.reload*360),strike,Math.round(strikeAge*480)].join('/');
     if(lastStroke===sig)return;
     lastStroke=sig;

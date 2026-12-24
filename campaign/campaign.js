@@ -1990,8 +1990,10 @@ function createCampaign(T,engine,modelBytes,map){
      }
      return mobile?'瞄着枪管　·　点「射击」打落长枪':'瞄着枪管　·　开火打落长枪'
    }
-   if(!threat&&!melee&&target?.device==='cord'&&ads>.43&&!reload&&(clip[weapon]||mayDrawSecond()))
+   if(!threat&&!melee&&target?.device==='cord'&&ads>.43&&!reload&&(clip[weapon]||mayDrawSecond())){
+     if(!boreObstructed&&ads>.63&&mayDrawSecond()&&otherLoaded())return '';
      return boreObstructed?'枪口被挡　·　挪一步':mobile?'点「射击」打断红结，木障会落下':'红结拴着木障　·　左键打断';
+   }
    if(!melee&&!pickGun&&!ready&&!bandage&&!reload&&clock-firedAt<2.85&&
       (!target||target.disarmed)&&foes.some(e=>e.disarmed&&e.shedAt===firedAt&&e.departure===firedAt)){
       const risk=incomingWarning();
@@ -5113,6 +5115,82 @@ function wardrobe(king,rider){
     }
     return !!waiting&&clock-heldLowAt>.094
  }
+ // An exposed sleeve at the side of a board. Only offer a direction
+ // across the wood when we can see actual cloth and a shot from here,
+ // at this height, could clear the edge. Never change a target or an aim.
+ const seamView=pt(),seamRay=pt(),seamCloth=pt(),seamLip=pt();
+ let seamOwner=null,seamSince=-1,sleeveHint=0;
+ function readSeam(){
+   const e=screenedMan,o=cam.position;
+   if(!e||target||!e.hp||e.disarmed||e.departure!=null||e.masked>clock||!e.unit?.root.visible||
+      !e.unit.sleeves||e.tarry||e.doubt||e.dist<5.1||e.dist>31||!e.street||
+      !held('Aim')||held('Fire')||queued>=clock||!options.steadyAim||options.difficulty===2||
+      ads<.85||melee||reload||range.active||ride||boreObstructed||raiseHint||gunRest.waiting||
+      leap.active||evade||abs(p.speed)>.75||triggerBlocked()&&!mayDrawSecond()||clock-firedAt<.42){
+     seamOwner=null;return 0
+   }
+   if(seamOwner!==e){seamOwner=e;seamSince=clock;return 0}
+   if(clock-seamSince<.117)return 0;
+   const span=o.distanceTo(screenedPoint),lip=span-streets.reach(o,screenedPoint,span);
+   if(lip<.11||lip>3.45)return 0;
+   const src=wallEye.set(p.x,eye(),p.z),tip=shotOrigin(wallFrom);
+   if(!clearShot(src,tip))return 0;
+   const cloth=e.unit.sleeves();
+   if(!cloth)return 0;
+   const xscale=span/cam.projectionMatrix.elements[0],yscale=span/cam.projectionMatrix.elements[5];
+   let left=0,right=0;
+   for(const point of cloth){
+     const pix=seamView.copy(point).project(cam);
+     const dx=(pix.x-frontSight.x)*xscale,dy=(pix.y-.1-frontSight.y)*yscale;
+     if(abs(dx)<.041||abs(dx)>.442||abs(dy)>.106||abs(pix.x)>.88||abs(pix.y)>.83||pix.z>=1||
+        !clearShot(o,point)||vfx.blocked(o,point))continue;
+     // Use the same x-z projection as traceSight. Require a little
+     // room inside both the wooden edge and the unassisted hit shape.
+     const d=seamRay.set(pix.x,.1+frontSight.y,.5).unproject(cam).sub(o).normalize();
+     const reach=((e.x-o.x)*d.x+(e.z-o.z)*d.z)/(d.x*d.x+d.z*d.z);
+     const at=seamCloth.copy(o).addScaledVector(d,reach);
+     const off=hypot(at.x-e.x,at.z-e.z);
+     if(!GardenMusket.body(off+.027,at.y-chest(e),at.y-e.y,reach,false,false,2)||
+       !clearShot(o,at)||!clearShot(src,at)||!clearShot(tip,at)||
+       vfx.blocked(o,at)||vfx.blocked(tip,at))continue;
+     const inner=seamLip.copy(at).lerp(screenedPoint,.115);
+     if(!clearShot(o,inner)||!clearShot(src,inner)||!clearShot(tip,inner))continue;
+     if(dx<0)left++;else right++;
+   }
+   return left>=2&&!right?-1:right>=2&&!left?1:0
+ }
+ // Timber is visible even at an empty post. Read the actual surface
+ // under the dot, independent of any guard or his line of sight.
+ let boardRead='',boardSince=-1,readFrame=null;
+ const boardTip=pt(),panelPoint=pt(),boardEnd=pt();
+ function readPanel(){
+    const o=cam.position;
+    if(target||boreObstructed||gunRest.waiting||raiseHint||!held('Aim')||held('Fire')||
+       ads<.83||clock-firedAt<.4||abs(p.speed)>1.04||queued>=clock||leap.air||
+       melee||range.active||options.difficulty===2||!options.steadyAim||
+       triggerBlocked()&&!mayDrawSecond()){
+      readFrame=null;return ''
+    }
+    const d=streets.reach(o,boardEnd.copy(o).addScaledVector(bore,39),39);
+    if(d<3.5||d>=38.99){readFrame=null;return ''}
+    const here=panelPoint.copy(o).addScaledVector(bore,d);
+    const frame=streets.frameAt(here);
+    if(!frame||frame.player||frame.fell||vfx.blocked(o,here)||!clearShot(o,here)){
+      readFrame=null;return ''
+    }
+    if(readFrame!==frame){readFrame=frame;boardSince=clock;return ''}
+    if(clock-boardSince<.18||sleeveHint)return '';
+    const knot=streets.lashing(frame);
+    if(knot?.hp&&!(knot.masked>clock)&&bore.x*knot.s+bore.z*knot.c<-.31){
+       const point=boardEnd.set(knot.x,knot.y,knot.z),screen=panelPoint.copy(point).project(cam);
+       if(abs(screen.x)<.88&&abs(screen.y)<.82&&screen.z<1&&screen.z>0){
+          const eyeAt=wallEye.set(p.x,eye(),p.z),tip=shotOrigin(boardTip);
+          if(clearShot(eyeAt,tip)&&clearShot(eyeAt,point)&&clearShot(o,point)&&clearShot(tip,point)&&
+             !vfx.blocked(o,point)&&!vfx.blocked(tip,point))return '木障挡弹　·　可瞄红结'
+       }
+    }
+    return '木障挡弹'
+ }
  function obstructionTip(road){
    const toward=sin(yaw),forward=-cos(yaw);
    const lane=(side,back=0)=>{
@@ -6347,7 +6425,14 @@ function wardrobe(king,rider){
     const recoil=shotAge<.42?sin(shotAge*(rifle?19:23))*exp(-shotAge*10.8):0;
     const kick=options.bob*(options.fx?1:.25)*recoil*(.6+.4*stance)*(1-.24*ads);
     if(first&&ads>.1&&!lock&&options.bob&&!melee){
-       const sway=(aimed?.24:1)*(1-.55*braced)*ads*(.0055+min(.007,p.speed*.0012))*(crouch?.56:1);
+       // At a thin edge the last centimetres matter. A planted player
+       // with steady aim can settle the whole rifle. Apply this even on
+       // empty ground. No target, range or visibility information here.
+       const supported=!ride&&options.difficulty!==2&&(options.steadyAim===1||
+         GardenMusket.slowAim(options.steadyAim,options.difficulty,storyUI.touching,aimed));
+       const planted=supported?clamp((braced-.46)/.418,0,1):0;
+       const sway=(1-planted*planted*(3-2*planted))*(aimed?.24:1)*(1-.55*braced)*
+         ads*(.0055+min(.007,p.speed*.0012))*(crouch?.56:1);
        theta+=sin(clock*1.79)*sway;tilt+=sin(clock*2.86)*sway*.76
     }
     // Keep a low shoulder camera above both bodies. The shooting view
@@ -7455,7 +7540,7 @@ function wardrobe(king,rider){
      if(!ready&&!kneeling&&!carrying()&&!canBind()&&!careHint)switches.drop('KeyE');
      if(ready||arrived||kneeling)for(const k of ['KeyW','ArrowUp','ShiftLeft','ShiftRight'])switches.drop(k)
    }
-   boreObstructed=muzzleCovered();raiseHint=checkLowAim();
+   boreObstructed=muzzleCovered();raiseHint=checkLowAim();sleeveHint=readSeam();boardRead=readPanel();
    const aimedAt=foes.filter(e=>e.hp&&e.warning&&e.clear&&!e.stun).sort((a,b)=>a.warning-b.warning)[0];
    vfx.shine(aimedAt&&!arrived&&!range.active&&mode==='play'?foes:null,warningTime(),task.dark,clearShot);
    const rushing=threat&&foes.filter(e=>e.hp&&e.bash>0&&e.bash<.74&&e.dist<3.02&&e.clear&&!e.stun)
@@ -7655,7 +7740,7 @@ function wardrobe(king,rider){
      braced,exchange:concentration.answering,concentration:concentration.rate<.999?concentration.left:0,
      peeking:crouch&&gunRest.active,settingStock:gunRest.waiting&&!crouch,canSetStock:canSetStock(),
      atJar:task.id===92&&!!roadside&&!activeCombat,
-     onBoard:gunRest.active&&!crouch,raiseHint,muzzleCovered:boreObstructed,aimRange:target&&!boreObstructed?target.dist:0,aimDevice:boreObstructed?'':target?.device==='barrel'?'击落长枪':target?.device==='cord'?'射红结 · 落木障':target?.device==='jar'?'蓝缸':target?.device==='slit'?'木障枪眼':target?.device==='pin'?'红布闸销':target?.device==='dial'?'报时铜片':target?.object?signals.label:'',
+     onBoard:gunRest.active&&!crouch,raiseHint,sleeveHint,boardRead,muzzleCovered:boreObstructed,aimRange:target&&!boreObstructed?target.dist:0,aimDevice:boreObstructed?'':target?.device==='barrel'?'击落长枪':target?.device==='cord'?'射红结 · 落木障':target?.device==='jar'?'蓝缸':target?.device==='slit'?'木障枪眼':target?.device==='pin'?'红布闸销':target?.device==='dial'?'报时铜片':target?.object?signals.label:'',
      keySight:keySight.active&&held('Aim'),frontSight,follow:!!mayDrawSecond(),drawingSecond:!!secondPress,surrendered:!!target?.disarmed,
      coveredWord:!!occlusionNote,steadyTarget:!!(target?.unit&&target.hp&&!target.disarmed&&!boreObstructed&&!gunRest.waiting&&(!triggerBlocked()||mayDrawSecond())),sightName:target?.unit&&options.difficulty!==2?(target.idx%3===1?'法军':'英军')+' · '+GardenPatrol.activity(target,clock):'',sightTime:clock,sightShot:firedAt,blocked:triggerBlocked(),sightSpeed:p.speed/speed(),
      retracing:!!ramble.trial,onShore:!!ramble.active,heardFrom:shoreBeat.side(cam.aspect),shoreline:shoreBeat.words,knocking:shoreBeat.beats,
@@ -7990,7 +8075,7 @@ function wardrobe(king,rider){
       bandage,loadStep:loadStep(),gunBusy:workInHand(),pendingFire:!!finishingPress,follow:!!mayDrawSecond(),slingNext:!!(mayDrawSecond()&&!otherLoaded()),drawingSecond:!!secondPress,loadCue,loadFrom,raiseLeft,loadProgress:progress(),nextGrip:nextGrip(),loadStop:loadUntil>clock?loadStop:'',canBind:canBind(),smoke:pack.smokeWait,horse:{...steed.status(p),earCount:tracks.earCount,opportunity:careHint,care:bond.action,handling:stagecraft.care,stroke:bond.progress,led,refusal,earBack,scared:bond.scared,buck:bond.buck,pace:bond.pace},action:handling(),roadside,advantage,benefit:task.gain,roadLeft:passage.remaining,trial:!!task.wonTrial,gait,objectiveMode:task.siegeMode,flanked:task.flanked,unseen:task.unseen,hold:task.holdTime,shield,shieldRest,
       underPalm:task?.stone?{...task.stone,near:!!stoneBeside(),state:ramble.palm,available:!!maySignalStone()}:null,
      carryingNinth:shelter.called?.journey?.report()||null,
-      steadySight:[frontSight.x,frontSight.y],mayDisarm:mayDisarm(),earlyCall:mayCallEarly(),wordFor:warningTo?.man.number??null,behindBoard:!!occlusionNote,rest:gunRest.status(),eye:eye(),crouch,intel,clue:wayside.clue(cam),hot:pursuit>=55,locked:!!lock,leader:task.command?task.leader??0:-1,broken:task.broken,signalCut:!!task.noReinforce,warning:foes.filter(e=>e.hp&&e.warning).length,last:events.length-1,waiting:guide.waiting,route:guide.points(step,task.i),speaker:field.speaker?{...field.speaker}:null,ninth:task?.id===0?{hand:shelter.arm,call:!!canCallGuard(),called:!!task.ninth,byStone:!!task.byStone,heard:!!task.quietWord,arrived:!!shelter.called?.arrived,held:!!shelter.called?.held,behind:!!shelter.called?.behind}:null,airborne:leap.air,elevated:leap.active,mode,chapter,index,step,at,kills,boating:ford.active,elapsed,weapon,ammo:clip[weapon],stock,reload,yaw,pitch,cleared,taken,auto:looseRein,p:{...p},fps,ride,ads,bash,parry,navBlock,ready,near,arrived,interact,task:task.name,kind:task.kind,obj:task.obj,wave,meters:journey.traveled[at],dist:goalDist(),target:!!target,melee,aimed,timer,saved,found,loot,marks,safe,stamina,tripo:actors.tripoReady,
+      steadySight:[frontSight.x,frontSight.y],mayDisarm:mayDisarm(),earlyCall:mayCallEarly(),wordFor:warningTo?.man.number??null,behindBoard:!!occlusionNote,sleeveHint,boardRead,raiseHint,muzzleCovered:boreObstructed,rest:gunRest.status(),eye:eye(),crouch,intel,clue:wayside.clue(cam),hot:pursuit>=55,locked:!!lock,leader:task.command?task.leader??0:-1,broken:task.broken,signalCut:!!task.noReinforce,warning:foes.filter(e=>e.hp&&e.warning).length,last:events.length-1,waiting:guide.waiting,route:guide.points(step,task.i),speaker:field.speaker?{...field.speaker}:null,ninth:task?.id===0?{hand:shelter.arm,call:!!canCallGuard(),called:!!task.ninth,byStone:!!task.byStone,heard:!!task.quietWord,arrived:!!shelter.called?.arrived,held:!!shelter.called?.held,behind:!!shelter.called?.behind}:null,airborne:leap.air,elevated:leap.active,mode,chapter,index,step,at,kills,boating:ford.active,elapsed,weapon,ammo:clip[weapon],stock,reload,yaw,pitch,cleared,taken,auto:looseRein,p:{...p},fps,ride,ads,bash,parry,navBlock,ready,near,arrived,interact,task:task.name,kind:task.kind,obj:task.obj,wave,meters:journey.traveled[at],dist:goalDist(),target:!!target,melee,aimed,timer,saved,found,loot,marks,safe,stamina,tripo:actors.tripoReady,
     leg,practice:range.active?range.result():null,shotCount,shotHits,cleanShots,braced,focusLeft:concentration.left,focusRate:concentration.rate,exchange:concentration.answering,objects:signals.aim?[[!!signals.aim.hp,signals.aim.dist,signals.aim.clear]]:[],
     confirm,settle,foes:foes.map(e=>[e.hp,e.dist,e.clear,e.x,e.z,e.alarm,e.trigger,e.bash,e.order,e.approach,e.move,e.pathIn?.length||0,e.street?.opened||false])}},
    

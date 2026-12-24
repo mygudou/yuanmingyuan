@@ -6,9 +6,10 @@ function makeStreets(T,layer,nav,path,veranda){
   const root=new T.Group(),obstacles=[],frames=[];
   root.name='墙下 · 巷战';layer.add(root);
   let designs,previous=null;
-  // A single rectangular prism test is used for the player's muzzle, incoming
-  // fire, AI perception and the two legs of the player's aiming ray.
-  function intersect(a,b,o,len){
+  // The base crate sets the footprint for walking, not the thickness
+  // of the boards above it. Both shooters, the eye and the third-person
+  // camera use the same solid timber. Work in the prop's local axes.
+  function intersect(a,b,o,len,pad=0){
     const dx=a.x-o.x,dz=a.z-o.z,X=b.x-a.x,Z=b.z-a.z;
     let u=0,v=1;
     function slab(p,d,h){
@@ -16,10 +17,35 @@ function makeStreets(T,layer,nav,path,veranda){
       const t=(-h-p)/d,s=(h-p)/d;
       u=max(u,min(t,s));v=min(v,max(t,s));return u<=v;
     }
-    if(!slab(dx*o.c-dz*o.s,X*o.c-Z*o.s,o.w))return len;
-    if(!slab(dx*o.s+dz*o.c,X*o.s+Z*o.c,o.d))return len;
-    if(!slab(a.y-o.y,b.y-a.y,o.h))return len;
-    return len*u;
+    const x=dx*o.c-dz*o.s,z=dx*o.s+dz*o.c;
+    const ax=X*o.c-Z*o.s,az=X*o.s+Z*o.c,ay=b.y-a.y;
+    if(!slab(x,ax,o.w+pad)||!slab(z,az,o.d+pad)||!slab(a.y-o.y,ay,o.h+pad))return len;
+    const rack=o.rack;
+    if(!rack)return len*u;
+    const y=a.y-rack.y;
+    const enter=u,exit=v;
+    // The rear chest, both guides and the iron catch never move.
+    let nearest=slab(y-.358,ay,.388+pad)?u:1;
+    if(nearest<=enter)return len*nearest;
+    if(rack.raised){
+      // One continuous sheet while lashed. The joins between slats are
+      // narrower than a ball. The red knot is out in front of the sheet.
+      u=enter;v=exit;
+      if(slab(x,ax,.555+pad)&&slab(z-.263,az,.054+pad)&&slab(y-1.166,ay,.426+pad))
+        nearest=min(nearest,u)
+    }else{
+       // Each falling plank has its own pose. Undo the mirror, pitch
+       // and roll of the rendered board. Don't fill the space it vacates.
+       for(const r of rack.slats){
+          u=enter;v=exit;
+          const py=y-r.y,pz=z-r.z;
+          if(!slab(pz*r.c-py*r.s,az*r.c-ay*r.s,.054+pad))continue;
+          const h=py*r.c+pz*r.s,H=ay*r.c+az*r.s;
+          if(slab(x*r.b+h*r.a,ax*r.b+H*r.a,.555+pad)&&
+             slab(h*r.b-x*r.a,H*r.b-ax*r.a,.1055+pad))nearest=min(nearest,u)
+       }
+    }
+    return nearest*len;
   }
   function reach(a,b,len=a.distanceTo(b)){
     let distance=len;
@@ -44,6 +70,7 @@ function makeStreets(T,layer,nav,path,veranda){
   const seals=[],screens=[];
   function hang(frame,mesh){
     const o=frame.parts[0];
+    o.rack={y:frame.y,raised:true,slats:Array.from({length:4},()=>({}))};
     const seal={...at(frame,0,.443),y:frame.y+1.239,device:'cord',object:true,
       s:frame.s,c:frame.c,w:.209,h:.213,hp:frame.fell?0:1,dist:Infinity};
     const q={frame,o,seal,mesh,t:frame.fell?1:0};
@@ -53,6 +80,7 @@ function makeStreets(T,layer,nav,path,veranda){
   function lower(q,dt){
     const {o,mesh,frame}=q;
     const t=q.t=min(1,q.t+dt);
+    o.rack.raised=false;
     let hi=.746;
     for(let i=0;i<4;i++){
       const board=mesh.children[i+1],start=.856+i*.21,end=.139+.11*i;
@@ -64,7 +92,10 @@ function makeStreets(T,layer,nav,path,veranda){
       board.rotation.x=-Math.PI*.5*smooth((r-.19)/.81)+up*3;
       board.rotation.z=.051*sin(5*i+9*r)*sin(Math.PI*r);
       // Y extent of the rotated, finite mesh including its two metal bands.
-      const pitch=board.rotation.x;
+      const pitch=board.rotation.x,rail=o.rack.slats[i];
+      rail.y=board.position.y;rail.z=board.position.z;
+      rail.c=cos(pitch);rail.s=sin(pitch);
+      rail.a=sin(board.rotation.z)*frame.side;rail.b=cos(board.rotation.z);
       hi=max(hi,board.position.y+.106*abs(cos(pitch))+.073*abs(sin(pitch))+.556*abs(sin(board.rotation.z)))
     }
     const knot=mesh.children[5],k=min(1,t/.52);
@@ -373,11 +404,10 @@ function makeStreets(T,layer,nav,path,veranda){
   // Classify only a confirmed collision with one of the cover props.
   // The slats update o.h and o.y as they drop, so an open lane stays open.
   function woodAt(hit){return !!frameAt(hit)}
+  function lashing(f){return screens.find(s=>s.frame===f)?.seal}
   function frameAt(hit){
     for(const f of frames)for(const o of f.parts){
-      if(abs(hit.y-o.y)>o.h+.023)continue;
-      const x=hit.x-o.x,z=hit.z-o.z;
-      if(abs(x*o.c-z*o.s)<=o.w+.023&&abs(x*o.s+z*o.c)<=o.d+.023)return f
+      if(intersect(hit,hit,o,1,.023)<1)return f
     }
     return false
   }
@@ -390,7 +420,7 @@ function makeStreets(T,layer,nav,path,veranda){
     }
     return false
   }
-  return {set,clear,free,reach,update,root,atBoard,woodAt,rattle,hurdle,seals,tick,cut,report,place:o=>obstacles.push(o),get frames(){return frames}};
+  return {set,clear,free,reach,update,root,atBoard,woodAt,frameAt,lashing,rattle,hurdle,seals,tick,cut,report,place:o=>obstacles.push(o),get frames(){return frames}};
 }
 
 // 程序生成、离线可用的三套掩体。使用同一材质与图集，每处只提交一次绘制。

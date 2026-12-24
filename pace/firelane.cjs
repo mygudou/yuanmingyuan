@@ -90,7 +90,10 @@ module.exports=(engine,api)=>{
  // Keep the original 25 Hz same-frame collision test at full speed,
  // then exercise the same exchanges with recommended timing enabled.
  focus(/关/);
- const together=[trade(true,true,2),trade(true,false,2),trade(false,true,2),trade(false,false,2)];
+ // The flash is already on screen. At 40 ms contact is two ticks
+ // away, while at 64 ms waiting two more would skip over the hit.
+ const tick=Math.max(1,Math.ceil(.101/dt)-1);
+ const together=[trade(true,true,tick),trade(true,false,tick),trade(false,true,tick),trade(false,false,tick)];
  if(!process.env.SEED)assert(together.some(Boolean),'没有测到同帧来弹');
  trade(true,true,1);trade(false,false,3);
  focus(/推荐/);

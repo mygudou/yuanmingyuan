@@ -637,7 +637,7 @@ function makeStoryActors(T,scene,glbData,config={}){
       right(phase,run,barrel,fall,kneel,cover,step,load,reaction);
     }
     pose();
-    return {root,pose,chest,drill,french,fallScale:pivot.scale.y,
+    return {root,pose,chest,drill,french,sleeves:imported?.sleeves,fallScale:pivot.scale.y,
             localContact:q=>body.worldToLocal(q),worldContact:q=>body.localToWorld(q),
             get gaitPhase(){return reaction.feet?.phase??reaction.idle},
             get footfall(){return reaction.feet?.contact},get hasSoles(){return !!boots},barrel:imported?.barrel||barrel,muzzle:imported?imported.muzzle:muzzleOf(barrel)};

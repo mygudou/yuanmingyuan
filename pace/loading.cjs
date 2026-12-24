@@ -258,9 +258,23 @@ function control({story,cam,scene},document){
     return Math.sqrt(dirs.reduce((total,v)=>total+average.angleTo(v)**2,0)/dirs.length)*180/Math.PI
   }
   press('Aim',true);
+  // The recommended setting settles after the player plants their feet,
+  // even on an empty strip of ground. With assistance off retain the old
+  // breathing and breath-hold test on the same spot and the same camera.
+  const settled=drift(false),held=drift(true);
+  assert.ok(settled<.00001&&held<.00001,[settled,held]);
+  const controls=document.createElement('div');story.actions.options(controls);
+  const locate=q=>q.dataset.rule==='steadyAim'?q:q.children.map(locate).find(Boolean);
+  const assist=locate(controls);
+  assert(assist&&!assist.disabled);assert.match(assist.textContent,/推荐/);
+  for(const label of [/仅按屏息时/,/每次举枪/,/关/]){
+    assist.click();assert.match(assist.textContent,label)
+  }
   const normal=drift(false),steady=drift(true);
   assert.ok(normal>.05&&steady>.005&&steady<normal*.35,[normal,steady]);
-  console.log('演武场 250 帧镜头角偏差，瞄准',normal.toFixed(4),'度，屏息',steady.toFixed(4),'度，全程无吸附');
+  assist.click();assert.match(assist.textContent,/推荐/);
+  console.log('演武场，每组 250 帧，无吸附。停步稳枪',settled.toFixed(6),'度，屏息',held.toFixed(6),
+    '度。关掉稳枪后瞄准',normal.toFixed(4),'度，屏息',steady.toFixed(4),'度');
   tap('Fire');assert.equal(step().ammo,0);press('Aim',false);press('KeyF',false);
   const haze=scene.getObjectByName('铳口 · 白烟');
   // Alpha compositing sets an upper bound even if every lobe covers

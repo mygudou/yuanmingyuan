@@ -260,6 +260,25 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
     hand.name=(side>0?'左':'右')+'掌 · 放枪';
     hand.castShadow=hand.receiveShadow=true;return hand
   }
+  // One sparse strip of real cloth on each sleeve. The detailed and
+  // distant uniforms share vertex indices. Pick representatives only on
+  // first use, at bind pose, then use the live skinned garment each time.
+  function sleeveVertices(art){
+    const points=art.g.attributes.position,choice=new Map();
+    for(let i=0;i<points.count;i++){
+      const x=points.getX(i),side=x>0?5:8;
+      const a=art.rest[side],b=art.rest[side+1],t=(x-a.x)/(b.x-a.x);
+      if(t<-.22||t>1.04)continue;
+      const y=points.getY(i)-(a.y+t*(b.y-a.y)),z=points.getZ(i)-(a.z+t*(b.z-a.z));
+      const r=sqrt(y*y+z*z);
+      if(r<.03||r>.174)continue;
+      const row=Math.round(t*4),u=Math.atan2(z,y)*4/Math.PI,col=Math.round(u);
+      const index=(x<0?64:0)+8*(row+1)+(col+8)%8;
+      const cost=abs(t*4-row)+abs(u-col)+3*abs(r-.086);
+      if(!choice.has(index)||choice.get(index).cost>cost)choice.set(index,{i,cost})
+    }
+    return Array.from(choice.values(),p=>p.i)
+  }
   const library={};for(const m of glb.meshes)library[m.extras.code]=prepare(m);
   if(!library.fr||!library.uk)throw Error('步兵模型未同时加载');
   return function soldier(parent,french,index){
@@ -546,6 +565,15 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
         B[n+2].quaternion.premultiply(inverse);
       }
     }
-    return {pose,muzzle,barrel};
+    let cloth;
+    function sleeves(){
+       if(!mesh.visible)return null;
+       const ids=art.sleeves??=sleeveVertices(art);
+       cloth??=ids.map(()=>vector());
+       mesh.updateWorldMatrix(true,false);mesh.updateMatrixWorld(true);
+       for(let j=0;j<ids.length;j++)mesh.getVertexPosition(ids[j],cloth[j]).applyMatrix4(mesh.matrixWorld);
+       return cloth
+    }
+    return {pose,muzzle,barrel,sleeves};
   };
 }
