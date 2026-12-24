@@ -70,7 +70,7 @@ function makeCornerWatch(nav,streets,visible){
      !e.stun&&!e.reload&&!e.bash&&!e.warning&&!e.fire&&!e.inquiry&&!e.signal&&!e.relief&&
      e.role!=='looting'&&!(e.drawnTo>now)&&!(e.traceAfter>now)
  }
- function plan(group,now,level){
+ function plan(group,now,level,posted=null){
    if(group.some(e=>e.hp&&(e.trace||e.bound||e.traceAfter>now)))return;
    const exposed=group.some(e=>e.hp&&e.alarm&&e.clear);
    const sighted=[];
@@ -91,7 +91,9 @@ function makeCornerWatch(nav,streets,visible){
    let leader,way;
    for(const e of sighted){
      const l=e.sighting;
-     if(l.closed||exposed&&l.covered)continue;
+     // A man who just answered his file mate keeps that doorway.
+     // Let the other file take the walk around the wall.
+     if(e===posted||l.closed||exposed&&l.covered)continue;
      way=flank(e,group,l,level);
      // A sealed corner will not open merely because another animation
      // frame elapsed. Retry only after a fresh observation.

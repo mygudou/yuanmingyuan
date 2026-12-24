@@ -193,18 +193,20 @@ function makeStorySound() {
   // pulse and resonances together. A busy volley can drop a whole cue
   // at the voice limit, but cannot turn a two-syllable call into one.
   const calls=[];
-  function comradeCall(t,x,signal,distance,halt=false){
-    const id=halt?2:signal?1:0,sr=ac.sampleRate,length=halt?.374:signal?.448:.522;
+  function comradeCall(t,x,signal,distance,halt=false,file=0){
+    const id=file?2+file:halt?2:signal?1:0,sr=ac.sampleRate,length=halt?.374:signal?.448:.522;
     if(!reserve(t,length+.05))return;
     let clip=calls[id];
     if(!clip||clip.sampleRate!==sr){
       calls[id]=clip=ac.createBuffer(1,Math.ceil(length*sr),sr);
       const data=clip.getChannelData(0),{sin,cos,PI,min,max}=Math;
       const fade=(x,a,b)=>{const u=min(1,max(0,(x-a)/(b-a)));return u*u*(3-2*u)};
-      let seed=halt?32219:signal?56322:73138,phase=0,air=0,level=0;
+      let seed=file?19423+file*7417:halt?32219:signal?56322:73138,phase=0,air=0,level=0;
       // Three damped formants driven by one glottal waveform. Lightly
       // vary the onset, open quotient and pitch of the second vowel.
-      const filters=(halt?[[728,86,.8],[1208,125,.46],[2550,167,.23]]:
+      const filters=(file===1?[[674,113,.75],[1487,145,.397],[2460,207,.23]]:
+                     file===2?[[457,104,.812],[962,125,.371],[2250,194,.2]]:
+                     halt?[[728,86,.8],[1208,125,.46],[2550,167,.23]]:
                      signal?[[562,109,.68],[1640,139,.43],[2390,201,.19]]:
                             [[614,133,.68],[1069,120,.53],[2335,220,.26]])
         .map(([freq,width,weight])=>{
@@ -221,7 +223,8 @@ function makeStorySound() {
         const v=at/span;
         const rise=fade(v,0,halt?.122:signal?.152:.188),tail=1-fade(v,halt?.55:signal?.46:.352,.99);
         const lift=rise*tail;
-        const hz=(halt?185+48*rise-83*fade(v,.21,.87):late?193-55*v:signal?182+26*rise-15*v:163+14*rise-57*fade(v,.23,.83))+
+        const hz=(file===1?(late?210-79*v:164+57*rise-26*v):
+          file===2?(late?129+21*rise-51*v:142-11*v):halt?185+48*rise-83*fade(v,.21,.87):late?193-55*v:signal?182+26*rise-15*v:163+14*rise-57*fade(v,.23,.83))+
           3.2*sin(39*u)+2.33*sin(117*u);
         phase=(phase+hz/sr)%1;
         const open=.58-.09*rise;
@@ -239,7 +242,7 @@ function makeStorySound() {
       for(let i=0;i<data.length;i++)data[i]*=peak*(1-fade(i/sr,length-.025,length-.001))
     }
     const call=ac.createBufferSource();call.buffer=clip;
-    const volume=(halt?.322:signal?.203:.154)/(1+.067*(distance||0));
+    const volume=(file?.297:halt?.322:signal?.203:.154)/(1+.067*(distance||0));
     const g=voice(t,length+.04,volume,x,.008);
     g.gain.cancelScheduledValues(t+.01);g.gain.setValueAtTime(volume,t+.01);
     g.gain.setValueAtTime(volume,t+length);
@@ -377,6 +380,8 @@ function makeStorySound() {
         hiss(t,485,.37,.031,x,.54,.14);hiss(t+.26,391,.42,.026,x,.76,.1);break;
       case 'mindPain':
         for(const delay of [0,.39])tone(t+delay,86,54,.19,.035,x,.026);break;
+      case 'fileCall':case 'fileReply':
+        comradeCall(t,x,true,info.distance,false,name==='fileReply'?2:1);break;
       case 'halt':comradeCall(t,x,false,info.distance,true);break;
       case 'palmCall':case 'hailLow':
         comradeCall(t,x,name==='palmCall',info.distance);break;

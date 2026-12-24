@@ -81,7 +81,7 @@ function prepareRedcoatFace(T,art,mesh,index,keep) {
   const blink=s(q/.062)*(1-s((q-.073)/.091))
   const lid=s((fall-.065)/.58), alert=min(1,.5*run+.44*draw+.84*thrust)
   const wince=min(1,max(f,kick*.84,stun*.65))
-  const jaw=.068+.101*(.5+.5*sin(4.8*sec+index*1.618))+.12*run+.31*draw+.73*thrust+.56*wince
+  const jaw=.068+.8*(reaction?.callJaw||0)+.101*(.5+.5*sin(4.8*sec+index*1.618))+.12*run+.31*draw+.73*thrust+.56*wince
   pulse.value.set(min(1,.067+.933*max(blink,lid,wince)),(.23+.59*alert+.17*wince)*(1-lid),min(1,jaw)*(1-.75*lid),0)
  }
 }
@@ -302,7 +302,7 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
       branch(4,3);
       head.position.x-=.009*(1-run);
       head.position.z-=.052*fall;
-      head.rotation.set(.079+(reaction?.work?.gaze||0)+.052*run-.86*pitch+.39*load+.117*cover+.046*kick-.19*flinch+.21*buckle-.225*stun+.09*fall+.34*pull-.129*land,
+      head.rotation.set(.079+(reaction?.callNod||0)+(reaction?.work?.gaze||0)+.052*run-.86*pitch+.39*load+.117*cover+.046*kick-.19*flinch+.21*buckle-.225*stun+.09*fall+.34*pull-.129*land,
         (reaction?.work?.yaw||0)+(reaction?.glance||0)+.025*sin(idle*.23)-.05*draw-.17*load+hitSide*(.24*twist+.14*fall),
         .178-.134*run-.105*kneel+hitSide*(.22*flinch+.18*fall),'YXZ');
       // Butt seated at the right collarbone, gun clear of face and belt during reload.

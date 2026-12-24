@@ -170,7 +170,7 @@ function makeStoryUI(actions, config = {}) {
         <div id="stGuide">${compass}<canvas id="stLocal" width="252" height="252" aria-label="前方朝上，金线表示任务路线，红点表示已发现的敌军"></canvas>
           <div><div id="stStep"><span id="stAct"></span><span id="stProgress"></span><span id="stDist"></span>
           <button id="stFreeMap" type="button" title="打开舆图，选一处想去的地方" data-story-control aria-controls="stAtlas" hidden>舆图<kbd>M</kbd></button>
-          <button id="stReadRoad" type="button" title="点按看风向，长按转向前路"  data-story-control aria-controls="stTrail" aria-pressed="false" hidden>辨路<kbd>K</kbd></button><span id="stTimer" hidden></span></div><div id="stGoal" aria-live="polite"></div><div id="stTrail" role="status" hidden></div><div id="stNoise" role="status" hidden></div><div id="stAllies"></div><div id="stBearing"><i id="stVector">↑</i><span id="stCue"></span><small id="stMoving"></small></div></div>
+          <button id="stReadRoad" type="button" title="点按看风向，长按转向前路"  data-story-control aria-controls="stTrail" aria-pressed="false" hidden>辨路<kbd>K</kbd></button><span id="stTimer" hidden></span></div><div id="stGoal" aria-live="polite"></div><div id="stTrail" role="status" hidden></div><div id="stFileCall" role="status" hidden><b id="stCaller"></b><span id="stCallWords"></span></div><div id="stNoise" role="status" hidden></div><div id="stAllies"></div><div id="stBearing"><i id="stVector">↑</i><span id="stCue"></span><small id="stMoving"></small></div></div>
         </div>
         <div id="stCounts"><div><span id="stTime"></span><span id="stRangeScore" hidden>得环 <b id="stRings"></b></span><span id="stRangeLeft" hidden>余靶 <b id="stTargets"></b></span></div>
         <button id="stView" type="button" data-story-control>视角</button>
@@ -1210,6 +1210,15 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
 #storyUI.touch :is(#stReadRoad,#stFreeMap) kbd{display:none}
 #stTrail{font:500 clamp(14px,1.15vw,18px)/1.4 var(--f);letter-spacing:.06em;color:#ffdfa2;margin-top:4px;
  max-width:min(59vw,34em);text-shadow:0 1px 3px #0a1110,0 0 7px #15130f}
+#stFileCall{margin-top:4px;max-width:min(65vw,24em);width:fit-content;color:#fff6da;
+ font:500 calc(clamp(14px,1.11vw,19px) * var(--rider-size,1))/1.45 var(--f);
+ padding:2px 13px 3px 8px;border-inline-start:2px solid #ffd195;
+ background:linear-gradient(90deg,#271e16cf 77%,#271e1600);text-shadow:0 1px 3px #160c05}
+#stFileCall b{font:500 .81em var(--ui);letter-spacing:.045em;color:#ffdeab;margin-right:.58em}
+#stFileCall.answer{border-color:#a0d7cd}
+#stFileCall.answer b{color:#b7e8db}
+#stFileCall:not([hidden])~#stAllies{display:none}
+@media(max-height:460px){#stFileCall{margin-top:2px;font-size:13px;padding-block:1px}}
 #stNoise{margin-top:4px;letter-spacing:.06em;color:#e1f6eb;text-shadow:0 1px 4px #071819;
  font:500 calc(clamp(13px,1.07vw,17px) * var(--rider-size,1))/1.34 var(--f)}
 #stNoise:not([hidden])+#stAllies,#stTrail:not([hidden])~#stAllies{display:none}
@@ -3078,6 +3087,13 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       el('ReadRoad').setAttribute('aria-pressed',String(reading))
     }
     dataText('Trail',d.reading||'');
+    const call=!reading&&d.fileCall;
+    el('FileCall').hidden=!call;
+    if(call){
+      dataText('Caller',call.where+' · '+call.kind);
+      dataText('CallWords',call.say);
+      el('FileCall').classList.toggle('answer',call.reply)
+    }
     const noise=!reading&&d.noise||'';
     el('Noise').hidden=!noise;
     dataText('Noise',noise);

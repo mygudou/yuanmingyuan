@@ -21,6 +21,8 @@ function createCampaign(T,engine,modelBytes,map){
  const switches=makeGardenHolds(options,lift),keySight=makeGardenKeySight();
  const config={options,map,route:path,events,chapters,enemy:'英法联军',royal:'咸丰',era:'咸丰十年 · 1860',synopsis:PROLOGUE,ending:FINALE};
  const layer=new T.Group(),props=new T.Group();layer.name='最后一骑 · 行军';layer.add(props);scene.add(layer);
+ const fileCover=makeFileCover();
+ let soldiersCall=null;
  let passingShot=null;
  const dustAfter=GardenFlyby.queue((point,from,wood)=>{
     vfx?.graze(point,wood?from:null);
@@ -1069,7 +1071,7 @@ function createCampaign(T,engine,modelBytes,map){
     if(mode!=='intro'&&mode!=='score'&&!(mode==='pause'&&range.active))return;
     if(!range.active)previousView=fps;
     fresh=false;replay=true;audio();range.stop();prepare(0);
-    fps=true;at=0;step=1;ride=false;cleared=false;foes=[];rounds.length=0;dustAfter.clear();passingShot=null;
+    fps=true;at=0;step=1;ride=false;cleared=false;foes=[];rounds.length=0;dustAfter.clear();passingShot=null;fileCover.reset();soldiersCall=null;
     for(const q of crowd)q.root.visible=false;
     task={...task,id:-5,obj:'drill',name:'大宫门',kind:'range',count:0,lead:false,caption:'演武场'};
     steed.restore(p,'absent');
@@ -1604,7 +1606,7 @@ function createCampaign(T,engine,modelBytes,map){
    task.interact=task.gesture||task.interact;
    ear.clear();roadWind.hide();tracks.plant(task,path);reminders.plant(task,chapter,leg);
    led=refusal=earBack=false;careHint='';firstNudge=clock+2;bond.tend('',0,false);
-   rounds.length=0;dustAfter.clear();passingShot=null;wave=0;revealing=0;
+   rounds.length=0;dustAfter.clear();passingShot=null;fileCover.reset();soldiersCall=null;wave=0;revealing=0;
    const turn=index===chapters[chapter].first&&!leg&&options.vis!==0&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
    panShot.begin(task.crossing,turn?chapter:0);storyUI?.transition(panShot.active);
    if(panShot.active){
@@ -4495,6 +4497,25 @@ function wardrobe(king,rider){
    return e.hp&&e.alarm&&e.clear&&!e.tarry&&!e.buddy&&!e.holdFire&&!e.duck&&!(e.balanceAt>clock)&&!e.signal&&!e.bash&&!e.relief&&!e.reload&&!e.stun&&e.dist>2.1&&!e.bound&&!e.bounding&&!(e.setFeet>clock)&&e.move<.05&&
      abs(norm(atan2((e.sighted||p).x-e.x,(e.sighted||p).z-e.z)-e.dir))<.36
  }
+ function coverWord(e,reply){
+   const dx=e.x-p.x,dz=e.z-p.z,d=hypot(dx,dz);
+   if(d>32||!e.hp)return;
+   const a=norm(bearing(dx,dz)-yaw);
+   const kind=e.unit.french?'法兵':'英兵';
+   const voice=reply?'fileReply':'fileCall';
+   sound.play(voice,sin(a),{distance:d,back:-cos(a)});
+   const say=task.id===0?(reply?'门口我盯着！':'看住门口！'):
+     e.order==='support'?(reply?'我来！':'换我装药！'):(reply?'看着呢！':'帮我看着！');
+   soldiersCall={unit:e,x:e.x,z:e.z,kind,say,reply,until:clock+(reply?1.8:1.24)}
+ }
+ function currentCall(){
+   const line=soldiersCall;
+   if(!line||line.until<=clock||!line.unit.hp||line.unit.stun||!foes.includes(line.unit)||arrived||cleared)return null;
+   // Leave the sound where it was made. A caption that follows a
+   // retreat through smoke would disclose the speaker's new position.
+   const a=bearing(line.x-p.x,line.z-p.z)-yaw;
+   return {where:fileCover.side(a,GardenMusket.direction(a)),kind:line.kind,say:line.say,reply:line.reply}
+ }
  function dressLine(){
    // The first file takes turns. A new player should have time to
    // register the cock of the lock, find the shooter and return fire.
@@ -4504,6 +4525,10 @@ function wardrobe(king,rider){
    let lead=null;
    for(const e of foes)if(inLine(e)&&e.trigger<=span&&(!lead||e.trigger<lead.trigger))lead=e;
    if(!lead)return;
+   // Prefer an acknowledged watch only among men who could already
+   // fire next. Never shorten an aim, a reload or a warning.
+   const watch=foes.find(e=>e.trigger<=span&&inLine(e)&&fileCover.preferred(e,clock));
+   if(watch)lead=watch;
    lead.warning=lead.trigger=span;ear.play('cock',lead,p,yaw,clock);
    if(opening||lead.dist<7||lead.stalker&&lead.dist<12)return;
    // Don't shortcut the stun/pause earned by shooting a lamp, banner or gong.
@@ -4537,7 +4562,8 @@ function wardrobe(king,rider){
      e.warning=max(.001,e.trigger);
      if(e.trigger<=.23&&!e.sighted)e.sighted=sightPicture(e);
      if(e.trigger>0)continue;
-     const gap=e.volley&&foes[e.mate]?.fired===lastVolley ? .15 : .36;
+     const volley=e.volley;
+     const gap=volley&&foes[e.mate]?.fired===lastVolley ? .15 : .36;
      if(clock-lastVolley<gap)continue;
      // Refresh the collision query at discharge. If the muzzle is blocked
      // the gun stays loaded and the shooter steps aside before taking aim.
@@ -4549,6 +4575,8 @@ function wardrobe(king,rider){
      }
      lastVolley=e.fired=clock;if(e.dist<23)frighten(.69);e.fire=1;e.reload=7.5;
      relief.remember(e,clock,p.x,eye(),p.z);
+     if(!volley&&!melee&&!task.watch&&!task.dark&&!ride&&!leg&&!lastStand&&!arrived)
+       fileCover.begin(e,foes,p,clock,canReadHand,inLine);
      e.trigger=(e.rifle?1.28:.89)+random()*.57;
      ear.play('enemy',e,p,yaw,clock,{weapon:e.rifle?'rifle':'pistol'})
    }
@@ -4641,7 +4669,7 @@ function wardrobe(king,rider){
     const slipping=task.siegeMode==='slip';
     const scout=!arrived&&!cleared&&!lastStand&&!ride&&!leg&&!task.watch&&!task.dark&&!silent&&!running&&!slipping&&!task.command;
     comrade.plan(foes,clock,scout,firedAt);
-    if(scout)cornerWatch.plan(foes,clock,options.difficulty);
+    if(scout)cornerWatch.plan(foes,clock,options.difficulty,fileCover.watcher(clock));
     const loud=clock-firedAt<1.35&&(!task.dark||firedAt>task.darkAt);
     if(task.recognise>0){
       task.recognise=loud||held('Aim')||held('Fire')||p.speed>1.72||bash||evade||
@@ -4856,6 +4884,7 @@ function wardrobe(king,rider){
           e.cover+=ease(-e.cover,7,dt);continue
        }
        if(!e.alarm||!e.clear){
+          if(fileCover.hold(e,clock,dt))continue;
           if(e.bound){
             if(e.alarm&&e.dist>3.25&&clock<e.bound.until&&moveToPost(e,dt))continue;
             e.bound=null
@@ -4973,6 +5002,7 @@ function wardrobe(king,rider){
       }else e.holdFire=false
     }
     for(const e of rearGuard)if(e.departure!=null)e.unit.drill(e,0,dt);
+    fileCover.tick(foes,p,clock,dt,canReadHand,canSee,coverWord);
     fireLine();
  }
  function acquire(dt){
@@ -5910,6 +5940,8 @@ function wardrobe(king,rider){
      const dir=norm(bearing(danger.x-p.x,danger.z-p.z)-yaw);
      const screen=pt(danger.x,chest(danger),danger.z).project(cam);
      const signal=GardenMusket.incoming(dir,screen.x,innerWidth);
+     if(soldiersCall?.unit===danger&&soldiersCall.until>clock)
+       signal.where=fileCover.side(dir,signal.where);
      if(signal.edge)alert.dataset.edge=signal.edge;else delete alert.dataset.edge;
      if(close)alert.dataset.close='1';else delete alert.dataset.close;
      const leftTime=close?(.74-danger.bash)*1.25:danger.warning;
@@ -6071,7 +6103,7 @@ function wardrobe(king,rider){
      loadPlan:reloadPlan(),reachingLoad:!!(reload&&raiseLeft),
      nearby:foes.some(e=>e.hp>0&&e.approach!=='waiting'),hp:p.hp,ammo:clip[weapon],reload:progress(),loadFrom,nextGrip:nextGrip(),partial:retained(weapon),spareGrip:spareGrip(),loadStop:loadUntil>clock?loadStop:'',escort:taken,
      onPalm:showWatch(),swap:otherLoaded()?swapHint():'',canTake:!!fallenGun&&!threat&&!ready,
-     objective:goal,reading:roadReading(road),noise:ear.read(clock),mini:aids.mini,line:aids.line,access:!!options.access,conceal:veil.pose,breath:veil.age,prompt:actionTip(prompt,fallenGun,saddleDrop),loadStep:loadStep(),pendingFire:!!finishingPress,improved:pack.improved,cloth:pack.cloth,shield,shieldRest,distance,angle,road,auto:looseRein,aim:!!target&&!target.disarmed&&!boreObstructed&&!gunRest.waiting,use:!!(task.watch?.reach&&!cleared)||kneeling||carrying()||ready&&!arrived||offerBandage()||!!careHint&&!parcel,focus:aimed,ads,dodge,timer,melee,counter:canAnswerBlow()?retaliate/answerSpan:0,parry:parry>.42,smoke:pack.smokeWait,goal:destination?.name||task.name,near,hiddenShot:!options.aid,
+     objective:goal,reading:roadReading(road),noise:ear.read(clock),fileCall:currentCall(),mini:aids.mini,line:aids.line,access:!!options.access,conceal:veil.pose,breath:veil.age,prompt:actionTip(prompt,fallenGun,saddleDrop),loadStep:loadStep(),pendingFire:!!finishingPress,improved:pack.improved,cloth:pack.cloth,shield,shieldRest,distance,angle,road,auto:looseRein,aim:!!target&&!target.disarmed&&!boreObstructed&&!gunRest.waiting,use:!!(task.watch?.reach&&!cleared)||kneeling||carrying()||ready&&!arrived||offerBandage()||!!careHint&&!parcel,focus:aimed,ads,dodge,timer,melee,counter:canAnswerBlow()?retaliate/answerSpan:0,parry:parry>.42,smoke:pack.smokeWait,goal:destination?.name||task.name,near,hiddenShot:!options.aid,
      stool:kneeling&&!!atFlank,interaction:interactionWords(),interactionProgress:keeper.work?keeper.work.progress:saddleLine.active?saddleLine.progress:kneeling?royal.mountProgress:royal.care?royal.care/(safe<70&&pack.cloth?3:2.45):bond.action?bond.progress:bandage?bandage/3:interact,
      allies:ramble.active?'':taken?(pursuit>=55?'追兵迫近 · ':'')+(royal.faint?'接住他':safe<70?'衣背带伤':ride?'同骑':'搀扶'):task.obj==='royal'&&task.performed?'接驾':'寻驾'})
  }
@@ -6342,7 +6374,7 @@ function wardrobe(king,rider){
        stoop:e.stoop||0,knee:e.knee||0,chest:chest(e),inquiry:e.inquiry?{role:e.inquiry.lead?'probe':'hold',phase:e.inquiry.phase,
          x:e.inquiry.x,z:e.inquiry.z,close:!!e.inquiry.close,kind:e.inquiry.kind}:null,
        speed:e.stepTime===clock?e.stepPace:0,notice:e.notice||0,signal:!!e.signal,responding:e.signalledAt!=null&&clock-e.signalledAt<3.6,leaving:e.departure!=null});
-     return {passingShot:passingShot&&{...passingShot},soldiers:foes.concat(rearGuard).map(sentry),curtains:streets.report(),sight:target?.device,drops:salvage.report(),saddleReach:ride?saddleLoot()?.id??null:null,line:saddleLine.status(),withinReach:availableGun()?.id??null}
+     return {guardCall:fileCover.status(clock),fileCall:currentCall(),passingShot:passingShot&&{...passingShot},soldiers:foes.concat(rearGuard).map(sentry),curtains:streets.report(),sight:target?.device,drops:salvage.report(),saddleReach:ride?saddleLoot()?.id??null:null,line:saddleLine.status(),withinReach:availableGun()?.id??null}
    },
    status(){
      if(mode==='tour')return {mode,visit:walk.status(),photo:!!options.photo,foes:[],visibleMen:[],combat:false};
