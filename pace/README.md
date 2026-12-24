@@ -2,6 +2,85 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 抬手就响
+
+```sh
+DT=.04 node pace/offline.cjs followcheck
+TOUCH=1 PORTRAIT=1 DT=.04 node pace/offline.cjs followcheck
+TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs followcheck
+```
+
+逐帧检查慢动作里的短铳补射。检查前一帧尚有一发，开火那一帧扣一发，途中取消能保住子弹。
+
+## 灯往水上去了
+
+```sh
+BLUE_JAR=1 DT=.052 node pace/offline.cjs paintcheck
+BLUE_JAR=1 DT=.052 TOUCH=1 PORTRAIT=1 node pace/offline.cjs paintcheck
+```
+
+从堤岸存档走到福海。检查石子和蓝瓷落水前后的视线、侧身、搜索时间、第二次投掷、灯下藏身、绳头和随行簿。
+
+## 留住这一线
+
+```sh
+CARRY_SIGHT=1 DT=.04 node pace/offline.cjs finecheck
+CARRY_SIGHT=1 DT=.04 TOUCH=1 PORTRAIT=1 node pace/offline.cjs finecheck
+```
+
+宫门照常开第一枪。第二枪压袖、留白和主动转向，逐次看弹着和余弹，复核战役与散骑两份存档。
+
+## 再招一下手
+
+```sh
+BLUE_JAR=1 DT=.052 node pace/offline.cjs paintcheck
+BLUE_JAR=1 DT=.052 TOUCH=1 PORTRAIT=1 node pace/offline.cjs paintcheck
+```
+
+用上一章亲自打过枪、招过手的存档测试桥头回应。核对叫人、独自射击、半路出手、最后一刻招手，以及放过副捻等做法。试走到桥脚剪主捻，重新打开检查两章记录。
+
+## 第十声
+
+```sh
+node pace/moments.cjs
+SHUTTER=1 DT=.052 node pace/offline.cjs paintcheck
+SHUTTER=1 DT=.052 TOUCH=1 PORTRAIT=1 node pace/offline.cjs paintcheck
+```
+
+在第七章用原有存档接近矮墙。验证遮挡和枪响前后的弹道，独走、半道招手和抵达下一处时保存的选择。
+
+## 铜钟停了
+
+```sh
+node pace/plunder.cjs
+WALK_IN=1 DT=.052 node pace/offline.cjs paintcheck
+WALK_IN=1 DT=.052 TOUCH=1 PORTRAIT=1 node pace/offline.cjs paintcheck
+```
+
+检验手与物件接触、头肩和脚尖的朝向，分别检查持续移动、停下、遮挡和低身。再从旧档徒步接近碧桐西廊的钟架，比较四种反应和首次举枪的时间。低身再近几步，等查探脚步的士兵走回钟架，信号从返回原处变为搜掠，第十下必须能响。
+
+## 跟上那一步
+
+```sh
+node pace/catchup.cjs
+CARRY_SIGHT=1 DT=.04 node pace/offline.cjs finecheck
+CARRY_SIGHT=1 DT=.04 TOUCH=1 PORTRAIT=1 node pace/offline.cjs finecheck
+```
+
+先打碎木片，迫使守兵离开木障，换短枪。测他跨出准星后镜头没动、枪口短暂跟上。确认第一枪只打中木头，第二枪命中士兵，两份存档保持原样。
+
+## 换只脚
+
+```sh
+node pace/spincheck.cjs
+node pace/stepcheck.cjs
+BOOT_TEST=1 node pace/offline.cjs fightcheck
+BOOT_TEST=1 TOUCH=1 PORTRAIT=1 node pace/offline.cjs fightcheck
+GAIT=1 INPUTS=1 DT=.052 node pace/offline.cjs tactical
+```
+
+检查慢转、原地掉头、转身接跑、坡路、双靴是否一起离地。宫门实战按模型脚底采样，另一组只看全程的行走方向。战术路线中途从菜单读回路标，保留读档前后的不同站位，另列读档换位。伤员由同伴拖行也单独统计。
+
 ## 枪背上的字
 
 ```sh

@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
   <a href="https://mygudou.github.io/yuanmingyuan/"><strong>▶ 在线试玩</strong></a>　／　<a href="https://github.com/mygudou/yuanmingyuan/releases/latest/download/Yuanmingyuan-1860.zip"><strong>下载离线版</strong></a>　／　<a href="docs/PLAY.md">操作指南</a>　／　<a href="campaign/README.md">分章攻略（含剧透）</a>
 </p>
 
-> 在线试玩和离线包均为 [v9.1.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v9.1.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
+> 在线试玩和离线包均为 [v9.9.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v9.9.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
 
 咸丰十年，英法联军入园。你是御马厩当差的小太监顺子，十九岁。
 
@@ -53,6 +53,80 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 <img src="docs/images/atlas.png" width="100%" alt="舆图上选中圆明园的四宜书屋，虚线穿过水岸到达院前，沿路约 1500 米">
 
 三园里有两座四宜书屋。地名相同，去的路不同。到一处僻静的地方，不妨停一停。在狮子林，顺子独自来时会想起田叔补鞋的样子。牵着枣红来，惹他分神的是马鼻子。
+
+## 抬手就响
+
+<img src="docs/images/pistolhand.jpg" alt="横屏触控下，长枪刚打空，手边还有一把装好的短铳。" width="100%">
+
+他说，装一次药，够对面的人跑上十来步。
+
+我没算步数。手往腰上一搭，还摸得到那把短铳。
+
+## 灯往水上去了
+
+<img src="docs/images/lanternwake.jpg" alt="联军巡兵俯身把灯伸向水面，灯影碎在芦苇和跳板之间。" width="100%">
+
+袖口硌得慌。伸进去一摸，是桥上崩下来的蓝瓷。
+
+我把它往远处一扔。
+
+“哎，你看见什么了？”
+
+灯往水上去了。
+
+## 留住这一线
+
+<img src="docs/images/heldsight.jpg" alt="手从长枪换到短铳，庭院里还能看见上一枪的薄烟。" width="100%">
+
+上一枪的烟还没散。
+
+我摸到了腰里的短铳。那人肩膀一沉，眼睛往左瞟了一下。
+
+我也跟着往左挪了一寸。
+
+## 再招一下手
+
+<img src="docs/images/mallet.jpg" alt="饮练长虹，河岸提灯照在蓝缸和传事人的木槌上。" width="100%">
+
+我认出那只手的时候，蓝缸底下的火星已经爬过了半条麻绳。
+
+他站在灯底下，手里多了把木槌。
+
+这次，是他等我。
+
+## 第十声
+
+<img src="docs/images/ten.jpg" alt="堤上两盏灯。顺子朝矮墙边的传事人招了招手。" width="100%">
+
+他把脚抬在半空，嘴里念到八，跟着把头一缩。
+
+我朝他招手。两盏灯还亮着，木板合得严严实实。
+
+“八、九……十！”
+
+## 铜钟停了
+
+<img src="docs/images/watching.jpg" alt="碧桐西廊，红衣兵从铜钟旁抬起头。顺子蹲在小径前。" width="100%">
+
+那一下敲在铜钟上，余音还没散，他把枪托收了回来。
+
+我刚迈出去半步，就看见他的肩膀转了过来。
+
+## 跟上那一步
+
+<img src="docs/images/moving.jpg" alt="宫门前，顺子手持鸟枪瞄住木障外的守兵。枪口冒出一团白烟，右边还有一名红衣兵。" width="100%">
+
+从木障后面出来的红衣兵脚下一拐，你的手也跟着走了半寸。
+
+到大宫门试试。等照门里刚好露出他肩头那道白带子，稳住手，压下扳机。
+
+## 换只脚
+
+<img src="docs/images/heel.jpg" alt="顺子举着枪，前面三个人分在木障两边。中间的士兵正踩下左脚。" width="100%">
+
+玉石板上，红衣兵把后脚跟提起来，朝左挪了半步。枪口还冲着门洞，脚尖已经朝向你藏身的廊柱。
+
+走慢一点，看看他下一步往哪里迈。你还有工夫换个门走。
 
 ## 枪背上的字
 
