@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 门口我盯着
+
+```sh
+node pace/covercall.cjs
+node pace/offline.cjs callcheck
+TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs callcheck
+```
+
+三十二个来向、两种左右站位、五种时间步长，复核两个人的转头、答话、警戒和看不见玩家时的站位。大宫门用普通输入跑三遍。站着听完第一声，暂停再继续，量回击前的警示。喊话和应声时各放一次烟，确认应声前能打断，接手后能守住，绕侧的人没有和他交换位置。
+
 ## 擦耳
 
 ```sh
