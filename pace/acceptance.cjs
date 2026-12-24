@@ -10,7 +10,7 @@ assert(process.argv.length===(replay?3:2),'node pace/acceptance.cjs [--replay]')
 const directory=replay?fs.mkdtempSync(path.join(os.tmpdir(),'yuanmingyuan-replay-')):path.join(__dirname,'redesign');
 console.log(replay?'本次复测写到':'核对目录',directory);
 const base={...process.env};
-for(const name of ['PICK_AT_GATE','ROAD_SHOT','NAMES','READ_GRIP','HIDE_LANE','NO_GROOM','RETURN','CUT','RIFLE','WALK_BY','MOUNT','ALARM','ATLAS','BANK_ROUTE','HUSH','FROM_SITE','MOUNTED','GATE_RUNS','VISIT_ALL','BREATH','BRIDGE','SOUND_TEXT','ARCHIVE_CASE','TIMING_GC','LOW','TOGGLE','QUIET_VIEW','HANDSET','COMPANY','THIRD','STAND','SADDLE','STARTS','LEVEL','RESTORE_ALL','PROFILE','PORTRAIT','HORSE_SKIN','DT','INPUTS','REDUCE','EXPOSED','BANK_SECONDS','NO_INNER','SEED','REHEARSAL','TOUCH','UNTIL','LENS_DIR','LENS_DELAY','LENS_MATCH','MARK','NOTE','ROAM_LIMIT','SADDLE','LONGRIDE','STOP_AT','FROM_SITE','INTERRUPT','SURVEY_ERRORS','LANDINGS','BOOT_TEST','DUMP_BOOTS','BOOT_IMAGES','WEST_CASES','AIM_CONTROLS','AIM_BASELINE','BRIEF_AIM'])delete base[name];
+for(const name of ['PICK_AT_GATE','ROAD_SHOT','COME','IRON','PANELS','TOGGLE_PIN','NAMES','READ_GRIP','HIDE_LANE','NO_GROOM','RETURN','CUT','RIFLE','WALK_BY','MOUNT','ALARM','ATLAS','BANK_ROUTE','HUSH','FROM_SITE','MOUNTED','GATE_RUNS','VISIT_ALL','BREATH','BRIDGE','SOUND_TEXT','ARCHIVE_CASE','TIMING_GC','LOW','TOGGLE','QUIET_VIEW','HANDSET','COMPANY','THIRD','STAND','SADDLE','STARTS','LEVEL','RESTORE_ALL','PROFILE','PORTRAIT','HORSE_SKIN','DT','INPUTS','REDUCE','EXPOSED','BANK_SECONDS','NO_INNER','SEED','REHEARSAL','TOUCH','UNTIL','LENS_DIR','LENS_DELAY','LENS_MATCH','MARK','NOTE','ROAM_LIMIT','SADDLE','LONGRIDE','STOP_AT','FROM_SITE','INTERRUPT','SURVEY_ERRORS','LANDINGS','BOOT_TEST','DUMP_BOOTS','BOOT_IMAGES','WEST_CASES','AIM_CONTROLS','AIM_BASELINE','BRIEF_AIM'])delete base[name];
 function run(file,args,flags={}){
  try{
    return execFileSync(file,args,{cwd:root,env:{...base,...flags},encoding:'utf8',stdio:['ignore','pipe','pipe']})
@@ -33,14 +33,24 @@ const records=[...campaigns,...horses];
 const filename=name=>path.join(directory,name+'.json');
 const game=run('python3',['campaign/rebuild.py','--check']).trim();
 console.log(game);
-for(const [file,...args] of [['tools/loader_test.cjs'],['tools/inscriptions_test.cjs'],['campaign/verify.cjs'],['pace/forward.cjs','--all'],['pace/guideflow.cjs'],['pace/horsepath.cjs'],['pace/hitch.cjs'],['pace/skipcurve.cjs'],['pace/soundtravel.cjs'],['pace/guide.cjs'],['pace/jump.cjs'],['pace/patrol.cjs'],['pace/intercession.cjs'],['pace/column.cjs'],['pace/aftershot.cjs'],['pace/covercall.cjs'],['pace/behindboard.cjs'],['pace/inquiry.cjs'],['pace/stepcheck.cjs'],['pace/stealth.cjs'],['pace/musket.cjs'],['pace/memory.cjs'],['pace/shoe.cjs'],['pace/waterkin.cjs'],['pace/ramblebook.cjs'],['pace/teapot.cjs'],['pace/lookout.cjs']]){
+for(const [file,...args] of [['tools/loader_test.cjs'],['tools/inscriptions_test.cjs'],['campaign/verify.cjs'],['pace/forward.cjs','--all'],['pace/guideflow.cjs'],['pace/horsepath.cjs'],['pace/hitch.cjs'],['pace/skipcurve.cjs'],['pace/soundtravel.cjs'],['pace/guide.cjs'],['pace/jump.cjs'],['pace/patrol.cjs'],['pace/intercession.cjs'],['pace/column.cjs'],['pace/aftershot.cjs'],['pace/covercall.cjs'],['pace/behindboard.cjs'],['pace/inquiry.cjs'],['pace/stepcheck.cjs'],['pace/stealth.cjs'],['pace/hinges.cjs'],['pace/musket.cjs'],['pace/memory.cjs'],['pace/shoe.cjs'],['pace/waterkin.cjs'],['pace/ramblebook.cjs'],['pace/teapot.cjs'],['pace/hound.cjs'],['pace/lookout.cjs']]){
  const report=node(file,...args).trim();
  console.log(file,report.split('\n').filter(s=>/检查通过　24|存档读取|不回血|福海可操作/.test(s)).join('\n')||report.split('\n').at(-1))
 }
 if(replay){
+ for(const flags of [{DT:'.05'},{TOUCH:'1',PORTRAIT:'1',DT:'.064'}]){
+   console.log(run(process.execPath,['pace/offline.cjs','againcheck'],flags).trim().split('\n').at(-1));
+   console.log(run(process.execPath,['pace/offline.cjs','dogcheck'],{...flags,COME:flags.TOUCH||''}).trim().split('\n').at(-1));
+   for(const IRON of [flags.TOUCH?'fire':'meet','word','still',...(flags.TOUCH?[]:['away'])])
+     console.log(run(process.execPath,['pace/offline.cjs','barrelcheck'],{...flags,IRON}).trim().split('\n').at(-1))
+ }
+ for(const flags of [{},{TOUCH:'1',PORTRAIT:'1'}])
+   console.log(run(process.execPath,['pace/offline.cjs','doorcheck'],{...flags,DT:'.04'}).trim().split('\n').at(-1));
+ for(const flags of [{},{TOUCH:'1',PORTRAIT:'1'}])
+   console.log(run(process.execPath,['pace/offline.cjs','cordcheck'],{...flags,DT:'.04',TOGGLE_PIN:'stock,away,third,sky,low'}).trim().split('\n').at(-1));
  console.log(node('pace/offline.cjs','displaycheck').trim());
  console.log(run(process.execPath,['pace/offline.cjs','displaycheck'],{LOW:'1'}).trim());
- for(const mode of ['stonecheck','opencheck','roadcheck','inputcheck','sightcheck','listencheck','forkcheck','westcheck','cornercheck','restcheck','mercycheck','showcheck','rideshotcheck','reliefcheck','snagcheck','answercheck','finecheck','parcelcheck','paintcheck','cordcheck','skiffcheck','lanescheck','shoecheck','firelanecheck','comradecheck','kincheck','ramblecheck','teacheck','courtcheck','loadcheck','comfortcheck','companycheck','talkcheck','bearingcheck','guardcheck','reincheck','fieldcheck','savecheck','archivecheck','tourcheck','mapcheck','saddlecheck'])console.log(node('pace/offline.cjs',mode).trim());
+ for(const mode of ['stonecheck','detailcheck','opencheck','roadcheck','inputcheck','targetcheck','sightcheck','listencheck','forkcheck','westcheck','cornercheck','restcheck','mercycheck','showcheck','rideshotcheck','reliefcheck','snagcheck','answercheck','finecheck','parcelcheck','paintcheck','cordcheck','skiffcheck','lanescheck','shoecheck','firelanecheck','comradecheck','kincheck','ramblecheck','teacheck','courtcheck','loadcheck','comfortcheck','companycheck','talkcheck','bearingcheck','guardcheck','reincheck','fieldcheck','savecheck','archivecheck','tourcheck','mapcheck','saddlecheck'])console.log(node('pace/offline.cjs',mode).trim());
  console.log(run(process.execPath,['pace/offline.cjs','courtcheck'],{EXPOSED:'1'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','countercheck'],{DT:'.052'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','mercycheck'],{DT:'.04',HIDE_LANE:'1'}).trim());
@@ -57,6 +67,7 @@ if(replay){
  console.log(node('pace/offline.cjs','quickcheck').trim());
  console.log(run(process.execPath,['pace/offline.cjs','quickcheck'],{TOUCH:'1',PORTRAIT:'1'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','sightcheck'],{TOUCH:'1',PORTRAIT:'1'}).trim());
+ console.log(run(process.execPath,['pace/offline.cjs','targetcheck'],{TOUCH:'1',PORTRAIT:'1',DT:'.064'}).trim().split('\n').at(-1));
  console.log(run(process.execPath,['pace/offline.cjs','followcheck'],{DT:'.04'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','followcheck'],{TOUCH:'1',PORTRAIT:'1',DT:'.064'}).trim());
  for(const DT of ['.04','.064'])
@@ -85,6 +96,8 @@ if(replay){
    console.log(run(process.execPath,['pace/offline.cjs','mercycheck'],flags).trim().split('\n').at(-1));
  console.log(run(process.execPath,['pace/offline.cjs','ninthcheck'],{DT:'.04'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','ninthcheck'],{TOUCH:'1',PORTRAIT:'1',DT:'.064'}).trim());
+ console.log(run(process.execPath,['pace/offline.cjs','replycheck'],{DT:'.04'}).trim().split('\n').at(-1));
+ console.log(run(process.execPath,['pace/offline.cjs','replycheck'],{TOUCH:'1',PORTRAIT:'1',DT:'.064'}).trim().split('\n').at(-1));
  console.log(run(process.execPath,['pace/offline.cjs','gatecheck'],{DT:'.04'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','gatecheck'],{TOUCH:'1',PORTRAIT:'1',DT:'.064'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','teareservecheck'],{DT:'.073'}).trim());
@@ -162,7 +175,35 @@ for(const [name,mode,opts] of campaigns){
    assert.equal(end.moments,other.end.moments,name);
    assert.equal(end.royal.answers,other.end.royal.answers,name);
    if(opts.INPUTS)assert.deepEqual(r.folios,other.folios,name);
-   assert.deepEqual(r.epilogue.echoes,other.epilogue.echoes,name)
+   // Portrait aim can clip a barrel where the wide view hits the man.
+   // postcheck.js checks the first disarm, the man's fate and the order
+   // against this run's own completed save, before writing the replay.
+   // In the tactical run we fire only at men. Require a matching extra
+   // hit in the event ledger before allowing a different barrel memory.
+   const rolls=[r,other].map(record=>record.epilogue.echoes);
+   if(opts.PORTRAIT&&mode==='tactical'){
+      const encounters=[r,other].map((record,i)=>{
+         const shots=rolls[i].filter(([place])=>place==='枪管');
+         const extra=record.end.hits-record.end.kills;
+         assert.equal(shots.length,extra>0?1:0,name+' 脱手');
+         if(shots.length){
+           assert.equal(rolls[i][0],shots[0],name+' 掉枪先后');
+           assert.match(shots[0][1],/^(那杆长枪还在石板上打转。人跑了，挺好。|枪早掉了，后来那一声是我开的。)$/);
+           let spare=0;
+           for(const event of record.events){
+              assert.ok(event.hits-event.kills>=spare,name+' 枪与人');
+              spare=event.hits-event.kills
+           }
+           assert.equal(spare,extra,name+' 枪数')
+         }
+         return shots.length
+      });
+      if(encounters[0]!==encounters[1]){
+         assert.notDeepEqual(r.folios,other.folios,name+' 击倒人数');
+         for(const i of [0,1])rolls[i]=rolls[i].slice(encounters[i])
+      }
+   }
+   assert.deepEqual(rolls[0],rolls[1],name)
  }
  const details=node('pace/report.cjs',filename(name));
  if(replay)fs.writeFileSync(path.join(directory,name+'.txt'),details);

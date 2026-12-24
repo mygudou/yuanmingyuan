@@ -619,6 +619,21 @@ function makeStorySound() {
           tone(at,310,108,.126,.05,x,.005,true);hiss(at,621,.14,.082,x,1.16,.012)
         }else hiss(t,420,.38,.027,x);
         break;
+      case 'portal':case 'softGate':{
+        // A palm under the bronze pull keeps it off the escutcheon.
+        const slow=name==='softGate',v=(slow?.43:1)/(1+.072*(info.distance||0));
+        if(!slow){
+          tone(t,165,73,.21,v*.117,x);
+          hiss(t,547,.132,v*.072,x);
+          for(const hz of [742,1216,2155])tone(t+.037,hz,hz*.996,.49,v*.026,x,.002,true)
+        }
+        const span=slow?1.56:.7;
+        for(const [a,b,h] of [[.05,.26,171],[.37,.36,148],[.76,.18,119]]){
+          tone(t+span*a,h,h*1.14,span*b,v*.038,x,.023);
+          hiss(t+span*a,383,span*b,v*.036,x)
+        }
+        break
+      }
       case 'bronze':case 'clasp': {
         const v=1/(1+.096*(info.distance||0));
         if(name==='bronze'){

@@ -69,7 +69,8 @@ module.exports=function sight({story,cam,scene,inputDevice:keys},{document}){
    assert.equal(shot.practice.red,1);
    assert.equal(shot.practice.shots,1);
    assert.match(read('Callout'),/正中靶心/);
-   assert.match(read('Track'),/换/);
+   assert(shot.follow);
+   assert.match(read('Track'),gun==='Digit1'?/短铳补射/:/长枪补射/);
    keys.release();
    tap('Fire');const reload=step(2);assert(reload.reload>0);
    tap('Fire');assert(step().reload<reload.reload&&story.status().reload>0);

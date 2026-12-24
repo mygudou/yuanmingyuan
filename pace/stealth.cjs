@@ -51,7 +51,7 @@ assert(!sense.sees({...watch,role:'looting',d:22,angle:.6}));
 assert(!sense.sees({...watch,d:30,light:0}));
 assert(sense.sees({...watch,d:30,light:1}));
 assert(!sense.sees({...watch,exposed:false,d:9}));
-for(const [kind,r] of [['gun',120],['step',6],['china',24],['horse',38]]){
+for(const [kind,r] of [['gun',120],['step',6],['china',24],['horse',38],['timber',26]]){
  assert(sense.hears(kind,r));assert(!sense.hears(kind,r+.1));
 }
 assert.equal(sense.conceal({ride:false,water:true,fallen:true}),'water');
@@ -104,7 +104,13 @@ console.log('近处让路与拒绝条件、跪、叩、松手、走动、举枪�
    const [name,x,{distance,back}]=calls.at(-1);
    assert.equal(name,'boot');assert.equal(distance,4);
    assert.ok(Math.abs(x-.88*Math.sin(a))<1e-8&&Math.abs(back+Math.cos(a))<1e-8)
+   ear.clear();ear.play('slats',e,p,-a,1);
+   assert.equal(ear.read(1.1),side+'　木板砸落');
+   ear.play('enemy',e,p,-a,1.19);assert.equal(ear.read(1.2),side+'　枪响');
+   ear.play('slats',e,p,0,1.24);assert.equal(ear.read(1.32),side+'　枪响')
  }
+ ear.clear();ear.play('slats',{x:p.x,z:p.z+26.01},p,0,1);assert.equal(ear.read(1.12),'');
+ ear.play('slats',{x:p.x,z:p.z+26},p,0,1.5);assert.equal(ear.read(1.62),'身后　木板砸落');
  ear.clear();const previous=calls.length;
  ear.play('rammer',{x:p.x+17,z:p.z},p,0,2);assert.equal(calls.length,previous);
  ear.play('rammer',{x:p.x+10,z:p.z},p,0,2.1);

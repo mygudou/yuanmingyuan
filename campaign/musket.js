@@ -28,6 +28,13 @@ const GardenMusket=Object.freeze({
    }
    return {from:tip,aim,blocked}
  },
+ // With the sights still up, start reaching for the pistol during
+ // the long gun's recoil. The trigger only pays for the stroke left.
+ // This has no knowledge of crosshair, enemy, speed or direction.
+ reachForPistol(age){
+   const a=Math.min(1,Math.max(0,(age-.18)/.38));
+   return a*a*(3-2*a)
+ },
  // The reservoir uses real seconds. A held button can spend one breath,
  // never refill it. Releasing the sights or reloading restores it.
  concentration(){

@@ -217,4 +217,18 @@ module.exports=(engine,api)=>{
    reset()
  }
  for(const mode of ['pause','draw','tap'])backOut(mode);
+ // Do not carry a line of fire through the obstacle on changing view.
+ for(const shoulder of [false,true]){
+    enter(shoulder,1199,0,672.26);
+    press('Aim',true);
+    for(let i=0;i*dt<.99;i++)follow(men().find(e=>e.id===2));
+    play(.31);const a=state(),clue=track();
+    assert(!a.target&&a.ads>.8);assert.match(clue,/抬高一点|枪口被挡/);
+    tap('KeyV');step();const q=state();
+    assert.notEqual(a.fps,q.fps);assert(!q.target);
+    const result=one(false);
+    assert.equal(result.kills,a.kills);
+    console.log('隔着木障切视角',clue,find('stCallout').textContent,result.shotHits);
+    reset()
+ }
 };

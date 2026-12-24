@@ -158,7 +158,7 @@ console.log('巡哨 · 过岗看路、擦身避弹、隔墙、回身、出手与
 
 // One man addresses the traveller. The order to point to a comrade,
 // permission to approach and permission to fire cannot stand in for it.
-let stops=0;
+let stops=0,replies=0;
 for(const dt of [.008,.016,.04,.064,.078,.1])for(const side of [-1,1]){
  const start=()=>{
     const man=(n,x)=>({idx:n,number:n*2,hp:100,side:n?-side:side,x,z:0,y:.18,dir:0,dist:22,
@@ -216,6 +216,37 @@ for(const dt of [.008,.016,.04,.064,.078,.1])for(const side of [-1,1]){
     talk(1,{low:true});
     assert.equal(q.calls,1);stops++
  }
+ // In the first file an upright traveller can show his left palm.
+ // Ignore a late response to a man who cannot see it. A lost answer
+ // never passes to the guard at the next opening in the wall.
+ for(const choice of ['walk','end','turn','sight','smoke','ally','attack','close','wall']){
+    const q=start(),{task,talk,a,b,c,user}=q;
+    talk(choice==='end'?5.39:.52);
+    assert(a.gateSign.giving);
+    task.gateCall.offered=q.t;
+    talk(.28,{still:false});
+    assert(a.gateSign.answered&&a.gateSign.waiting&&a.gateSign.elapsed<0);
+    if(choice==='walk'||choice==='end'){
+       user.z-=1.05;talk(.56,{still:false});
+       assert(task.gateCall.pass&&!task.gateCall.done&&!task.gateCall.back);
+       assert(a.gateSign.elapsed>.18&&b.gateSign.elapsed>.18&&!c.gateSign);
+       assert.equal(drill.activity(a,q.t),'示意靠边');
+       assert(drill.gesture(a,q.t).gaze>.19);
+       talk(1.83,{still:false});
+       assert(a.gateSign.answered&&a.gateSign.elapsed>2&&!b.gateSign.waiting);
+       talk(.3,{quiet:false})
+    }else{
+       if(choice==='turn')a.dir=Math.PI;
+       if(choice==='sight')a.sighted={};
+       if(choice==='ally')b.fire=.19;
+       if(choice==='wall')a.clear=false;
+       if(choice==='close')user.z=6;
+       talk(.75,{still:false,quiet:choice!=='attack',...(choice==='smoke'?{see:()=>false}:{})});
+       assert(!task.gateCall.pass)
+    }
+    assert(task.gateCall.done&&!q.team.some(e=>e.gateSign));
+    assert.equal(q.calls,1);replies++
+ }
  const {a,b,task,talk}=start();
  a.signal={};b.alarm=false;
  talk(.36,{low:true});assert(!task.gateCall);
@@ -231,3 +262,5 @@ for(const dt of [.008,.016,.04,.064,.078,.1])for(const side of [-1,1]){
  assert(depths[0]<.19&&depths.at(-1)>.59)
 }
 console.log('门内',stops,'组手势，拦路、放低枪、转身、烟和枪机已锁住时的反应通过');
+
+console.log('举手',replies,'组，行走、迟答、遮挡、烟幕、失去视线与中断通过');

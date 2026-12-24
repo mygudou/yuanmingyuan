@@ -309,7 +309,17 @@ const GardenMercy=(()=>{
    const job=barrel=>{
      barrel.position.y-=.093*amount;
      barrel.rotation.x+=.27*amount;
-     barrel.rotation.y-=.35*amount
+     if(pause){
+       // Lower the muzzle away from both knees. Turn from the grip so
+       // the metal stays clear of the coat as the free palm comes up.
+       barrel.position.x-=.046*amount;
+       // With his free hand high the stock rests against his hip.
+       // During that pause he cannot also be pumping the ramrod.
+       // Keep the tremor, but decouple the tip from the reload cycle.
+       const down=.636-.535*max(e.knee||0,e.stoop||0);
+       barrel.rotation.x+=(down-barrel.rotation.x)*(.946*amount);
+       barrel.rotation.y+=(-.883-barrel.rotation.y)*amount
+     }else barrel.rotation.y-=.35*amount
    };
    const help=pause&&e.helpLook;
    job.yaw=help?help.turn*amount*(1-ramp((t-.22-help.delay)/.33)):
@@ -332,6 +342,9 @@ const GardenMercy=(()=>{
    if(!kit?.disarmed?.length)return null;
    const first=kit.disarmed[0],blue=(first>>1&7)%3===1;
    const struck=kit.fallen.some(i=>(i&~1)===first);
+   if(kit.firstLoose)return {place:'一声脆响',company:blue?'蓝衣':'红衣',
+      words:struck?'他的枪落了。我的枪还在手里。我又开了一枪。':
+        '我以为铁碰铁的动静比枪声响。等耳朵里安静下来，只听见他那双靴子越跑越远。'}
    const words=struck?'我朝他摆手，让他走。他信了。后来那声枪响，我还听得见。':
      blue?'他把枪搁下，举起两只手。一只袖口开了线。他往后走，一边走，一边还想拿牙去咬那根线。':
        '他把枪一松，双手举过肩，掌心跟我的一个颜色。都是黑的。都是刚抹过火药的。';

@@ -168,7 +168,7 @@ function makeStoryActors(T,scene,glbData,config={}){
         cord(gold,[[0,-.051,.241],[0,-.084,.268],[0,-.076,.32],[0,-.038,.332]],.005);
         rod(steel,[0,-.043,.29],[0,-.075,.274],.005);
       });
-    let barrel=long,service=null,loading=0,resting=0;
+    let barrel=long,service=null,loading=0,resting=0,readyAtBelt=0;
     short.visible=false;
     const grip=V(),axis=V(),q=new T.Quaternion(),local=new T.Quaternion();
     function bind(...actors){
@@ -191,6 +191,14 @@ function makeStoryActors(T,scene,glbData,config={}){
           if(off&&load>0)grip.lerp(axis.set(.052,.034,.324),load);
           barrel.localToWorld(grip);
           target.worldToLocal(grip);
+          if(!off&&readyAtBelt){
+             // The left hand stays on the forestock as the right
+             // sweeps outside the coat and down to the pistol.
+             const arc=sin(PI*readyAtBelt);
+             grip.lerp(axis.set(-.236,1.003,.091),readyAtBelt);
+             grip.x-=.104*arc;
+             if(pole)pole.lerp(axis.set(-.82,-.63,-.36),readyAtBelt)
+          }
           axis.subVectors(grip,limb.shoulder).clampLength(0,.56);
           limb.wrist.copy(limb.shoulder).add(axis);
         };
@@ -201,7 +209,11 @@ function makeStoryActors(T,scene,glbData,config={}){
           hand.quaternion.copy(local).multiply(q);
           hand.rotateZ(sign>0?-.87:.13);hand.rotateY(-sign*.16);hand.rotateX(-PI*.5-.12);
           const fingers=support.tools[index]?.mesh?.morphTargetInfluences;
-          if(fingers){fingers.fill(0);fingers[4]=sign>0?.81:.92}
+          if(sign<0&&readyAtBelt){
+             hand.rotateX(1.91*readyAtBelt);
+             hand.rotateZ(.38*readyAtBelt)
+          }
+          if(fingers){fingers.fill(0);fingers[4]=sign>0?.81:.92-.61*sin(PI*readyAtBelt)}
           else hand.userData.grasp?.(2);
         };
         dismantle.push(()=>{delete data.storyHold;delete data.storyGrip});
@@ -209,8 +221,8 @@ function makeStoryActors(T,scene,glbData,config={}){
     }
     const ramp=(x,a,b)=>ease(max(0,min(1,(x-a)/(b-a))));
     const windowed=(x,a,b,c,d)=>ramp(x,a,b)*(1-ramp(x,c,d));
-    function pose({fire=0,pitch=0,time=0,move=0,reload=0,weapon="rifle",improved=false,bash=0,parry=0,bore=null,rest=0}={}){
-      loading=reload;resting=rest;
+    function pose({fire=0,pitch=0,time=0,move=0,reload=0,weapon="rifle",improved=false,bash=0,parry=0,bore=null,rest=0,reach=0}={}){
+      loading=reload;resting=rest;readyAtBelt=reach;
       short.visible=weapon==="pistol";
       if(!short.visible&&improved&&!service)service=rifle(root,false);
       long.visible=!short.visible&&!improved;

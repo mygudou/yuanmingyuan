@@ -609,7 +609,7 @@ function makeEscortFPS(T,field,options={}){
     const out=V(),contact=V(),ring=V();
     const fetching=new T.Euler(0,0,0,"ZYX");
     const pinch=V(),reachTurn=new T.Quaternion();
-    function update(gun,load,bob,release,beg,slim,improved,raise=1){
+    function update(gun,load,bob,release,beg,slim,improved,raise=1,belt=0){
       const {pistol,c}=gun;
       let grip=.83,handling=0;
       if(side>0){
@@ -788,6 +788,52 @@ function makeEscortFPS(T,field,options={}){
         root.rotateY(-side*.87*reach);
         hand.morphTargetInfluences[4]=.57+.21*tail;
         elbow.set(side*(.37-.13*slim),-.36,-.083)
+      }else if(beg?.job==='sniff'){
+        // A relaxed, open left hand. Place the pads below the nose
+        // instead of pulling the camera towards the animal.
+        const {age,weight}=beg;
+        contact.copy(beg.grip).project(beg.camera);
+        const span=.578+.082*slim,scale=span*Math.tan(eye.fov*PI/360);
+        const u=contact.x*scale*eye.aspect,v=contact.y*scale;
+        const t=weight*(1-range(abs(contact.x),.74,1.16))*(1-range(abs(contact.y),.79,1.23));
+        root.position.set(-.23+.11*slim,-.487,-.279);
+        root.position.lerp(pinch.set(u-.095,v-.099+.0046*sin(4.2*age),-.461-.084*slim),t);
+        const x=axis.set(-.267,-.327,-.932).normalize();
+        const z=ring.crossVectors(x,contact.set(-.844,-.531,.43)).normalize();
+        const y=contact.crossVectors(z,x).normalize();
+        root.quaternion.setFromRotationMatrix(watchBasis.makeBasis(x,y,z));
+        root.rotateY(.069-.04*sin(age*2.7));
+        elbow.set(-.349+.137*slim,-.323-.13*(1-t),-.054);
+        hand.morphTargetInfluences[4]=.305-.135*t
+      }else if(beg?.job==='reply'){
+        const {age,lift,settle,open}=beg;
+        // Keep the centre and the guard's face in the clear, including
+        // the narrow handset view. The glove unfurls from the wrist.
+        const wave=.008*sin(age*4.12),low=.42*(1-lift)+.149*settle;
+        const reach=.463+.166*slim+.061*settle;
+        const half=reach*Math.tan(eye.fov*PI/360)*eye.aspect;
+        const edge=min(.246+.023*lift,half*(.428+.059*lift+.031*settle));
+        root.position.set(-edge,-.104-low+.069*slim+bob+wave,-reach);
+        root.rotation.set(PI-.18-.27*settle+.21*(1-lift),.18-.27*lift+.21*settle,.12+.22*(1-lift)-.125*settle,'ZYX');
+        hand.morphTargetInfluences[4]=.66-.623*open;
+        elbow.set(-.434+.137*slim,-.337-.14*low,-.105)
+      }else if(beg?.job==='gate'){
+        // Touch the moving face of the selected door. The other arm
+        // retains the stock and can bring it up at any point.
+        const {weight,open,camera}=beg;
+        contact.copy(beg.grip).project(camera);
+        if(contact.z>0&&contact.z<1&&Number.isFinite(contact.x+contact.y)){
+          const span=.472+.052*slim,yScale=Math.tan(eye.fov*PI/360)*span;
+          const k=weight;
+          reachTurn.setFromEuler(fetching.set(-.455-.435*open,PI+.138,.39+.276*open,'ZYX'));
+          // The ring may already be just beyond a portrait viewport.
+          // The heel of the hand can still press against the board.
+          const u=max(-.65,min(.62,contact.x))*yScale*eye.aspect,v=max(-.61,min(.33,contact.y))*yScale;
+          pinch.set(max(-.304,min(.131,u)),max(-.234,min(.12,v))-.061,-span);
+          root.position.lerp(pinch,k);root.quaternion.slerp(reachTurn,k);
+          hand.morphTargetInfluences[4]+=(.636-.595*open-grip)*k;
+          elbow.lerp(out.set(-.394+.095*slim,-.34+.092*open,-.095),k)
+        }
       }else if(beg?.job==='offer'){
         // The roll itself is rendered in the garden. Project the palm
         // into the weapon lens and open the fingers on the release.
@@ -843,6 +889,14 @@ function makeEscortFPS(T,field,options={}){
           root.rotateX(t*(low?-.36:-.84));
           root.rotateZ(t*(low?-1.13:beg.sign===1?1.21:0))
         }
+      }
+      if(belt&&!beg&&side>0&&!pistol){
+        const arc=sin(PI*belt);
+        root.position.lerp(pinch.set(.251-.063*slim,-.401,-.208),belt);
+        root.position.x+=.068*arc;
+        root.rotateX(.98*belt);root.rotateZ(-.33*belt);
+        hand.morphTargetInfluences[4]=.651-.402*arc;
+        elbow.lerp(out.set(.457-.092*slim,-.413,.017),belt)
       }
       axis.subVectors(root.position,elbow);
       const reach=max(.343,axis.length()+.045);
@@ -1370,7 +1424,7 @@ function makeEscortFPS(T,field,options={}){
     }
   }
   const baseIron=V(),movedIron=V();
-  function render(renderer,{toss=null,frontSight=null,dt=.016,time=0,move=0,ride=false,duck=0,weapon="rifle",aim=0,pitch=0,fire=0,reload=0,raise=1,dodge=0,bash=0,parry=0,elapsedShot,confirm=0,improved=false,escort=null,beg=null,holster=false,folio=null,watching=false,lowered=false,wall=null,present=null}={}){
+  function render(renderer,{toss=null,frontSight=null,dt=.016,time=0,move=0,ride=false,duck=0,weapon="rifle",aim=0,pitch=0,fire=0,reload=0,raise=1,dodge=0,bash=0,parry=0,elapsedShot,confirm=0,improved=false,escort=null,beg=null,holster=false,folio=null,watching=false,lowered=false,wall=null,present=null,belt=0}={}){
     const gun=weapon==="pistol"?pistol:improved?fieldGun():rifle;
     if(gun.pistol)improved=false;
     if(previous&&previous!==gun)draw=0;
@@ -1481,7 +1535,7 @@ function makeEscortFPS(T,field,options={}){
     if(!binding)winding?.hide();
     takeIron(beg,slim,bob);
     drape(beg);drawTail(beg);
-    left.update(gun,reload,bob,load,beg||toss,slim,improved,raise);right.update(gun,reload,bob,load,beg,slim,improved);
+    left.update(gun,reload,bob,load,beg||toss,slim,improved,raise);right.update(gun,reload,bob,load,beg,slim,improved,1,belt);
     if(beg?.job==='sleeve'){
        sleeveStrip??=GardenKnocker.ribbon(T,actor,use);
        sleeveStrip.pull(left.root,right.root,beg.work)
@@ -1500,7 +1554,7 @@ function makeEscortFPS(T,field,options={}){
     if(knot&&!windLinen)windLinen=linenStrip();
     if(windLinen)windLinen(beg,slim);
     if(coin.visible)coin.position.set(.044,-.059,.007);
-    const brace=beg?.job==='haul'?beg.side:beg?.job==='guard'?(beg.side||1):0;
+    const brace=beg?.job==='gate'||beg?.job==='sniff'||beg?.job==='reply'?-1:beg?.job==='haul'?beg.side:beg?.job==='guard'?(beg.side||1):0;
     right.root.visible=right.sleeve.visible=brace>=0&&(!!beg||!holster);
     left.root.visible=left.sleeve.visible=brace<=0&&(!!beg||!holster&&!(ride&&escort&&gun.pistol&&reload>0));
     if(heldPage)heldPage.visible=false;

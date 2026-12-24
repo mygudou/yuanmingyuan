@@ -523,18 +523,24 @@ const GardenPatrol=(()=>{
     if(!q.pass){
        // If the traveller has already started going down at the end
        // of the call, give that single movement time to finish.
-       const finishing=low&&still&&q.wait>0&&age<6.05;
+       const responding=q.offered!=null;
+       const finishing=(responding||low&&still&&q.wait>0)&&age<6.16;
        if(!lead.alarm||range<=7.7||age>5.55&&!finishing)return end();
        q.closest=min(q.closest,range);
        if(!q.called&&age>=.19){q.called=true;call(lead)}
        q.wait=low&&still?q.wait+dt:0;
+       // The empty palm has to come up. A step back while lifting
+       // it should not be mistaken for refusing to approach.
+       if(responding&&now-q.offered>.48){
+         q.pass=now;q.back=false;q.line=q.closest
+       }
        const back=range-q.closest;
-       if(age>.36&&(q.wait>=.42||back>1.34)){
+       if(!responding&&age>.36&&(q.wait>=.42||back>1.34)){
          q.pass=now;q.back=back>1.34&&q.wait<.42;q.line=q.closest
        }
     }
     if(q.pass){
-       if(!low&&(!q.back||range<q.line+.78))return end();
+       if(q.offered==null&&!low&&(!q.back||range<q.line+.78))return end();
        if(men.some(e=>e.hp&&e.dist<=2.65))return end()
     }
     for(const e of men){
@@ -547,8 +553,8 @@ const GardenPatrol=(()=>{
           clamp(angle(atan2(lead.x-e.x,lead.z-e.z)-e.dir),.68);
        const t=elapsed-.11-(e.idx%3)*.102;
        const lower=giving?0:.055*max(0,sin(t*1.22+e.pattern))+.34*min(1,max(0,1-t*3.1));
-       const waiting=still&&!q.pass;
-       e.gateSign={giving,age,elapsed,back:q.back,reply,low:lower,waiting,
+       const waiting=(still||q.offered!=null)&&!q.pass;
+       e.gateSign={giving,age,elapsed,back:q.back,reply,low:lower,waiting,answered:q.offered!=null,
           insist:q.pass||waiting?1:min(1,max(0,(lead.trigger-1.53)/.48))}
     }
  }
@@ -586,7 +592,8 @@ const GardenPatrol=(()=>{
        gun.rotation.y-=.21*high;
        gun.position.z-=.041*high
     };
-    job.gaze=(.078*insist+.093*wave)*high;
+    const nod=note.answered?curve(elapsed/.23)*(1-curve((elapsed-.28)/.32)):0;
+    job.gaze=(.078*insist+.093*wave+.274*nod)*high;
     job.yaw=(back?-.21:.29)*wave*high;job.point=high;job.sweep=.34*insist+.68*wave;
     job.hands=(side,q)=>{
        if(side<0)return;

@@ -47,9 +47,12 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
    }
    set(p,state)
  }
- function restore(p,state){
+ function restore(p,state,atArch=false){
    clear();phase=state;if(tie)tie.root.visible=false;
-   if(state==='follow')park(p,[-1.84,-2.52,1.75],state);
+   // When the rider walks out to face the courtyard, leave the horse
+   // one whistle away, with its nose facing the same exit.
+   if(state==='follow'&&atArch)park(p,[-5.28,-4.24,-3.57,-2.55],state,[0,-.94,.94]);
+   else if(state==='follow')park(p,[-1.84,-2.52,1.75],state);
    else set(p,state)
  }
  function tether(task){

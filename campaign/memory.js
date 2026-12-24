@@ -321,7 +321,8 @@ const GardenMemory=(()=>{
    }else if(kit.reached?.length)rows.push(['手背','人脸没看清。记得两只手，合在一处，轻轻晃了晃。']);
    if(kit.disarmed?.length){
      const broken=kit.fallen.some(n=>(n&~1)===kit.disarmed[0]);
-     rows.push(['掌心',broken?'他把枪放下了。我那一枪却没收住。':'那人举着两只空手。我也把手张开看了看。'])
+     if(kit.firstLoose)rows.push(['枪管',broken?'枪早掉了，后来那一声是我开的。':'那杆长枪还在石板上打转。人跑了，挺好。']);
+     else rows.push(['掌心',broken?'他把枪放下了。我那一枪却没收住。':'那人举着两只空手。我也把手张开看了看。'])
    }
    if(['2','3'].includes(kit.moments?.[1]))rows.push(['手里那圈绳','顺子张开手。早松了绳，手心里还有一道红印。']);
    if(kit.willow==='call')rows.push(['前湖的口哨','顺子吹了一声。停了停，自己又吹了两声。']);

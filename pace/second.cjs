@@ -21,7 +21,7 @@ module.exports=function follow(engine,api){
  };
  let rounds=0,kept=0;
  for(const ride of [false,true]){
-   const cases=ride?['pair','short','hold','away','lower']:['pair','short','hold','repeat','wait','two',
+   const cases=ride?['pair','short','hold','away','lower']:['pair','short','hold','repeat','wait','two','lateAway','lateLower','lateStep','latePause','long',
       'pause','away','shake','lower','before','fresh','step','manual','off','easy','hard','toggle'];
    for(const name of cases){
       const s=ride?begin('bridge'):start();
@@ -49,7 +49,7 @@ module.exports=function follow(engine,api){
       }
       if(name==='easy')set('difficulty',/低/);
       if(name==='toggle')set('toggle',/点按/);
-      if(name==='short'){change();play(.76)}
+      if(name==='short'||name==='long'){change();play(.76)}
       const one=state().weapon,two=one==='rifle'?'pistol':'rifle';
       press('Aim',true);play(.73);
       assert(state().ads>.91);
@@ -57,7 +57,7 @@ module.exports=function follow(engine,api){
          press('Fire',true);play(1.96);
          assert.equal(state().shotCount-previous,1);press('Fire',false)
       }else{
-         tap('Fire');play(name==='wait'?4.6:.25)
+         tap('Fire');play(name==='wait'?4.6:name.startsWith('late')||name==='long'?.89:.25)
       }
       const a=state();
       assert.equal(a.shotCount-previous,1,name);assert.equal(a.ammo,0);
@@ -78,17 +78,20 @@ module.exports=function follow(engine,api){
          assert.equal(b.ammo,1);
          assert(b.drawingSecond&&!b.follow&&!b.reload,name);
          if(name==='repeat')tap('Fire');
-         play(.069);
+         if(name==='wait'||name==='long'){
+            play(.156);
+            assert.equal(state().shotCount-previous,name==='wait'?2:1,name)
+         }else play(name.startsWith('late')?.031:.069);
          if(name==='shake')look(3,2);
-         if(name==='lower')press('Aim',false);
-         if(name==='away'){look(-132,68);look(132,-68)}
-         if(name==='step')tap('Space');
-         if(name==='pause'){
+         if(name==='lower'||name==='lateLower')press('Aim',false);
+         if(name==='away'||name==='lateAway'){look(-132,68);look(132,-68)}
+         if(name==='step'||name==='lateStep')tap('Space');
+         if(name==='pause'||name==='latePause'){
            tap('Escape');play(.4);assert.equal(state().mode,'pause');
            story.actions.resume()
          }
          const q=play(1.6);
-         const sent=!['lower','away','step','pause'].includes(name);
+         const sent=!name.startsWith('late')&&!['lower','away','step','pause'].includes(name);
          assert.equal(q.shotCount-previous,sent?2:1,name);
          assert(!q.drawingSecond&&!q.follow&&!q.pendingFire&&!q.reload,name);
          assert.equal(q.stock,stock);assert.equal(q.ammo,+!sent,name);

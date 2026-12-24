@@ -26,17 +26,18 @@ const GardenKnocker=(()=>{
    if(!kit?.watchman)return null;
    const kept=kit.watchman==='road';
    const helper=kit.disarmed.find(n=>n<=4);
-   const dead=gone(kit,helper);
+   const dead=gone(kit,helper),loose=kit.firstLoose&&kit.disarmed[0]===helper;
    const friend=given(kit.heardName),name=given(kit.salute);
+   const memory=loose?'宫门口，我一枪打落他手里的长枪。隔了几道门，这双手替冯六摁着伤口。':'';
    const a=kept?'我替他们看着路口，梆子从他手里滚出去。':'我替他把撕下来的袖口抻平。他一使劲，疼得直吸气。';
-   if(name)return {place:'西配房 · '+name,company:kept?'守路':'搭手',words:a+
+   if(name)return {place:'西配房 · '+name,company:kept?'守路':'搭手',words:memory+a+
       (friend?'我喊了声“'+friend+'”。他摇头，手往自己胸前一拍。“'+name+'。”':
          '我告诉他我叫顺子。他往自己胸前拍了拍，说他叫'+name+'。')+
       (dead?'后来我还是开了枪。冯六说，我这一道口子，是他给摁住的。':
          '我以为他要问路。他跟着念了两遍我的名字。头一遍，念成了笋子。')};
    return {place:'西配房 · 门班还在',company:kept?'守路':'搭手',words:
-     '值更的冯六教过我，三下梆子，是自己人。'+a+
-     (dead?'冯六叫我收枪。那人撕下的那条袖子，还是缠在他胳膊上。':'我认出布边上那条线。宫门口，我叫他举起手来。到这儿，轮到我给他搭把手。')}
+     (memory||'值更的冯六教过我，三下梆子，是自己人。')+a+
+     (dead?'冯六叫我收枪。那人撕下的那条袖子，还是缠在他胳膊上。':loose?'我把手从扳机上拿开。他朝我点了一下头。':'我认出布边上那条线。宫门口，我叫他举起手来。到这儿，轮到我给他搭把手。')}
  }
  // Shunzi pulls the two ends of the torn cuff taut, then doubles
  // the cloth over. Use the contact points on the solved hands both in
@@ -100,7 +101,7 @@ const GardenKnocker=(()=>{
    let dist=Infinity,nearby=false,atRisk=false,work=null;
    let seen=false,due=0,elapsed=0,shock=0,stop=0,raised=0,stretch=0;
    let rolling=0,talk=0,fear=0,settled=0,once=false,after=false;
-   let called,learned,offer='',phrase=null,canAsk=0;
+   let called,learned,loose=false,offer='',phrase=null,canAsk=0;
    let answer=0,shake=0,thank=0,pitch=0;
    let roller,mallet,thread,band,cloth,shades,buckle,strip;
    const both=new Map(),sleeve=V(),free=V(),palm=V(),fist=V(),wrist=V(),p0=V(),p1=V();
@@ -219,6 +220,7 @@ const GardenKnocker=(()=>{
      if(!fresh&&allow&&active&&current?.number===id)return;
      hide();response=kit?.watchman||null;active=allow;current=null;
      called=kit?.heardName;learned=kit?.salute;
+     loose=!!kit?.firstLoose&&id!=null&&id===kit.disarmed[0];
      canAsk=answer=shake=thank=pitch=0;phrase=null;offer='';
      work=null;nearby=atRisk=ready=seen=after=once=false;
      elapsed=due=shock=stop=raised=talk=fear=rolling=0;
@@ -349,7 +351,10 @@ const GardenKnocker=(()=>{
      };
      if(!blocked&&!seen&&canSee&&!response&&!current.away&&!action.busy&&!action.talking){
         seen=true;rolling=.001;
-        speak('冯六|先别开枪！他帮我摁着胳膊呢。',3.24)
+        if(loose){
+           say('顺子|是他……宫门口，我打掉了他的枪。',3.24);
+           due=elapsed+3.67
+        }else speak('冯六|先别开枪！他帮我摁着胳膊呢。',3.24)
      }
      if(rolling)rolling+=dt;
      const alert=trained&&!blocked||shock>0&&dist<13;

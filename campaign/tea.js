@@ -38,7 +38,7 @@ const GardenTea=(()=>{
  }
  function site(o,q){
    return {name:o.name,tea:o.bit,kind:'歇脚',garden:o.garden,px:o.px,py:o.py,
-       aliases:['茶','茶摊','歇脚','休息','热粥','补给','子弹','备弹','弹药','补弹','回血','包扎','缺口碗','锔碗',o.who,o.name,o.garden],
+       aliases:['茶','茶摊','歇脚','休息','热粥','补给','子弹','备弹','弹药','补弹','回血','包扎','缺口碗','锔碗',o.who,o.name,o.garden,...(o.bit===1?['米粒','黄狗','田园犬','小狗']:[])],
        invitation:hint(o,q)+'　歇脚补体力和弹药。'}
  }
  function answer(o,q){

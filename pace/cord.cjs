@@ -32,6 +32,75 @@ module.exports=(engine,api)=>{
  };
  const pressShot=()=>{tap('Fire');step();press('Aim',false)};
  if(process.env.GATE_RUNS)return checkGuard();
+ if(process.env.TOGGLE_PIN)return climb();
+ function climb(){
+   const cases=process.env.TOGGLE_PIN.split(',');
+   for(const kind of cases){
+     start();if((kind==='third')===state().fps){tap('KeyV');play(.42)}
+     const row=()=>scene().curtains[0];
+     const b=row();assert(b&&!b.cut&&b.height>1.58);
+     const length=()=>Math.hypot(b.x-state().p.x,b.z-state().p.z);
+     const turn=()=>{
+       const a=state();
+       const d=sign(Math.atan2(b.x-a.p.x,a.p.z-b.z)-a.yaw);
+       if(Math.abs(d)>.001)look(limit(d/.00255),0)
+     };
+     console.log('绑绳',kind,pad?'手指':'按键',b.idx,b.x,b.y,b.z,length());
+     go(true);play(17,q=>q.p.z<1201);go(false);play(.16);
+     const far=state();
+     const low=kind==='low';
+     if(low){tap('KeyC');play(.1);assert(state().crouch)}
+     else{tap('KeyB');play(.73)}
+     assert(!row().cut);
+     for(let i=0;i<7;i++){turn();step()}
+     const forward=on=>{
+       if(!low)return go(on);
+       if(pad)pad.steer(0,on?-.56:0);else{press('KeyW',on);press('ShiftLeft',false)}
+     };
+     forward(true);
+     for(let i=0;i<430&&state().mode==='play'&&length()>1.49;i++){
+       turn();step();
+       if(i%42===0)console.log('向前',i,fmt(length()),fmt(state().p.x),fmt(state().p.z),fmt(state().yaw),state().p.hp,find('stPrompt').textContent)
+     }
+     forward(false);play(.3);
+     for(let i=0;i<4;i++){turn();step()}
+     const q=state();
+     const men=()=>scene().soldiers.map((m,i)=>[m.id,m.activity,fmt(m.x),fmt(m.z),m.hp,state().sentries[i]?.[1]]);
+     console.log('到跟前',kind,q.mode,q.fps,fmt(length()),fmt(q.p.x),fmt(q.p.z),fmt(q.yaw),q.p.hp,find('stPrompt').textContent,find('stButt').textContent,men());
+     assert.equal(q.mode,'play');assert(length()<1.68);
+     assert.match(find('stPrompt').textContent,/砸红结/);
+     assert.equal(q.fps,kind!=='third');
+     assert(q.sentries.every(s=>s[1]!=='timber'));
+     const who=men().map(m=>m[4]);
+     tap('KeyB');step();
+     assert(!row().cut);
+     if(kind==='away'){for(let j=0;j<5;j++)look(-122,0)}
+     if(kind==='sky'){for(let j=0;j<4;j++)look(0,-142)}
+     play(.29);console.log('落下',row().cut,row().age,row().height,men(),state().sentries);
+     const stray=kind==='away'||kind==='sky';
+     assert.equal(row().cut,!stray);
+     if(stray){
+       assert(state().sentries.every(r=>r[1]!=='timber'));
+       play(.5);for(let i=0;i<8;i++){turn();if(kind==='sky')look(0,limit((q.pitch-state().pitch)/.00226));step()}
+       tap('KeyB');play(.41)
+     }
+     assert(row().cut);
+     const ears=state().sentries.filter(s=>s[1]==='timber');
+     for(const [, ,where] of ears){
+       assert(where&&Math.hypot(where[0]-b.x,where[1]-b.z)<.68,'找木障的落点');
+     }
+     if(low)assert(ears.length>0,'蹲行时有岗哨被木障声惊动');
+     play(.62);
+     assert(row().height<.78);
+     const k=state();
+     assert.equal(k.shotCount,0);assert.equal(k.shotHits,0);assert.equal(k.kills,0);
+     assert.equal(k.ammo,far.ammo);assert.equal(k.stock,far.stock);
+     assert.deepEqual(men().map(m=>m[4]),who);
+     console.log('收枪',kind,k.ammo,k.stock,k.shotCount,k.kills,fmt(length()),k.p.hp,ears.length,men());
+     reset()
+   }
+   console.log('远处挥空、砸开红结、枪没响、弹没少',cases)
+ }
  station(1223);
  assert.notEqual(scene().sight,'cord');pressShot();play(.94);
  assert(!screen().cut);assert.equal(state().shotCount,1);assert.equal(state().shotHits,0);

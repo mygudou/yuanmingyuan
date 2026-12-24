@@ -61,12 +61,12 @@ function makeGardenDressing(T,layer,nav,streets,clear,smoke){
     toss.open=smooth((q.age-release+.046)/.109);
     return toss
  }
- function lend(avatar,pose){
+ function lend(avatar,pose,gesture=toss){
     const u=avatar.g.userData,hold=u.storyHold,grasp=u.storyGrip;
     // In the garden model the left arm is +X. The gun stays in
     // the right hand so the player can cancel into a shot.
-    avatar.g.worldToLocal(grip.copy(toss.grip));
-    const k=toss.weight;
+    avatar.g.worldToLocal(grip.copy(gesture.grip));
+    const k=gesture.weight;
     u.storyHold=(s,arm,pole)=>{
        hold?.(s,arm,pole);if(s<0)return;
        left.copy(grip);left.x+=.029;left.y-=.062;left.z-=.048;
@@ -75,10 +75,10 @@ function makeGardenDressing(T,layer,nav,streets,clear,smoke){
     };
     u.storyGrip=(s,hand,support,i)=>{
        grasp?.(s,hand,support,i);if(s<0)return;
-       turnHand.setFromUnitVectors(down,right.set(-.39,.56+.26*toss.open,.68).normalize());
+       turnHand.setFromUnitVectors(down,right.set(-.39,.56+.26*gesture.open,.68).normalize());
        hand.quaternion.slerp(turnHand,k);
        const curl=support.tools[i]?.mesh?.morphTargetInfluences;
-       if(curl)curl[4]+=(.674-.58*toss.open-curl[4])*k
+       if(curl)curl[4]+=(.674-.58*gesture.open-curl[4])*k
     };
     try{pose()}finally{u.storyHold=hold;u.storyGrip=grasp}
  }

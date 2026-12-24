@@ -3,6 +3,14 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const load=name=>fs.readFileSync(path.join(__dirname,'../campaign/'+name+'.js'),'utf8');
 const {rules,prefs}=vm.runInNewContext(load('musket')+'\n'+load('options')+'\n;({rules:GardenMusket,prefs:makePreferences("test").values})',{window:{}});
 assert.equal(prefs.assist,0);
+// The early part of the shot is still recoil. Reaching for the short
+// gun can only remove time after that. A long wait cannot remove it all.
+for(const t of [-2,0,.03,.16,.18])assert.equal(rules.reachForPistol(t),0);
+for(const t of [.56,.6,1,10])assert.equal(rules.reachForPistol(t),1);
+for(let i=1;i<=800;i++){
+  const r=rules.reachForPistol(i/1000);
+  assert(r>=rules.reachForPistol((i-1)/1000)&&r<=1)
+}
 for(const [data,expected] of [[{difficulty:0},1],[{difficulty:0,assist:0},0],[{difficulty:1},0],[{difficulty:2,assist:1},0]]){
  const p=vm.runInNewContext(load('options')+'\nmakePreferences("local").values',{window:{},localStorage:{getItem:()=>JSON.stringify(data)}});
  assert.equal(p.assist,expected);

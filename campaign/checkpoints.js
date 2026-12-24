@@ -34,9 +34,11 @@ function gardenInventory(r,extraRounds){
   const h=r.horse;
   if(!h||Object.keys(h).length!==6||!['trust','panic','tired','injury'].every(k=>Number.isFinite(h[k])&&h[k]>=0&&h[k]<=1)||
      typeof h.wood!=='boolean'||!Number.isSafeInteger(h.memories)||h.memories<0||h.memories>127)return false;
-  // Only a guard who visibly handed over his rifle adds an ammunition
-  // source. A man struck afterwards still owns just one packet.
+  // Dropping or handing over a rifle both leave one packet. A man
+  // struck afterwards still owns just that one packet.
   const letGo=Object.hasOwn(r,'disarmed');
+  const loose=Object.hasOwn(r,'firstLoose');
+  if(loose&&(r.firstLoose!==true||!letGo||!(r.hits>0)))return false;
   let sources=r.fallen.length;
   if(letGo){
     const ids=r.disarmed;
@@ -120,6 +122,8 @@ function gardenInventory(r,extraRounds){
        a[0]<64900||a[0]>69800||a[1]<112300||a[1]>115800||
        r.north.endsWith('/desk')&&Math.hypot(a[0]-66900,a[1]-113400)>681)return false
   }
+  const leaves=Object.hasOwn(r,'leaves');
+  if(leaves&&(typeof r.leaves!=='string'||!/^[-ns]{4}$/.test(r.leaves)))return false;
   const ninth=Object.hasOwn(r,'ninth');
   if(ninth&&!['hand','hush','road','word'].includes(r.ninth))return false;
   const heard=Object.hasOwn(r,'heardName'),met=Object.hasOwn(r,'salute');
@@ -134,7 +138,7 @@ function gardenInventory(r,extraRounds){
   if(show&&(typeof r.theatre!=='string'||!/^(ride|(skiff|fly)(\/ride)?)(\/silk)?$/.test(r.theatre)))return false;
   const dial=Object.hasOwn(r,'dial');
   if(dial&&(typeof r.dial!=='string'||!/^(luo|cheng)(\/(word|hand|shot)(\/kept)?)?$/.test(r.dial)))return false;
-  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(partial)+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(show)+Number(answered)+Number(heard)+Number(met)+Number(bank)+Number(willow)+Number(porch)+Number(ninth)+Number(hasParcel)+Number(album)+Number(wick)+Number(shoe)+Number(Object.hasOwn(r,'reached'));
+  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(partial)+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(loose)+Number(show)+Number(answered)+Number(heard)+Number(met)+Number(bank)+Number(willow)+Number(porch)+Number(leaves)+Number(ninth)+Number(hasParcel)+Number(album)+Number(wick)+Number(shoe)+Number(Object.hasOwn(r,'reached'));
 }
 // The same offline file may be open in two windows. Compare against
 // the exact bytes this page last read or wrote before replacing a slot.

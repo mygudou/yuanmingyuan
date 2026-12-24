@@ -1,0 +1,73 @@
+{
+  "game": "圆明三园·最后一骑",
+  "version": 6,
+  "chapter": 1,
+  "best": 0,
+  "slot": {
+    "index": 5,
+    "found": 0,
+    "elapsed": 32.047035248020606,
+    "kills": 0,
+    "saved": 0,
+    "loot": 0,
+    "safe": 100,
+    "marks": 0,
+    "ride": false,
+    "weapon": "rifle",
+    "streak": 0,
+    "chapterTime": 32.047035248020606,
+    "completed": false,
+    "leg": 0,
+    "pack": {
+      "smokeWait": 0,
+      "roadBook": "-----------",
+      "recall": 0,
+      "moments": "------------------------",
+      "tooth": 0,
+      "royal": {
+        "fear": 0.27,
+        "strength": 0.91,
+        "trust": 0.21,
+        "hand": 0,
+        "slips": 0,
+        "mounts": 0,
+        "answers": "------------------",
+        "firstPerson": -1,
+        "rested": -1,
+        "guarded": -1
+      },
+      "hp": 68,
+      "loadLong": 1,
+      "loadShort": 1,
+      "reserve": 15,
+      "refill": 9,
+      "salvaged": 5,
+      "cloth": 3,
+      "supplied": 0,
+      "improved": true,
+      "shots": 0,
+      "hits": 0,
+      "clean": 0,
+      "reinforced": -1,
+      "noise": 0,
+      "fallen": [],
+      "witness": [],
+      "silver": 3,
+      "horse": {
+        "trust": 0.19,
+        "panic": 0,
+        "tired": 0,
+        "injury": 0,
+        "wood": false,
+        "memories": 0
+      },
+      "disarmed": [
+        4
+      ],
+      "firstRide": {
+        "from": 0,
+        "helped": false
+      }
+    }
+  }
+}

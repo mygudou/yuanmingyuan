@@ -67,6 +67,10 @@ const GardenRamble=(()=>{
        (s.pack.disarmed||[]).every(v=>roster.has(v))
    }
    let tea=GardenTea.blank(),oars=GardenOars.blank(),skip=null,reprise=null;
+   // A second entrance into the same courtyard. The player carries a
+   // separate kit for this attempt. Never serialise any part of it, even
+   // when taking a boat, switching posts, pausing or having a cup of tea.
+   let trial=null;
    let previous=null,record=null,warning='',pending='',from=null,here=null,marks=[],strays=[],storedAt=-1;
    const gap=(p,q)=>hypot(p.x-q.x,p.z-q.z);
    function open(){
@@ -83,24 +87,26 @@ const GardenRamble=(()=>{
    }
    function read(){return record&&JSON.parse(JSON.stringify(record))}
    function begin(where,difficulty,clear){
-     const chosen=station(where),old=read();
+     const fresh=where==='again',chosen=station(fresh?'gate':where),old=fresh?null:read();
      if(!chosen&&!old)return null;
      from=chosen||station(old.start);
+     trial=fresh?{result:'',shots:0,hits:0,spared:0,elapsed:0}:null;
      tea=old?.tea||GardenTea.blank();oars=old?.oars||GardenOars.blank();skip=old?.skip||null;reprise=old?.reprise||null;
      marks=old?.marks||[];strays=old?.strays||[];here=null;storedAt=-1;
      let resume=!!old&&!chosen&&clear(old);
-     const {ride,x,z,yaw}=resume?old:from;
+     const {ride,x,z,yaw}=fresh?{...from,z:1206.1,yaw:Math.atan2(-2,26.1)}:resume?old:from;
      const pack=old?.pack||gardenRecord(difficulty);
      if(!old){
         pack.supplied=0;pack.reserve=[22,18,14][difficulty];
         pack.cloth=Math.max(pack.cloth,4)
      }
+     if(fresh)pack.reserve=24;
      return {ride,x,z,yaw,pack,weapon:old?.weapon||'rifle',elapsed:old?.elapsed||0,
        drops:old?.drops||[],moor:resume&&old.moor,bank:resume&&old.bank,
        kills:pack.fallen.length,resume,returned:!!old&&!chosen&&!resume}
    }
    function store(p,ride,yaw,elapsed,weapon,pack,drops,moor,horse){
-     if(!from)return;
+     if(!from||trial)return;
      const value={v:1,start:from.key,x:p.x,z:p.z,ride,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),
        elapsed,weapon,pack,marks,drops,strays,moor,tea,oars,...(skip?{skip}:{}),...(reprise?{reprise}:{}),
        bank:moor?[horse.x,horse.z,Math.atan2(Math.sin(horse.dir),Math.cos(horse.dir))]:null};
@@ -161,7 +167,18 @@ const GardenRamble=(()=>{
      }
      return out
    }
-   function stop(){from=here=null;pending='';storedAt=-1}
+   function stop(){from=here=trial=null;pending='';storedAt=-1}
+   function crossing(p,kit,elapsed,shots,hits,clear){
+      if(!trial||trial.result||!here||here.id!==0||p.hp<=0)return;
+      const crossed=p.z<1178.5&&abs(p.x-669)<48;
+      if(!crossed&&!clear)return;
+      const given=(kit.disarmed||[]).filter(id=>id<=4).length;
+      const fallen=kit.fallen.some(id=>id<6);
+      const result=!shots&&!fallen&&!given?'过了宫门，一枪没开':given&&!fallen?'兵器留在门口':
+         clear?'院子静下来了':abs(p.x-669)>7?'从角门穿过':'闯过了前院';
+      Object.assign(trial,{result,shots,hits,spared:given,elapsed});
+      return result
+   }
    function loc(p){
      if(here&&gap(p,here)<43)return here.name;
      const q=gates.find(q=>gap(p,q)<50);
@@ -169,6 +186,8 @@ const GardenRamble=(()=>{
    }
    function status(){
      return {active:!!from,key:from?.key,place:here?.name,visits:marks.length,skip,reprise,
+       gateLeft:record?[0,1,2].filter(i=>occupied(posts[0],record.pack,i)).length:3,
+       trial:trial&&{...trial},
        saved:!!record,at:storedAt,warning:warning||pending}
    }
    function sight(p){
@@ -185,7 +204,7 @@ const GardenRamble=(()=>{
      if(!from||!GardenOars.validRipple(key)||key.join('/')===reprise?.join('/'))return false;
      reprise=key.slice();return true
    }
-   return {teaSites,skim,rememberRipple,get reprise(){return from?reprise:null},get skip(){return skip},get oars(){return from?oars:null},get tea(){return tea},open,begin,keep,hearsay,nearby,enter,occupied,sight,loc,store,stop,status,capacity:roster.size,
+   return {crossing,get trial(){return trial},teaSites,skim,rememberRipple,get reprise(){return from?reprise:null},get skip(){return skip},get oars(){return from?oars:null},get tea(){return tea},open,begin,keep,hearsay,nearby,enter,occupied,sight,loc,store,stop,status,capacity:roster.size,
      get active(){return !!from},get from(){return from},get here(){return here},
      get saved(){return !!record},get warning(){return warning||pending},get when(){return storedAt}}
  }

@@ -38,7 +38,7 @@ function makeRiderRange(T,layer,nav){
     ['最后三声 · 错距靶',[[-3.68,16,1.10],[0,43,.81],[3.68,12,1.3]]]
  ];
  const key='threeGardens.rider.practice.1';
- let live=false,stage=0,delay=0,t=0,score=0,red=0,total=0,shots=0,record=0,start=0,used=false,running=false;
+ let last=null,live=false,stage=0,delay=0,t=0,score=0,red=0,total=0,shots=0,record=0,start=0,used=false,running=false;
  function layout(){
    for(const [i,e] of shapes.entries()){
      const [dx,z,move=0]=turns[stage][1][i];
@@ -50,13 +50,47 @@ function makeRiderRange(T,layer,nav){
  }
  function begin(){
    if(!shapes.length)build();
-   live=root.visible=true;t=stage=delay=score=total=red=shots=start=0;used=running=false;
+   last=null;live=root.visible=true;t=stage=delay=score=total=red=shots=start=0;used=running=false;
    try{record=Number(localStorage.getItem(key))||0}catch{}
    layout()
+ }
+ // Print each shot on the face of the target as it stood when the
+ // ball got there. The rack continues swinging after we let go.
+ function stamp(e,x,y,z,mark){
+   const yaw=e.g.rotation.y,dx=x-e.x,dz=z-e.z;
+   const across=dx*cos(yaw)-dz*sin(yaw),up=y-e.y,gap=hypot(across,up);
+   const place=gap<.125&&mark===10?'靶心':Math.abs(up)>Math.abs(across)?
+       (up>0?'偏高':'偏低'):(across>0?'偏右':'偏左');
+   // Preserve the true offset inside the face and point to the
+   // correct edge of the card for a wide miss.
+   const scale=.63/max(.63,gap);
+   last={x:across*scale,y:up*scale,gap,mark,place,when:t};
+   return place
+ }
+ function miss(from,to){
+   // A target behind the first timber strike has no print. Empty sky
+   // and the gravel between distant racks should stay blank too.
+   let nearest=1.56,final=null;
+   const vx=to.x-from.x,vy=to.y-from.y,vz=to.z-from.z;
+   for(const e of shapes){
+      if(!e.hp)continue;
+      const yaw=e.g.rotation.y,s=sin(yaw),c=cos(yaw),forward=vx*s+vz*c;
+      if(forward>=-.01)continue;
+      const a=((e.x-from.x)*s+(e.z-from.z)*c)/forward;
+      if(a<0||a>1)continue;
+      const x=from.x+vx*a,y=from.y+vy*a,z=from.z+vz*a;
+      const gap=hypot(x-e.x,y-e.y,z-e.z);
+      if(gap<nearest){nearest=gap;final={e,x,y,z}}
+   }
+   last=null;
+   if(!final)return '';
+   const {e,x,y,z}=final;
+   return stamp(e,x,y,z,0)
  }
  function hit(e,point){
    if(!live||e.hp!==1)return '';
    const error=hypot(point.x-e.x,point.y-e.y,point.z-e.z),mark=error<=.125?10:error<=.218?9:error<=.343?7:5;
+   stamp(e,point.x,point.y,point.z,mark);
    e.hp=0;e.m=.001;score+=mark;red+=+(mark===10);total++;
    if(shapes.every(d=>!d.hp))delay=.81;
    return mark===10?'正中靶心':'中靶 · '+mark+' 环'
@@ -86,8 +120,8 @@ function makeRiderRange(T,layer,nav){
  }
  function shot(assist){if(!running){start=t;running=true}shots++;if(assist)used=true}
  function result(){
-    return {score,record,shots,total,red,used,stage,time:running?max(0,t-start-delay):0,caption:turns[stage][0]}
+    return {score,record,shots,total,red,used,stage,paper:last&&t-last.when<3.15?last:null,time:running?max(0,t-start-delay):0,caption:turns[stage][0]}
  }
  function stop(){root.visible=live=false}
- return {begin,stop,tick,shot,hit,result,get active(){return live},get targets(){return live?shapes:[]},get wait(){return delay>0}}
+ return {begin,stop,tick,shot,hit,miss,result,get active(){return live},get targets(){return live?shapes:[]},get wait(){return delay>0}}
 }

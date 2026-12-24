@@ -77,7 +77,9 @@ function makeStoryUI(actions, config = {}) {
             <span><small>${q.kind}</small><b>${q.name}</b><i>${q.line}</i></span>
           </button>`).join('')}
         </div>
-        <footer><button id="stReturnTo" type="button">接着走　→</button><span id="stWaybook"></span></footer>
+        <footer><button id="stReturnTo" type="button">接着走　→</button><span id="stWaybook"></span>
+          <button id="stAgain" type="button"><b>再闯宫门</b><small>满弹练枪 · 不存档</small></button>
+        </footer>
       </section>
     </section>
     <section id="stAtlas" hidden role="dialog" aria-modal="true" aria-labelledby="stAtlasTitle" data-story-control>
@@ -190,6 +192,23 @@ function makeStoryUI(actions, config = {}) {
       <div id="stHand" data-story-control aria-label="可用动作"></div>
       <div id="stToast" role="status"></div>
       <canvas id="stReticle" width="216" height="216" aria-hidden="true" hidden></canvas>
+      <div id="stTargetSlip" hidden>
+        <div id="stPrint" aria-hidden="true">
+          <svg viewBox="-40 -40 80 80" width="100%" height="100%">
+            <circle r="29.1" fill="#e8b55b" stroke="#4f3120" stroke-width="1.3"/>
+            <circle r="27.1" fill="#862f22"/>
+            <circle r="23.8" fill="#efdeb4"/>
+            <circle r="19.2" fill="#36302a"/>
+            <circle r="15.6" fill="#f7e7c6"/>
+            <circle r="12.2" fill="#ad3722"/>
+            <circle r="7" fill="#efc371"/>
+            <circle r="4.7" fill="#b4412c"/>
+            <path d="M0 -36v6M0 36v-6M-36 0h6M36 0h-6" stroke="#73573b" stroke-width="1.2"/>
+          </svg>
+          <i id="stHole"></i>
+        </div>
+        <b id="stPrintMark"></b>
+      </div>
       <div id="stCallout" role="status"></div>
       <div id="stTrack" aria-live="polite"></div>
       <button id="stPrompt" type="button" data-story-control hidden></button>
@@ -1173,6 +1192,17 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
 #storyUI.onFuhai #stPose{display:none}
 #storyUI.onFuhai.lakeFire #stPrompt{background:#572a17df;border-color:#eaa760;color:#ffe6b4}
 #storyUI.isRange #stAllies{color:#ffdd97}
+#stTargetSlip{position:absolute;right:calc(var(--edge) + env(safe-area-inset-right));top:calc(var(--vEdge) + 58px + env(safe-area-inset-top));width:clamp(74px,11.5vh,103px);pointer-events:none;font:600 clamp(12px,1.65vh,16px)/1.7 var(--f);letter-spacing:.04em;text-align:center;color:#ffe7ad;background:#21190fea;border:1px solid #d5b376a8;box-shadow:0 2px 9px #0e08054f}
+#stPrint{position:relative;aspect-ratio:1;background:linear-gradient(155deg,#fff2d2,#debf81);box-shadow:inset 0 0 7px #87653490}
+#stPrint svg{display:block;width:100%;height:100%;stroke:none}
+#stHole{position:absolute;width:9%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:#170e09;box-shadow:0 0 0 1.6px #fff7df,0 0 0 2.3px #381f0d,0 2px 3px 2px #29150d72}
+#stPrintMark{font:inherit;white-space:nowrap}
+@media(max-width:650px),(max-height:470px){
+ #storyUI.isRange #stCounts>div{display:grid;position:static;grid-template-columns:auto;gap:0;font-size:12px;line-height:1.5;text-align:right}
+ #storyUI.isRange #stTime{display:none}
+ #stTargetSlip{top:calc(var(--vEdge) + 51px + env(safe-area-inset-top));width:70px}
+}
+@media(max-height:480px){#stTargetSlip{top:calc(var(--vEdge) + 48px + env(safe-area-inset-top));width:61px;font-size:11px;letter-spacing:0}}
 #storyUI.isRange #stResult{display:none}
 #storyUI.isRange #stTrack{color:#ffe8b0}
 #storyUI #stTrack.counter{
@@ -1366,6 +1396,10 @@ body[data-rider-type] #storyUI #stPrompt{font-size:calc(clamp(13px,1.32vw,17px) 
 @media(orientation:landscape) and (max-height:540px){
  #storyUI.touch #stPlay #stPrompt.skimming[aria-disabled=true]{top:31%;min-height:22px;font-size:12px;padding:3px 8px}
 }
+#storyUI #stPlay #stPrompt.byPup{top:29%;max-width:63vw;min-height:35px;padding-block:7px}
+@media(orientation:portrait){
+  #storyUI.touch #stPlay #stPrompt.byPup{top:34%;min-height:40px}
+}
 #storyUI #stPlay #stPrompt.hauling[aria-disabled=true]{top:26%;padding:6px 14px;min-height:31px;pointer-events:none}
 @media(orientation:portrait){
  #storyUI.atKeeper.touch #stHand{left:auto;right:4%;top:27%;bottom:auto;transform:none}
@@ -1554,6 +1588,10 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
 #stOuting h2{margin:5px 0 0;font:normal clamp(26px,4vw,40px)/1.34 var(--f);letter-spacing:.12em}
 #stOuting button{color:inherit;background:#182f2c91;border:1px solid #e2c08780;border-radius:2px;font:16px/1.45 var(--f);padding:.64em 1.12em;flex:none;letter-spacing:.1em}
 #stOuting #stReturnTo{background:#993526;color:#fff2c6}
+#stOuting #stAgain{display:flex;align-items:center;gap:15px;border-color:#daae6ba6;background:#36271e94}
+#stOuting #stAgain b{font-weight:600;letter-spacing:.15em}
+#stOuting #stAgain small{font-size:13px;letter-spacing:.04em}
+#stOuting #stAgain:is(:hover,:focus-visible){background:#693929;border-color:#ffe1a3}
 #stOuting :is(button:focus-visible,button:hover){border-color:#ffe1a3;box-shadow:0 0 0 2px #ffeab55e}
 #stVistas{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(9px,1.4vw,25px)}
 #stVistas button{text-align:left;position:relative;min-width:0;display:flex;flex-direction:column;padding:0;overflow:hidden;background:#18352d}
@@ -1577,6 +1615,9 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
  #stVistas i{font-size:13px;letter-spacing:0}
  #stOuting footer{flex-wrap:wrap;gap:10px;font-size:14px}
  #stOuting #stReturnTo{width:100%}
+ #stOuting #stAgain{flex:1 0 100%;justify-content:space-between;order:3}
+ #stOuting #stWaybook{font-size:13px;line-height:1.42}
+ #stOuting footer:has(#stReturnTo:not([hidden])){gap:6px}
 }
 @media(max-height:550px) and (orientation:landscape){
  #stOuting{gap:9px;width:86vw}
@@ -1587,7 +1628,9 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
  #stVistas b{font-size:20px}
  #stVistas i{font-size:12px}
  #stVistas span small{font-size:11px;top:3px}
- #stOuting footer{font-size:12px}
+ #stOuting footer{font-size:12px;gap:12px}
+ #stOuting #stAgain{display:grid;gap:1px;padding:3px 8px}
+ #stOuting #stAgain small{font-size:11px}
  #stOuting :is(header,footer) button{padding:7px 14px;font-size:14px}
 }`;
   css.textContent+=`
@@ -1803,6 +1846,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     el('Walk').hidden=!(info.unlocked&&(mode==='intro'||mode==='won'));
     el('Callout').style.opacity='0';lastCall=null;el('Callout').textContent='';
     el('RangeScore').hidden=el('RangeLeft').hidden=!info.practice;
+    el('TargetSlip').hidden=true;
     root.hidden = mode === 'idle';
     scene.hidden = mode === 'play' || mode === 'pause';
     el('Play').hidden = mode !== 'play';
@@ -1884,7 +1928,13 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     if(info.roaming&&mode==='lost'){
        dataText('Year','散骑　·　'+info.where);dataText('Type','负伤');
        dataText('Title','枣红还在等你');dataText('Sub','从上回歇脚的地方接着走。');
-       setButton('Main','再走一趟');el('Result').hidden=true
+       setButton('Main','再走一趟');el('Result').hidden=true;
+       if(info.ramble?.trial){
+          dataText('Year','再闯宫门　·　本局不存档');
+          dataText('Title',info.ramble.trial.result||'再换一条路？');
+          dataText('Sub','同样的前院，先动手、卸他的枪，或从两旁穿过去。');
+          setButton('Main','满弹重来')
+       }
     }
     const action = intro?(canContinue?'continue':'start'):(brief||clear)?'next':won?'quit':'retry';
     main.onclick = () => actions[action]();
@@ -1897,6 +1947,13 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     scene.setAttribute('aria-labelledby','stRiding');
     const has=details.ramble?.saved;
     el('ReturnTo').hidden=!has;
+    const left=details.ramble?.gateLeft??3;
+    const gate=el('Fromgate'),label=gate.querySelector?.('small'),info=gate.querySelector?.('i');
+    if(label&&info){
+       const original=GardenRamble.gates.find(q=>q.key==='gate');
+       label.textContent=left?original.kind:'旧地';
+       info.textContent=left===3?original.line:left?'院里还剩'+(left===2?'两':'一')+'个人。':'守兵已散。想练枪，选「再闯宫门」。'
+    }
     dataText('Waybook',details.ramble?.warning||(has?'换个起点，随身物品也跟着走。战役进度另存。':'平安时自动记下位置，战役进度另存。'));
     el(has?'ReturnTo':'Frombridge').focus({preventScroll:true})
   };
@@ -1907,12 +1964,13 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
   };
   for(const q of GardenRamble.gates)el('From'+q.key).onclick=()=>actions.goOutside(q.key);
   el('ReturnTo').onclick=()=>actions.goOutside();
+  el('Again').onclick=()=>actions.goOutside('again');
   el('Walk').onclick=()=>actions.tour();
   el('Drill').onclick = actions.practise;
   el('Fresh').onclick = () => actions.start();
   el('Back').onclick = el('Quit').onclick = () => actions.quit();
   el('Retry').onclick = () => {
-    if(details.roaming){actions.quit();el('Ramble').onclick();return}
+    if(details.roaming&&!details.ramble?.trial){actions.quit();el('Ramble').onclick();return}
     actions.retry()
   };
   el('TransitPause').onclick=el('Pause').onclick = () => pulse('Escape');
@@ -2068,6 +2126,10 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     if(details.roaming){
        dataText('AtlasTitle','散骑');dataText('ChapterNo',details.where);
        dataText('Return','接着走');dataText('Retry','换起点');
+       if(details.ramble?.trial){
+          dataText('AtlasTitle','再闯宫门　·　不存档');
+          dataText('Return','继续');dataText('Retry','满弹重来')
+       }
     }
     if(details.practice){dataText('AtlasTitle','演武场暂停');dataText('ChapterNo','大宫门');leaf='controls'}
     el('Quit').hidden = el('Retry').hidden = !pause;
@@ -2327,6 +2389,14 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
   }
   function drawRamble(hearsay){
     const source=actions.chartSites(),kit=details.book;
+    const trial=details.ramble?.trial;
+    if(trial&&!hearsay){
+       put(notes,'h4',trial.result||'前院有三名守兵');
+       put(notes,'p',trial.result?
+         timeCode(trial.elapsed)+'　·　开枪 '+trial.shots+' 发　命中 '+trial.hits+' 发'+(trial.spared?'　缴枪 '+trial.spared+' 支':''):
+         '一杆鸟枪，一把短铳，都上了膛。朝前穿过院子，或设法让三个人放下枪。');
+       put(notes,'p','随时可以重来。练手时捡到的东西和走过的地方只在这一局里。','detail')
+    }
     if(!hearsay)drawBowl(source,details.tea);
     const choices=[];
     const dist=o=>Math.hypot(details.x-o.px,details.z-o.py);
@@ -2376,7 +2446,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
        }
     }
     const mark=details.ramble;
-    const save=mark.warning||
+    const save=trial?'本局不存档':mark.warning||
       (mark.at<0?'还没歇过脚':details.time-mark.at<.15?'已记下这里':('上回歇脚　'+timeCode(mark.at)));
     put(notes,'p',save+'　·　'+(kit.improved?'线膛枪':'鸟枪')+'　备弹 '+details.reserve+'　布 '+kit.cloth,'detail')
  }
@@ -2563,6 +2633,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
          ['过哨',choose('靠近，按住 E','靠近，长按交互提示')],
          ['缴械',choose('举枪瞄住正在装填的守兵。见他犹豫，按 U','按住「瞄准」对着正在装填的守兵。见他犹豫，点「缴械」')+'。走到他放下的枪旁再拾。近旁有人掩护时，他不肯松手。'],
          ['马背挑枪',choose('放慢马步靠近长枪，U 挑起。U 另有用处时按 3','放慢马步靠近长枪，点「挑枪」或「收弹包」')+'。举枪、换枪或跳跃会松绳。'],
+         ['击落长枪','守兵侧身或装填，枪管会伸到身外。瞄住露出的枪管。准星变成一对青色方括号，出现「打落长枪」再开火。人会松手退走。枪声会惊动旁人，先找掩护，再去拾枪。'],
          ['缴枪',choose('步行靠近掉落的长枪，按 1 换枪','步行靠近掉落的长枪，点「拾枪」')+'。换过后路过弹包自动补弹。'],
          ['竖屏瞄准','竖起手机，举枪先看两侧。'+choose('按住 F','按「屏息」')+'再放大看远处。设置里能改回举枪直接放大。'],
          ['装两把',choose('短按 R','点「装填」')+'只装手里这把。两把都空着，'+choose('长按 R','长按「装填」')+'，看到「两把」再松开。装第二把时射击可直接还击。只想换回装好的那把，'+choose('再按 R','点「换回」')+'。手里已经装好了，长按也能装另一把。只有一发，先装手里的枪。'],
@@ -3236,7 +3307,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
        el('Smoke').setAttribute('aria-label',d.smoke>0?'烟药还需'+smokeText:'施放烟幕')
     }
     el('Smoke').hidden=!!d.practice||!!d.boating||!!d.guarding||!root.classList.contains('touch')&&!d.nearby&&!d.smoke;
-    dataText('Act',d.roaming?'散骑　·　'+d.where:d.practice?'演武场':chapterTag(d.chapter) + ' · ' + chapters[chapterNo(d.chapter)].name);
+    dataText('Act',d.roaming?(d.retracing?'再闯 · 不存档':'散骑　·　'+d.where):d.practice?'演武场':chapterTag(d.chapter) + ' · ' + chapters[chapterNo(d.chapter)].name);
     const free=pick;
     root.classList.toggle('unbound',!!free);
     dataText('Dist',free?'':Math.round(d.distance)+' 米');
@@ -3256,7 +3327,15 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     el('Arrow').style.transform = 'rotate('+(d.angle||0).toFixed(4)+'rad)';
     dataText('Time',timeCode(d.time));
     if(d.practice){
-      dataText('Rings',d.practice.score);dataText('Targets',15-d.practice.total)
+      dataText('Rings',d.practice.score);dataText('Targets',15-d.practice.total);
+      const stamp=d.practice.paper,slip=el('TargetSlip');
+      if(stamp&&(slip.hidden||slip.dataset.shot!==String(d.practice.shots))){
+        slip.dataset.shot=String(d.practice.shots);
+        el('Hole').style.left=(50+70*stamp.x).toFixed(2)+'%';
+        el('Hole').style.top=(50-70*stamp.y).toFixed(2)+'%';
+        dataText('PrintMark',stamp.place+' '+(stamp.mark?stamp.mark+' 环':'脱靶'))
+      }
+      slip.hidden=!stamp
     }
     // The shore caption may share the screen with a horse close
     // enough to feed. It must never send E to the horse.
@@ -3290,6 +3369,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     el('Prompt').classList.toggle('hauling',!!(d.hauling||d.helping));
     el('Prompt').classList.toggle('serving',!!d.serving);
     el('Prompt').classList.toggle('skimming',!!d.skimming);
+    el('Prompt').classList.toggle('byPup',!!d.byPup);
     root.classList.toggle('atKeeper',!!d.atKeeper);
     const nearby=root.classList.contains('touch')&&!d.interaction&&!d.catching&&d.thumb?.key;
     const dual=!!(nearby&&d.thumb.pair&&use);
@@ -3363,7 +3443,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     change.classList.toggle('charged',!!d.swap);
     change.classList.toggle('nextShot',!!d.swap&&!d.ammo);
     for(const id of ['Aim','Shoot','Reload','Focus'])visibility(id,!d.guarding);
-    dataText('Butt',d.counter?'反击':'枪托');
+    dataText('Butt',d.counter?'反击':d.prompt?.includes('砸红结')?'砸红结':'枪托');
     el('Butt').classList.toggle('counter',!!d.counter);
     visibility('Butt',!d.practice&&!d.boating&&!d.guarding&&(!d.ride||!!d.melee||d.counter||!!d.prompt?.includes('枪托')));
     setButton('Aim',d.melee?'格挡':'瞄准');
@@ -3444,6 +3524,7 @@ function drawBoreSight(ctx, d) {
   // The gun in view can be empty and the trigger still live. Keep the
   // sight on the same ray; cover always has priority over the offer.
   const closed = !d.follow&&(d.blocked||d.ammo===0), onTarget = d.aim && !d.aimDevice && !d.surrendered;
+  const metal = d.aim && d.aimDevice==='击落长枪';
   const irons = d.fps && lift>.82;
   const gap = (10.8-(d.crouch?1.6:0))*(1-lift)+8.7*lift+
               run*(d.ride?9.1:7.5)*(1-.88*lift)+(pistol?10.6:14)*recoil;
@@ -3467,7 +3548,7 @@ function drawBoreSight(ctx, d) {
   ctx.lineCap='round';ctx.lineJoin='round';
   // A dark keyline survives the sky and powder smoke. Leave the foot of
   // the cross open over the physical blade, and keep the centre on the ray.
-  const ink=onTarget?'#ffb967':light;
+  const ink=onTarget?'#ffb967':metal?'#abf6de':light;
   function mark(w,colour){
     ctx.strokeStyle=colour;ctx.lineWidth=w;ctx.stroke();
   }
@@ -3500,6 +3581,9 @@ function drawBoreSight(ctx, d) {
       ctx.moveTo(side*gap,0);ctx.lineTo(side*(gap+long),0);
       if(onTarget){
         ctx.moveTo(side*(gap+4),-4);ctx.lineTo(side*gap,0);ctx.lineTo(side*(gap+4),4);
+      }else if(metal){
+        ctx.moveTo(side*(gap-3.2),-5);ctx.lineTo(side*gap,-5);
+        ctx.lineTo(side*gap,5);ctx.lineTo(side*(gap-3.2),5);
       }
       if(!irons){ctx.moveTo(0,side*gap);ctx.lineTo(0,side*(gap+long))}
     }
@@ -3563,7 +3647,7 @@ function drawBoreSight(ctx, d) {
     stride+=(moving-stride)*(1-Math.exp(-Math.max(0,t-lastTime)*(moving>stride?13:9)));
     lastTime=t;
     const shotAge=Math.min(.45,t-d.sightShot), strikeAge=Math.min(.38,t-strikeAt);
-    const sig=[+d.crouch,+d.ride,d.weapon,+d.aim,+!!d.aimDevice,+!!d.surrendered,+!!d.raiseHint,+d.fps,+d.blocked,+!!d.follow,d.ammo,Math.round(stride*40),
+    const sig=[+d.crouch,+d.ride,d.weapon,+d.aim,d.aimDevice||'',+!!d.surrendered,+!!d.raiseHint,+d.fps,+d.blocked,+!!d.follow,d.ammo,Math.round(stride*40),
       Math.round(d.ads*160),Math.round((d.concentration||0)*110),Math.round((d.braced||0)*50),Math.round(shotAge*480),Math.round(d.reload*360),strike,Math.round(strikeAge*480)].join('/');
     if(lastStroke===sig)return;
     lastStroke=sig;

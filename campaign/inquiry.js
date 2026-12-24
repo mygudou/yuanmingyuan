@@ -169,9 +169,9 @@ function makeGardenInquiry(nav,streets){
    if(q.phase==='approach'){
      const watch=pack.some(e=>e!==scout&&e.hp&&e.inquiry?.phase==='watch'&&visible(e));
      if(watch)return '一个出来了　·　还有人留守';
-     return q.kind==='watchBlock'?'他往西墙找打梆子的人去了':q.kind==='horse'?'他循着马嘶声去了':'他往瓷响那边去了'
+     return q.kind==='portal'?'他朝开门的地方过来了':q.kind==='watchBlock'?'他往西墙找打梆子的人去了':q.kind==='horse'?'他循着马嘶声去了':'他往瓷响那边去了'
    }
-   if(q.phase==='inspect')return q.close?'他正低头找碎瓷':'他在四下张望';
+   if(q.phase==='inspect')return q.kind==='portal'?'他在看门缝':q.close?'他正低头找碎瓷':'他在四下张望';
    return q.phase==='return'?'他要回去了':''
  }
  return {cancel,issue,tick,gesture,read}

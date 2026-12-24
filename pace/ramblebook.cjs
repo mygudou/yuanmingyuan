@@ -78,6 +78,44 @@ const arms={...sample,pack:{...sample.pack,disarmed:[0,2,4]},drops:[[2,669,1191,
 assert(g.valid(arms));
 const step={...sample,ride:false,x:1443,z:601,moor:[1,1443,601,1443,609.14,Math.PI],bank:[1443,831,0]};
 assert(g.valid(step));
+{
+   const some={...arms,pack:{...arms.pack,disarmed:[2],improved:true,reserve:2,loadLong:0,partial:[2,0]}};
+   // No ride yet, a late return, a partially loaded captured gun, all
+   // three guards gone, and a boat left at the far shore.
+   for(const [prior,left] of [[null,3],[sample,3],[some,2],[arms,0],[step,3]]){
+      if(prior){assert(g.valid(prior));drive.set(key,JSON.stringify(prior))}
+      else drive.delete(key);
+      const attempt=blank(),before=drive.get(key);
+      assert.equal(attempt.status().gateLeft,left);
+      for(let level=0;level<3;level++){
+         const x=attempt.begin('again',level,pass);
+         assert.equal(x.pack.loadLong+x.pack.loadShort,2);
+         assert.equal(x.pack.reserve,24);
+         assert.equal(x.pack.improved,false);
+         assert(attempt.trial&&!x.moor&&!x.resume&&!x.drops.length);
+         const g=attempt.enter(attempt.nearby(x));assert.equal(g.id,0);
+         assert(!attempt.crossing({...x,hp:100},x.pack,1,0,0,false));
+         x.pack.disarmed=level?[2]:[];
+         assert(attempt.crossing({...x,hp:55,z:1171},x.pack,6,level,level,false));
+         assert.equal(attempt.trial.spared,level?1:0);
+         const result=JSON.stringify(attempt.trial);
+         attempt.skim(8,21);attempt.oars.heard=true;
+         assert(!save(attempt,x));
+         assert(!attempt.crossing({...x,hp:100},x.pack,10,3,3,true));
+         assert.equal(JSON.stringify(attempt.trial),result);
+         assert.equal(drive.get(key),before);assert.equal(drive.get(campaign),'留在原地')
+      }
+      attempt.stop();assert(!attempt.trial&&!attempt.active);
+      const r=attempt.begin(undefined,1,pass);
+      if(!prior){assert(!r);continue}
+      assert.equal(r.z,prior.z);assert.equal(r.x,prior.x);assert.equal(r.resume,true);
+      assert.equal(JSON.stringify(r.drops),JSON.stringify(prior.drops));
+      assert.equal(JSON.stringify(r.pack),JSON.stringify(prior.pack));
+      assert.equal(attempt.status().gateLeft,left);
+      assert(!attempt.status().skip)
+   }
+   drive.set(key,raw)
+}
 const shoe={id:43,kind:'stare',y:1,a:.24,point:[460,1,864],scale:[1,1,1],turn:[0,0,0,1]};
 const art={...shoe,kind:'scroll',id:31},silk={...art,kind:'tug',id:61,hem:Array(252).fill(0)};
 assert(g.valid({...sample,strays:[shoe,art,silk]}));

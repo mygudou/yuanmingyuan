@@ -13,10 +13,26 @@ assert.equal(world.day.id,4);assert.equal(world.scene.userData.night,1);
 assert.ok(byId('stDay').hidden);
 assert.equal(JSON.parse(saved).slot.completed,true);
 const helped=out.firstRide?.helped;
-assert.deepEqual(JSON.parse(saved).slot.pack.firstRide,out.firstRide);
-assert.equal(out.epilogue.echoes.filter(row=>row[0]==='官道东边').length,Number(!!helped));
-if(helped)assert.equal(out.epilogue.echoes[0][0],'官道东边');
-const echoes=out.epilogue.echoes.slice(helped?1:0);
+const savedKit=JSON.parse(saved).slot.pack;
+assert.deepEqual(savedKit.firstRide,out.firstRide);
+// The ending is ordered by events that actually happened. A weapon
+// struck out of someone's hands adds an echo before the tooth at Fuhai.
+const firstNotes=[];
+if(savedKit.reached?.length)firstNotes.push(savedKit.reached.some(q=>q[2])?'一卷布':'手背');
+if(savedKit.disarmed?.length){
+   const broken=savedKit.fallen.some(n=>(n&~1)===savedKit.disarmed[0]);
+   const row=out.epilogue.echoes[firstNotes.length];
+   firstNotes.push(savedKit.firstLoose?'枪管':'掌心');
+   assert.equal(row[1].includes(savedKit.firstLoose?'后来那一声':'那一枪'),broken);
+   assert.equal(row[1].includes(savedKit.firstLoose?'打转':'举着两只空手'),!broken)
+}
+if(['2','3'].includes(savedKit.moments?.[1]))firstNotes.push('手里那圈绳');
+if(savedKit.willow==='call')firstNotes.push('前湖的口哨');
+else if(savedKit.willow==='near')firstNotes.push('东柳底下');
+else if(helped)firstNotes.push(savedKit.north?'一声钟':'官道东边');
+if(savedKit.dial?.includes('/'))firstNotes.push(savedKit.dial.endsWith('/kept')?'点卯':'御河西桥');
+assert.deepEqual(out.epilogue.echoes.slice(0,firstNotes.length).map(row=>row[0]),firstNotes);
+const echoes=out.epilogue.echoes.slice(firstNotes.length);
 assert.equal(out.end.recall,0xffffff);
 assert.deepEqual(out.epilogue.stages,['embers','register','history','ruins']);
 assert.equal(out.epilogue.entries,out.end.register);
