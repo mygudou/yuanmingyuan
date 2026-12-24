@@ -199,22 +199,31 @@ async function entireGame() {
   if(process.argv.includes('--game'))await entireGame();
   await bundles();
   const a=sample('向西'),b=sample('向东'),disk=memory();
-  assert.equal((await visit(disk,a)).length,4);assert.equal(disk.rows.size,4);
+  const cold=await visit(disk,a);
+  assert.equal(cold.length,4);assert.equal(disk.rows.size,4);
+  const local=(plan,file)=>file+'?v='+plan.digests[file].slice(0,12);
+  assert(cold.every(c=>c.url===local(a.plan,c.file)));
   assert.deepEqual(await visit(disk,a),[]);
   const script='campaign/a.js';
   const delta=await visit(disk,b);
   assert.deepEqual(delta.map(c=>c.file),[script]);
+  const fresh=await visit(null,b);
+  assert.deepEqual(fresh.filter(c=>!cold.some(old=>old.url===c.url)),delta);
   assert(!disk.rows.has(prefix+a.plan.digests[script]));assert.equal(disk.rows.size,4);
   const hash=prefix+b.plan.digests[script];
   disk.rows.set(hash,new Uint8Array(6));
   const repaired=await visit(disk,b,{fault:(file,i)=>i===1?'bad':''});
   assert.equal(repaired.length,2);assert.equal(repaired[0].file,script);
-  assert(repaired[0].url.startsWith('https://raw.githubusercontent.com/'));
-  assert.equal(repaired[1].url,script+'?v='+b.plan.sha256.slice(0,12));
+  assert.equal(repaired[0].url,local(b.plan,script));
+  assert(repaired[1].url.startsWith('https://raw.githubusercontent.com/'));
+  assert(repaired[1].url.endsWith('/'+script));
   assert.equal(sha(disk.rows.get(hash)),b.plan.digests[script]);
   for(const type of ['network','short','empty']){
     const calls=await visit(disk,a,{fault:()=>type,failure:true});
-    assert.equal(calls.length,3);assert(disk.rows.has(hash))
+    assert.equal(calls.length,3);assert(disk.rows.has(hash));
+    assert.equal(calls[0].url,local(a.plan,script));
+    assert(calls[1].url.startsWith('https://raw.githubusercontent.com/'));
+    assert.equal(calls[2].url,calls[0].url)
   }
   const degraded=memory();
   degraded.put=async()=>{throw Error('quota')};

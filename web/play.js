@@ -217,10 +217,13 @@
         }
       }
       if (signal.aborted) throw signal.reason;
-      const local = path + '?v=' + plan.sha256.slice(0, 12);
-      // A stalled Pages fallback needn't discard the other completed files.
-      // Try the pinned copy once more. Forks only retry their own files.
-      const urls = base ? [base + path, local, base + path] : [local, local];
+      // Reuse the connection that served this page. Unchanged models and
+      // textures keep their URLs across releases, even without Cache Storage.
+      const expected = group?.sha256 ?? plan.digests?.[path];
+      const local = path + '?v=' + (expected ?? plan.sha256).slice(0, 12);
+      // Retry a missing or stale file via this build's immutable snapshot.
+      // Forks and unpublished builds only retry their own files.
+      const urls = base ? [local, base + path, local] : [local, local];
       const url = urls[attempt];
       const retry = attempt > 0;
       const current = new AbortController();
@@ -254,7 +257,6 @@
         }
         clearTimeout(timer);
         if (size !== data.length) throw Error(path + ' length mismatch');
-        const expected = group?.sha256 ?? plan.digests?.[path];
         if (plan.digests && await digest(data) !== expected) throw Error(path + ' checksum mismatch');
         if (group) await unpack(group, data, plan, accept);
         else await accept(path, data);
