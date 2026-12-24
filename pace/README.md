@@ -2,6 +2,19 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 一个在宫门，一个在西岸
+
+```sh
+node pace/ramblebook.cjs
+DT=.04 node pace/offline.cjs stonetradecheck
+MESSAGE=ask DT=.04 node pace/offline.cjs bridgewordcheck
+MESSAGE=iron DT=.04 node pace/offline.cjs bridgewordcheck
+MESSAGE=voice MOUNT_LETTER=1 TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs bridgewordcheck
+MESSAGE=voice MISS_LETTER=1 DT=.04 node pace/offline.cjs bridgewordcheck
+```
+
+两端出发，步行或骑马，单独验证老兵举手、递包、接住后加弹、途中举枪落地和续玩拾取。返回宫门核对杨九的回话、散骑起点和战役记录。
+
 ## 铳柄上两道刻痕
 
 ```sh
