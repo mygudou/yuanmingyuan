@@ -1,6 +1,8 @@
 'use strict';
 const assert=require('node:assert/strict');
 module.exports=async(engine,api)=>{
+ if(process.env.PALM_RUN)return require('./guardstone.cjs')(engine,api);
+ if(process.env.LAMP_RUN)return require('./night.cjs')(engine,api);
  const {story,day,scene}=engine;
  const {pad,play,state,look,step,press,tap,find,reset}=require('./roam.cjs').pilot(engine,api);
  const saved=()=>JSON.parse(api.localStorage.getItem('threeGardens.rider.1860.solo.ramble')||'null');

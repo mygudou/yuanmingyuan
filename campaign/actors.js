@@ -151,6 +151,137 @@ function makeStoryActors(T,scene,glbData,config={}){
     root.add(gleam);gleam.position.set(0,.021,.21);
     root.visible=false;return {root,barrel,pouch,gleam}
   }
+  // One lamp for the man on duty. It can change owners when the rider
+  // changes courtyards. Keep the pool in world space, off the soldier's
+  // skeleton, so it follows the stones rather than bobbing on his hip.
+  let sentryLamp;
+  function lampShape(){
+    const strap=group(stage,'巡夜 · 腰扣'),hook=group(strap,'巡夜 · 提环'),cage=group(hook,'巡夜 · 风灯');
+    part(strap,'铜扣和短带',({box,rod})=>{
+      rod(0x683b22,[-.116,.023,-.07],[-.032,.065,-.012],.023,.017);
+      box(0xa47438,-.022,.064,-.006,.046,.027,.04);
+      rod(0x998457,[-.023,.064,-.004],[0,0,0],.008)
+    });
+    part(cage,'光口 · 三面覆铁',({ring,rod,box})=>{
+      ring(0x55382a,[[-.365,.071],[-.351,.093],[-.335,.09],[-.33,.081]],12);
+      ring(brass,[[-.338,.094],[-.331,.094],[-.325,.081]],12);
+      ring(0x422820,[[-.171,.096],[-.161,.1],[-.119,.059],[-.113,.046]],12);
+      ring(0x916031,[[-.17,.097],[-.165,.098],[-.16,.095]],12);
+      ring(0x6f4732,[[-.121,.037],[-.087,.037],[-.084,.046],[-.075,.039],[-.074,0]],12);
+      for(const d of [-1,1]){
+        rod(0x826a52,[0,0,0],[d*.064,-.045,0],.005);
+        rod(0x826a52,[d*.064,-.045,0],[d*.066,-.143,0],.005);
+        rod(0xbb8b48,[d*.058,-.332,.057],[d*.058,-.169,.057],.006)
+      }
+      for(let i=-3;i<=3;i++){
+        const a=i*.54;
+        box(i%2?0x453434:0x513730,.077*sin(a),-.25,-.077*cos(a),.047,.166,.014,0,-a,0)
+      }
+      rod(brass,[0,-.329,.08],[0,-.167,.08],.0028)
+    });
+    const wax=keep(new T.MeshBasicMaterial({color:0xffc662,toneMapped:false}));
+    const glass=new T.Mesh(keep(new T.CylinderGeometry(.072,.072,.162,12)),wax);
+    glass.name='巡夜 · 纱窗';cage.add(glass);glass.position.y=-.249;
+    const flare=new T.Sprite(keep(new T.SpriteMaterial({map:glow,color:0xffc264,transparent:true,
+      depthWrite:false,blending:T.AdditiveBlending,toneMapped:false})));
+    cage.add(flare);flare.position.set(0,-.248,.084);
+    const wide=24,deep=13,rows=deep+1,count=(wide+1)*rows;
+    const pos=new T.BufferAttribute(new Float32Array(count*3),3);
+    const rgb=new T.BufferAttribute(new Float32Array(count*3),3);
+    const ground=keep(new T.BufferGeometry()),faces=[];
+    ground.setAttribute('position',pos);ground.setAttribute('color',rgb);
+    for(let i=0;i<wide;i++)for(let j=0;j<deep;j++){
+      const n=i*rows+j;
+      faces.push(n,n+1,n+rows,n+1,n+rows+1,n+rows)
+    }
+    ground.setIndex(faces);
+    const honey=keep(new T.MeshBasicMaterial({vertexColors:true,color:0xffbc73,depthWrite:false,
+      transparent:true,blending:T.AdditiveBlending,side:T.DoubleSide,toneMapped:false,fog:false,
+      polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
+    honey.forceSinglePass=true;
+    const light=new T.Mesh(ground,honey);
+    stage.add(light);light.name='巡夜 · 石上灯影';light.frustumCulled=false;
+    const origin=V(),end=V(),last=V(0,-99,0);
+    let prevYaw=-12,halfArc=1;
+    function update(unit,clock,here,reach,nav,eye){
+      if(!unit||!unit.root.visible){
+        light.visible=strap.visible=false;
+        prevYaw=-12;return
+      }
+      const root=unit.root,t=clock;
+      if(strap.parent!==root)root.add(strap);
+      const {dx,dy,dz,turn,arc,span,swing,lift}=here;
+      const x=here.x,z=here.z,y=here.y,dir=here.dir;
+      const fire=.93+.052*sin(t*8)+.026*sin(19*t+.82);
+      strap.visible=true;strap.position.set(.271,dy-.367*lift,.045);
+      hook.position.set(dx-.271,.367*lift,dz-.045);
+      cage.rotation.set(swing,turn,.051*sin(t*1.1)+swing*.28,'YXZ');
+      const far=min(1,here.distance/39);
+      flare.scale.setScalar((.59+.78*far)*fire);
+      flare.material.opacity=fire*(.19+.72*max(0,cos(dir-Math.atan2(eye.x-x,eye.z-z))));
+      honey.opacity=fire*.63;
+      light.visible=here.distance<94;
+      origin.set(x,y,z);
+      if(!light.visible||last.distanceToSquared(origin)<.0021&&abs(prevYaw-dir)<.031)return;
+      prevYaw=dir;last.copy(origin);halfArc=arc;
+      for(let i=0;i<=wide;i++){
+        const angle=2*i/wide-1,theta=dir+angle*arc;
+        const a=sin(theta),b=cos(theta),rim=min(1,(1-abs(angle))*3.8);
+        const len=span*(1-.26*angle*angle);
+        end.set(x+a*len,y-.32,z+b*len);
+        const visible=min(len,max(0,reach(origin,end)-.055));
+        let floor=here.floor,stop=visible;
+        for(let j=0;j<=deep;j++){
+          const n=i*rows+j,u=j/deep;
+          let d=min(stop,u*len);
+          const h=nav.floor(x+a*d,z+b*d,floor);
+          if(!Number.isFinite(h)||abs(h-floor)>.34){
+            stop=d=min(stop,max(0,(j-1)*len/deep))
+          }else floor=h;
+          pos.setXYZ(n,x+a*d,floor+.038,z+b*d);
+          const q=max(0,1-d/len),edge=min(1,max(0,(stop-d)*2.3));
+          const flicker=1-.16*max(0,1-abs(angle)*10);
+          const v=q*q*(3-2*q)*rim*edge*flicker;
+          rgb.setXYZ(n,v,v*(.76+.24*q),v*.63)
+        }
+      }
+      pos.needsUpdate=rgb.needsUpdate=true
+    }
+    // Read the same triangles as the eye. A narrow piece of timber can
+    // split the pool in two. A distance test alone would light the far
+    // side as well. Omit flicker so the guard's sight does not pulse.
+    function atFoot(unit,p){
+      if(!strap.visible||!light.visible||strap.parent!==unit?.root)return 0;
+      const x=p.x-last.x,z=p.z-last.z;
+      if(x*x+z*z>101)return 0;
+      const turn=Math.atan2(x,z)-prevYaw;
+      const t=Math.atan2(sin(turn),cos(turn))/halfArc;
+      if(abs(t)>1)return 0;
+      const row=min(wide-1,Math.floor((t+1)*wide*.5));
+      // The surface is a fan of strips. Only one strip can contain
+      // this point. Interpolate over its two triangles at each depth.
+      const points=pos.array,values=rgb.array;
+      const from=row*deep*6,to=from+deep*6;
+      for(let i=from;i<to;i+=3){
+        const a=faces[i]*3,b=faces[i+1]*3,c=faces[i+2]*3;
+        const u=points[b]-points[a],v=points[b+2]-points[a+2];
+        const r=points[c]-points[a],s=points[c+2]-points[a+2],d=u*s-v*r;
+        if(abs(d)<.00001)continue;
+        const m=p.x-points[a],n=p.z-points[a+2],j=(m*s-n*r)/d,k=(n*u-m*v)/d;
+        if(j<-.001||k<-.001||j+k>1.001)continue;
+        const w=1-j-k;
+        if(abs(p.y-(points[a+1]*w+points[b+1]*j+points[c+1]*k))>.41)return 0;
+        return max(0,values[a]*w+values[b]*j+values[c]*k)
+      }
+      return 0
+    }
+    return {update,atFoot}
+  }
+  const lightAt=(unit,p)=>sentryLamp?.atFoot(unit,p)||0;
+  function lantern(unit,...args){
+    if(!sentryLamp&&unit)sentryLamp=lampShape();
+    if(sentryLamp)sentryLamp.update(unit,...args)
+  }
   const muzzleOf=gun=>()=>gun.localToWorld(V(0,0,1.366));
   // The sling sits on the off side of the saddle, out of the leg
   // and stirrup. Its parent is the horse's animated ribcage.
@@ -508,6 +639,7 @@ function makeStoryActors(T,scene,glbData,config={}){
     pose();
     return {root,pose,chest,drill,french,fallScale:pivot.scale.y,
             localContact:q=>body.worldToLocal(q),worldContact:q=>body.localToWorld(q),
+            get gaitPhase(){return reaction.feet?.phase??reaction.idle},
             get footfall(){return reaction.feet?.contact},get hasSoles(){return !!boots},barrel:imported?.barrel||barrel,muzzle:imported?imported.muzzle:muzzleOf(barrel)};
   }
   // A seamless robe map in the original costume's coordinates, front at u=.5.
@@ -791,5 +923,5 @@ function makeStoryActors(T,scene,glbData,config={}){
     for(let object of own)object.dispose();
     own.clear();shapes.clear();
   }
-  return {soldier,emperor,gun,fieldArm,saddleArm,shot,passing,hit,tick,effects,dispose,get tripoReady(){return tripoReady}};
+  return {soldier,emperor,gun,lantern,lightAt,fieldArm,saddleArm,shot,passing,hit,tick,effects,dispose,get tripoReady(){return tripoReady}};
 }

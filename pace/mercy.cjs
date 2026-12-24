@@ -552,7 +552,7 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
    // break the shot even if a whole click falls between frames.
    onAcquire=()=>{
      const which=process.env.ROAD_SHOT;
-     if(which!=='early'&&which!=='sight')tap('KeyV');
+     if(!['early','sight','read'].includes(which))tap('KeyV');
      const describe=q=>JSON.stringify([q.id,q.p.x,q.p.z,q.mode,q.p.hp,
        q.ready,q.arrived,q.interact,q.gunBusy,q.shotCount,q.weapon,q.ammo,find('stPrompt').textContent]);
      // Stand by the dropped rifle. Running back to the stone instead
@@ -564,10 +564,19 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
      if(which!=='early'){
        q=play(2,s=>s.arrived);
        console.log('回话',describe(q));assert(q.arrived&&!q.gunBusy);
-       if(which==='sight'||which==='shoulder'){
-          press('Aim',true);
+       if(['sight','shoulder','read','pause'].includes(which)){
           const start=q;
-          for(let i=1;i*dt<.68-1e-5;i++)q=step();
+          // Leave the player's hands at rest long enough to read the
+          // first words. Unwanted framing had already moved the muzzle.
+          const delay=which==='read'?.25:which==='pause'?.32:0;
+          let i=1;
+          for(;i*dt<=delay+.0001;i++){
+             q=step();
+             assert(Math.abs(q.yaw-start.yaw)<.001&&Math.abs(q.pitch-start.pitch)<.001,
+                '回话时没动视角，镜头先转了')
+          }
+          press('Aim',true);
+          for(;i*dt<.68-1e-5;i++)q=step();
           const drift=Math.hypot(q.pitch-start.pitch,Math.atan2(Math.sin(q.yaw-start.yaw),Math.cos(q.yaw-start.yaw)));
           console.log(tag,which,'举枪',start.yaw,start.pitch,'出枪前',q.yaw,q.pitch,'视角偏转',drift*180/Math.PI,'度',q.ads);
           assert(q.ads>.92&&drift<.001,'自动交谈不能把枪口从目标身上转开')

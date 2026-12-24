@@ -11,6 +11,27 @@ const localStorage={
   setItem(k,v){if(full)throw Error();drive.set(k,v)}
 };
 const g=vm.runInNewContext(text+'\n;GardenRamble',{localStorage});
+// Light follows a living patrolman. Losing the carrier does not
+// promote one of the distant men or reattach it to a surrendered arm.
+{
+  const e={x:2,z:1,y:.34,hp:2,idx:2,dir:.11,clear:true,dist:12};
+  assert(g.bearer(e,0));
+  assert(!g.bearer(e,31)&&!g.bearer({...e,idx:0},0)&&g.bearer({...e,idx:0},31));
+  for(const state of [{hp:0},{retired:true},{disarmed:true},{approach:'waiting'},{departure:0},{role:'looting'}])
+    assert(!g.bearer({...e,...state},0));
+  const night=g.skies[4][1],s=(lit,x={})=>g.nightSight({...e,...x},lit,false,night);
+  assert(s(0)<night&&s(.11)>s(0)&&s(.11)<s(.28)&&s(.28)===s(1));
+  for(const state of [{clear:false},{alarm:true},{dist:2}])assert.equal(s(1,state),night);
+  assert.equal(g.nightSight(e,.72,true,night),night);
+  const beam=x=>g.carried({...e,...x},1.72,2.63,12);
+  const down=beam({}),glance=beam({onBeat:true,beatYaw:.55});
+  assert.equal(down.turn,0);assert.equal(glance.turn,.55);
+  assert.equal(beam({onBeat:true,beatYaw:.55,alarm:true}).turn,0);
+  const ring=beam({inquiry:{reachLight:.4}}),lit=beam({inquiry:{reachLight:1}});
+  assert(!down.hand&&ring.hand===1&&!ring.lift);
+  assert.equal(ring.y,down.y);assert.equal(ring.x,down.x);assert.equal(ring.z,down.z);
+  assert(lit.lift===1&&lit.y>ring.y+.31&&lit.span>ring.span&&lit.arc===ring.arc);
+}
 // New records may remember where an unloaded gun was put down.
 {
   const {make,valid}=vm.runInNewContext(text+'\n;({make:gardenRecord,valid:validGardenRecord})');
@@ -62,6 +83,14 @@ assert(g.valid(sample));
     assert(r.store(now,now.ride,now.yaw,9,now.weapon,now.pack,now.drops,null,now,null,pitch));
     assert.equal(blank().begin(undefined,1,pass).pitch,pitch);
     assert.equal(blank().begin('gate',1,pass).pitch,undefined)
+  }
+  for(const crouch of [true,false,'true',1,null,{}]){
+    drive.set(key,JSON.stringify({...sample,ride:false,moor:null,bank:null,crouch}));
+    assert.equal(blank().begin(undefined,1,pass).crouch,crouch===true);
+    assert.equal(blank().begin('gate',1,pass).crouch,false);
+    assert.equal(blank().begin('again',1,pass).crouch,false);
+    drive.set(key,JSON.stringify({...sample,ride:true,moor:null,bank:null,crouch}));
+    assert.equal(blank().begin(undefined,1,pass).crouch,false)
   }
   for(const pitch of [null,'0',-2,1.29,{}]){
     drive.set(key,JSON.stringify({...sample,pitch}));
@@ -120,6 +149,29 @@ assert(g.valid(sample));
       assert(!g.valid({...sample,pool:unpleasant}))
   }
   console.log('十二尊与正午轮转，尚未相遇、停水、定时和流转的记录，离开与无水景通过')
+}
+{
+   drive.set(key,raw);
+   for(const palm of [1,false,{},['heard'],'','gave'])assert(!g.valid({...sample,palm}));
+   const first=blank(),old=first.begin('gate',1,pass);
+   assert(!first.palm&&!first.stoneWord('thrown'));
+   assert(first.stoneWord('heard')&&!first.stoneWord('heard'));
+   assert.deepEqual(JSON.parse(drive.get(key)),{...JSON.parse(raw),palm:'heard'});
+   assert(save(first,old));
+   const value=drive.get(key);
+   const trial=blank();trial.begin('again',1,pass);
+   assert(!trial.palm&&!trial.stoneWord('heard'));
+   assert.equal(drive.get(key),value);
+   const home=blank(),resume=home.begin(undefined,1,pass);
+   assert.equal(home.palm,'heard');
+   assert(home.stoneWord('thrown')&&!home.stoneWord('thrown')&&!home.stoneWord('heard'));
+   assert.deepEqual(JSON.parse(drive.get(key)),{...JSON.parse(value),palm:'thrown'});
+   assert(save(home,resume));
+   const other=blank();other.begin('clock',1,pass);
+   assert.equal(other.palm,'thrown');
+   assert(!other.stoneWord('heard')&&!other.stoneWord('thrown'));
+   drive.set(key,raw);
+   console.log('石板旁相识，散骑重来、只听、托他掷瓷、异地接着走与再闯通过')
 }
 {
    for(const shoulder of [1,{},[],{said:0,rode:true},{said:3,rode:false},{said:2},{said:'1',rode:true},{said:1,rode:1}])

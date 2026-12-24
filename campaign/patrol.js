@@ -10,6 +10,29 @@ const GardenPatrol=(()=>{
     e.dir+=max(-rate*dt,min(rate*dt,d*(1-exp(-dt*15))));
     return abs(angle(toward-e.dir))
  }
+ // On foot, going straight into a sentry should brush his sleeve
+ // instead of passing through the centre of his body. A man coming
+ // the other way already checks the rider in walk(). On a narrow
+ // stair always allow an overlapping player to step back out.
+ function shoulderAt(p,x,z,people){
+    for(const e of people){
+       if(!(e.hp>0)||e.object||e.approach==='waiting'||e.retired||
+          abs(e.y-p.y)>1.44||abs(e.x-x)>.734||abs(e.z-z)>.734)continue;
+       const d=hypot(x-e.x,z-e.z);
+       if(d<.734&&d<hypot(p.x-e.x,p.z-e.z)-1e-8)return e
+    }
+    return null
+ }
+ // Reuse the ordinary step with a different heading. It still checks
+ // the walls, other people and the floor. Never snap the player across.
+ function brushPast(p,e,dx,dz,step){
+    const d=hypot(dx,dz),u=p.x-e.x,v=p.z-e.z,r=hypot(u,v);
+    if(d<1e-6||r<.01)return false;
+    const side=(v*dx-u*dz<0?-1:1)*d/r;
+    if(step(p.x+side*v,p.z-side*u))return true;
+    if(abs(v*dx-u*dz)>r*d*.22)return false;
+    return step(p.x-side*v,p.z+side*u)
+ }
  function stop(e){
     e.move=e.strafe=e.pace=0;e.waitStep=false
  }
@@ -733,5 +756,5 @@ const GardenPatrol=(()=>{
     if(e.street||!e.move)return '警戒';
     return '巡逻'
  }
- return {shared,across,watchEnd,lastLook,hail,fileLift,walk,face,stop,nearMiss,duck,commit,connects,recover,circuit,look,position,order,notice,point,attend,relay,gesture,activity}
+ return {shoulderAt,brushPast,shared,across,watchEnd,lastLook,hail,fileLift,walk,face,stop,nearMiss,duck,commit,connects,recover,circuit,look,position,order,notice,point,attend,relay,gesture,activity}
 })();

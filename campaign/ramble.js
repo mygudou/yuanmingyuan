@@ -35,6 +35,7 @@ const GardenRamble=(()=>{
       s.oars!=null&&!GardenOars.valid(s.oars)||
       s.pool!=null&&!validPool(s.pool)||
       s.sky!=null&&!skyOK(s.sky)||
+      s.palm!=null&&!['heard','thrown'].includes(s.palm)||
       s.shoulder!=null&&(![1,2].includes(s.shoulder.said)||typeof s.shoulder.rode!=='boolean')||
       s.reprise!=null&&!GardenOars.validRipple(s.reprise)||
       s.skip!=null&&(!Array.isArray(s.skip)||s.skip.length!==2||!Number.isInteger(s.skip[0])||
@@ -82,7 +83,7 @@ const GardenRamble=(()=>{
      return valid(s)&&s.pack.fallen.every(v=>roster.has(v&~1))&&
        (s.pack.disarmed||[]).every(v=>roster.has(v))
    }
-   let tea=GardenTea.blank(),oars=GardenOars.blank(),skip=null,reprise=null,shoulder=null,air=1;
+   let tea=GardenTea.blank(),oars=GardenOars.blank(),skip=null,reprise=null,shoulder=null,palm=null,air=1;
    // A second entrance into the same courtyard. The player carries a
    // separate kit for this attempt. Never serialise any part of it, even
    // when taking a boat, switching posts, pausing or having a cup of tea.
@@ -108,7 +109,7 @@ const GardenRamble=(()=>{
      from=chosen||station(old.start);
      trial=fresh?{result:'',shots:0,hits:0,spared:0,elapsed:0}:null;
      tea=old?.tea||GardenTea.blank();oars=old?.oars||GardenOars.blank();skip=old?.skip||null;reprise=old?.reprise||null;
-     shoulder=old?.shoulder||null;air=old?.sky??1;
+     shoulder=old?.shoulder||null;palm=old?.palm||null;air=old?.sky??1;
      marks=old?.marks||[];strays=old?.strays||[];here=null;storedAt=-1;
      let resume=!!old&&!chosen&&clear(old);
      const {ride,x,z,yaw}=fresh?{...from,z:1206.1,yaw:Math.atan2(-2,26.1)}:resume?old:from;
@@ -119,19 +120,22 @@ const GardenRamble=(()=>{
         pack.cloth=Math.max(pack.cloth,4)
      }
      if(fresh)pack.reserve=24;
-     return {ride,x,z,yaw,pack,pitch:resume&&between(old.pitch,-1.18,1.28)?old.pitch:undefined,
+     return {ride,x,z,yaw,pack,crouch:!!(resume&&!ride&&!old.moor&&old.crouch===true),pitch:resume&&between(old.pitch,-1.18,1.28)?old.pitch:undefined,
        pool:old?.pool,weapon:old?.weapon||'rifle',elapsed:old?.elapsed||0,
        drops:old?.drops||[],moor:resume&&old.moor,bank:resume&&old.bank,
        kills:pack.fallen.length,resume,returned:!!old&&!chosen&&!resume}
    }
-   function store(p,ride,yaw,elapsed,weapon,pack,drops,moor,horse,pool,pitch){
+   function store(p,ride,yaw,elapsed,weapon,pack,drops,moor,horse,pool,pitch,crouch=false){
      if(!from||trial)return;
      const value={v:1,start:from.key,x:p.x,z:p.z,ride,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),
-       ...(between(pitch,-1.18,1.28)?{pitch}:{}),
+       ...(between(pitch,-1.18,1.28)?{pitch}:{}),...(!ride&&!moor&&crouch?{crouch:true}:{}),
        elapsed,weapon,pack,marks,drops,strays,moor,tea,oars,...(pool?{pool}:{}),...(skip?{skip}:{}),...(reprise?{reprise}:{}),
-       ...(shoulder?{shoulder}:{}),...(air===1?{}:{sky:air}),
+       ...(shoulder?{shoulder}:{}),...(palm?{palm}:{}),...(air===1?{}:{sky:air}),
        bank:moor?[horse.x,horse.z,Math.atan2(Math.sin(horse.dir),Math.cos(horse.dir))]:null};
      if(!readable(value)){pending='这里暂时记不下脚步';return}
+     return write(value)
+   }
+   function write(value){
      const raw=JSON.stringify(value);
      if(!warning){
         try{
@@ -140,7 +144,7 @@ const GardenRamble=(()=>{
         }
         catch{warning='散骑只记在本页，请保持这个窗口打开'}
      }
-     storedAt=elapsed;record=JSON.parse(raw);pending='';
+     storedAt=value.elapsed;record=JSON.parse(raw);pending='';
      return true
    }
    function nearby(p){
@@ -209,7 +213,7 @@ const GardenRamble=(()=>{
      return q?q.name:'三园'
    }
    function status(){
-     return {active:!!from,sky:air,key:from?.key,place:here?.name,visits:marks.length,skip,reprise,shoulder:from&&shoulder,
+     return {active:!!from,sky:air,key:from?.key,place:here?.name,visits:marks.length,skip,reprise,shoulder:from&&shoulder,palm:from&&palm,
        gateLeft:record?[0,1,2].filter(i=>occupied(posts[0],record.pack,i)).length:3,
        trial:trial&&{...trial},
        saved:!!record,at:storedAt,warning:warning||pending}
@@ -234,6 +238,16 @@ const GardenRamble=(()=>{
      if(!from||!GardenOars.validRipple(key)||key.join('/')===reprise?.join('/'))return false;
      reprise=key.slice();return true
    }
+   // The guard by the paving stones gets one piece. It stays in
+   // his hand if a passer-by only listens, or leaves before release.
+   function stoneWord(action){
+     if(!from||trial||!action||action!==(palm==null?'heard':palm==='heard'?'thrown':''))return false;
+     palm=action;
+     // Keep the last safe footing even if the browser is closed
+     // while lying still. A conversation is not a safe checkpoint.
+     if(record)write({...record,palm});
+     return true
+   }
    function rememberHorse(said){
      if(!from||trial||shoulder||![1,2].includes(said))return;
      shoulder={said,rode:false};return true
@@ -248,7 +262,7 @@ const GardenRamble=(()=>{
      air=i;return true
    }
    return {waitSky,get sky(){return from?air:1},get light(){return skies[from?air:1][1]},
-     rememberHorse,inSaddle,get shoulder(){return from&&shoulder},crossing,get trial(){return trial},teaSites,skim,rememberRipple,get reprise(){return from?reprise:null},get skip(){return skip},get oars(){return from?oars:null},get tea(){return tea},open,begin,keep,hearsay,nearby,enter,occupied,sight,loc,store,stop,status,capacity:roster.size,
+     stoneWord,get palm(){return from&&palm},rememberHorse,inSaddle,get shoulder(){return from&&shoulder},crossing,get trial(){return trial},teaSites,skim,rememberRipple,get reprise(){return from?reprise:null},get skip(){return skip},get oars(){return from?oars:null},get tea(){return tea},open,begin,keep,hearsay,nearby,enter,occupied,sight,loc,store,stop,status,capacity:roster.size,
      get active(){return !!from},get from(){return from},get here(){return here},
      get saved(){return !!record},get warning(){return warning||pending},get when(){return storedAt}}
  }
@@ -499,5 +513,31 @@ const GardenRamble=(()=>{
    function status(){return {inside,live,fixed,slot,time,id:pick?.id}}
    return {begin,step,leave,locate,touch,status,snapshot,get live(){return live},get inside(){return inside}}
  }
- return {gates,station,valid,create,view,passage,palm,waterMemory,skies}
+ // A shuttered lantern hangs on the outer strap. It follows the man's
+ // turn and his glance. A patch of lit ground, even beside a wall, is
+ // never a substitute for a clear line of sight.
+ const lampSpan=7.8,lampArc=.645;
+ function bearer(e,place){
+    return !!(e&&e.hp>0&&e.idx===(place===0?2:0)&&!e.retired&&!e.disarmed&&
+       e.approach!=='waiting'&&e.departure==null&&e.role!=='looting')
+ }
+ function nightSight(e,lit,known,light){
+    if(!e.clear||known||e.alarm||e.dist<2.9)return light;
+    return .112+(.735-.112)*Math.max(0,Math.min(1,lit/.26))
+ }
+ function carried(e,body,now,distance){
+    const yaw=e.dir,walk=Math.min(1,e.gait||0),beat=e.unit?.gaitPhase??(now*9.15);
+    const turn=e.onBeat&&!e.alarm&&!e.stun&&!e.street?(e.beatYaw||0):0;
+    const reach=e.inquiry?.reachLight||0;
+    const ease=t=>t*t*(3-2*t);
+    const hand=ease(Math.min(1,reach/.4)),lift=ease(Math.max(0,(reach-.4)/.6));
+    const dx=.271+.095*lift+.04*Math.sin(lift*Math.PI);
+    const dy=Math.max(.422,body-e.y-.171)+.012*walk*Math.cos(beat*2)+.367*lift;
+    const dz=.045+.389*lift;
+    const swing=.11*walk*Math.sin(beat)+.024*Math.sin(now*2.7)-.085*Math.sin(lift*Math.PI*2);
+    const s=Math.sin(yaw),c=Math.cos(yaw);
+    return {dx,dy,dz,turn,swing,hand,lift,span:lampSpan+2.16*lift,arc:lampArc,dir:yaw+turn,distance,floor:e.y,
+       x:e.x+dx*c+dz*s,y:e.y+dy-.247,z:e.z+dz*c-dx*s}
+ }
+ return {gates,station,valid,create,view,passage,palm,waterMemory,skies,bearer,nightSight,carried}
 })();

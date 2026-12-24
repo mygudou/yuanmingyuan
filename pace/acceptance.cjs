@@ -10,7 +10,7 @@ assert(process.argv.length===(replay?3:2),'node pace/acceptance.cjs [--replay]')
 const directory=replay?fs.mkdtempSync(path.join(os.tmpdir(),'yuanmingyuan-replay-')):path.join(__dirname,'redesign');
 console.log(replay?'本次复测写到':'核对目录',directory);
 const base={...process.env};
-for(const name of ['OLD_DAY','OVER_SHOULDER','CUT_SHORT','PICK_AT_GATE','ROAD_SHOT','SADDLE_LONG','ANSWER_TIME','BREAK_LINE','RANKS','REACH_GUN','HOMECALL','COME','IRON','PANELS','TOGGLE_PIN','NAMES','READ_GRIP','HIDE_LANE','NO_GROOM','RETURN','CUT','RIFLE','WALK_BY','MOUNT','ALARM','ATLAS','BANK_ROUTE','HUSH','FROM_SITE','MOUNTED','GATE_RUNS','VISIT_ALL','BREATH','BRIDGE','SOUND_TEXT','ARCHIVE_CASE','TIMING_GC','LOW','TOGGLE','QUIET_VIEW','HANDSET','COMPANY','THIRD','STAND','SADDLE','STARTS','LEVEL','RESTORE_ALL','PROFILE','PORTRAIT','HORSE_SKIN','DT','INPUTS','REDUCE','EXPOSED','BANK_SECONDS','NO_INNER','SEED','REHEARSAL','TOUCH','UNTIL','LENS_DIR','LENS_DELAY','LENS_MATCH','MARK','NOTE','ROAM_LIMIT','SADDLE','LONGRIDE','STOP_AT','FROM_SITE','INTERRUPT','SURVEY_ERRORS','LANDINGS','BOOT_TEST','DUMP_BOOTS','BOOT_IMAGES','WEST_CASES','LONG_AIM','AIM_CONTROLS','AIM_BASELINE','BRIEF_AIM','CARRY_SIGHT','WALK_IN','BLUE_JAR','SHUTTER'])delete base[name];
+for(const name of ['OLD_DAY','OVER_SHOULDER','CUT_SHORT','PICK_AT_GATE','ROAD_SHOT','SADDLE_LONG','ANSWER_TIME','BREAK_LINE','RANKS','REACH_GUN','HOMECALL','COME','IRON','PANELS','TOGGLE_PIN','NAMES','READ_GRIP','HIDE_LANE','NO_GROOM','RETURN','CUT','RIFLE','WALK_BY','MOUNT','ALARM','ATLAS','BANK_ROUTE','HUSH','FROM_SITE','MOUNTED','GATE_RUNS','VISIT_ALL','BREATH','BRIDGE','SOUND_TEXT','ARCHIVE_CASE','TIMING_GC','LOW','TOGGLE','QUIET_VIEW','HANDSET','COMPANY','THIRD','STAND','SADDLE','STARTS','LEVEL','RESTORE_ALL','PROFILE','PORTRAIT','HORSE_SKIN','DT','INPUTS','REDUCE','EXPOSED','BANK_SECONDS','NO_INNER','SEED','REHEARSAL','TOUCH','UNTIL','LENS_DIR','LENS_DELAY','LENS_MATCH','MARK','NOTE','ROAM_LIMIT','SADDLE','LONGRIDE','STOP_AT','FROM_SITE','INTERRUPT','SURVEY_ERRORS','LANDINGS','BOOT_TEST','DUMP_BOOTS','BOOT_IMAGES','WEST_CASES','LONG_AIM','LAMP_RUN','PALM_RUN','AIM_CONTROLS','AIM_BASELINE','BRIEF_AIM','CARRY_SIGHT','WALK_IN','BLUE_JAR','SHUTTER'])delete base[name];
 function run(file,args,flags={}){
  try{
    return execFileSync(file,args,{cwd:root,env:{...base,...flags},encoding:'utf8',stdio:['ignore','pipe','pipe']})
@@ -43,8 +43,11 @@ if(replay){
                      {OLD_DAY:'2',...(flags.TOUCH?{REDUCE:'1'}:{QUIET_VIEW:'1'})}])
      console.log(run(process.execPath,['pace/offline.cjs','poolcheck'],{...flags,...day}).trim().split('\n').at(-1))
  }
- for(const flags of [{DT:'.04'},{TOUCH:'1',PORTRAIT:'1',DT:'.064'}])
+ for(const flags of [{DT:'.04'},{TOUCH:'1',PORTRAIT:'1',DT:'.064'}]){
     console.log(run(process.execPath,['pace/offline.cjs','skycheck'],flags).trim().split('\n').at(-1));
+    console.log(run(process.execPath,['pace/offline.cjs','skycheck'],{...flags,LAMP_RUN:'1'}).trim().split('\n').at(-1));
+    console.log(run(process.execPath,['pace/offline.cjs','skycheck'],{...flags,PALM_RUN:'1',DT:'.064'}).trim().split('\n').at(-1));
+ }
  for(const flags of [{},{TOUCH:'1',PORTRAIT:'1'}])
    console.log(run(process.execPath,['pace/offline.cjs','paintcheck'],{...flags,BLUE_JAR:'1',DT:'.052'}).trim().split('\n').at(-1));
  for(const flags of [{},{TOUCH:'1',PORTRAIT:'1'}])
@@ -133,7 +136,8 @@ if(replay){
  for(const flags of [{PICK_AT_GATE:'early'},{PICK_AT_GATE:'last',TOUCH:'1',PORTRAIT:'1'}])
    console.log(run(process.execPath,['pace/offline.cjs','mercycheck'],{DT:'.064',...flags}).trim().split('\n').at(-1));
  for(const flags of [{ROAD_SHOT:'early',DT:'.064'},{ROAD_SHOT:'last',DT:'.064',TOUCH:'1',PORTRAIT:'1'},
-                     {ROAD_SHOT:'sight',DT:'.064'},{ROAD_SHOT:'shoulder',DT:'.064',TOUCH:'1',PORTRAIT:'1'}])
+                     {ROAD_SHOT:'sight',DT:'.064'},{ROAD_SHOT:'shoulder',DT:'.064',TOUCH:'1',PORTRAIT:'1'},
+                     {ROAD_SHOT:'pause',DT:'.064'},{ROAD_SHOT:'read',DT:'.064',TOUCH:'1',PORTRAIT:'1'}])
    console.log(run(process.execPath,['pace/offline.cjs','mercycheck'],flags).trim().split('\n').at(-1));
  console.log(run(process.execPath,['pace/offline.cjs','ninthcheck'],{DT:'.04'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','ninthcheck'],{TOUCH:'1',PORTRAIT:'1',DT:'.064'}).trim());

@@ -14,7 +14,12 @@ const GardenVigil=Object.freeze({
    const change=level===2?(quiet&&!combat&&pace<1.8?1.7:.73):level===0?1.35:1;
    return Math.max(0,noise-dt*rate*change)
  },
- hears:(kind,d)=>d<=({step:6,gun:120,hooves:38,china:24,timber:26,portal:34,horse:38,watchBlock:33}[kind]||0),
+ // A quiet step registers at a nearer post, without making all
+ // the men across the road turn to the same spot at once.
+ hears(kind,d,soft=null){
+   if(kind==='step'&&soft!=null)return d<=Math.min(6,1.19+.33*soft*soft);
+   return d<=({step:6,gun:120,hooves:38,china:24,timber:26,portal:34,horse:38,watchBlock:33}[kind]||0)
+ },
  sees({role,d,angle,clear,light,exposed,difficulty,hidden=false,alert=false}){
    if(!clear||hidden)return false;
    const distracted=role==='looting'&&!alert;
@@ -32,6 +37,25 @@ const GardenVigil=Object.freeze({
    if(wait)return '留神来枪　·　'+run;
    if(far&&!active)return bridge?'先找桥头的蓝布条':'留神来枪　·　'+run;
    return (mobile?'见枪口抬起，点烟幕':'见枪口抬起，G 放烟')+'　·　'+run
+ },
+ // An apparent collapse is a sight, not a command sent to every
+ // post. Send only the man who saw it best. A man looking at the
+ // porcelain keeps his own task unless he is standing right there.
+ witness(foes,p,now){
+   let who=null,best=Infinity;
+   for(const e of foes){
+     if(!e.hp||!e.clear||e.object||e.retired||e.disarmed||e.departure!=null||
+        e.approach==='waiting'||e.alarm||e.warning||e.bash||e.reload||e.stun||e.signal||
+        e.inquiry||e.gateSign||e.role==='looting'||e.retreat)continue;
+     const x=p.x-e.x,z=p.z-e.z,d=Math.hypot(x,z);
+     if(d>=12||d>2.42&&e.drawnTo>now)continue;
+     const dir=e.dir+(e.onBeat?e.beatYaw||0:0);
+     const forward=x*Math.sin(dir)+z*Math.cos(dir);
+     if(d>2.42&&forward<.43*d)continue;
+     const score=d+.51*(d-forward)+(e.street?1.36:0);
+     if(score<best){who=e;best=score}
+   }
+   return who
  },
  conceal:({ride,water,fallen})=>ride?'':water?'water':fallen?'fallen':'bow',
  mayYield({hp,clear,dist,angle,armed}){
@@ -406,7 +430,7 @@ function makeDistraction(T,layer,nav,streets){
    for(let i=0;i<pieces.length;i++){
      const {chip,speed,scale}=pieces[i],a=heading+2.41*i;
      chip.visible=true;pieces[i].still=false;chip.position.copy(shard.position);
-     chip.rotation.set(.7*i,.6*i,.3*i);chip.scale.setScalar(scale);
+     chip.rotation.set(.7*i,.6*i,.3*i);chip.scale.setScalar(scale*shard.scale.x);
      speed.set(Math.sin(a)*(.74+i*.22),.92+i*.29,-Math.cos(a)*(.74+i*.22))
    }
    return hit.copy(shard.position)
@@ -416,7 +440,7 @@ function makeDistraction(T,layer,nav,streets){
      const {chip,spin,speed,scale}=part;
      if(!chip.visible)continue;
      if(time>=4.55){chip.visible=false;continue}
-     if(time>4.22)chip.scale.setScalar(scale*(4.55-time)/.33);
+     if(time>4.22)chip.scale.setScalar(scale*shard.scale.x*(4.55-time)/.33);
      if(part.still)continue;
      const here=chip.position;
      last.copy(here);
@@ -436,18 +460,30 @@ function makeDistraction(T,layer,nav,streets){
  }
  return {
    get flying(){return shard.visible},
-   cast(p,yaw,eye,water){
+   piece(){
+     const chip=new T.Mesh(surface,glaze);
+     chip.name='杨九 · 掌心的碎瓷';chip.visible=false;return chip
+   },
+   cast(p,yaw,eye,water,chip=null){
+     const low=!!chip;
      reset();heading=yaw;
      const s=Math.sin(yaw),c=Math.cos(yaw);
      from.set(p.x,eye-.21,p.z);
      to.set(p.x,p.y+.05,p.z);
-     for(let i=1;i<=27;i++){
+     for(let i=1;i<=(low?15:27);i++){
        const x=p.x+s*i*.52,z=p.z-c*i*.52;
        if(!water&&!nav.line(p.x,p.z,x,z,.1,p.y))break;
        to.set(x,water?p.y-.35:nav.floor(x,z)+.05,z)
      }
-     flight=.52+.032*Math.hypot(to.x-p.x,to.z-p.z);
-     shard.position.copy(from);shard.rotation.set(0,-yaw,0);shard.visible=true
+     flight=(low?.395:.52)+.032*Math.hypot(to.x-p.x,to.z-p.z);
+     shard.position.copy(from);
+     if(chip){
+       chip.getWorldQuaternion(shard.quaternion);
+       chip.getWorldScale(shard.scale)
+     }else{
+       shard.rotation.set(0,-yaw,0);shard.scale.setScalar(1)
+     }
+     shard.visible=true
    },
    reset,
    tick(dt){
@@ -472,8 +508,8 @@ function makeDistraction(T,layer,nav,streets){
 function makeFallenGuard(T,layer,nav,person,journey,streets,shadow){
  const {sin,cos,abs,atan2,PI,hypot}=Math,{route:path,traveled}=journey;
  const men=[],from=new T.Vector3(),to=new T.Vector3();
- let early=false;
- const hand={age:0,up:0,bend:0,wave:0,called:null};
+ let early=false,scatter=false,chip=null;
+ const hand={age:0,up:0,bend:0,wave:0,called:null,draw:0,snap:0};
  const pile=new T.Group();pile.name='弃刀的守门人';layer.add(pile);pile.visible=false;
  // Search back along the actual approach. The final stretch at the
  // doorway may be less than a metre long. A centre test there leaves
@@ -497,12 +533,15 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow){
    }
    return h
  }
- function set(task,leg,carry=false){
+ function set(task,leg,carry=false,visit=false){
    // Keep the same two men on the ground while the witness completes
    // his run, even when Shunzi has already reached the next landmark.
    if(carry&&early&&hand.called&&pile.visible&&task.id!==0)return;
    hand.called?.journey?.release();
    early=task.id===0&&!task.roam&&!leg;
+   scatter=task.id===0&&task.roam&&visit&&!leg;
+   if(chip)chip.visible=false;
+   hand.draw=hand.snap=0;
    if(men[1]&&hand.age){
      hand.age=hand.up=hand.bend=hand.wave=0;
      men[1].man.pose({time:2,dt:.016,phase:.53,speed:0,turn:0,look:.75})
@@ -535,13 +574,18 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow){
                leg.yaw=.51*s;leg.roll=-.13;pole.set(.43*s,0,1)
              };
              man.g.userData.storyHold=(s,arm,pole)=>{
-               if(i&&s===sign&&early){
+               if(i&&s===sign&&(early||scatter)){
                  const {up,bend,wave}=hand;
                  // If the guard comes from behind his head, Yang reaches
                  // past his cheek. From his side the arm folds across his chest.
                  const over=hand.called?.behind?1:0;
                  arm.wrist.set(.085+.137*up+.063*wave+(-.154+.128*over)*bend,
-                   1.043+.256*up+(.175+.402*over)*bend,.142+.402*up+.27*bend)
+                   1.043+.256*up+(.175+.402*over)*bend,.142+.402*up+.27*bend);
+                 if(scatter){
+                    arm.wrist.x+=.402*hand.snap-.19*hand.draw;
+                    arm.wrist.y+=.133*hand.draw+.032*hand.snap;
+                    arm.wrist.z+=.192*hand.draw+.175*hand.snap
+                 }
                }else if(s===sign)arm.wrist.set(s*.085,1.043,.142);
                else arm.wrist.set(s*.306,.891,-.089);
                pole.set(.53*s,-.37,-.22)
@@ -551,9 +595,13 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow){
              const shade=shadow(pile,sign*.397,0,1.04,2.53);
              men.push({g:man.g,shade,man})
            }
-           const {g,shade}=men[i],sign=i?1:-1,ground=(i?right:left)-y;
+           // In the free ride the nearer sleeve is Yang's. From
+           // the common approach you should see the palm itself.
+           const {g,shade}=men[i],sign=i?1:-1,place=scatter?-sign:sign;
+           const ground=(place===1?right:left)-y;
+           shade.position.x=place*.397;
            shade.position.y=ground+.014;
-           g.position.set(sign*.397,ground+.181,-sign*.914);
+           g.position.set(place*.397,ground+.181,-sign*.914);
            g.rotation.set(-PI/2-.021,PI*i+.051,0,'YXZ');g.rotateY(sign*.064)
          }
          pile.visible=true;return
@@ -706,7 +754,59 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow){
       look:.75-.95*hand.up-.77*hand.bend,speak:.118*hand.up});
    if(worry?.held)men[1].man.rightHand.userData.grasp?.(2)
  }
- return {set,near,lie,route,wave,
+ // In an excursion the witness in the campaign is somewhere else.
+ // The man beside the path can still show his hand, then pitch the
+ // little piece himself. The fragment and its impact belong to the
+ // same distraction as a throw made by the player.
+ const easeMark=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
+ function cover(p,dt,shard,show,low,age,saved,release){
+   if(!scatter||!pile.visible)return;
+   const man=men[1].man;
+   if(!chip){
+     chip=shard.piece();
+     man.rightHand.add(chip);
+     // Taper between thumb and forefinger, glazed edge pointing out.
+     chip.scale.setScalar(.688);
+     chip.position.set(-.031,-.107,.1);
+     chip.rotation.set(-PI/2,0,PI/2);
+     chip.rotateZ(-.30)
+   }
+   const casting=age!=null;
+   if(!casting&&hand.up<.001&&!hand.snap&&!hand.draw&&
+      hypot(pile.position.x-p.x,pile.position.z-p.z)>14){
+     chip.visible=false;return
+   }
+   chip.visible=!saved;
+   if(!saved)man.rightHand.userData.grasp?.(3);
+   const t=hand.age+=dt;
+   if(!show&&!low)hand.last=t;
+   const a=(t-(hand.last||0))%4.2;
+   // Two small relaxations, recognisable again at the far shore.
+   const flex=n=>easeMark(n/.31)*(1-easeMark((n-.38)/.31));
+   const pulse=flex(a-.23)+flex(a-1.03);
+   const value=casting?0:low?.29+.08*sin(t*3):show?.43*pulse:0;
+   const before=hand.up+hand.draw+hand.snap;
+   hand.up+=(value-hand.up)*(1-Math.exp(-dt*12));
+   hand.draw=casting?easeMark(age/.24)*(1-easeMark((age-.24)/.21)):0;
+   hand.snap=casting?easeMark((age-.24)/.24)*(1-easeMark((age-.5)/.59)):0;
+   if(!casting&&before<.0001&&hand.up<.0001)return;
+   man.pose({time:2+.18*t,dt,phase:.53,speed:0,turn:0,
+     look:.75-.78*hand.up-.39*hand.draw+.08*hand.snap,speak:low?.12:0});
+   man.rightHand.userData.grasp?.(saved&&casting?1:saved?0:3);
+   if(casting&&!saved&&age>=.43){
+     chip.getWorldPosition(from);
+     // His arm lies crosswise to the path. Throw out to that side.
+     // The environment handles a post or box along the low arc.
+     const yaw=pile.rotation.y-1.43;
+     const mark={x:from.x,y:pile.position.y,z:from.z};
+     if(release()){
+       shard.cast(mark,yaw,from.y+.21,false,chip);
+       chip.visible=false;
+       return {x:from.x,y:from.y,z:from.z,yaw}
+     }
+   }
+ }
+ return {set,near,lie,route,wave,cover,
    get called(){return hand.called},
    signal(plan){hand.called=plan},
    get arm(){return early&&pile.visible?hand.up:0}}

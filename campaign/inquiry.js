@@ -47,7 +47,7 @@ function makeGardenInquiry(nav,streets,answer){
    }
    return null
  }
- function issue(list,kind,spot,now,fixed,visible){
+ function issue(list,kind,spot,now,fixed,visible,bearer){
    const people=[];
    for(const e of list){
      const old=e.inquiry;
@@ -74,6 +74,11 @@ function makeGardenInquiry(nav,streets,answer){
    for(const {e,q} of people){
      e.inquiry=q;q.lead=e===leader;
      if(q.lead)q.partner=people.slice(1).find(other=>visible(e,other.e))?.e;
+     if(q.lead&&kind==='china'&&bearer?.(e))q.carrying=bearer;
+     if(!q.lead&&kind==='china'&&bearer?.(e)&&!leader.disarmed&&visible(e,leader)&&
+        hypot(e.x-leader.x,e.z-leader.z)<8.9){
+       q.lamp={holder:e,mate:leader,on:bearer,visible,aim:false,asked:false,answered:false}
+     }
      if(q.lead){q.wasOut=true;e.street=null}
      q.after=.32+min(.19,q.cost*.007);
      q.holdFor=q.door?12.1:kind==='watchBlock'?11.75:kind==='horse'?5.9:4.7;
@@ -111,6 +116,27 @@ function makeGardenInquiry(nav,streets,answer){
    walk(e,x,z,pace,dt,.0005);
    return gap(e,q.target)<.17
  }
+ // Keep the light just ahead of the boots that actually moved. Neither
+ // the rider's position nor his direction is used. Lose the trail on
+ // occlusion, new orders, a rifle shot or a change of daylight.
+ function lightFor(e,q,now,dt){
+    const lamp=q.lamp;
+    if(!lamp)return false;
+    const mate=lamp.mate,m=mate.inquiry;
+    if(!lamp.on(e)||!mate.hp||mate.stun||mate.alarm||mate.disarmed||!m?.lead||
+       m.start!==q.start||m.kind!=='china'||m.phase==='return'||now-q.start>=6||
+       !lamp.visible(e,mate)){
+       q.lamp=null;return false
+    }
+    const d=hypot(q.x-mate.x,q.z-mate.z),k=min(1,1.04/max(.01,d));
+    const x=mate.x+(q.x-mate.x)*k,z=mate.z+(q.z-mate.z)*k;
+    const toward=atan2(x-e.x,z-e.z);
+    drill.face(e,toward,dt,3.26);
+    const lit=hypot(mate.x-e.x,mate.z-e.z)<7.3&&
+       Math.abs(angle(atan2(mate.x-e.x,mate.z-e.z)-e.dir))<.47;
+    lamp.aim=lit;lamp.near=lit&&m.phase==='inspect'&&m.close;
+    return true
+ }
  function tick(e,now,dt,walk){
    const q=e.inquiry;
    if(!q)return false;
@@ -139,12 +165,23 @@ function makeGardenInquiry(nav,streets,answer){
      }
    }else if(q.phase==='watch'){
      drill.stop(e);
+     const follow=lightFor(e,q,now,dt);
+     if(follow||q.reachLight){
+       // First take the ring from the strap, then raise the lamp.
+       // Put it back before taking hold of the stock again.
+       q.reachLight=max(0,min(1,(q.reachLight||0)+(follow?dt/.85:-dt/.68)));
+       if(follow||q.reachLight)return true
+     }
      // See what the first man does, then check the original road.
      const a=angle(point-q.from),back=ease((at-(q.kind==='watchBlock'?8.35:1.15))/1.9);
      drill.face(e,q.from+a*(1-back*.81)+.15*sin(e.pattern+at*1.9),dt,3.3);
      if(age>q.holdFor)home(e,q,now)
    }else if(q.phase==='inspect'){
-     if(q.close)e.stoop=.89*ease((at-.16)/.42)*(1-ease((at-1.18)/.53));
+     // Alone with a lantern, search the far side of the sound as
+     // well, then look back before returning to the road. This uses
+     // the original clink. A silhouette can still interrupt the search.
+     const slow=q.carrying?.(e)&&q.close;
+     if(q.close)e.stoop=.89*ease((at-.16)/.42)*(1-ease((at-(slow?2.56:1.18))/.53));
      // Pause with one ear towards the seam. When the boards part,
      // let the usual sight and recognition tests deal with the gap.
      if(q.sill&&q.door.angle!==0)q.sill=false;
@@ -153,10 +190,11 @@ function makeGardenInquiry(nav,streets,answer){
      }
      const hold=q.answer&&q.sill?ease((at-.23)/.47)*(1-ease((at-1.45)/.39)):0;
      const glance=q.sill?q.door.side*.63*ease(at/.54)*(1-ease((at-1.87)/.6)):.44*sin(3.3*at);
+     const sweep=slow?.68*sin(1.9*at)*ease(at/.46)*(1-ease((at-3.3)/1.06)):glance;
      const direct=q.face===1?Math.PI:0;
-     const angle=glance*(1-hold)+hold*Math.atan2(sin(direct-point),cos(direct-point));
+     const angle=sweep*(1-hold)+hold*Math.atan2(sin(direct-point),cos(direct-point));
      drill.stop(e);drill.face(e,point+angle,dt,2.9);
-     if(at>(q.sill?2.59:1.75))home(e,q,now)
+     if(at>(q.sill?2.59:slow?4.38:1.75))home(e,q,now)
    }else if(q.phase==='approach'){
      if(age>(q.door?16.8:7.85)||e.blocked>.51||q.delay>1.12||q.wait>.7)inspect(e,q,now);
      else if(move(e,q,dt,walk)){
@@ -173,7 +211,7 @@ function makeGardenInquiry(nav,streets,answer){
  }
  // Read the road, glance at a second man, then look for the cause at
  // ankle height. Keep a carrier hand on the fore-end while walking.
- function gesture(e,now){
+ function gesture(e,now,lamp){
    const q=e.inquiry;
    if(!q||!e.hp||e.alarm||e.bash||e.reload||e.stun)return null;
    const t=now-q.start,at=now-q.time;
@@ -183,6 +221,14 @@ function makeGardenInquiry(nav,streets,answer){
    const r=q.tap;
    const touch=!r||r.cancelled||r.age>.65?0:ease((r.age+.136)/.269)*(1-ease((r.age-.39)/.25));
    const job=barrel=>{
+     if(lamp?.hand){
+       const k=lamp.hand;
+       barrel.position.x+=(-.263-barrel.position.x)*k;
+       barrel.position.z+=(.062-barrel.position.z)*k;
+       barrel.rotation.x+=(-1.14-barrel.rotation.x)*k;
+       barrel.rotation.y+=(-.48-barrel.rotation.y)*k;
+       barrel.rotation.z+=(-.08-barrel.rotation.z)*k
+     }
      barrel.rotation.x+=.31*crouch+.13*show;
      barrel.position.y-=.044*crouch;
      barrel.rotation.z-=.12*crouch;
@@ -218,6 +264,27 @@ function makeGardenInquiry(nav,streets,answer){
          q.gap=e.unit.worldContact(palm.copy(c)).distanceTo(rim)
        }
      }
+   }
+   if(lamp&&lamp.hand>0&&q.phase==='watch'&&e.unit){
+      // Local hand targets and a world measurement from the actual
+      // palm. The brass handle stays attached to the little cage.
+      const draw=lamp.hand;
+      const rig=q.lightHand??={};
+      const axis=rig.axis??=e.unit.root.position.clone();
+      const ring=rig.ring??=axis.clone(),palm=rig.palm??=axis.clone(),wrist=rig.wrist??=axis.clone();
+      job.reachSide=1;job.letGo=draw;job.axis=axis;
+      job.hands=(side,hand)=>{
+        if(side!==1)return;
+        ring.set(lamp.dx,lamp.dy,lamp.dz);
+        e.unit.localContact(e.unit.root.localToWorld(ring));
+        wrist.set(.019,.017,-.073).add(ring);
+        axis.subVectors(ring,wrist).normalize();hand.lerp(wrist,draw)
+      };
+      job.contact=(side,h,c)=>{
+        if(side!==1||draw<.995||!c)return;
+        rig.gap=palm.copy(c).distanceTo(ring)
+      };
+      job.gaze+=.085*draw
    }
    if(looking)job.yaw+=show*max(-.64,min(.64,angle(atan2(q.x-e.x,q.z-e.z)-e.dir)));
    if(q.lead&&q.partner?.hp&&show>.005){

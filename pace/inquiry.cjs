@@ -75,3 +75,52 @@ for(const hz of [15,24,30,60,90,144]){
  for(const o of [a,b,c,d,e,f])assert(!o.inquiry)
 }
 console.log('脚步与搜寻，六档帧率、墙角、马嘶和碎瓷、再次投掷、打断和留守通过');
+
+// At night the guard with the lamp can cover a companion without ever
+// stepping off his post. Hide the companion, remove the lamp or replace
+// the order. In each case the light has to lose the trail immediately.
+{
+ let seen=0;
+ for(const hz of [15,24,30,60,90,144]){
+   for(const why of ['watch','occluded','day','alarm','new','horse','gone','far','gun']){
+     const sign=hz%4===0?1:-1;
+     const lead=man(0),stay=man(sign*(why==='far'?11:3),1),group=make(nav,streets);
+     let through=true,night=true;
+     const dt=1/hz,men=[lead,stay];
+     const follow=m=>m===stay&&night;
+     const visible=()=>through;
+     group.issue(men,why==='horse'?'horse':'china',{x:0,z:6},0,null,visible,follow);
+     assert(lead.inquiry.lead&&!stay.inquiry.lead);
+     const walk=(e,x,z,v,t,arrival)=>drill.walk(e,x,z,v,t,nav,streets,men,player,arrival);
+     if(why==='far'||why==='horse'){assert(!stay.inquiry.lamp);continue}
+     let reached=0;
+     for(let step=1;step<hz*2;step++){
+       const time=step*dt;
+       group.tick(lead,time,dt,walk);const last=stay.dir;
+       group.tick(stay,time,dt,walk);
+       assert.equal(stay.x,3*sign);assert.equal(stay.z,0);
+       assert(abs(stay.dir-last)<=dt*4.81);
+       if(stay.inquiry.lamp?.aim)reached++
+     }
+     assert(reached>hz*.42,'没有用灯给同伴照路 '+[why,hz]);
+     seen++;
+     if(why==='occluded')through=false;
+     if(why==='day')night=false;
+     if(why==='gone')lead.hp=0;
+     if(why==='alarm')lead.alarm=true;
+     if(why==='new')group.issue([lead],'china',{x:-1,z:1},2,null,visible,follow);
+     if(why==='gun')stay.search=[21,-4];
+     group.tick(stay,2,dt,walk);
+     if(why==='watch'){
+       assert(stay.inquiry.lamp.aim);
+       for(let step=2*hz+1;step<10*hz;step++){
+         group.tick(lead,step*dt,dt,walk);
+         group.tick(stay,step*dt,dt,walk);
+         if(lead.inquiry?.phase==='return')assert(!stay.inquiry?.lamp)
+       }
+       assert(!stay.inquiry);assert(!lead.inquiry)
+     }else assert(!stay.inquiry?.lamp,why)
+   }
+ }
+ console.log('月夜照路',seen,'组，留步、换令、遮挡、枪声、回岗和天亮通过')
+}

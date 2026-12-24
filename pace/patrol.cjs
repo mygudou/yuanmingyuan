@@ -3,6 +3,38 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const source=name=>fs.readFileSync(__dirname+'/../campaign/'+name+'.js','utf8');
 const drill=vm.runInNewContext(source('patrol')+'\nGardenPatrol');
 const streets={free:()=>true},nav={clear:()=>true,floor:()=>0,line:()=>true};
+// A player walks into the file by hand. The same step used for
+// forward travel checks both wall and shoulder on the way around.
+{
+   const e={hp:100,x:0,y:0,z:0};
+   for(const x of [-.71,-.48,0,.24,.68])for(const dz of [.016,.04,.064,.104])for(const wall of [-1,1]){
+      const p={x,z:1.4,y:0},team=[e,{...e,x:1.8*wall}];
+      const move=(x,z)=>{
+         if(Math.abs(x)>1.16||drill.shoulderAt(p,x,z,team))return false;
+         assert(Math.hypot(p.x-x,p.z-z)<=dz+.0001);
+         p.x=x;p.z=z;return true
+      };
+      let turned=0;
+      for(let i=0;i<400&&p.z> -1;i++){
+         const q=drill.shoulderAt(p,p.x,p.z-dz,team);
+         if(q){
+           assert(drill.brushPast(p,q,0,-dz,move));turned++
+         }else assert(move(p.x,p.z-dz));
+         assert(Math.hypot(p.x,p.z)>.7339)
+      }
+      assert(turned>0&&p.z<=-1);
+      if(x)assert(p.x*x>0)
+   }
+   const p={x:0,z:.79,y:0};
+   assert.equal(drill.shoulderAt(p,0,.699,[e]),e);
+   for(const d of [{hp:0},{approach:'waiting'},{retired:true},{y:2.78},{object:true}]){
+      assert(!drill.shoulderAt(p,0,.699,[{...e,...d}]))
+   }
+   p.z=.44;
+   assert(!drill.shoulderAt(p,0,.49,[e])&&drill.shoulderAt(p,0,.43,[e]));
+   assert(!drill.brushPast(p,e,0,-.1,()=>false));
+   assert(drill.brushPast(p,e,0,-.1,x=>x<0))
+}
 const p={x:1,z:20};
 for(const dt of [.016,.04,.078])for(const side of [-1,1]){
  const e={x:0,y:0,z:0,dir:Math.PI,home:[0,0],nextOrder:0,side,hp:100,blocked:0,dist:20,order:'flank'};

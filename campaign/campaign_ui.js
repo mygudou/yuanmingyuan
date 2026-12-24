@@ -312,6 +312,8 @@ body #hud,body #map,body #panel,body #paused,body #converse,body #mount118-tip,b
 #storyUI.touch[data-listen="1"] #stHand{gap:clamp(12px,5vw,32px)}
 #storyUI.touch[data-listen="1"] #stHand button{min-width:clamp(56px,15vw,78px);min-height:46px}
 #storyUI #stHand button.pressed{background:#efd09b;color:#322720}
+#storyUI #stHand button[data-wait]:not(.retiring){position:relative;color:transparent;background:#182826dc;border-color:#a0a79088}
+#storyUI #stHand button[data-wait]::after{content:attr(data-wait);position:absolute;inset:0;display:grid;place-items:center;color:#d9d9bf;font-variant-numeric:tabular-nums;font-size:.93em;white-space:nowrap}
 @media(max-width:660px){#stHand{bottom:auto;top:21%;max-width:94vw;flex-wrap:wrap;justify-content:center;width:max-content}#storyUI #stHand button{font-size:13px;padding:7px 10px}}
 #stFlight{display:none}
 #storyUI.touch[data-mode="play"][data-flight="1"] #stFlight{display:flex;gap:10px;position:absolute;z-index:5;
@@ -3371,6 +3373,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       const b=document.createElement('button');b.type='button';b.dataset.storyControl='';b.dataset.key=code;b.textContent=label;
       el('Hand').append(b);handKeys.set(code,b);
       trackPointer(b,e=>{
+        if(b.dataset.wait){e.preventDefault();e.stopPropagation();return false}
         if(b.dataset.pointer)return false;
         b.dataset.pointer=String(e.pointerId);b.classList.add('pressed');hold(code,true)
       },null,e=>{
@@ -3384,6 +3387,17 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       const index=entries.findIndex(([code])=>code===key),label=entries[index]?.[1];
       if(label&&b.style.order!==String(index))b.style.order=String(index);
       if(label&&b.textContent!==label)b.textContent=label;
+      // Keep the three grips in place. A countdown changes the overlay,
+      // never the button width or the finger holding another action.
+      const wait=key==='KeyJ'||key==='KeyN'?entries[index]?.[2]||'':'';
+      if(wait!==(b.dataset.wait||'')){
+        if(wait){
+          b.dataset.wait=wait;b.setAttribute('aria-disabled','true');
+          b.setAttribute('aria-label',label+'，'+(wait==='马太远'?'枣红太远，听不见':wait))
+        }else{
+          delete b.dataset.wait;b.removeAttribute('aria-disabled');b.removeAttribute('aria-label')
+        }
+      }
       // A retiring button still owns its finger until pointerup. It
       // must not displace the next grip or survive the final caption.
       b.classList.toggle('retiring',!label&&!!b.dataset.pointer);

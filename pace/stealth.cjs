@@ -6,6 +6,25 @@ assert(stats.peak<=8);
 assert(steps.filter(s=>s.foes===0).length>50);
 const source=['musket','stealth'].map(name=>readFileSync(path.join(__dirname,'../campaign/'+name+'.js'),'utf8')).join('\n');
 const sense=vm.runInNewContext(source+'\nGardenVigil');
+{
+ const p={x:0,z:8},at={x:0,z:0,dir:0,hp:100,clear:true};
+ const near={...at,z:2},other={...at,x:3};
+ assert.equal(sense.witness([other,at,near],p,1),near);
+ assert.equal(sense.witness([near,{...at,z:4,inquiry:{}}],p,1),near);
+ for(const guard of [{clear:false},{onBeat:true,beatYaw:Math.PI},{dir:3.13},
+                     {drawnTo:2},{hp:0},{retired:true},{disarmed:true},{departure:0},
+                     {warning:.3},{stun:.6},{gateSign:{}},{z:-5},{alarm:true}]){
+   assert.equal(sense.witness([{...at,...guard}],p,1),null)
+ }
+ const next={...near,dir:Math.PI,z:6};
+ assert.equal(sense.witness([next],p,1),next);
+ assert(!sense.witness([{...next,clear:false}],p,1))
+}
+assert(sense.hears('step',1.9,1.54)&&!sense.hears('step',2.1,1.54));
+assert(sense.hears('step',1,.4)&&!sense.hears('step',1.9,.4));
+assert(sense.hears('step',5.6,4.1)&&!sense.hears('step',6.1,4.1));
+assert(sense.hears('step',6)&&sense.hears('step',6,null));
+assert(sense.hears('gun',98,.4)&&sense.hears('china',21,.4));
 // The same cloud hides a crossing line from both ends. Running clear
 // exposes the player again even while smoke still hangs over the bridge.
 {
