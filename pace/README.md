@@ -2,6 +2,17 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 接缆
+
+```sh
+node pace/offline.cjs linecheck
+DT=.048 CUT=1 node pace/offline.cjs linecheck
+DT=.052 NO_GROOM=1 node pace/offline.cjs linecheck
+TOUCH=1 PORTRAIT=1 DT=.064 RETURN=1 node pace/offline.cjs linecheck
+```
+
+从大宫门徒步和骑马经过夹道，过前湖西岸的远枪。查抛绳中暂停、鸣枪、拉绳后退、手动转向、拿船票后走回南口。分别核对交章时、出发后和重新读档后的枪药与随行簿。
+
 ## 回你两声
 
 ```sh
