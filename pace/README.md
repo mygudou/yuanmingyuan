@@ -2,6 +2,17 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 等衣襟过来
+
+```sh
+node pace/ramblebook.cjs
+node pace/offline.cjs loadcheck
+DT=.04 LONG_AIM=1 node pace/offline.cjs finecheck
+TOUCH=1 PORTRAIT=1 DT=.064 LONG_AIM=1 node pace/offline.cjs finecheck
+```
+
+从大宫门出发，两种视角分别抬头、读档、重新选出发点，看巡兵从门洞里经过。用开火前画面上实际可见的准星试射。对照两根门柱、瞄空、短铳、松手转向、关闭微调和险境，检查旁人的状态和战役进度。
+
 ## 田叔的肩膀
 
 ```sh
