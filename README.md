@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
   <a href="https://mygudou.github.io/yuanmingyuan/"><strong>▶ 在线试玩</strong></a>　／　<a href="https://github.com/mygudou/yuanmingyuan/releases/latest/download/Yuanmingyuan-1860.zip"><strong>下载离线版</strong></a>　／　<a href="docs/PLAY.md">操作指南</a>　／　<a href="campaign/README.md">分章攻略（含剧透）</a>
 </p>
 
-> 在线试玩和离线包均为 [v9.9.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v9.9.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
+> 在线试玩和离线包均为 [v10.2.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v10.2.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
 
 咸丰十年，英法联军入园。你是御马厩当差的小太监顺子，十九岁。
 
@@ -53,6 +53,36 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 <img src="docs/images/atlas.png" width="100%" alt="舆图上选中圆明园的四宜书屋，虚线穿过水岸到达院前，沿路约 1500 米">
 
 三园里有两座四宜书屋。地名相同，去的路不同。到一处僻静的地方，不妨停一停。在狮子林，顺子独自来时会想起田叔补鞋的样子。牵着枣红来，惹他分神的是马鼻子。
+
+## 鞍边还挂着一支
+
+<img src="docs/images/spare.jpg" alt="枪口烟还没散，枣红左侧的枪托就在顺子手边。" width="100%">
+
+“那枪怎么办？”
+
+“给我。你把缰绳松一松。”
+
+我用两根细带把它绑在鞍边，枪托朝后，手往下一搭就够得着。
+
+## 手松两下
+
+<img src="docs/images/twopalms.jpg" alt="山房北坡，杨九举起手，给顺子看他和哥哥之间的暗号。" width="100%">
+
+“手还会松么？”
+
+我一下认出了那个人。大宫门前，石板上躺着的，叫杨九。
+
+“这回松两下。西岸那是我哥，他认得。”
+
+## 先去接它
+
+<img src="docs/images/holdthere.jpg" alt="前院守门人赶去照看杨九，顺子已经选好先去东石桥。" width="100%">
+
+侍卫半跪下去，把手垫在杨九的后脑勺底下。
+
+“这里有我了。”
+
+隔着两重门，一匹马在刨地。
 
 ## 抬手就响
 

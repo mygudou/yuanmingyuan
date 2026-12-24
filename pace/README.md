@@ -2,6 +2,34 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 鞍边还挂着一支
+
+```sh
+SADDLE_LONG=1 DT=.04 node pace/offline.cjs snagcheck
+SADDLE_LONG=1 DT=.04 TOUCH=1 PORTRAIT=1 node pace/offline.cjs snagcheck
+node pace/offline.cjs savecheck
+```
+
+在宫门放下两支真枪，找回枣红，回头挑枪、挂枪，打断装填再抽枪。检查弹袋、手里的长枪、短铳和鞍边那一发。
+
+## 手松两下
+
+```sh
+DT=.04 node pace/offline.cjs ninthcheck
+DT=.064 TOUCH=1 PORTRAIT=1 node pace/offline.cjs ninthcheck
+```
+
+从宫门带回三种过往，读旧档和损坏的口信。核对杨九抬手两次，老兵停步、还礼、举枪与转身打断。到接秀山房读回两页记录。
+
+## 先去接它
+
+```sh
+DT=.04 node pace/offline.cjs ninthcheck
+DT=.064 TOUCH=1 PORTRAIT=1 node pace/offline.cjs ninthcheck
+```
+
+经过停步、放低枪口、照看杨九，在交接中途选路、取消、再选。看完对白往东，在桥边解缰，再核对随行簿与读档。
+
 ## 抬手就响
 
 ```sh
