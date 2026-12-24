@@ -2,6 +2,63 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 两只拇指
+
+```sh
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs sightcheck
+TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs followcheck
+DT=.04 node pace/offline.cjs followcheck
+```
+
+先用鼠标打完训练靶，再从窗口捕获阶段开始派发触摸事件。按住瞄准滑动，检查手指轻颤、第二根手指、滑出、手势取消、先抬左右任一只手、双键同时击发。浏览器中另从宫门正面靠近，看到射击键的金边再扣扳机，分别转向左右的岗哨。检查 320×568 和 568×320 小屏。
+
+## 回到准星
+
+```sh
+node pace/offline.cjs sightcheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs sightcheck
+```
+
+把菜单的 529、−139 像素位移和后面的微调分开。反复移入窗口，检查小幅调整、大幅转身和两键拖动。接着不动鼠标，在十五米靶分别用长短枪举枪、击发。另在浏览器试右键拖出窗口、回到第二名士兵身上再补射。
+
+## 各自的名字
+
+```sh
+for kind in listen quiet walk
+do
+  DT=.04 NAMES=$kind node pace/offline.cjs answercheck
+done
+TOUCH=1 PORTRAIT=1 DT=.04 NAMES=aim node pace/offline.cjs answercheck
+```
+
+把宫门听到的名字和西配房见到的人分开核对。走远、举枪都能中止，等重新说全才记在存档。重开后过桥。旧档缺两项仍能导入，调换姓名、把听见的人当成面前的人都要拒收。
+
+## 就在手边
+
+```sh
+for case in slow cancel exit wrap turn
+do
+  DT=.04 TOUCH=1 READ_GRIP=$case node pace/offline.cjs mercycheck
+done
+```
+
+滑指取消、收起瞄准、按下后走远，检查原目标和地上那支枪。受伤时长按包扎消耗一块布，完成后再拾枪。核对侍卫走近时交互键的归属。手机横竖屏在第一人称和肩后视角下都要能点中。
+
+## 先别打
+
+```sh
+node pace/intercession.cjs
+PICK_AT_GATE=early DT=.064 node pace/offline.cjs mercycheck
+PICK_AT_GATE=last DT=.064 TOUCH=1 PORTRAIT=1 node pace/offline.cjs mercycheck
+ROAD_SHOT=sight DT=.064 node pace/offline.cjs mercycheck
+ROAD_SHOT=shoulder DT=.064 TOUCH=1 PORTRAIT=1 node pace/offline.cjs mercycheck
+DT=.04 READ_GRIP=slow node pace/offline.cjs mercycheck
+DT=.04 TOUCH=1 READ_GRIP=slow node pace/offline.cjs mercycheck
+node pace/offline.cjs mercycheck
+```
+
+大宫门确认呼名、转头、看见掌心、回话依次发生，见到信号的人没有补枪。模拟 16 个朝向和 4 个帧率。用实际烟幕和木板再测单手和双手，确保空手前的听声不会直接触发停火，已经瞄定的射击不受呼喊影响。
+
 ## 接了就走
 
 ```sh

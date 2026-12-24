@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
   <a href="https://mygudou.github.io/yuanmingyuan/"><strong>▶ 在线试玩</strong></a>　／　<a href="https://github.com/mygudou/yuanmingyuan/releases/latest/download/Yuanmingyuan-1860.zip"><strong>下载离线版</strong></a>　／　<a href="docs/PLAY.md">操作指南</a>　／　<a href="campaign/README.md">分章攻略（含剧透）</a>
 </p>
 
-> 在线试玩和离线包均为 [v6.9.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v6.9.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
+> 在线试玩和离线包均为 [v7.4.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v7.4.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
 
 咸丰十年，英法联军入园。你是御马厩当差的小太监顺子，十九岁。
 
@@ -53,6 +53,44 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 <img src="docs/images/atlas.png" width="100%" alt="舆图上选中圆明园的四宜书屋，虚线穿过水岸到达院前，沿路约 1500 米">
 
 三园里有两座四宜书屋。地名相同，去的路不同。到一处僻静的地方，不妨停一停。在狮子林，顺子独自来时会想起田叔补鞋的样子。牵着枣红来，惹他分神的是马鼻子。
+
+## 两只拇指
+
+<img src="docs/images/thumbs.jpg" alt="宫门前，蓝衣守兵换位。顺子右手举枪，左边的射击键亮起金边。" width="100%">
+
+右手按住瞄准，在键上拖。左手见了金边，自己定要不要开枪。
+
+## 回到准星
+
+<img src="docs/images/sights.jpg" alt="大宫门前的鸟枪冒出火光。左手托稳，短铳已装好。" width="100%">
+
+一枪过去，手别松。烟里还有个人举着枪。
+
+## 各自的名字
+
+<img src="docs/images/salute.jpg" alt="西配房门前，英兵手按着胸口，告诉顺子自己叫汤姆。" width="100%">
+
+「笋……子？」
+
+「顺。顺着走的顺。」
+
+## 就在手边
+
+<img src="docs/images/linen.jpg" alt="顺子受了伤。低头看着地上的枪，左边长按包扎，右边拾枪。" width="100%">
+
+枪滚到脚边。布还剩三条。
+
+先拿枪，还是先把伤裹好？
+
+## 先别打
+
+<img src="docs/images/will.jpg" alt="一个红衣兵在顺子的枪口前伸开手掌。画面左前方传来一句让他退回去的话。" width="100%">
+
+“威尔，先别打！”
+
+顺子这才知道，先前在木障那头的叫威尔。
+
+“把枪放下，退回来！”
 
 ## 接了就走
 
