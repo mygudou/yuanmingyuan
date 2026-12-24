@@ -1398,6 +1398,15 @@ body[data-rider-type] #storyUI #stPrompt{font-size:calc(clamp(13px,1.32vw,17px) 
 #stHeartwood{top:64.5%;padding:4px 13px 5px;color:#ffdaa0;font-size:16px;
  background:#17271edd;box-shadow:inset 0 0 0 1px #f6db9144;border-radius:24px}
 #stHeartwood.small{color:#b0f5e9}
+#storyUI [data-bank=left] :is(#stSpokenBy,span:first-child:not(#stSpeech))::before{
+ content:'←';margin-right:.4em;font:600 1em/1 var(--ui)
+}
+#storyUI [data-bank=right] :is(#stSpokenBy,span:first-child:not(#stSpeech))::after{
+ content:'→';margin-left:.4em;font:600 1em/1 var(--ui)
+}
+#storyUI [data-bank=back] :is(#stSpokenBy,span:first-child:not(#stSpeech))::before{
+ content:'↶';margin-right:.4em;font:600 1em/1 var(--ui)
+}
 #stHeartwood i{display:inline-block;width:9px;height:9px;border-radius:50%;vertical-align:.07em;background:currentColor}
 #stHeartwood.hit i:last-child{transform:scale(1.42);box-shadow:0 0 7px currentColor}
 @media (orientation:portrait){
@@ -2993,7 +3002,10 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
   }
   let lakeLine='',lakeDots='';
   function waterVoice(d){
-    const line=d.lanternBoat&&d.shoreline||'',b=d.lanternBoat&&d.knocking;
+    const afloat=d.lanternBoat||d.onShore;
+    const side=d.onShore&&d.heardFrom||'';
+    for(const e of [el('Heartwood'),el('Crosslake')])if(e.dataset.bank!==side)e.dataset.bank=side;
+    const line=afloat&&d.shoreline||'',b=afloat&&d.knocking;
     if(line!==lakeLine){
       lakeLine=line;
       const [who,text]=line.split('|');
@@ -3003,12 +3015,13 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const row=el('Heartwood');
     if(!b){row.hidden=true;lakeDots='';return}
     row.hidden=false;row.classList.toggle('hit',b.raised);
-    const code=b.who+'/'+b.beats.join('/');
+    const code=b.who+'/'+side+'/'+b.beats.join('/');
     if(lakeDots===code)return;
     lakeDots=code;row.classList.toggle('small',b.who==='柳大娘');
     const name=document.createElement('span');name.textContent=b.who;row.replaceChildren(name);
     const label=b.beats.map((ms,i)=>!i?'咚':ms>=480?'　咚':'咚').join('');
-    row.setAttribute('aria-label',b.who+'敲舷，'+label);
+    const face={left:'左侧',right:'右侧',back:'身后'};
+    row.setAttribute('aria-label',(face[side]||'')+b.who+'敲舷，'+label);
     for(const ms of b.beats){
       const dot=document.createElement('i');
       dot.style.marginLeft=(ms?2+Math.min(19,ms*.025):7)+'px';

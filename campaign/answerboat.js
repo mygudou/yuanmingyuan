@@ -135,11 +135,102 @@ const GardenOars=(()=>{
    }
    return {knock,tick,recall,signs,get busy(){return !!(incoming.length||echo)}}
  }
- return {slip,course,helm,valid,blank,rhythm}
+ // A ring arrives by water, the answer by wood. Distances matter at
+ // both ends. The gaps are stored separately from the player's own
+ // knocks, so a good throw cannot summon the ferryman or finish a story.
+ const audible=(o,p)=>hypot(o.x-p.x,o.z-p.z);
+ function rippleKey(marks,pier){
+   if(!Number.isInteger(pier?.i)||pier.i<0||pier.i>2||
+      !Array.isArray(marks)||marks.length<2||marks.length>9)return null;
+   const ear=slip(pier.i),key=[0];
+   let prev;
+   for(const mark of marks){
+     if(!Number.isFinite(mark?.t)||mark.t<0)return null;
+     const d=audible(ear,mark),t=mark.t+d/343;
+     if(!Number.isFinite(t)||mark.stop||d>57)return null;
+     if(prev!=null){
+       const delay=Math.round((t-prev)*1000);
+       if(delay<92||delay>900)return null;
+       key.push(delay)
+     }
+     prev=t
+   }
+   return {key,ear,delay:.526+prev-marks.at(-1).t}
+ }
+ function validRipple(key){
+   return Array.isArray(key)&&key.length>=2&&key.length<=9&&key.every((m,i)=>
+     Number.isInteger(m)&&(i?m>=92&&m<=900:m===0))
+ }
+ function onBank(wood){
+   let echo=null,time=0,age=5,pan=0,angle=0,unheard=null,number=0,reply='',phrase=0,ready=false;
+   const pulse=rhythm({voice:[]},(answer,n)=>{
+     if(!answer||!echo)return;
+     age=0;number=n+1;
+     wood(pan,n)
+   });
+   function clear(){
+     echo=unheard=null;time=0;age=5;number=phrase=0;reply='';ready=false;
+     pulse.tick(0,false)
+   }
+   function listen(marks,pier,p,old){
+     clear();
+     const tune=rippleKey(marks,pier);
+     if(!tune||audible(tune.ear,p)>26)return false;
+     echo={...tune,pier:pier.i,again:!!old};
+     pulse.recall(tune.delay,tune.key);return true
+   }
+   function tick(dt,p,yaw,pier,quiet,able){
+     if(!echo)return null;
+     if(!quiet||pier?.i!==echo.pier||audible(echo.ear,p)>28){
+       clear();return null
+     }
+     const dx=echo.ear.x-p.x,dz=echo.ear.z-p.z;
+     angle=atan2(dx*cos(yaw)+dz*sin(yaw),dx*sin(yaw)-dz*cos(yaw));
+     pan=min(.92,max(-.92,sin(angle)));
+     time+=dt;age+=dt;
+     const result=pulse.tick(time,true);
+     let save=null;
+     if(result){
+       save=echo.key.slice();ready=true;
+       const n=echo.key.length-1,num='零一二三四五六七八九';
+       if(!echo.again){
+         unheard=['柳七|娘，多敲啦！他就打了'+num[n]+'个漂儿。',
+           '柳大娘|你数的漂儿，我数的响。末了还有一声呢。']
+       }else if(n>=5){
+         unheard=['柳大娘|后头那几下真快。我这筷子险些没跟上。']
+       }else unheard=[];
+     }
+     if(ready&&age>1.5){
+       phrase=max(0,phrase-dt);
+       if(!phrase){
+         reply='';
+         if(!unheard?.length||age>12){clear();return null}
+         if(able){
+           reply=unheard.shift();phrase=reply.startsWith('柳大娘')?4.34:3.22
+         }
+       }
+     }
+     return save
+   }
+   function crew(){
+     return echo?{waiting:true,mother:age,words:reply,bank:true}:null
+   }
+   function status(){
+     return echo?{elapsed:time,taps:number,last:age,waiting:pulse.busy,side:pan,words:reply,heard:ready,
+       spot:echo.pier,beats:pulse.signs(time)}:null
+   }
+   function side(aspect){
+     // The main mast may sit off screen. Never swivel the player's view.
+     const centre=min(.53,max(.17,aspect*.33));
+     return !echo||abs(angle)<centre?'':abs(angle)>2.86?'back':angle<0?'left':'right'
+   }
+   return {clear,listen,tick,crew,status,side,get words(){return reply},get beats(){return pulse.signs(time)}}
+ }
+ return {slip,course,helm,valid,blank,rhythm,validRipple,rippleKey,onBank}
 })();
 // Two little boats on the same lake. Refusing the company, answering
 // without speaking and rowing off the marked water are all ordinary play.
-function makeAnswerBoat(memory,sail,flow,origin,sound){
+function makeAnswerBoat(memory,sail,flow,origin,sound,skips){
  const {sin,cos,min,max,abs,hypot}=Math;
  const span=(a,b)=>hypot(a.x-b.x,a.z-b.z);
  const {piers}=GardenWaters,v=sail.pos;
@@ -150,7 +241,7 @@ function makeAnswerBoat(memory,sail,flow,origin,sound){
  let waiting=null,catching=false,pending=null;
  let time=0,talk=0,words='',cue='',own=-9,mother=-9,asked=false,spoke=false;
  let intro=0,told=0,arrival=0,bow=false;
- let reply='',hold='',lastLight=false,latest=null;
+ let reply='',hold='',lastLight=false,latest=null,remembering=false;
  function ring(answer,n){
    const side=(q.x-v.x)*cos(v.a)-(q.z-v.z)*sin(v.a);
    const pan=min(.83,max(-.83,-side*.083));
@@ -180,6 +271,7 @@ function makeAnswerBoat(memory,sail,flow,origin,sound){
      memory.rain===1?'那把伞，收进来了？我哥见了一准儿乐。':
      memory.rain===2?'下雨有人借伞啦。娘说，准是你留的。':
      memory.voice.length?'听听，娘还记不记得你。':
+     skips?'娘，方才在岸上打水漂的也上船了。':
      '坐船头的是我娘。她眼睛不济，耳朵可灵。';
    say('柳七|'+hello,4.54);return true
  }
@@ -187,6 +279,7 @@ function makeAnswerBoat(memory,sail,flow,origin,sound){
    if(begin(code))return true;
    if(code==='KeyF'){
      if(near()&&pulse.knock(time)){
+       remembering=false;
        reply='';
        if(cue==='offer'){talk=time;words=''}
        if(!told)told=1
@@ -283,7 +376,9 @@ function makeAnswerBoat(memory,sail,flow,origin,sound){
    }
    if(exchange==='first')reply='柳大娘|听见啦。你敲几下，我就还你几下。';
    if(exchange==='again')reply='柳大娘|嗯，这一下我可记住了。';
-   if(exchange==='known')reply=memory.heard?'柳大娘|我儿敲的，跟你敲的一样。':
+   if(exchange==='known'&&remembering){
+     remembering=false;reply='柳大娘|对吧？还你一串儿。少哪声儿都不成。'
+   }else if(exchange==='known')reply=memory.heard?'柳大娘|我儿敲的，跟你敲的一样。':
      memory.shelter?'柳七|娘，还惦记那场雨哪。':'柳七|听出来了吧？娘还记得你。';
    if(!near()){words=reply='';return}
    const passing=abs(v.x-1443)<15&&abs(v.z-716.48)<18;
@@ -300,12 +395,17 @@ function makeAnswerBoat(memory,sail,flow,origin,sound){
    if(!lead&&!landed&&!pulse.busy&&!reply&&!hold)return;
    if(joining&&!asked&&journey>3.45){
      asked=true;
-     if(memory.voice.length&&!pulse.busy&&own<0)pulse.recall(time+.2)
+     if(!pulse.busy&&own<0){
+       if(memory.voice.length)pulse.recall(time+.2);
+       else if(skips)remembering=pulse.recall(time+.2,skips)
+     }
    }
    if(time<talk)return;
    if(hold){say(hold,4.86,lit?'lit':'missing');hold='';return}
    if(reply){say(reply,3.72);reply='';return}
-   if(joining&&!told&&journey>4.25){
+   // Don't invite a fresh call halfway through her answer. The player
+   // can still break in with the first knock at any time.
+   if(joining&&!told&&journey>4.25&&!pulse.busy){
      told=1;
      say(memory.voice.length?'柳大娘|风紧的时候，隔水说话费劲。敲木头，听得远。':
        '柳七|敲几下船帮试试。娘，拿好筷子。',5,memory.voice.length?'':'offer');

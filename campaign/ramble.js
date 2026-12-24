@@ -20,6 +20,7 @@ const GardenRamble=(()=>{
       !between(s.z,-30,2600)||!between(s.yaw,-Math.PI,Math.PI)||typeof s.ride!=='boolean'||
       !['pistol','rifle'].includes(s.weapon)||s.tea!=null&&!GardenTea.valid(s.tea)||
       s.oars!=null&&!GardenOars.valid(s.oars)||
+      s.reprise!=null&&!GardenOars.validRipple(s.reprise)||
       s.skip!=null&&(!Array.isArray(s.skip)||s.skip.length!==2||!Number.isInteger(s.skip[0])||
        !between(s.skip[0],1,12)||!Number.isInteger(s.skip[1])||!between(s.skip[1],1,1600))||
       !gardenInventory(s.pack,s.tea?.rounds||0)||s.pack.supplied!==0)return false;
@@ -65,7 +66,7 @@ const GardenRamble=(()=>{
      return valid(s)&&s.pack.fallen.every(v=>roster.has(v&~1))&&
        (s.pack.disarmed||[]).every(v=>roster.has(v))
    }
-   let tea=GardenTea.blank(),oars=GardenOars.blank(),skip=null;
+   let tea=GardenTea.blank(),oars=GardenOars.blank(),skip=null,reprise=null;
    let previous=null,record=null,warning='',pending='',from=null,here=null,marks=[],strays=[],storedAt=-1;
    const gap=(p,q)=>hypot(p.x-q.x,p.z-q.z);
    function open(){
@@ -85,7 +86,7 @@ const GardenRamble=(()=>{
      const chosen=station(where),old=read();
      if(!chosen&&!old)return null;
      from=chosen||station(old.start);
-     tea=old?.tea||GardenTea.blank();oars=old?.oars||GardenOars.blank();skip=old?.skip||null;
+     tea=old?.tea||GardenTea.blank();oars=old?.oars||GardenOars.blank();skip=old?.skip||null;reprise=old?.reprise||null;
      marks=old?.marks||[];strays=old?.strays||[];here=null;storedAt=-1;
      let resume=!!old&&!chosen&&clear(old);
      const {ride,x,z,yaw}=resume?old:from;
@@ -101,7 +102,7 @@ const GardenRamble=(()=>{
    function store(p,ride,yaw,elapsed,weapon,pack,drops,moor,horse){
      if(!from)return;
      const value={v:1,start:from.key,x:p.x,z:p.z,ride,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),
-       elapsed,weapon,pack,marks,drops,strays,moor,tea,oars,...(skip?{skip}:{}),
+       elapsed,weapon,pack,marks,drops,strays,moor,tea,oars,...(skip?{skip}:{}),...(reprise?{reprise}:{}),
        bank:moor?[horse.x,horse.z,Math.atan2(Math.sin(horse.dir),Math.cos(horse.dir))]:null};
      if(!readable(value)){pending='这里暂时记不下脚步';return}
      const raw=JSON.stringify(value);
@@ -167,7 +168,7 @@ const GardenRamble=(()=>{
      return q?q.name:'三园'
    }
    function status(){
-     return {active:!!from,key:from?.key,place:here?.name,visits:marks.length,skip,
+     return {active:!!from,key:from?.key,place:here?.name,visits:marks.length,skip,reprise,
        saved:!!record,at:storedAt,warning:warning||pending}
    }
    function sight(p){
@@ -180,7 +181,11 @@ const GardenRamble=(()=>{
      if(skip&&(skip[0]>hops||skip[0]===hops&&skip[1]>=tenths))return false;
      skip=[hops,tenths];return true
    }
-   return {teaSites,skim,get skip(){return skip},get oars(){return from?oars:null},get tea(){return tea},open,begin,keep,hearsay,nearby,enter,occupied,sight,loc,store,stop,status,capacity:roster.size,
+   function rememberRipple(key){
+     if(!from||!GardenOars.validRipple(key)||key.join('/')===reprise?.join('/'))return false;
+     reprise=key.slice();return true
+   }
+   return {teaSites,skim,rememberRipple,get reprise(){return from?reprise:null},get skip(){return skip},get oars(){return from?oars:null},get tea(){return tea},open,begin,keep,hearsay,nearby,enter,occupied,sight,loc,store,stop,status,capacity:roster.size,
      get active(){return !!from},get from(){return from},get here(){return here},
      get saved(){return !!record},get warning(){return warning||pending},get when(){return storedAt}}
  }

@@ -33,7 +33,7 @@ const records=[...campaigns,...horses];
 const filename=name=>path.join(directory,name+'.json');
 const game=run('python3',['campaign/rebuild.py','--check']).trim();
 console.log(game);
-for(const [file,...args] of [['tools/loader_test.cjs'],['tools/inscriptions_test.cjs'],['campaign/verify.cjs'],['pace/forward.cjs','--all'],['pace/guideflow.cjs'],['pace/horsepath.cjs'],['pace/hitch.cjs'],['pace/skipcurve.cjs'],['pace/guide.cjs'],['pace/jump.cjs'],['pace/patrol.cjs'],['pace/column.cjs'],['pace/behindboard.cjs'],['pace/inquiry.cjs'],['pace/stepcheck.cjs'],['pace/stealth.cjs'],['pace/musket.cjs'],['pace/memory.cjs'],['pace/shoe.cjs'],['pace/waterkin.cjs'],['pace/ramblebook.cjs'],['pace/teapot.cjs'],['pace/lookout.cjs']]){
+for(const [file,...args] of [['tools/loader_test.cjs'],['tools/inscriptions_test.cjs'],['campaign/verify.cjs'],['pace/forward.cjs','--all'],['pace/guideflow.cjs'],['pace/horsepath.cjs'],['pace/hitch.cjs'],['pace/skipcurve.cjs'],['pace/soundtravel.cjs'],['pace/guide.cjs'],['pace/jump.cjs'],['pace/patrol.cjs'],['pace/column.cjs'],['pace/behindboard.cjs'],['pace/inquiry.cjs'],['pace/stepcheck.cjs'],['pace/stealth.cjs'],['pace/musket.cjs'],['pace/memory.cjs'],['pace/shoe.cjs'],['pace/waterkin.cjs'],['pace/ramblebook.cjs'],['pace/teapot.cjs'],['pace/lookout.cjs']]){
  const report=node(file,...args).trim();
  console.log(file,report.split('\n').filter(s=>/检查通过　24|存档读取|不回血|福海可操作/.test(s)).join('\n')||report.split('\n').at(-1))
 }
@@ -55,6 +55,8 @@ if(replay){
  console.log(run(process.execPath,['pace/offline.cjs','followcheck'],{TOUCH:'1',PORTRAIT:'1',DT:'.064'}).trim());
  for(const DT of ['.04','.064'])
    console.log(run(process.execPath,['pace/offline.cjs','keyboardcheck'],{DT}).trim());
+ console.log(run(process.execPath,['pace/offline.cjs','watercheck'],{DT:'.04'}).trim());
+ console.log(run(process.execPath,['pace/offline.cjs','watercheck'],{TOUCH:'1',PORTRAIT:'1',DT:'.064'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','skipcheck'],{DT:'.04'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','skipcheck'],{TOUCH:'1',PORTRAIT:'1',DT:'.064'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','paircheck'],{DT:'.04'}).trim());

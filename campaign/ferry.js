@@ -84,7 +84,7 @@ function makeGardenFerry(T,engine,nav,streets,sound,options,king,leave){
    }
    return near
  }
- function watch(p,t,display,wick,family){
+ function watch(p,t,display,wick,family,listen,delta=.016){
    record=wick||'';lit=record.includes('L');
    if(active)return;
    if(!display||p.x<994||p.x>1815||p.z<197||p.z>967){
@@ -98,7 +98,7 @@ function makeGardenFerry(T,engine,nav,streets,sound,options,king,leave){
    berth=q;plank.visible=ship.visible=!!q;
    man.g.visible=walker.g.visible=false;
    if(q)hull({x:q.u,z:q.v,a:q.a},t);
-   if(landingFor(q,family))alongside().tick(GardenOars.slip(q.i),t,.016,p,null,false);
+   if(landingFor(q,family))alongside().tick(GardenOars.slip(q.i),t,delta,p,listen,false);
    else kin?.hide()
  }
  function here(p,r=3.25){
@@ -121,10 +121,10 @@ function makeGardenFerry(T,engine,nav,streets,sound,options,king,leave){
    company=null;kin?.hide();slant=faces=pan=0;
    seat=ashore=transition=berth=null;record='';lit=false;slipped=-10;casting=null;hold=frame=0;ripple=marked=false;wash?.reset()
  }
- function begin(p,q,royal,family){
+ function begin(p,q,royal,family,skips){
    if(!flow.clear(q.u,q.v,q.a))return false;
    const v=sail.place(q);
-   company=!royal&&landingFor(q,family)?makeAnswerBoat(family,sail,flow,q,sound):null;
+   company=!royal&&landingFor(q,family)?makeAnswerBoat(family,sail,flow,q,sound,skips):null;
    slant=faces=pan=0;if(!company)kin?.hide();
    wash.reset();fromShore=q;seat=q;active=lake.visible=true;time=manual=look=dip=pace=stroke=next=grip=0;
    turn=v.a;follow=0;

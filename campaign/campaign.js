@@ -557,6 +557,14 @@ function createCampaign(T,engine,modelBytes,map){
  let resting=null,low=0,settled=0;
  let throwAt=0,neighAt=0,stepsAt=0;
  let skipping=null;
+ const shoreBeat=GardenOars.onBank((pan,beat)=>sound.play('woodReply',pan,{beat}));
+ function hearWater(dt){
+   const quiet=ramble.active&&!ride&&!activeCombat&&!threat&&!melee&&!ferry.active&&
+     !kettle.busy&&!eaves.working&&!veil.pose&&!keeper.work&&!reload&&
+     !held('Fire')&&!held('Aim')&&clock-firedAt>1.2&&!skipping?.winding;
+   const heard=shoreBeat.tick(dt,p,yaw,ferry.berth,quiet,captionTime<=0);
+   if(heard&&ramble.rememberRipple(heard))quietBank(true)
+ }
  function canSkip(){
    if(!ramble.active||ride||activeCombat||melee||threat||rounds.length||
       mode!=='play'||ferry.active||arrived||moment||cut||kneeling||keeper.work||kettle.busy||
@@ -580,6 +588,7 @@ function createCampaign(T,engine,modelBytes,map){
      skipping.announce(stop?'碰到'+(stop==='hull'?'船舷':stop==='plank'?'跳板':'岸边')+'了　·　换个方向':'沉了　·　视线抬高些');
      return
    }
+   if(!stop)shoreBeat.listen(skipping.status().trail,ferry.berth,p,ramble.reprise);
    skipping.announce(hops+' 跳　·　'+travel.toFixed(1)+' 米'+(record?'　·　新纪录':''))
  }
  const vfx=typeof makeBattleEffects==='function'?makeBattleEffects(T,scene,nav,cam,sound,options):null;
@@ -922,7 +931,7 @@ function createCampaign(T,engine,modelBytes,map){
    }else if(m==='coda'){
      if(!cut?.complete)dusk.clear()
    }else dusk.set(chapter);
-   if(m!=='play'&&m!=='pause'){saddleLine.cancel();crossingWatch.hide();shard.reset();skipping?.reset();dressing.reset();dressingCue=null;chartPreview=null}
+   if(m!=='play'&&m!=='pause'){saddleLine.cancel();crossingWatch.hide();shard.reset();skipping?.reset();shoreBeat.clear();dressing.reset();dressingCue=null;chartPreview=null}
    if(m!=='play'){teaLook=null;support.reset();concentration.stop();ear.clear();roadWind.hide();moment?.clear();stagecraft.stopCare();bond.tend('',0,false);preferences.stop();signals.tag(cam,false);queued=-1;}takeReins();mode=m;markerLayer.hidden=m!=='play';alert.hidden=true;resetInput();target=lock=null;auto=false;
    if(m!=='play'&&document.pointerLockElement===world)document.exitPointerLock();
    ahead?.return();ahead=null;packed=false;
@@ -955,7 +964,7 @@ function createCampaign(T,engine,modelBytes,map){
    const shore=[110,111].includes(events[index].id);
    ride=taken&&(!data.pack?.royal?.mounts||data.ride!==false)||index>stable&&!shore&&data.ride===true;weapon=data.weapon==='rifle'||!ride&&data.weapon!=='pistol'?'rifle':'pistol';
    lean=yaw=0;melee=threat=aimed=deferredLoad=false;flinch=jolt=hands=0;horseHint=reinPause=0;pitch=.098;boom=4.4;dodge=evade=parry=perfect=retaliate=bash=flash=reload=ads=manualPan=pickup=navBlock=hStep=0;
-   resting=null;low=settled=0;veil.stop();shard.reset();skipping?.reset();dressing.reset();dressingCue=null;throwAt=neighAt=stepsAt=0;
+   resting=null;low=settled=0;veil.stop();shard.reset();skipping?.reset();shoreBeat.clear();dressing.reset();dressingCue=null;throwAt=neighAt=stepsAt=0;
    thinking=loadThought=loadHeard=false;loadUntil=0;loadCue=-1;damage=elapsed-10;stamina=1;gunTime=draw=0;pack=gardenInventory(data.pack,data.roaming?ramble.tea.rounds:0)?{smokeWait:0,...data.pack}:gardenRecord(options.difficulty);pursuit=pack.noise;bond.restore(pack.horse);royal.restore(pack.royal);kneeling=slipped=corner=justTended=false;whisperAt=answeredAt=0;armSide=1;callAgain=careCooldown=0;
    clip={rifle:pack.loadLong,pistol:pack.loadShort};stock=pack.reserve;
    stored.rifle=pack.partial?.[0]||0;stored.pistol=pack.partial?.[1]||0;
@@ -2554,8 +2563,8 @@ function createCampaign(T,engine,modelBytes,map){
    if(ride){storyUI.toast(storyUI.touching?'先下马，枣红会等你':'X 下马　·　枣红会等你');return true}
    const offShore=!!ferry.ashore;
    quietBank(true);
-   if(!ferry.begin(p,q,taken,ramble.oars))return false;
-   skipping?.reset();
+   if(!ferry.begin(p,q,taken,ramble.oars,ramble.reprise))return false;
+   skipping?.reset();shoreBeat.clear();
    // Walking around the island should not undo a stealthy arrival
    // on the guarded bank. The player can stand as soon as they land.
    lieLow=crouch||offShore&&lieLow;
@@ -3459,11 +3468,11 @@ function wardrobe(king,rider){
     if(code==='KeyJ'&&!arrived&&!pickup&&!veil.pose&&clock>=throwAt){
       if(canSkip()){
         if(!skipping.flying){
-          interrupt('腾手');skipping.start()
+          interrupt('腾手');shoreBeat.clear();skipping.start()
         }
         return
       }
-      interrupt('腾手');shard.cast(p,yaw,eye());throwAt=clock+5;return
+      interrupt('腾手');shoreBeat.clear();shard.cast(p,yaw,eye());throwAt=clock+5;return
     }
     if(code==='KeyN'&&!arrived&&horseHears()&&clock>=neighAt){neigh();return}
     if(code==='KeyH'&&!ride&&!arrived&&!pickup&&!leap.air){
@@ -6014,6 +6023,7 @@ function wardrobe(king,rider){
      onBoard:gunRest.active&&!crouch,raiseHint,muzzleCovered:boreObstructed,aimRange:target&&!boreObstructed?target.dist:0,aimDevice:boreObstructed?'':target?.device==='cord'?'射红结 · 落木障':target?.device==='pin'?'红布闸销':target?.device==='dial'?'报时铜片':target?.object?signals.label:'',
      keySight:keySight.active&&held('Aim'),frontSight,follow:!!mayDrawSecond(),drawingSecond:!!secondPress,surrendered:!!target?.disarmed,
      steadyTarget:!!(target?.unit&&target.hp&&!target.disarmed&&!boreObstructed&&!gunRest.waiting&&(!triggerBlocked()||mayDrawSecond())),sightName:target?.unit&&options.difficulty!==2?(target.idx%3===1?'法军':'英军')+' · '+GardenPatrol.activity(target,clock):'',sightTime:clock,sightShot:firedAt,blocked:triggerBlocked(),sightSpeed:p.speed/speed(),
+     onShore:!!ramble.active,heardFrom:shoreBeat.side(cam.aspect),shoreline:shoreBeat.words,knocking:shoreBeat.beats,
      skimming:!!(ramble.active&&!activeCombat&&!held('Aim')&&!held('Fire')&&
        (shore&&atDock&&!parcel||skipping?.winding||skipping?.flying||shore&&!parcel&&skipping?.showing)),
      binding:!!bandage||crossingWatch.assisting?.job==='shelf',feeding:bond.action==='bean'||bond.action==='drink',catching:ride&&taken&&royal.sliding,guarding:handsFull(),atKeeper:!!keeper.key,helping:!!keeper.work,serving:kettle.busy||ramble.active&&eaves.working&&calmTea(),hauling:saddleLine.active,holstered:kettle.near(p,ride)&&calmTea()||keeper.work?.method==='hands'||saddleLine.active||watchAt>=0&&clock-watchAt<3.16||lowerAtGathering()||!!passage.visit?.pulling||handsFull()||!!bond.action||!!steed.motion||pickup>0||!gliding()&&(arrived||interact>0)||(inspecting()&&!held('Fire')&&!held('Aim'))||(ready&&['rally','royal'].includes(task.obj)),
@@ -6079,7 +6089,8 @@ function wardrobe(king,rider){
      if(moment){momentFrame(dt);return}
      sendShoe(dt);serveTea(dt);seeEaves(dt);
      if(ferry.active){ferryFrame(dt);return}
-     ferry.watch(p,clock,!range.active&&!ford.active,pack.wick,ramble.oars);
+     if(ramble.active)hearWater(dt);
+     ferry.watch(p,clock,!range.active&&!ford.active,pack.wick,ramble.oars,shoreBeat.crew(),dt);
      const greeting=lamplighter.tick(p,clock,dt,!!ferry.ashore,pack.wick,!captionTime&&!royal.question,
        yaw,held('Aim')||held('Fire'),clock-firedAt<1.6,ramble.oars);
      if(greeting)say(greeting,3.25);
@@ -6299,7 +6310,7 @@ function wardrobe(king,rider){
      const fork=guide.goal&&{name:guide.goal.name,id:guide.goal.id,target:guide.target(step).slice(),waiting:guide.waiting};
      const pin=guide.mark;
      const chart=pin?{name:pin.name,x:pin.x,z:pin.z,site:pin.site,gap:pin.gap,waiting:guide.waiting}:null;
-     return {chart,skips:ramble.active&&skipping?.status(),ramble:ramble.status(),tea:ramble.active?kettle.status(ramble.tea):null,teaAction:meetTea()?.order,dressing:dressing.report(),dressingCue,errand:errand.status(),shoeAction:meetShoe()?.order,sailing:ferry.status(),lampman:mayVisitLight(),lampTaps:lamplighter.taps,umbrella:ramble.active?{...eaves.status(),rain:ramble.oars.rain,choice:reachUmbrella()?.order}:null,pier:pier()?.name||'',treasure:reachWork()?.code,parcel:reachParcel()?.bit||0,keeper:keeper.status(),watchman:pack.watchman,westAnswer:task.knock!=null,homeward:guide.homeward,fork,bridge:west.status(),dial:pack.dial,stagePlay:theatre.status(),theatre:pack.theatre,paddock:paddock.status(),firstRide:pack.firstRide&&{...pack.firstRide},tied:canSeekHorse()&&steed.tied(p),latched:switches.keys,dressingStop:besideChest(),id:task.id,waysideVisit:passage.visit&&{...passage.visit},trailChoice:!!roadside&&!ready&&!arrived&&!threat&&!melee&&navBlock<=.55,
+     return {chart,shoreBeat:shoreBeat.status(),skips:ramble.active&&skipping?.status(),ramble:ramble.status(),tea:ramble.active?kettle.status(ramble.tea):null,teaAction:meetTea()?.order,dressing:dressing.report(),dressingCue,errand:errand.status(),shoeAction:meetShoe()?.order,sailing:ferry.status(),lampman:mayVisitLight(),lampTaps:lamplighter.taps,umbrella:ramble.active?{...eaves.status(),rain:ramble.oars.rain,choice:reachUmbrella()?.order}:null,pier:pier()?.name||'',treasure:reachWork()?.code,parcel:reachParcel()?.bit||0,keeper:keeper.status(),watchman:pack.watchman,westAnswer:task.knock!=null,homeward:guide.homeward,fork,bridge:west.status(),dial:pack.dial,stagePlay:theatre.status(),theatre:pack.theatre,paddock:paddock.status(),firstRide:pack.firstRide&&{...pack.firstRide},tied:canSeekHorse()&&steed.tied(p),latched:switches.keys,dressingStop:besideChest(),id:task.id,waysideVisit:passage.visit&&{...passage.visit},trailChoice:!!roadside&&!ready&&!arrived&&!threat&&!melee&&navBlock<=.55,
       mayAnswer:!!offered(),
       watch:task.watch&&!cleared&&task.watch.nearby?{reach:task.watch.reach,open:task.watch.open,ask:task.watch.parley,choices:task.watch.site.hands,reply:task.watch.reply}:null,
       pathStart:crossingWatch.status(),holdFor:task.holdFor,opening:moment?.state.kind==='musket',plunder:raiders.workState(),stranger:rout.encounter(),sky:engine.day.id,twilight:dusk.status,haze:panShot.haze,canRest:canRest(),epilogue:mode==='coda'?coda?.status():null,memory:reminders.object,firstBeat,squeezed:!!task.squeezed,moment:moment?{...moment.state}:null,crossing:ford.active?ford.status():null,kit:carry(),escort:{kneeling,progress:royal.mountProgress,question:royal.question,care:royal.care,

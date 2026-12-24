@@ -152,7 +152,7 @@ function makeBoatKin(T,lake,options,player){
    const dx=v.x-q.x,dz=v.z-q.z,d=hypot(dx,dz);
    if(d>108){hide();return}
    root.visible=true;ownAge=crew?.own??9;otherAge=crew?.mother??9;
-   grip.visible=postGrip.visible=!!crew;
+   grip.visible=postGrip.visible=!!crew&&!crew.bank;
    const speed=absSpeed(q.speed),small=options.bob===0?.22:1;
    skiff.position.set(q.x,AgA+.021*sin(time*1.82+.79),q.z);
    skiff.rotation.set(.012*small*sin(time*1.43),q.a,(q.lean+.017*cos(time*2.31))*small,'YXZ');
@@ -176,8 +176,12 @@ function makeBoatKin(T,lake,options,player){
    girl.head.rotation.y+=max(-reach,min(reach,turn))*(listening?.93:.67+.32*cos(1.26*sway));
    const want=max(-1.8,min(1.8,turn));
    woman.g.rotation.y+=(want-woman.g.rotation.y)*(1-exp(-2.83*frame));
-   woman.pose({seated:true,time,dt:frame,phase:0,speed:0,look:.24*sin(.92*time),
+   woman.pose({seated:true,time,dt:frame,phase:0,speed:0,look:crew?.bank?.19*want:.24*sin(.92*time),
      speak:crew?.words.startsWith('柳大娘')?.71:0,attention:.43})
+   if(crew?.bank){
+     woman.head.rotation.z+=.096*min(1,otherAge*1.82);
+     girl.head.rotation.x+=.135*skip(otherAge)
+   }
  }
  function absSpeed(v){return min(7,Math.abs(v))}
  hide();return {hide,tick}
