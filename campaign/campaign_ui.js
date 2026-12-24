@@ -1538,6 +1538,29 @@ body[data-rider-type] #storyUI #stPrompt{font-size:calc(clamp(13px,1.32vw,17px) 
    top:min(66%,calc(100% - 138px - env(safe-area-inset-bottom)))
  }
 }
+/* On the shore the offered packet is just below the soldier's belt.
+   Leave the middle of the view clear throughout the handover. */
+#storyUI.atShore.touch #stHand button[data-key=KeyU]:not(.pressed),
+#storyUI.atShore.touch #stPlay #stPrompt.tapChoice:not(.accepting){
+ background:#f4d597;color:#281b0c;border-color:#fff0c2;text-shadow:none;box-shadow:0 2px 8px #0f160fc2
+}
+#storyUI.atShore #stPlay #stPrompt{top:71.2%}
+@media(orientation:portrait){
+ body:has(#storyUI.atShore.touch) #gate-indicators #rideSub:not(.across),
+ body:has(#storyUI.atShore.touch) #gate-indicators #rideSub.bySalvage:not(.across){
+   top:max(11.2%,calc(69px + env(safe-area-inset-top)));bottom:auto;height:fit-content;
+   max-width:89vw;line-height:1.31;text-wrap:balance;padding:5px 10px;
+ }
+ #storyUI.atShore.touch #stPlay #stHand{top:max(24%,calc(135px + env(safe-area-inset-top)));bottom:auto}
+ #storyUI.atShore.touch #stPlay #stPrompt,
+ #storyUI.atShore.touch #stPlay #stPrompt.tapChoice{
+   top:min(68.7%,calc(100% - 196px - env(safe-area-inset-bottom)));min-height:44px;padding-block:5px
+ }
+}
+@media(orientation:landscape) and (max-height:620px){
+ #storyUI.atShore.touch #stPlay #stPrompt,
+ #storyUI.atShore.touch #stPlay #stPrompt.tapChoice{top:24%;max-width:min(39vw,360px);min-height:37px}
+}
 /* Keep the grip, fingers and bandage action clear of the invitation. */
 #storyUI.touch #stPlay #stPrompt.tapChoice.passedGun:not(.accepting){
  color:#21190f;background:#efd297;border-color:#fff0c2;box-shadow:0 3px 11px #120c07b0,inset 0 0 0 2px #896536;text-shadow:none
@@ -2633,7 +2656,26 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
        put(notes,'p','随时可以重来。练手时捡到的东西和走过的地方只在这一局里。','detail')
     }
     if(!trial&&!hearsay){
-       drawWeather();showShoulders();drawBowl(source,details.tea)
+       drawWeather();
+       const letter=details.ramble.westWord;
+       if(letter||details.ramble.palm){
+         const slip=put(notes,'div','','paper-note');
+         put(slip,'h4',letter==='home'?'一来一回':letter==='ask'?'西岸托话':letter?'两下手势':'杨九');
+         const news=letter==='home'?'一个让我看看他弟弟的手，一个问哥哥的手还松不松得开。两个人都没问自己的。':
+           letter==='ask'&&!details.ramble.palm&&!kit.exchanged?'西岸老兵托我到大宫门看看他弟弟。石灯底下，得挨着他趴下。':
+           !letter||letter==='ask'?'去山房西岸，捎一句平安。若见到他哥哥，我也能学着把手松两下。':
+           '一个在宫门前，一个守着西岸。老兵松了两下手。回去时，趴到杨九身旁，告诉他。';
+         put(slip,'p',news);
+         if(details.ramble.westGift)put(slip,'p','一根红绳，扎了六颗药子。','detail');
+         else if(details.ramble.westDrop)put(slip,'p','药包掉在西岸的草里，还能找回来。','detail')
+       }
+       if(kit.exchanged){
+         const note=put(notes,'div','','paper-note');
+         put(note,'h4',details.ramble.palm||letter==='iron'?'杨九的短铳':'铳柄上两道刻痕');
+         put(note,'p',details.ramble.palm||letter==='iron'?'深一道，浅一道。我摸了一路，才知道正好是拇指搁的地方。':
+           '我拿了人家的短铳，连他叫什么都没问。下回经过石灯，得趴下来听听。')
+       }
+       showShoulders();drawBowl(source,details.tea)
     }
     const choices=[];
     const dist=o=>Math.hypot(details.x-o.px,details.z-o.py);
@@ -3640,6 +3682,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     el('Prompt').classList.toggle('skimming',!!d.skimming);
     el('Prompt').classList.toggle('byPup',!!d.byPup);
     root.classList.toggle('atKeeper',!!d.atKeeper);
+    root.classList.toggle('atShore',!!d.atShore);
     const nearby=root.classList.contains('touch')&&!d.interaction&&!d.catching&&d.thumb?.key;
     const dual=!!(nearby&&d.thumb.pair&&use);
     const which=nearby&&(!use||dual)?nearby:'';

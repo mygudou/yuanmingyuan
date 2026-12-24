@@ -786,7 +786,7 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow,makePistol){
    man.rightHand.userData.grasp?.(2)
  }
  function canReach(p,yaw){
-   if(!early||!pile.visible||!offeredGun?.visible||hand.called||hand.lend<.77||!near(p,2.91))return false;
+   if(!(early||scatter)||!pile.visible||!offeredGun?.visible||hand.called||hand.lend<.77||!near(p,2.91))return false;
    const dx=butt.x-p.x,dz=butt.z-p.z,d=hypot(dx,dz);
    if(d>2.57||d>1.07&&dx*sin(yaw)-dz*cos(yaw)<.16*d)return false;
    from.set(p.x,p.y+1.14,p.z);
@@ -829,7 +829,7 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow,makePistol){
  // little piece himself. The fragment and its impact belong to the
  // same distraction as a throw made by the player.
  const easeMark=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
- function cover(p,dt,shard,show,low,age,saved,release){
+ function cover(p,dt,shard,show,low,age,saved,release,lend=false,returned=false){
    if(!scatter||!pile.visible)return;
    const man=men[1].man;
    if(!chip){
@@ -842,20 +842,27 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow,makePistol){
      chip.rotateZ(-.30)
    }
    const casting=age!=null;
-   if(!casting&&hand.up<.001&&!hand.snap&&!hand.draw&&
+   // One hand. A man reaching for his shot pouch first sets the
+   // fragment down. If Shunzi lies still, the fragment has priority.
+   const before=hand.up+hand.draw+hand.snap+hand.lend;
+   const trade=lend&&!low&&!casting;
+   hand.lend+=((trade?1:0)-hand.lend)*(1-Math.exp(-dt*6.6));
+   if(hand.lend<.001)hand.lend=0;
+   if(!casting&&!trade&&!hand.lend&&before<.0001&&
       hypot(pile.position.x-p.x,pile.position.z-p.z)>14){
-     chip.visible=false;return
+     chip.visible=false;
+     if(offeredGun)offeredGun.visible=false;
+     return
    }
-   chip.visible=!saved;
-   if(!saved)man.rightHand.userData.grasp?.(3);
+   chip.visible=!saved&&hand.lend<.025;
+   if(chip.visible)man.rightHand.userData.grasp?.(3);
    const t=hand.age+=dt;
    if(!show&&!low)hand.last=t;
    const a=(t-(hand.last||0))%4.2;
    // Two small relaxations, recognisable again at the far shore.
    const flex=n=>easeMark(n/.31)*(1-easeMark((n-.38)/.31));
    const pulse=flex(a-.23)+flex(a-1.03);
-   const value=casting?0:low?.29+.08*sin(t*3):show?.43*pulse:0;
-   const before=hand.up+hand.draw+hand.snap;
+   const value=casting?0:trade?.72:low?.29+.08*sin(t*3):show?.43*pulse:0;
    hand.up+=(value-hand.up)*(1-Math.exp(-dt*12));
    hand.draw=casting?easeMark(age/.24)*(1-easeMark((age-.24)/.21)):0;
    hand.snap=casting?easeMark((age-.24)/.24)*(1-easeMark((age-.5)/.59)):0;
@@ -863,6 +870,7 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow,makePistol){
    man.pose({time:2+.18*t,dt,phase:.53,speed:0,turn:0,
      look:.75-.78*hand.up-.39*hand.draw+.08*hand.snap,speak:low?.12:0});
    man.rightHand.userData.grasp?.(saved&&casting?1:saved?0:3);
+   holdPistol(man,returned);
    if(casting&&!saved&&age>=.43){
      chip.getWorldPosition(from);
      // His arm lies crosswise to the path. Throw out to that side.

@@ -74,6 +74,45 @@ assert.equal(a.capacity,21);
 assert(save(a,walk));
 const raw=drive.get(key),sample=JSON.parse(raw);
 assert(g.valid(sample));
+// Carry a spoken answer all the way back or take the shore road first.
+// The same six cartridges cannot be in the grass and in the pouch.
+{
+  const bad=[
+    {westWord:'east'},{westWord:1},{westWord:'iron'},{westWord:'voice'},
+    {westWord:'home'},{westGift:true},{westGift:1},{westGift:false},
+    {westWord:'ask',westGift:true},{westDrop:[1669,743]},
+    {westWord:'voice',palm:'heard',westDrop:[1669,743],westGift:true}
+  ];
+  for(const westDrop of ['1',{},[],[1670,741,0],[1670,'741'],[NaN,742],[1700,743],[0,0],null])
+    bad.push({westDrop,palm:'thrown',westWord:'home'});
+  for(const edit of bad)assert(!g.valid({...sample,...edit}),JSON.stringify(edit));
+  const run=blank(),q=run.begin('lake',1,pass);
+  assert(!run.message&&!run.offered&&!run.fallen);
+  assert(!run.receive()&&!run.tellEast()&&!run.setDown(1669,743));
+  run.tellWest(q.pack);
+  assert.equal(run.message,'ask');assert(!run.offered&&!run.receive());
+  assert(save(run,q));assert(!run.tellEast());
+  assert(run.stoneWord('heard'));
+  run.tellWest(q.pack);
+  assert.equal(run.message,'voice');assert(run.offered);
+  assert(!run.setDown(0,0));assert(run.setDown(1669,743));
+  assert(!run.setDown(1670,741));assert(save(run,q));
+  const fallen=drive.get(key);
+  const drill=blank();drill.begin('again',1,pass);
+  assert(!drill.offered&&!drill.message&&!drill.fallen&&!drill.receive());
+  assert.equal(drive.get(key),fallen);
+  const back=blank(),onRoad=back.begin(null,1,pass);
+  assert.equal(String(back.fallen),'1669,743');assert(back.receive());
+  assert(!back.receive()&&!back.fallen&&!back.offered);
+  onRoad.pack.reserve+=6;
+  assert(save(back,onRoad));assert(back.tellEast()&&!back.tellEast());
+  const end=blank(),s=end.begin('clock',1,pass);
+  assert.equal(s.pack.reserve,q.pack.reserve+6);assert.equal(end.message,'home');
+  assert(!end.receive()&&!end.setDown(1669,743));
+  assert.equal(drive.get(campaign),'留在原地');
+  drive.set(key,raw);
+  console.log('西岸先问路、落包续骑、取回一次、把话带回，拦下',bad.length,'份错误记录')
+}
 {
   // A glance may be absent in an older record. Discard a malformed
   // angle alone. Choosing a new starting place always faces its landmark.

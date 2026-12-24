@@ -23,6 +23,21 @@ const GardenRamble=(()=>{
  ];
  const skyOK=i=>Number.isInteger(i)&&!!skies[i]&&i>=0&&i<skies.length;
  const {hypot,abs}=Math;
+ const bank={x:1670.5,z:741.24,name:'山房西岸 · 老兵',px:1669,py:743};
+ const reported=word=>['voice','iron','home'].includes(word);
+ function token(s){
+   if(s.westWord!=null){
+      if(!['ask','voice','iron','home'].includes(s.westWord))return false;
+      if(s.westWord==='iron'&&!s.pack?.exchanged)return false;
+      if(['voice','home'].includes(s.westWord)&&!s.palm)return false
+   }
+   if(Object.hasOwn(s,'westDrop')){
+      const v=s.westDrop;
+      if(!Array.isArray(v)||v.length!==2||!v.every(Number.isFinite)||
+         !reported(s.westWord)||s.westGift||hypot(v[0]-bank.x,v[1]-bank.z)>6.25)return false
+   }
+   return !Object.hasOwn(s,'westGift')||s.westGift===true&&reported(s.westWord)
+ }
  // A post owns its place, including after the rider leaves the district.
  // Do not refill an empty post when a player leaves and doubles back.
  const spots=[0,31,43,50,61,105,113,129,153,154,156,158,203,244];
@@ -40,7 +55,7 @@ const GardenRamble=(()=>{
       s.reprise!=null&&!GardenOars.validRipple(s.reprise)||
       s.skip!=null&&(!Array.isArray(s.skip)||s.skip.length!==2||!Number.isInteger(s.skip[0])||
        !between(s.skip[0],1,12)||!Number.isInteger(s.skip[1])||!between(s.skip[1],1,1600))||
-      !gardenInventory(s.pack,s.tea?.rounds||0)||s.pack.supplied!==0)return false;
+      !token(s)||!gardenInventory(s.pack,(s.tea?.rounds||0)+(s.westGift?6:0))||s.pack.supplied!==0)return false;
    const position=(x,z)=>between(x,-30,3600)&&between(z,-30,2600);
    if(s.moor!=null){
      if(!Array.isArray(s.moor)||s.moor.length!==6||s.ride||![-1,1].includes(s.moor[0])||
@@ -87,7 +102,7 @@ const GardenRamble=(()=>{
    // A second entrance into the same courtyard. The player carries a
    // separate kit for this attempt. Never serialise any part of it, even
    // when taking a boat, switching posts, pausing or having a cup of tea.
-   let trial=null;
+   let trial=null,westWord=null,westGift=false,westDrop=null;
    let previous=null,record=null,warning='',pending='',from=null,here=null,marks=[],strays=[],storedAt=-1;
    const gap=(p,q)=>hypot(p.x-q.x,p.z-q.z);
    function open(){
@@ -109,6 +124,7 @@ const GardenRamble=(()=>{
      from=chosen||station(old.start);
      trial=fresh?{result:'',shots:0,hits:0,spared:0,elapsed:0}:null;
      tea=old?.tea||GardenTea.blank();oars=old?.oars||GardenOars.blank();skip=old?.skip||null;reprise=old?.reprise||null;
+     westWord=old?.westWord||null;westGift=!!old?.westGift;westDrop=old?.westDrop||null;
      shoulder=old?.shoulder||null;palm=old?.palm||null;air=old?.sky??1;
      marks=old?.marks||[];strays=old?.strays||[];here=null;storedAt=-1;
      let resume=!!old&&!chosen&&clear(old);
@@ -130,6 +146,7 @@ const GardenRamble=(()=>{
      const value={v:1,start:from.key,x:p.x,z:p.z,ride,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),
        ...(between(pitch,-1.18,1.28)?{pitch}:{}),...(!ride&&!moor&&crouch?{crouch:true}:{}),
        elapsed,weapon,pack,marks,drops,strays,moor,tea,oars,...(pool?{pool}:{}),...(skip?{skip}:{}),...(reprise?{reprise}:{}),
+       ...(westWord?{westWord}:{}),...(westGift?{westGift}:{}),...(westDrop?{westDrop}:{}),
        ...(shoulder?{shoulder}:{}),...(palm?{palm}:{}),...(air===1?{}:{sky:air}),
        bank:moor?[horse.x,horse.z,Math.atan2(Math.sin(horse.dir),Math.cos(horse.dir))]:null};
      if(!readable(value)){pending='这里暂时记不下脚步';return}
@@ -181,8 +198,24 @@ const GardenRamble=(()=>{
      if(!trial)out.push({name:'海晏堂 · 水法旧景',px:1999,py:204,kind:'水法',garden:'长春园',
        aliases:['水力钟','喷水','十二生肖','铜像','马首','午马','田叔'],
        invitation:'站在石池西边，看看当年水是怎么报时的。'});
+     if(!trial)out.push({name:bank.name,px:bank.px,py:bank.py,garden:'接秀山房',kind:'遇见',
+       aliases:['接秀山房','老兵','西岸','平安',...(palm||westWord||kit.exchanged?['刻痕','杨九']:[])],
+       invitation:reported(westWord)?
+         westGift?'他还在原处，望着大宫门那边。':westDrop?'六颗药子，红绳扎着，落在他脚边的草地上。':'他留了一捆纸药子。靠近些，骑在马上也能接。':
+         palm?'去西岸告诉杨九的哥哥，他的手还能攥住东西。':
+         kit.exchanged?'听说老兵替人刻过铳柄。带着刚接来的这支去问问。':
+         westWord?'他在等大宫门前的消息。':'有人守着西岸，见了从南边过来的就问一声。'});
      for(const q of posts){
        if(q.id===0){
+         if(!trial&&(marks.includes(0)||kit.exchanged||palm||westWord))out.push({
+           name:palm?'石灯旁的杨九':'石灯旁的伤兵',px:669,py:1193.2,
+           kind:'遇见',garden:'大宫门',aliases:['石灯','短铳','递枪','刻痕','伤兵','碎瓷',...(palm?['杨九']:[])],
+           invitation:reported(westWord)&&westWord!=='home'?'回来告诉杨九，他哥哥也松了两下手。在石灯旁趴下来。':
+             westWord==='ask'&&!palm?'西岸托我来问问，杨九的手还疼不疼。在他身边装死，听他说话。':
+             kit.exchanged?!palm?'我拿了他的短铳。回去挨着他装死，也许能问出他的名字。':
+             palm==='heard'?'杨九手里攥着块碎瓷。趴到他身边，他能替我扔。':'他把碎瓷扔出去的时候，手也这么抖。':
+             palm==='heard'?'挨着他装死，他能帮你把碎瓷扔远点。两把枪空了也可以找他。':
+             '两把枪都空了，靠近看看他手里那支。想听他说话，就在他身边装死。'});
          if([0,1,2].some(i=>occupied(q,kit,i)))out.push({name:'门里的枪声',px:669,py:1208,
            kind:'哨位',garden:'大宫门',aliases:['缴枪','长枪','联军','卫兵','宫门','打枪'],
            invitation:'前院有人放哨。想试试那杆长枪，可以从门边绕进去。'});
@@ -208,12 +241,13 @@ const GardenRamble=(()=>{
       return result
    }
    function loc(p){
+     if(!trial&&gap(p,bank)<27)return '山房西岸';
      if(here&&gap(p,here)<43)return here.name;
      const q=gates.find(q=>gap(p,q)<50);
      return q?q.name:'三园'
    }
    function status(){
-     return {active:!!from,sky:air,key:from?.key,place:here?.name,visits:marks.length,skip,reprise,shoulder:from&&shoulder,palm:from&&palm,
+     return {active:!!from,westWord:from&&westWord,westGift:!!from&&westGift,westDrop:from&&westDrop?.slice(),sky:air,key:from?.key,place:here?.name,visits:marks.length,skip,reprise,shoulder:from&&shoulder,palm:from&&palm,
        gateLeft:record?[0,1,2].filter(i=>occupied(posts[0],record.pack,i)).length:3,
        trial:trial&&{...trial},
        saved:!!record,at:storedAt,warning:warning||pending}
@@ -248,6 +282,27 @@ const GardenRamble=(()=>{
      if(record)write({...record,palm});
      return true
    }
+   function tellWest(kit){
+     if(!from||trial||reported(westWord))return;
+     westWord=palm?'voice':kit.exchanged?'iron':'ask'
+   }
+   function setDown(x,z){
+     if(!from||trial||westDrop||westGift||!reported(westWord)||
+        !Number.isFinite(x+z)||hypot(x-bank.x,z-bank.z)>6.25)return false;
+     westDrop=[x,z];return true
+   }
+   function receive(){
+     if(!from||trial||westGift||!reported(westWord))return false;
+     westGift=true;westDrop=null;return true
+   }
+   function tellEast(){
+     if(!from||trial||!palm||westWord==='home'||!reported(westWord))return false;
+     westWord='home';
+     // Beside the sentries, keep the saved feet and all ammunition
+     // together. A sentence can be remembered from cover.
+     if(record&&reported(record.westWord)&&record.palm)write({...record,westWord});
+     return true
+   }
    function rememberHorse(said){
      if(!from||trial||shoulder||![1,2].includes(said))return;
      shoulder={said,rode:false};return true
@@ -262,9 +317,239 @@ const GardenRamble=(()=>{
      air=i;return true
    }
    return {waitSky,get sky(){return from?air:1},get light(){return skies[from?air:1][1]},
+     tellWest,tellEast,receive,setDown,get fallen(){return from&&westDrop},get message(){return from&&westWord},get offered(){return !!from&&!trial&&!westGift&&reported(westWord)},
      stoneWord,get palm(){return from&&palm},rememberHorse,inSaddle,get shoulder(){return from&&shoulder},crossing,get trial(){return trial},teaSites,skim,rememberRipple,get reprise(){return from?reprise:null},get skip(){return skip},get oars(){return from?oars:null},get tea(){return tea},open,begin,keep,hearsay,nearby,enter,occupied,sight,loc,store,stop,status,capacity:roster.size,
      get active(){return !!from},get from(){return from},get here(){return here},
      get saved(){return !!record},get warning(){return warning||pending},get when(){return storedAt}}
+ }
+ // The man on the lake road is the same soldier who gives the sign
+ // during the campaign. He stays on this shore whatever the route.
+ function oldSoldier(T,layer,field,nav,streets){
+    const {sin,cos,atan2,PI,max,min,exp}=Math;
+    const {x,z}=bank,y=nav.floor(x,z);
+    const ease=r=>{r=min(1,max(0,r));return r*r*(3-2*r)};
+    const wrap=a=>atan2(sin(a),cos(a));
+    const near=(p,r)=>abs(p.x-x)<r&&abs(p.z-z)<r&&hypot(p.x-x,p.z-z)<r;
+    const origin=new T.Vector3(),wrist=new T.Vector3(),call=new T.Vector3();
+    let body,man,roll,asked=null,greeted=false,wait=0,chat=0,dir=-.75;
+    let lift=0,spread=0,hand=0,fear=0,quiet=0;
+    // Follow all six paper cartridges as one parcel. His wrist starts
+    // the arc. The intended catch point is fixed when Shunzi answers.
+    let bundle,flight=null;
+    const glove={job:'offer',weight:0,open:0,grip:new T.Vector3()};
+    const handAt=(v,p,yaw,eye,ride)=>v.set(p.x-.201*cos(yaw)+.482*sin(yaw),
+       eye-(ride?.236:.207),p.z-.201*sin(yaw)-.482*cos(yaw));
+    function launch(p,yaw,eye,ride){
+       const a=roll.getWorldPosition(new T.Vector3());
+       const b=handAt(new T.Vector3(),p,yaw,eye,ride);
+       const duration=min(.59,max(.294,.236+hypot(a.x-b.x,a.z-b.z)/11.03));
+       flight={a,b,t:0,duration,ride};
+       roll.getWorldQuaternion(bundle.quaternion);
+       bundle.position.set(a.x-x,a.y-y,a.z-z);
+       bundle.visible=true;roll.visible=false;
+       glove.open=glove.weight=0;glove.grip.copy(b)
+    }
+    function rest(){
+       bundle.rotation.set(.023,.24,0);
+       bundle.visible=true
+    }
+    function travel(dt,p,yaw,eye,ride,calm,book){
+       const f=flight;
+       if(!f){
+          if(!book.fallen){bundle.visible=false;return}
+          const [a,b]=book.fallen;
+          bundle.position.set(a-x,nav.floor(a,b,y)-y+.052,b-z);
+          rest();return
+       }
+       const {a,b,duration}=f;
+       f.t+=dt;
+       const q=min(f.t,duration)/duration;
+       const later=f.t-duration;
+       if(f.caught){
+          const tuck=ease(later/.228);
+          handAt(glove.grip,p,yaw,eye,ride);
+          glove.weight=1-tuck;glove.open=.205;
+          glove.grip.y-=tuck*.53;
+          bundle.position.copy(glove.grip).sub(body.position);
+          if(later>.228||!calm||ride!==f.ride){flight=null;bundle.visible=false}
+          return
+       }
+       if(!f.missed){
+          bundle.position.lerpVectors(a,b,q).sub(body.position);
+          bundle.position.y+=4.905*q*(1-q)*duration*duration;
+          bundle.rotateX(dt*3.5);
+          bundle.rotateY(dt*.96);
+          handAt(glove.grip,p,yaw,eye,ride);
+          glove.weight=ease(q/.77);
+          glove.open=.32+.68*ease(q/.64)-.43*ease((q-.85)/.15);
+          if(q<1)return;
+          if(calm&&ride===f.ride&&glove.grip.distanceTo(b)<.61&&book.receive()){
+             f.caught=true;chat=3.26;wait=2;
+             return {gift:true,line:ride?'老兵|接得好！别勒马，往前走吧！':'老兵|你收好。别跟那小子似的，到用时才摸口袋。'}
+          }
+          // No ammunition has been credited. Let the parcel carry on
+          // with the same horizontal and vertical velocity to the grass.
+          f.missed=true
+       }
+       const over=min(later,.8),span=1+over/duration;
+       bundle.position.lerpVectors(a,b,span).sub(body.position);
+       bundle.position.y-=4.905*over*(duration+over);
+       bundle.rotateX(dt*3.5);
+       const land=bundle.position;
+       const tx=x+land.x,tz=z+land.z;
+       if(over<.79&&land.y+y>nav.floor(tx,tz,y)+.052&&nav.clear(tx,tz,y,.14))return;
+       // Keep it on the walk, reachable even on the water side.
+       for(const k of [span,1,.78,.52,.25,0]){
+          const px=a.x+(b.x-a.x)*k,pz=a.z+(b.z-a.z)*k,h=nav.floor(px,pz,y);
+          if(!Number.isFinite(h)||abs(h-y)>.48||!nav.clear(px,pz,h,.32)||!streets.free(px,pz,.22)||
+             !nav.line(x,z,px,pz,.14,y)||!book.setDown(px,pz))continue;
+          bundle.position.set(px-x,h-y+.052,pz-z);break
+       }
+       flight=null;
+       if(!book.fallen){bundle.visible=false;return}
+       rest();return {fell:true}
+    }
+    function make(){
+       body=new T.Group();layer.add(body);body.position.set(x,y,z);body.name='接秀山房 · 守在西岸的人';
+       man=field.visitor('elder');body.add(man.g);man.g.visible=true;
+       field.shadow(body,0,0,.98,.81);
+       const inside=new T.Quaternion().setFromUnitVectors(origin.set(0,-1,0),wrist.set(.21,.93,.29).normalize());
+       man.g.userData.storyGrip=(side,palm,rig,i)=>{
+          if(side<0||!lift)return;
+          palm.quaternion.slerp(inside,lift);
+          const fingers=rig.tools[i]?.mesh?.morphTargetInfluences;
+          if(fingers)fingers[4]+=(.67-.615*spread-fingers[4])*lift
+       };
+       man.g.userData.storyHold=(side,arm,pole)=>{
+          if(side>0){
+             arm.wrist.lerp(wrist.set(.247,1.073,.152),.28);
+             arm.wrist.lerp(wrist.set(.277+.053*spread,1.153+.244*spread,.364+.054*spread),lift);
+             pole?.lerp(wrist.set(.64,-.83,-.22),lift);
+             arm.wrist.lerp(wrist.set(.155,1.069,.539),hand);
+             pole?.lerp(wrist.set(.68,-.73,-.22),hand)
+          }else{
+             arm.wrist.lerp(wrist.set(-.131,.931,.213),.66);
+             arm.wrist.lerp(wrist.set(-.25,1.52,.23),fear)
+          }
+       };
+       roll=new T.Group();man.rightHand.add(roll);roll.name='西岸 · 扎在一起的六颗药子';
+       const paper=new T.MeshLambertMaterial({color:0xf6d59a});
+       const thread=new T.MeshLambertMaterial({color:0xb7351c});
+       const cork=new T.CylinderGeometry(.018,.017,.154,10);
+       for(let i=0;i<6;i++){
+          const piece=new T.Mesh(cork,paper);
+          piece.position.set(.035*(i%3-1),(i<3?-.018:.018),0);
+          piece.rotation.x=PI/2;roll.add(piece)
+       }
+       for(const a of [-1,1]){
+          const cord=new T.Mesh(new T.BoxGeometry(.111,.076,.013),thread);roll.add(cord);
+          cord.position.z=a*.035
+       }
+       roll.position.set(0,-.085,.059);
+       roll.rotation.y=.39;
+       bundle=roll.clone();bundle.name='西岸 · 红绳纸药包';body.add(bundle);bundle.visible=false
+    }
+    function close(){
+       if(body)body.visible=false;
+       if(bundle)bundle.visible=false;
+       flight=null;asked=null;wait=chat=lift=spread=hand=fear=quiet=0;greeted=false;dir=-.75
+    }
+    function visible(p,yaw,r){
+       const dx=x-p.x,dz=z-p.z,d=hypot(dx,dz);
+       if(!body?.visible||d>r||d<.26||abs(p.y-y)>1.6||
+          d>1.66&&sin(yaw)*dx-cos(yaw)*dz<d*(asked?.19:.37))return false;
+       origin.set(p.x,p.y+1.25,p.z);call.set(x,y+1.21,z);
+       const reach=origin.distanceTo(call);
+       return streets.reach(origin,call,reach)>=reach-.025&&nav.line(p.x,p.z,x,z,.118,p.y)
+    }
+    function prompt(p,yaw,ride,book,pack){
+       if(asked||wait>0||fear>.18||flight)return '';
+       if(book.fallen){
+          const [a,b]=book.fallen,d=hypot(p.x-a,p.z-b);
+          if(d<2.64&&nav.line(p.x,p.z,a,b,.175,p.y))return '拾纸药包';
+          return d<8?'红绳药包落在草上':''
+       }
+       if(!visible(p,yaw,8.3))return '';
+       if(book.offered)return near(p,ride?4.76:3.56)?
+          abs(p.speed)>1.9?'停稳接药子':hand>.63?'接纸药包':'等他伸手':'走近接药子';
+       if(reported(book.message))return '';
+       if(!book.palm&&!pack.exchanged)return book.message?'':'问老兵';
+       return ride?'报平安':book.palm?'松两下手':'给他看刻痕'
+    }
+    function start(now,ride,book,pack,p,yaw,eye){
+       if(asked||wait>0)return;
+       if(book.fallen&&book.receive()){
+          bundle.visible=false;wait=1.5;
+          return {gift:true,line:'顺子|还扎着呢，一颗没少。'}
+       }
+       if(book.offered){
+          if(flight||hand<.63||!roll.visible)return;
+          launch(p,yaw,eye,ride);return {}
+       }
+       const proof=book.palm?'word':pack.exchanged?'steel':'ask';
+       asked={now,ride,proof};greeted=true;
+       if(ride)return {line:proof==='ask'?'顺子|老伯，你等谁？':proof==='word'?
+         '顺子|杨九还在大宫门！他手能动！':'顺子|宫门前头有人给我这支铳。你瞧，这两道印子。'};
+       return {line:proof==='steel'?'顺子|老伯，这两道是你刻的？':proof==='ask'?'顺子|你老往南看，等谁呢？':''}
+    }
+    function tick(dt,now,p,yaw,ride,book,pack,calm,danger,hear,eye){
+       if(!near(p,52)){if(body?.visible||asked)close();return}
+       if(!body)make();
+       const d=hypot(p.x-x,p.z-z);
+       body.visible=true;
+       const diff=atan2(p.x-x,p.z-z);
+       const look=d<13||asked?diff:-1.97+.38*sin(now*.86);
+       const turn=wrap(look-dir);
+       dir+=max(-2.62*dt,min(2.62*dt,turn*(1-exp(-dt*4.73))));
+       man.g.rotation.y=dir;
+       wait=max(0,wait-dt);chat=max(0,chat-dt);
+       fear+=((danger?1:0)-fear)*(1-exp(-dt*(danger?7:2.2)));
+       let response;
+       if(asked&&(!calm||ride!==asked.ride||!visible(p,yaw,9.25))){
+          asked=null;wait=.34
+       }
+       const age=asked?now-asked.now:-1;
+       if(asked&&asked.read==null&&abs(turn)<.72)asked.read=max(1.06,age+.45);
+       const t=asked?.read!=null?age-asked.read:-1;
+       const wave=asked&&asked.proof!=='ask'&&t>=-.11;
+       if(asked&&t>=1.21&&abs(turn)<.85){
+          const first=!book.message,proof=asked.proof;
+          book.tellWest(pack);asked=null;wait=1.07;chat=4.08;
+          const line=proof==='ask'?'老兵|我弟弟杨九。你过大宫门，瞧瞧石灯底下。问问他手还疼不疼。':
+             proof==='steel'?'老兵|杨九给你的？一深一浅，我刻的。……他还能握住铳就好。':
+             book.palm==='thrown'?'老兵|还扔得出东西？那就攥得住。劳驾，把这两下也捎回去。':
+             first?'老兵|这两下，是老九教你的？我俩小时候隔着河，就这么说话。':
+             '老兵|我就知道。那只手，攥得住一根头发。劳驾，替我回他两下。';
+          response={line}
+       }
+       const offer=+!!(!asked&&!flight&&!book.fallen&&book.offered&&d<5.55&&calm&&abs(turn)<1&&wait<.43);
+       const pulse=wave?ease((t+.11)/.31)*(1-ease((t-1.12)/.31)):0;
+       if(wave)spread=sin(2*PI*min(1,max(0,(t-.094)/1.032)))**2;
+       lift+=(pulse-lift)*(1-exp(-dt*19));
+       hand+=(offer-hand)*(1-exp(-dt*7.15));
+       roll.visible=hand>.13&&!book.fallen&&!flight&&book.offered;
+       if(!greeted&&calm&&hear&&d<12&&abs(turn)<.95&&visible(p,yaw,12)){
+          greeted=true;chat=3;
+          response={line:reported(book.message)?book.offered?'老兵|还给你留着呢。':'老兵|回去见了他，说我好着。':
+             book.palm?'老兵|小兄弟，大宫门那边过来的？':pack.exchanged?
+             '老兵|等等！你腰里那支铳，我认得。':'老兵|劳驾，见着一个手上带伤的小伙子没有？'}
+       }
+       if(d>18)greeted=false;
+       quiet+=(+!!(danger&&d<9)-quiet)*(1-exp(-dt*6));
+       man.pose({time:now,dt,phase:.36,speed:0,turn:0,lower:.051+.29*quiet,
+          look:max(-.83,min(.83,turn)),speak:chat>0&&!danger?.51+.25*cos(now*17):0});
+       man.head.rotation.x+=.16*fear+.046*sin(now*2.68);
+       if(roll.visible)man.rightHand.userData.grasp?.(2);
+       return travel(dt,p,yaw,eye,ride,calm,book)||response
+    }
+    return {near,close,tick,prompt,start,catching(camera){
+       if(!flight||flight.missed)return null;
+       glove.camera=camera;return glove
+    },get from(){return asked?.now??null},
+      get sign(){return asked&&!asked.ride&&asked.proof==='word'?asked.now:null},
+      get mark(){return body?.visible?{x,y,z,dir,lift,spread,hand,fear,shown:roll.visible,waiting:!!asked,
+        flight:flight&&[flight.t,flight.duration,!!flight.missed],
+        package:bundle.visible?[bundle.position.x+x,bundle.position.y+y,bundle.position.z+z]:null}:null}}
  }
  // Small landscape prints. Each horizon picks up the line
  // of the previous leaf. These are also used on the handheld selector.
@@ -539,5 +824,5 @@ const GardenRamble=(()=>{
     return {dx,dy,dz,turn,swing,hand,lift,span:lampSpan+2.16*lift,arc:lampArc,dir:yaw+turn,distance,floor:e.y,
        x:e.x+dx*c+dz*s,y:e.y+dy-.247,z:e.z+dz*c-dx*s}
  }
- return {gates,station,valid,create,view,passage,palm,waterMemory,skies,bearer,nightSight,carried}
+ return {gates,station,valid,create,oldSoldier,bank,view,passage,palm,waterMemory,skies,bearer,nightSight,carried}
 })();

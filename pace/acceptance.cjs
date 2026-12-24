@@ -86,6 +86,9 @@ if(replay){
    console.log(run(process.execPath,['pace/offline.cjs','clothcheck'],flags).trim().split('\n').slice(-6).join('\n'));
    console.log(run(process.execPath,['pace/offline.cjs','flankcheck'],flags).trim().split('\n').slice(-6).join('\n'));
    console.log(run(process.execPath,['pace/offline.cjs','exchangecheck'],{...flags,EXCHANGE:''}).trim().split('\n').slice(-4).join('\n'));
+   console.log(run(process.execPath,['pace/offline.cjs','stonetradecheck'],flags).trim().split('\n').at(-1));
+   for(const prefs of [{MESSAGE:'ask'},{MESSAGE:'voice'},{MESSAGE:'iron'},{MESSAGE:'voice',MOUNT_LETTER:'1'},{MESSAGE:'voice',MISS_LETTER:'1'}])
+     console.log(run(process.execPath,['pace/offline.cjs','bridgewordcheck'],{...flags,MOUNT_LETTER:'',MISS_LETTER:'',...prefs}).trim().split('\n').slice(-3).join('\n'));
    // Start both exposures from the same state. The second patrol
    // in a session can choose a different gunman and miss entirely.
    for(const CASES of ['','graze','linger'])

@@ -977,6 +977,7 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
   // Named speakers keep one face and outfit across appearances. Only the current
   // chapter's principal stop uses their props. Diversions use ordinary staff.
   const people={
+    elder:["老兵","duty",57,3067,"liang"],
     wei:["老魏","duty",57,791],an:["安师父","attendant",54,991],aman:["阿满","boatman",31,643],
     zhou:["周砚白","clerk",46,511],stone:["小石头","attendant",19,663],sun:["孙师傅","gardener",46,973],
     ge:["葛三","gardener",38,861],tao:["陶七","player",27,787],shen:["沈槐","records",48,685],
