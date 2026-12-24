@@ -732,6 +732,8 @@ const GardenPatrol=(()=>{
     if(e.trace)return ({guard:'封住缺口',listen:'停步',round:'绕侧',look:'探看',back:'回防'})[e.trace.stage];
     if(e.bound)return e.bound.kind==='rush'?'逼近':'换位';
     if(e.street?.returning)return '退回掩体';
+    if(e.street?.shelter)return e.street.shelter.walking?'贴到木障后':'收枪起身';
+    if(e.street?.study>0)return '瞥见侧面';
     if(e.doorStep)return e.doorStep.look!=null?'回看门缝':'让开门扇';
     if(e.inquiry)return ({look:'侧耳',watch:'留守',inspect:e.inquiry.sill?'侧耳':e.inquiry.close?'察看':'张望',approach:'探路',return:'归队'})[e.inquiry.phase];
     if(e.street?.lookAcross)return '探看另一侧';

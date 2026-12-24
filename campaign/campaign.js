@@ -73,7 +73,7 @@ function createCampaign(T,engine,modelBytes,map){
  let risingShot=false,stockRequest=-1;
  let finishingPress=null,wrapAfter=-1;
  let returningMouse=true;
- let secondGun=false,secondPress=null,breathZoom=0;
+ let secondGun=false,secondPress=null,breathZoom=0,secondLook=false,loweredUntil=-1;
  const salvage=makeGardenSalvage(T,actors,nav,streets);
  const saddleLine=makeGardenPickupLine(T,layer);
  const steed=makeStorySteed(T,nav,streets,horse,rider,cam,sound);
@@ -2991,6 +2991,12 @@ function createCampaign(T,engine,modelBytes,map){
    const land=scene==='field',water=scene==='boat',rifle=weapon==='rifle';
    queued=-1;stored[weapon]=0;clip[weapon]--;casts++;firedAt=clock;
    secondGun=land&&held('Aim')&&(otherLoaded()||slingFollow())&&canFollow();
+   // At the gate a player may lower the sights to look for cover.
+   // Carry permission for one more raise. Nothing about the opponent
+   // or the direction of fire survives lowering the gun.
+   loweredUntil=-1;
+   secondLook=!!(secondGun&&options.followShot===2&&otherLoaded()&&!ride&&!range.active&&
+     (target||activeCombat&&foes.some(e=>e.hp&&e.alarm&&e.clear&&e.dist<36)));
    gunTime=elapsed+(rifle?.86:.374);confirm=settle=0;
    if(range.active)range.shot(!!lock);
    else{
@@ -4199,7 +4205,23 @@ function wardrobe(king,rider){
  // A fresh trigger can draw a loaded sidearm while the player keeps
  // aiming. Merely holding the button never calls this a second time.
  function forgetSecond(){
-    secondGun=false;secondPress=null
+    secondGun=secondLook=false;secondPress=null;loweredUntil=-1
+ }
+ function readyAgain(){
+    return loweredUntil>=clock&&options.followShot===2&&options.difficulty!==2&&
+      !ride&&!range.active&&!clip[weapon]&&otherLoaded()&&freeToLoad()
+ }
+ function lowerSights(){
+    const keep=secondLook&&secondGun&&!secondPress&&mayDrawSecond()&&otherLoaded()&&
+       !ride&&!range.active&&freeToLoad();
+    forgetSecond();
+    if(keep)loweredUntil=clock+3
+ }
+ function raiseAgain(){
+    if(loweredUntil<0)return;
+    const keep=readyAgain()&&canFollow();
+    loweredUntil=-1;
+    if(keep)secondGun=true
  }
  function canFollow(){
     if(secondPress?.urgent)return !reload&&freeToLoad()&&(!secondPress.aim||held('Aim'));
@@ -4219,7 +4241,8 @@ function wardrobe(king,rider){
     return secondPress&&Math.hypot(norm(yaw-secondPress.yaw),pitch-secondPress.pitch)>.093
  }
  function followThrough(){
-    if(secondGun&&!mayDrawSecond())secondGun=false;
+    if(secondGun&&!mayDrawSecond())secondGun=secondLook=false;
+    if(loweredUntil>=0&&!readyAgain())loweredUntil=-1;
     if(!secondPress)return;
     if(!canFollow()||changedSight()||clock>secondPress.until||!clip[weapon]){
        forgetSecond();return
@@ -4266,7 +4289,7 @@ function wardrobe(king,rider){
        else skipping.cancel()
     }
     if(code==='KeyR'&&twoLoads?.phase==='hold')twoLoads=null;
-    if(code==='Aim'){keySight.drop();forgetSecond();warningTo=watchedCover=occlusionNote=null}
+    if(code==='Aim'){keySight.drop();lowerSights();warningTo=watchedCover=occlusionNote=null}
     if(code==='Aim'&&finishingPress?.aim)finishingPress=null;
     if(code==='Aim'||code==='KeyF'&&gunRest.standing)leaveRest();
     if(code==='KeyK')roadWind.release();
@@ -4372,7 +4395,7 @@ function wardrobe(king,rider){
       return
     }
     if(moment){moment.press(code);return}
-    if((finishingPress||secondGun||secondPress)&&['KeyE','KeyU','KeyC','ControlLeft','ControlRight','KeyV','KeyT','KeyG',
+    if((finishingPress||secondGun||secondPress||loweredUntil>=0)&&['KeyE','KeyU','KeyC','ControlLeft','ControlRight','KeyV','KeyT','KeyG',
          'Space','KeyZ','KeyX','KeyH','KeyL','KeyY','KeyB','KeyQ','KeyR','SwapGun','Digit1','Digit2'].includes(code)){
        finishingPress=null;forgetSecond()
     }
@@ -4639,7 +4662,7 @@ function wardrobe(king,rider){
        if(canSetStock()){gunRest.ask(p,yaw,true);stockRequest=-1}
     }
     if(code==='Aim'){
-      perfect=.52;
+      raiseAgain();perfect=.52;
       if(crouch&&!ride&&!reload&&!bash&&!melee&&!range.active)gunRest.ask(p,yaw)
     }
     if(code==='Space'&&!hurtBadly()&&!pickup&&!arrived&&!evade&&!interact){
@@ -5421,7 +5444,7 @@ function wardrobe(king,rider){
     }
     return range
  }
- const progressOf=e=>e.reload&&!e.buddy&&!relief.moving(e)?1-e.reload/7.5:0;
+ const progressOf=e=>e.reload&&!e.buddy&&!e.street?.shelter&&!relief.moving(e)?1-e.reload/7.5:0;
  const chest=e=>e.object?e.y:e.y+(e.unit.chest?.(progressOf(e),e.cover,e.stoop,e.knee)??1.22-e.cover*.39);
  function clearShot(a,b){
     return shotReach(a,b)>=a.distanceTo(b)-.045
@@ -5440,6 +5463,10 @@ function wardrobe(king,rider){
       if(shotReach(a,b)<a.distanceTo(b)-.048)return false
     }
     return true;
+ }
+ function fromPost(e){
+    return !veil.hidden&&!veil.pose&&!silent&&!e.disarmed&&!e.buddy&&!e.ranks&&
+      !e.tarry&&!e.giver&&!e.yieldTime&&e.departure==null&&canSee(e)?eye():null
  }
  function shoulder(e){
     const angle=norm(bearing(e.x-p.x,e.z-p.z)-p.dir);
@@ -5478,7 +5505,13 @@ function wardrobe(king,rider){
       // can spoil the aim, but shouldn't eat the second trigger when
       // the player is still holding it steady.
       const follow=mayDrawSecond()||secondPress&&canFollow()&&!changedSight()&&clock<=secondPress.until;
-      if(options.difficulty===2||!reload&&!simultaneousShot()&&!follow)interrupt('负伤');
+      if(options.difficulty===2||!reload&&!simultaneousShot()&&!follow){
+         // A flinch still cancels the current action. Preserve only
+         // permission to raise a spare, never a target, trigger or time.
+         const until=readyAgain()?loweredUntil:-1;
+         interrupt('负伤');
+         loweredUntil=until
+      }
       p.hp=GardenMusket.wounded(p.hp,options.difficulty,shot);
       if(hurtBadly())crouch=!ride;
       storyUI.hurt();sound.play('hurt',jolt)
@@ -6063,7 +6096,7 @@ function wardrobe(king,rider){
        if(!scout&&e.trace)cornerWatch.cancel(e);
        if((e.doubt||e.retreat)&&(!scout||e.stun||!e.reload))GardenMercy.cancel(e);
        if(yieldAtDoor(e,dt))continue;
-       if(!e.inquiry&&!e.trace&&streets.update(e,dt,p,foes,clock,infantryStep))continue;
+       if(!e.inquiry&&!e.trace&&streets.update(e,dt,p,foes,clock,infantryStep,fromPost))continue;
        e.dist=dist(p,e.x,e.z);
        const checked=(e.check-=dt)<=0;
        if(checked){e.clear=canSee(e);e.check=e.dist<25?.086:.22}
@@ -6664,6 +6697,7 @@ function wardrobe(king,rider){
  const otherLoaded=()=>clip[weapon==='rifle'?'pistol':'rifle']>0;
  function swapHint(){
     const name=weapon==='rifle'?'短铳':'长枪';
+    if(readyAgain())return '再举枪 · '+name+'补射';
     if(mayDrawSecond())return (storyUI.touching?'再点射击':'再扣扳机')+' · '+name+'补射';
     return storyUI.touching?'点「换枪」用'+name:(weapon==='rifle'?'2':'1')+' 换'+name
  }
@@ -6721,7 +6755,7 @@ function wardrobe(king,rider){
           drawnDot.copy(cam.position).add(request.ray).project(cam);
           if(abs(drawnDot.x)<.2&&abs(drawnDot.y-.1)<.225){
              support.present(drawnDot.x,drawnDot.y-.1,cam.projectionMatrix.elements);
-             traceSight(frontSight.x,frontSight.y);return
+             traceSight(frontSight.x,frontSight.y,true);return
           }
        }
        request.ray=null;support.reset()
@@ -6819,7 +6853,7 @@ function wardrobe(king,rider){
      else readingIron={owner,fired:owner.fired,stamp:clock,yaw,pitch}
    }else readingIron=null
  }
- function traceSight(dx,dy){
+ function traceSight(dx,dy,reprojected=false){
     lock=target=null;aimPoint=null;aimRatio=0;missed=screenedMan=null;blockedMark=false;
     bore.set(dx,.10+dy,.5).unproject(cam).sub(cam.position).normalize();
     const flat=max(.001,bore.x*bore.x+bore.z*bore.z);
@@ -6886,7 +6920,10 @@ function wardrobe(king,rider){
         target=e;aimPoint=point;aimRatio=onPress.ratio;lock=onPress.assisted?e:null
       }
     }
-    if(!target&&!dx&&!dy)sightIron()
+    // A follow-up holds the player's direction. The replacement lens
+    // moves its pixel off centre, even for a perfectly still mouse.
+    // Test the actual metal on that ray, never an assisted turn to a coat.
+    if(!target&&(reprojected||!dx&&!dy))sightIron()
  }
  // A brass toggle protrudes from the front of the lashing. Reserve
  // that particular knot at wind-up, then test it again when the stock
@@ -8044,7 +8081,9 @@ function wardrobe(king,rider){
          called:e.ranks.called||null,heard:e.ranks.heard||null,mate:e.ranks.mate,attend:!!e.ranks.attend,voice:!!e.ranks.voice,nod:e.ranks.nod||null},
        beacon:nightRound()&&GardenRamble.bearer(e,task.id)?GardenRamble.carried(e,chest(e),clock,e.dist):null,
        hp:e.hp,aiming:e.warning,dist:e.dist,seen:e.clear,halt:e.gateSign&&{...e.gateSign},shot:e.fire,reload:e.reload,visible:e.unit.root.visible,
-       post:e.street?{id:e.street.q.idx,hit:!!e.street.chip,checking:!!e.street.lookAcross,other:!!e.street.other,
+       post:e.street?{id:e.street.q.idx,
+         studied:e.street.study||0,adjusting:e.street.shelter?.walking?'step':e.street.shelter?'up':'',
+         aim:e.street.shelter?{...e.street.shelter.to}:null,hit:!!e.street.chip,checking:!!e.street.lookAcross,other:!!e.street.other,
          moving:!!e.street.moving&&!e.street.opened,open:e.street.opened,back:!!e.street.returning,look:e.street.peekYaw||0}:null,
        hunt:e.trace?{stage:e.trace.stage,x:e.trace.mark.x,z:e.trace.mark.z,side:e.trace.side,to:e.trace.target.slice(),heard:e.trace.cue!=null}:null,
        wounded:!!e.wounded,aid:comrade.report(e),holding:!!e.tarry,room:GardenMercy.grace(e.tarry,clock),received:e.tarry?.received!=null,glance:e.hailYaw||0,shelter:relief.report(e),regroup:e.muster&&e.die<1?{call:e.muster.call,delay:e.muster.leave,age:clock-e.muster.start}:null,

@@ -315,9 +315,82 @@ function makeStreets(T,layer,nav,path,veranda){
        veranda&&veranda.reach(a,b,len,len)<len-.02)return;
     return out
   }
+  // The traveller can get a clear flank on a man loading behind a
+  // board. He needs to see the danger, get to his feet, then take a
+  // single sheltered step. The mark is where he last saw the traveller.
+  // He cannot steer by the camera or follow somebody through the wood.
+  function deeper(e,q,foes,mark){
+    const dx=mark.x-q.x,dz=mark.z-q.z;
+    const lateral=dx*q.c-dz*q.s,forward=dx*q.s+dz*q.c;
+    if(forward<3.5||abs(lateral)<1.3||q.fell||q.player)return;
+    const u=(e.x-q.x)*q.c-(e.z-q.z)*q.s;
+    const goal=-lateral*1.243/(forward-.263);
+    if(abs(goal)>1.28||abs(goal-u)<.36)return;
+    const x=u+max(-.86,min(.86,goal-u)),dest=at(q,x,-.98);
+    // It must actually be this post that will screen both shoulders.
+    for(const offset of [-.186,.186])for(const lift of [.85,1.24]){
+       const shoulder=at(q,x+offset,-.98);
+       shoulder.y=q.y+lift;
+       if(intersect(mark,shoulder,q.parts[0],1)>=.998)return
+    }
+    return roomBehind(e,foes,dest,mark)?dest:null
+  }
+  function roomBehind(e,foes,to,mark){
+    if(!nav.line(e.x,e.z,to.x,to.z,.36,e.y))return false;
+    for(let i=1;i<=6;i++){
+       const x=e.x+(to.x-e.x)*i/6,z=e.z+(to.z-e.z)*i/6;
+       const h=nav.floor(x,z,e.y);
+       if(!Number.isFinite(h)||abs(h-e.y)>.14||!nav.clear(x,z,h,.36)||!free(x,z,.36)||
+          GardenPatrol.shared(e,foes,x,z,1.01)||GardenPatrol.across(e,foes,x,z,mark))return false;
+       for(const mate of foes){
+          if(mate===e||!mate.hp||mate.approach==='waiting')continue;
+          const seat=mate.street?.shelter?.to||mate.bound||mate.relief?.hide;
+          if(seat&&hypot(seat.x-x,seat.z-z)<1.04)return false
+       }
+    }
+    return true
+  }
+  function takeCover(e,f,dt,p,foes,clock,walk,see){
+    const {q}=f;
+    const end=()=>{
+       f.shelter=null;f.study=0;f.averted=true;e.check=0;
+       GardenPatrol.stop(e);return true
+    };
+    let shift=f.shelter;
+    if(shift){
+       e.clear=false;
+       if(clock>=shift.until||q.fell||e.blocked>.34)return end();
+       // Keep both soles planted until the loading knee is clear of
+       // the flagstones. If somebody has stepped into the gap, stop.
+       if((e.knee||0)>.06){GardenPatrol.stop(e);return true}
+       if(!roomBehind(e,foes,shift.to,shift.mark))return end();
+       shift.walking=true;
+       if(walk(e,shift.to.x,shift.to.z,1.71,dt,.049))return end();
+       return true
+    }
+    if(!see||f.averted||!f.shots||!e.alarm||e.reload>5.88||e.reload<1.95||
+       f.chip||e.fire||e.signal||e.doubt||e.tarry||q.fell||e.dist<6.8||e.dist>26){
+       f.study=0;return false
+    }
+    const look=e.dir+(f.peekYaw||0);
+    const height=(p.x-e.x)*sin(look)+(p.z-e.z)*cos(look)>=.51*e.dist?see(e):null;
+    if(height==null){
+       f.study=0;return false
+    }
+    f.lookFrom=atan2((p.x-e.x)*cos(e.dir)-(p.z-e.z)*sin(e.dir),
+       (p.x-e.x)*sin(e.dir)+(p.z-e.z)*cos(e.dir));
+    f.study=(f.study||0)+dt;
+    if(f.study<.44)return false;
+    const mark={x:p.x,y:height,z:p.z};
+    const to=deeper(e,q,foes,mark);
+    f.study=0;f.averted=true;
+    if(!to)return false;
+    f.shelter={to,mark,until:clock+1.98,walking:false};
+    e.blocked=0;GardenPatrol.stop(e);return true
+  }
   // A post consists of a firing step and a sheltered step. Walk between
   // them on the ground and turn back to the lane before raising the gun.
-  function update(e,dt,p,foes,clock,walk){
+  function update(e,dt,p,foes,clock,walk,see){
     const f=e.street;
     if(!f)return false;
     const {q}=f,dist=hypot(p.x-e.x,p.z-e.z);
@@ -327,13 +400,15 @@ function makeStreets(T,layer,nav,path,veranda){
     if(e.clear)f.hidden=0;
     if(f.opened&&e.reload>0&&e.fire<.51){
       if(dist<6.8)return release();
-      f.shots++;f.opened=false;f.wait=0;f.returning=true
+      f.shots++;f.opened=false;f.wait=0;f.returning=true;
+      f.shelter=null;f.study=0;f.averted=false
     }
     // Glance towards the firing lane while crossing its lip, whether
     // the traveller is still there or not. Never look through the panel.
     const check=f.moving||f.returning||f.shots&&!f.opened||f.opened&&clock<e.setFeet;
     const side=q.s*cos(e.dir)-q.c*sin(e.dir);
-    const glance=f.lookAcross?q.side*.52:check&&!e.fire?max(-.57,min(.57,side*.79)):0;
+    const glance=f.study>0?max(-.68,min(.68,f.lookFrom)):
+      f.shelter?q.side*.19:f.lookAcross?q.side*.52:check&&!e.fire?max(-.57,min(.57,side*.79)):0;
     const was=f.peekYaw||0;
     f.peekYaw=was+max(-3.18*dt,min(3.18*dt,(glance-was)*(1-Math.exp(-dt*12))));
     if(f.opened)return false;
@@ -356,7 +431,7 @@ function makeStreets(T,layer,nav,path,veranda){
       if(f.returning){
         if(walk(e,q.hide.x,q.hide.z,2.04,dt))f.returning=false;
         if(e.blocked>.39)return release()
-      }else{
+      }else if(!takeCover(e,f,dt,p,foes,clock,walk,see)){
         GardenPatrol.stop(e);e.reload=max(0,e.reload-dt);
         GardenPatrol.face(e,atan2(q.s,q.c)+q.side*.37,dt,2.3)
       }
