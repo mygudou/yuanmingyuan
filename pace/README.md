@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 打上去的那一枪
+
+```sh
+DT=.04 PRESS_AT_FLASH=iron node pace/offline.cjs clothcheck
+DT=.064 TOUCH=1 PORTRAIT=1 PRESS_AT_FLASH=shoulder node pace/offline.cjs clothcheck
+DT=.064 TOUCH=1 PORTRAIT=1 node pace/offline.cjs clothcheck
+```
+
+从敌方枪口出火起计时。在换枪中受伤，核对镜头、生命、弹药和真实命中。另有 correct、air、turn、lower、manual、late 分别验证改瞄、射空、转身、收枪、关稳枪和先受伤。木障两边各试一次，打板、装填、转向红结、打断再看划痕落到哪一块板上。
+
 ## 一个在宫门，一个在西岸
 
 ```sh
