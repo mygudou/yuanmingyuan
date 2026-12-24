@@ -5,7 +5,7 @@ function makeGardenFerry(T,engine,nav,streets,sound,options,king,leave){
  const norm=a=>atan2(sin(a),cos(a)),cap=v=>max(0,min(1,v));
  const smooth=v=>cap(v)**2*(3-2*cap(v));
  const {scene,cam}=engine,{piers,island}=GardenWaters;
- const lake=new T.Group();scene.add(lake);lake.visible=false;lake.name='福海 · 灯船';
+ const lake=new T.Group();scene.add(lake);lake.visible=false;lake.name='福海 · 灯船';lake.userData.noSnow=true;
  const point=()=>new T.Vector3(),start=point(),target=point(),view=point(),far=point(),dock=point(),deck=point(),axis=point();
  const quietView=matchMedia('(prefers-reduced-motion: reduce)');
  let fromShore,spare,amber,wash,flow,sail,lamps,ship,man,face,walker,plank,berth=null,ashore=null,seat=null,transition=null;

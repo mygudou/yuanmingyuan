@@ -7,8 +7,21 @@ const GardenRamble=(()=>{
    {key:'lake',name:'南岸灯渡',land:'福海',kind:'行船',x:1443,z:831,yaw:.486,ride:false,
     line:'有一盏灯没亮。',aside:'船还搁在岸边。顺着灯，能划到岛上。'},
    {key:'gate',name:'大宫门',land:'前院',kind:'交火',x:669,z:1238,yaw:0,ride:false,
-    line:'门里有一股火药味。',aside:'我的枪在手里。走哪扇门，我自己挑。'}
+    line:'门里有一股火药味。',aside:'我的枪在手里。走哪扇门，我自己挑。'},
+   {key:'clock',name:'海晏堂',land:'长春园',kind:'水法',x:1999,z:204,yaw:Math.PI/2,ride:false,
+    line:'听水报一回时辰。',aside:'小时候，田叔把我扛在肩上，我才看得见这口池子。'}
  ];
+ // The order here follows the garden renderer. Keep the campaign's
+ // original evening at 1 for older rides that stored no sky at all.
+ const skies=[
+   ['晴昼',.803,'影子挨着脚边，隔着院子也看得清人。'],
+   ['斜阳',.735,'往西看，琉璃瓦上还剩一线亮。'],
+   ['晨雾',.376,'隔着雾，脚步比人影先到。'],
+   ['雨霁',.67,'天放亮了。低头看石板上的倒影。'],
+   ['月夜',.265,'夜里看不远。放慢脚，马蹄还是响的。'],
+   ['雪霁',.702,'雪光照得亮，站在空地上很显眼。']
+ ];
+ const skyOK=i=>Number.isInteger(i)&&!!skies[i]&&i>=0&&i<skies.length;
  const {hypot,abs}=Math;
  // A post owns its place, including after the rider leaves the district.
  // Do not refill an empty post when a player leaves and doubles back.
@@ -20,6 +33,9 @@ const GardenRamble=(()=>{
       !between(s.z,-30,2600)||!between(s.yaw,-Math.PI,Math.PI)||typeof s.ride!=='boolean'||
       !['pistol','rifle'].includes(s.weapon)||s.tea!=null&&!GardenTea.valid(s.tea)||
       s.oars!=null&&!GardenOars.valid(s.oars)||
+      s.pool!=null&&!validPool(s.pool)||
+      s.sky!=null&&!skyOK(s.sky)||
+      s.shoulder!=null&&(![1,2].includes(s.shoulder.said)||typeof s.shoulder.rode!=='boolean')||
       s.reprise!=null&&!GardenOars.validRipple(s.reprise)||
       s.skip!=null&&(!Array.isArray(s.skip)||s.skip.length!==2||!Number.isInteger(s.skip[0])||
        !between(s.skip[0],1,12)||!Number.isInteger(s.skip[1])||!between(s.skip[1],1,1600))||
@@ -66,7 +82,7 @@ const GardenRamble=(()=>{
      return valid(s)&&s.pack.fallen.every(v=>roster.has(v&~1))&&
        (s.pack.disarmed||[]).every(v=>roster.has(v))
    }
-   let tea=GardenTea.blank(),oars=GardenOars.blank(),skip=null,reprise=null;
+   let tea=GardenTea.blank(),oars=GardenOars.blank(),skip=null,reprise=null,shoulder=null,air=1;
    // A second entrance into the same courtyard. The player carries a
    // separate kit for this attempt. Never serialise any part of it, even
    // when taking a boat, switching posts, pausing or having a cup of tea.
@@ -92,6 +108,7 @@ const GardenRamble=(()=>{
      from=chosen||station(old.start);
      trial=fresh?{result:'',shots:0,hits:0,spared:0,elapsed:0}:null;
      tea=old?.tea||GardenTea.blank();oars=old?.oars||GardenOars.blank();skip=old?.skip||null;reprise=old?.reprise||null;
+     shoulder=old?.shoulder||null;air=old?.sky??1;
      marks=old?.marks||[];strays=old?.strays||[];here=null;storedAt=-1;
      let resume=!!old&&!chosen&&clear(old);
      const {ride,x,z,yaw}=fresh?{...from,z:1206.1,yaw:Math.atan2(-2,26.1)}:resume?old:from;
@@ -102,14 +119,15 @@ const GardenRamble=(()=>{
         pack.cloth=Math.max(pack.cloth,4)
      }
      if(fresh)pack.reserve=24;
-     return {ride,x,z,yaw,pack,weapon:old?.weapon||'rifle',elapsed:old?.elapsed||0,
+     return {ride,x,z,yaw,pack,pool:old?.pool,weapon:old?.weapon||'rifle',elapsed:old?.elapsed||0,
        drops:old?.drops||[],moor:resume&&old.moor,bank:resume&&old.bank,
        kills:pack.fallen.length,resume,returned:!!old&&!chosen&&!resume}
    }
-   function store(p,ride,yaw,elapsed,weapon,pack,drops,moor,horse){
+   function store(p,ride,yaw,elapsed,weapon,pack,drops,moor,horse,pool){
      if(!from||trial)return;
      const value={v:1,start:from.key,x:p.x,z:p.z,ride,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),
-       elapsed,weapon,pack,marks,drops,strays,moor,tea,oars,...(skip?{skip}:{}),...(reprise?{reprise}:{}),
+       elapsed,weapon,pack,marks,drops,strays,moor,tea,oars,...(pool?{pool}:{}),...(skip?{skip}:{}),...(reprise?{reprise}:{}),
+       ...(shoulder?{shoulder}:{}),...(air===1?{}:{sky:air}),
        bank:moor?[horse.x,horse.z,Math.atan2(Math.sin(horse.dir),Math.cos(horse.dir))]:null};
      if(!readable(value)){pending='这里暂时记不下脚步';return}
      const raw=JSON.stringify(value);
@@ -154,6 +172,9 @@ const GardenRamble=(()=>{
    function hearsay(kit){
      if(!from)return [];
      const out=[];
+     if(!trial)out.push({name:'海晏堂 · 水法旧景',px:1999,py:204,kind:'水法',garden:'长春园',
+       aliases:['水力钟','喷水','十二生肖','铜像','马首','午马','田叔'],
+       invitation:'站在石池西边，看看当年水是怎么报时的。'});
      for(const q of posts){
        if(q.id===0){
          if([0,1,2].some(i=>occupied(q,kit,i)))out.push({name:'门里的枪声',px:669,py:1208,
@@ -186,7 +207,7 @@ const GardenRamble=(()=>{
      return q?q.name:'三园'
    }
    function status(){
-     return {active:!!from,key:from?.key,place:here?.name,visits:marks.length,skip,reprise,
+     return {active:!!from,sky:air,key:from?.key,place:here?.name,visits:marks.length,skip,reprise,shoulder:from&&shoulder,
        gateLeft:record?[0,1,2].filter(i=>occupied(posts[0],record.pack,i)).length:3,
        trial:trial&&{...trial},
        saved:!!record,at:storedAt,warning:warning||pending}
@@ -211,11 +232,25 @@ const GardenRamble=(()=>{
      if(!from||!GardenOars.validRipple(key)||key.join('/')===reprise?.join('/'))return false;
      reprise=key.slice();return true
    }
-   return {crossing,get trial(){return trial},teaSites,skim,rememberRipple,get reprise(){return from?reprise:null},get skip(){return skip},get oars(){return from?oars:null},get tea(){return tea},open,begin,keep,hearsay,nearby,enter,occupied,sight,loc,store,stop,status,capacity:roster.size,
+   function rememberHorse(said){
+     if(!from||trial||shoulder||![1,2].includes(said))return;
+     shoulder={said,rode:false};return true
+   }
+   function inSaddle(){
+     if(!from||trial||!shoulder||shoulder.rode)return '';
+     shoulder.rode=true;
+     return shoulder.said===1?'枣红，你那对耳朵，一叫你就转过来。':'唔……就是这么高。'
+   }
+   function waitSky(i){
+     if(!from||trial||!skyOK(i)||air===i)return false;
+     air=i;return true
+   }
+   return {waitSky,get sky(){return from?air:1},get light(){return skies[from?air:1][1]},
+     rememberHorse,inSaddle,get shoulder(){return from&&shoulder},crossing,get trial(){return trial},teaSites,skim,rememberRipple,get reprise(){return from?reprise:null},get skip(){return skip},get oars(){return from?oars:null},get tea(){return tea},open,begin,keep,hearsay,nearby,enter,occupied,sight,loc,store,stop,status,capacity:roster.size,
      get active(){return !!from},get from(){return from},get here(){return here},
      get saved(){return !!record},get warning(){return warning||pending},get when(){return storedAt}}
  }
- // Three small landscape prints. Each horizon picks up the line
+ // Small landscape prints. Each horizon picks up the line
  // of the previous leaf. These are also used on the handheld selector.
  function view(key){
    const v=(d,fill='#29463c')=>'<path fill="'+fill+'" d="'+d+'"/>';
@@ -228,8 +263,8 @@ const GardenRamble=(()=>{
         v('M-19 -20Q-24 -24 -15 -24Q-11 -30 -5 -25Q0 -28 1 -22L8 -22Q5 -16 -19 -20M0 -28Q2 -34 7 -32Q14 -36 16 -31Q25 -29 14 -26ZM-12 -34Q-16 -38 -7 -38Q-6 -44 0 -42Q6 -43 8 -39Q17 -36 11 -35L0 -34Z','#294335'))
    }
    const lake=key==='lake',bridge=key==='bridge';
-   const sky=bridge?'#cfbc86':lake?'#5a7773':'#c58a63';
-   const mist=bridge?'#ece1b3':lake?'#ecc891':'#ffe3a5';
+   const sky=key==='clock'?'#73979a':bridge?'#cfbc86':lake?'#5a7773':'#c58a63';
+   const mist=key==='clock'?'#ffe5b0':bridge?'#ece1b3':lake?'#ecc891':'#ffe3a5';
    let art='<defs><linearGradient x2="0" y2="1" id="stDawn'+key+'"><stop stop-color="'+sky+'"/><stop offset="1" stop-color="'+mist+'"/></linearGradient></defs>';
    art+=v('M0 0h280v178H0z','url(#stDawn'+key+')')+round(bridge?73:lake?174:202,55,lake?21:25,lake?'#fff1c2':'#fae7ad');
    art+=v('M0 86L39 70L55 71Q74 57 114 75L138 81L189 67L231 77L264 68L280 71V124H0Z',lake?'#738378':'#a09d76');
@@ -259,6 +294,26 @@ const GardenRamble=(()=>{
         pen('M111 139L128 121L145 120L160 137M142 120V139',1.56,'#d1a061')+pen('M97 126L122 151M172 138V115',2,'#243a31');
       art+=repeat(6,i=>group(178+i*17,120+i*6,.45+i*.154,pen('M0 0V-16',1.7,'#48351f')+round(0,-19,8,'#f6ba4950')+round(0,-19,4.8,'#d96933')+round(0,-19,2.65,'#ffdf80')));
       art+=v('M0 123L41 127L74 151L0 159Z');
+   }else if(key==='clock'){
+      // The west basin, two flights of steps and the scalloped roof.
+      art+=tree(22,101,1.5)+tree(254,101,1.74);
+      art+=v('M48 106V61H83V52H102V47H178V52H197V61H232V106Z','#ab825a');
+      art+=v('M55 99V63H225V99ZM84 60V53H196V60Z','#f0cf96');
+      art+=v('M41 61H77L89 47H108L117 36L140 33L163 36L172 47H191L203 61H239L231 67H49Z','#396357');
+      art+=pen('M40 61H81L92 47H107Q140 8 173 47H188L199 61H240M137 26V19',2.4,'#fde5af');
+      art+=round(140,16,4,'#b17e40')+round(140,44,8,'#e6ba77')+round(140,44,4,'#6a5742');
+      art+=repeat(7,i=>group(68+24*i,72,1,
+         v('M-6 24V6a6 6 0 0 1 12 0V24Z','#485345')+
+         pen('M-8 24V6a8 8 0 1 1 16 0V24M-12 -5V26M11 -5V26',2,'#fff0c3')));
+      art+=v('M17 128L53 99H227L263 128Z','#a3764a')+v('M55 123L101 97H179L225 123L235 134H45Z','#dab77b');
+      art+=repeat(8,i=>pen('M'+(50-3*i)+' '+(100+i*3)+'h'+(180+6*i),1.6,'#f8d996'));
+      art+=v('M0 173L81 116H199L280 173V178H0Z','#497568');
+      art+=repeat(6,i=>[-1,1].map(side=>group(140+side*(46+i*11),116+i*5,.53+i*.095,
+        v('M-7 3L-4 -12L-8 -20L-3 -18L0 -22L4 -18L7 -20L5 -12L7 3Z','#76452b')+
+        pen('M-8 4H8M-5 -11H4',1.5,'#eacd8b'))).join(''));
+      art+=repeat(6,i=>[-1,1].map(side=>pen('M'+(140+side*(46+i*11))+' '+(108+i*3.7)+
+        'Q'+(140+side*(20+6*i))+' '+(82-4*i)+' '+(140+side*12)+' '+(134+i),1.42,'#e8ffef')).join(''));
+      art+=pen('M110 139Q140 134 170 139M108 142Q140 147 172 142M137 151h35M79 154h24',2,'#f7efcf');
    }else{
       art+=v('M0 103H280V178H0Z','#af9367')+v('M0 91L280 96V118H0Z','#924d39');
       art+=tree(25,116,1.57)+tree(246,115,1.05);
@@ -279,7 +334,7 @@ const GardenRamble=(()=>{
  // A guard can wave a traveller past or ask them to slow down. Eyes
  // and ears are local to this man. The rest of his file do not inherit
  // a sighting until he gives a real alarm. No aim assist is attached.
- function passage(e,now,dt,facing,slow,mounted,level,quiet){
+ function passage(e,now,dt,facing,slow,mounted,level,quiet,light=.735){
     e.palm=null;
     if(!quiet||e.alarm||e.alertUntil>now||e.identifyUntil>now||e.bash||e.warning||
        e.stun||e.reload||e.fire||e.duck||e.trace||e.signal||e.tarry||e.buddy||
@@ -287,9 +342,12 @@ const GardenRamble=(()=>{
        e.crossing=null;return 0
     }
     const working=e.role==='looting';
+    // Light changes recognition at a distance. A nearby face, a step
+    // or a hoof striking stone still gets the same attention.
+    const visibleRange=(.62+.54*light)/(.62+.54*.735);
     const audible=e.searchTime>now&&(e.heard==='step'||e.heard==='hooves');
     const sees=e.clear&&!(e.drawnTo>now)&&!e.inquiry&&(
-       e.dist<(working?3.3:3.7)||abs(facing)<(working?.61:1.13)&&e.dist<(working?9.6:slow?13.6:29)||
+       e.dist<(working?3.3:3.7)||abs(facing)<(working?.61:1.13)&&e.dist<(working?9.6:slow?13.6:29)*visibleRange||
        audible&&e.dist<(mounted?11:6)&&abs(facing)<2.36
     );
     let c=e.crossing;
@@ -337,5 +395,107 @@ const GardenRamble=(()=>{
     };
     return job
  }
- return {gates,station,valid,create,view,passage,palm}
+ function validPool(note){
+   return !Array.isArray(note)&&Number.isInteger(note.slot)&&between(note.slot,0,12)&&
+      typeof note.live==='boolean'&&typeof note.fixed==='boolean'&&(!note.fixed||note.live)&&
+      between(note.time,0,6.25)&&(!note.fixed||!note.time)
+ }
+ // Only the memory owns the water. Use the same mouths and the same
+ // travelling streams as the garden viewer, with a separate clock for
+ // the ride. Waiting in a menu does not advance this clock.
+ function waterMemory(west){
+   const face=west?.westClock;
+   const mouth=Array.from({length:12},(_,i)=>west?.jetEmitters?.find(q=>q[4]===i+1)?.[0]);
+   const head=mouth[0]?.clone();
+   const names=['子鼠','丑牛','寅虎','卯兔','辰龙','巳蛇','午马','未羊','申猴','酉鸡','戌狗','亥猪','正午齐喷'];
+   // A child remembers noon first. After showing all twelve, linger
+   // on the horse. The other hours follow in the order round the dial.
+   const order=[12,6,7,8,9,10,11,0,1,2,3,4,5];
+   let live=false,inside=false,fixed=false,slot=12,time=0,pick=null,focus=null,centre=false;
+   const inYard=(p,pad=0)=>p.x<2021+pad&&p.x>1979-pad&&abs(p.z-204)<25+pad;
+   function set(id,snap=false){
+     slot=id;time=0;face?.select(id,snap)
+   }
+   function begin(p,on,resume){
+      leave();
+      inside=!!face&&inYard(p);
+      if(!inside)return;
+      if(resume){
+         fixed=resume.fixed;live=resume.live;slot=resume.slot;time=resume.time;
+         if(live)face.select(slot,true)
+      }else if(on){
+         live=true;set(12,true)
+      }
+   }
+   function snapshot(){return inside?{slot,live,fixed,time}:null}
+   function leave(){inside=live=fixed=false;slot=12;pick=focus=null;centre=false;time=0}
+   function step(p,dt){
+     if(!face)return;
+     if(!inYard(p,inside?3:0)){if(inside)leave();return}
+     inside=true;
+     if(!live||fixed)return;
+     time+=dt;
+     if(time>=6.25-1e-8){
+       const rest=Math.max(0,time-6.25);
+       set(order[(order.indexOf(slot)+1)%order.length]);
+       time=rest
+     }
+   }
+   function locate(p,cam){
+     pick=null;
+     if(!head||!inside||!inYard(p,2))return null;
+     // Use the projected mouth, not the rider's position. This also
+     // works from the camera over the shoulder or beside a staircase.
+     let best=Infinity,nearest=null,middle=false;
+     const width=Math.min(1,cam.aspect);
+     for(let i=0;i<mouth.length;i++){
+       if(!mouth[i])continue;
+       head.copy(mouth[i]).project(cam);
+       if(head.z>1||head.z<0||abs(head.y)>.83||abs(head.x)>.96)continue;
+       const score=abs(head.x)*cam.aspect+abs(head.y)*.021-(focus===i?.008:0);
+       if(score<best){best=score;nearest={id:i,x:head.x,y:head.y}}
+     }
+     if(!nearest){focus=null;centre=false;return null}
+     if(best>.117*width){
+       head.set(2021.88,2.74,204).project(cam);
+       if(abs(head.x)<.1&&head.z>0&&head.z<1&&abs(head.y)<.78){
+         middle=true;
+         // Keep the action on the animal under the marker until
+         // the rider looks elsewhere. A second press sets it moving.
+         if(centre&&fixed?slot===12:slot!==12)
+            nearest={id:12,x:head.x,y:head.y};
+         else{
+            head.copy(mouth[6]).project(cam);
+            if(abs(head.x)<.93&&head.z>0&&head.z<1)nearest={id:6,x:head.x,y:head.y}
+         }
+       }
+     }
+     if(!middle||!fixed)centre=false;
+     focus=nearest.id;
+     let horse=false;
+     if(live&&slot===6&&mouth[6]){
+        head.copy(mouth[6]).project(cam);
+        if(head.z>0&&head.z<1&&abs(head.x)<.86&&abs(head.y)<.67)
+          horse={x:head.x,y:head.y}
+     }
+     const again=live&&fixed&&focus===slot;
+     const label=again?'轮转':focus===12?'看齐喷':'看'+names[focus];
+     pick={...nearest,horse,middle,label,other:live?'歇水':'看旧景',live,fixed,name:live?names[slot]:'旧景',marked:again};
+     return pick
+   }
+   function touch(key){
+      if(!pick)return false;
+      if(key==='KeyY'){
+         live=!live;fixed=false;
+         if(live)set(12,true)
+      }else if(key==='KeyU'){
+         if(fixed&&live&&slot===pick.id){fixed=false;time=4.8}
+         else{centre=pick.middle;set(pick.id,!live);fixed=live=true}
+      }else return false;
+      return true
+   }
+   function status(){return {inside,live,fixed,slot,time,id:pick?.id}}
+   return {begin,step,leave,locate,touch,status,snapshot,get live(){return live},get inside(){return inside}}
+ }
+ return {gates,station,valid,create,view,passage,palm,waterMemory,skies}
 })();

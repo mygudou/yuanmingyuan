@@ -188,6 +188,7 @@ function makeStoryUI(actions, config = {}) {
         <div id="stReplies" role="group" aria-labelledby="stAsk"></div>
       </div>
       <div id="stCrosslake" role="status" aria-live="polite" hidden><b id="stSpokenBy"></b><span id="stSpeech"></span></div>
+      <div id="stWaterHour" hidden><span></span><i></i></div>
       <div id="stHeartwood" role="img" hidden></div>
       <div id="stHand" data-story-control aria-label="可用动作"></div>
       <div id="stToast" role="status"></div>
@@ -1681,21 +1682,21 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
 #stOuting #stAgain small{font-size:13px;letter-spacing:.04em}
 #stOuting #stAgain:is(:hover,:focus-visible){background:#693929;border-color:#ffe1a3}
 #stOuting :is(button:focus-visible,button:hover){border-color:#ffe1a3;box-shadow:0 0 0 2px #ffeab55e}
-#stVistas{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(9px,1.4vw,25px)}
+#stVistas{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(9px,1.4vw,25px)}
 #stVistas button{text-align:left;position:relative;min-width:0;display:flex;flex-direction:column;padding:0;overflow:hidden;background:#18352d}
 #stVistas svg{display:block;width:100%;aspect-ratio:280/177;fill:revert;stroke:none;height:auto}
 #stVistas span{padding:2px 9% 9%;display:flex;flex-direction:column;align-items:start;position:relative;width:100%;gap:5px}
 #stVistas span:before{content:"";position:absolute;inset:auto 0 100%;height:30px;background:linear-gradient(0deg,#18352d,#18352d00)}
-#stVistas b{font:normal clamp(20px,2.75vw,32px)/1.32 var(--f);letter-spacing:.14em}
+#stVistas b{font:normal clamp(19px,2.26vw,28px)/1.32 var(--f);letter-spacing:.14em}
 #stVistas i{color:#f0dbb5;font:14px/1.6 var(--f);letter-spacing:.04em}
 #stVistas span small{position:absolute;right:8%;top:.33em;padding:.05em .45em .08em .51em;font-size:13px;color:#ffcb93;border:1px solid #d899648c}
 #stOuting footer{letter-spacing:.055em;color:#e8d9b5;font-size:15px}
 #storyUI.unbound #stVector{visibility:hidden}
 @media(max-width:710px) and (orientation:portrait){
- #stOuting{width:min(91vw,490px);gap:min(3.2vh,25px)}
- #stVistas{display:flex;flex-direction:column;gap:min(2vh,18px)}
+ #stOuting{width:min(91vw,490px);gap:min(2.3vh,23px)}
+ #stVistas{display:flex;flex-direction:column;gap:min(1.34vh,14px)}
  #stVistas button{flex-direction:row;align-items:center}
- #stVistas svg{width:39%;height:clamp(88px,16.7vh,155px);flex:none}
+ #stVistas svg{width:39%;height:clamp(68px,12.3vh,123px);flex:none}
  #stVistas span{padding:5px 12px 6px;gap:3px}
  #stVistas span:before{inset:0 100% 0 auto;height:auto;width:24px;background:linear-gradient(-90deg,#18352d,#18352d00)}
  #stVistas span small{position:static;padding:0;border:none;font-size:12px}
@@ -1706,6 +1707,28 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
  #stOuting #stAgain{flex:1 0 100%;justify-content:space-between;order:3}
  #stOuting #stWaybook{font-size:13px;line-height:1.42}
  #stOuting footer:has(#stReturnTo:not([hidden])){gap:6px}
+}
+#stWaterHour{position:absolute;left:var(--at);top:var(--height);pointer-events:none;color:#fce1ab;
+ font:clamp(14px,1.2vw,20px)/1.38 var(--f);letter-spacing:.045em;white-space:nowrap}
+#stWaterHour span{position:absolute;left:0;bottom:27px;padding:.29em .92em;transform:translateX(-50%);
+ background:linear-gradient(90deg,#122a2800,#112729ec 11% 89%,#122a2800)}
+#stWaterHour i{display:block;position:absolute;bottom:8px;left:-3px;height:7px;width:7px;
+ background:#ffcf7f;box-shadow:0 0 0 1px #895939,0 1px 5px #220b00;transform:rotate(45deg)}
+#stWaterHour i:after{content:"";position:absolute;bottom:12px;left:-11px;width:1px;height:13px;
+ background:linear-gradient(#fff2ba88,#fadb87);transform:rotate(-45deg)}
+#storyUI.touch #stWaterHour span{display:none}
+@media(max-width:1180px) and (orientation:landscape),(min-width:711px) and (orientation:portrait){
+ #stOuting #stVistas span small{top:auto;bottom:100%;right:4px;padding:1px 6px;background:#142e2cde}
+ #stOuting #stVistas i{font-size:12px;letter-spacing:0}
+ #stVistas span{padding:5px 6% 8px}
+}
+@media(max-width:384px) and (orientation:portrait),(max-height:704px) and (orientation:portrait){
+ #stVistas b{font-size:18px}
+ #stVistas span{gap:0;padding:2px 7px}
+ #stVistas i{font-size:12px}
+ #stVistas span small{font-size:11px}
+ #stOuting header small{display:none}
+ #stOuting #stReturnTo,#stOuting #stAgain{padding:7px 12px}
 }
 @media(max-height:550px) and (orientation:landscape){
  #stOuting{gap:9px;width:86vw}
@@ -1739,6 +1762,17 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
 #stPage .teaWays button{flex:auto;border:none;min-height:44px;text-align:center;background:#f0dbaf;color:var(--fir);padding:7px 4px;letter-spacing:.03em;font:600 14px var(--f)}
 #stPage .teaWays button:hover,#stPage .teaWays button:focus-visible{background:#e6c68b}
 @media(max-width:480px){#stPage .teaView b{font-size:18px}#stPage .teaView i{font-size:14px}#stPage button.teaView{padding:9px 10px 9px 6px;gap:8px}}
+#stPage #stSkies{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin:0 0 1.1em;
+ padding:.5em 0 .8em;gap:clamp(3px,.34vw,7px);border-bottom:1px solid #64452c44}
+#stSkies strong{grid-column:1/-1;font:600 17px/1.5 var(--f);letter-spacing:.1em}
+#stPage #stSkies button{display:flex;align-items:center;flex-direction:column;color:#382d20;
+ border:1px solid #8964425c;padding:0 0 .22em;background:#e6cf9c30;white-space:nowrap;
+ min-height:52px;gap:.18em;overflow:hidden;min-width:0;font:15px/1.4 var(--f);touch-action:manipulation}
+#stPage #stSkies :is(button:focus-visible,button:not(:disabled):hover){outline:2px solid #ad703a;outline-offset:1px}
+#stPage #stSkies button[aria-pressed=true]{color:#ffedbf;background:#234539;border-color:#1b3a2e;opacity:1}
+#stSkies svg{display:block;width:100%;height:clamp(32px,5.4vh,49px);stroke:none;fill:revert}
+@media(max-width:530px),(max-height:480px){#stPage #stSkies{padding-top:0;gap:3px;margin-bottom:8px}
+ #stPage #stSkies button{font-size:14px}#stSkies strong{font-size:15px}}
 #stPage .rambleTalk{display:flex;flex-direction:column;margin:5px 0 16px}
 #stPage .rambleTalk button{white-space:normal;overflow-wrap:anywhere;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;padding:.84em .4em;text-align:left;background:none;border:0;border-bottom:1px solid #a17c5047;border-radius:0;line-height:1.4;color:#244941;align-items:baseline}
 #stPage .rambleTalk button:is(:focus-visible,:hover){background:#af885124}
@@ -2274,12 +2308,13 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
   function drawBook(){
     const kit=details.book;
     put(notes,'h3','顺子手记');
+    if(details.roaming)showShoulders();
     gallery.shelf(notes,kit,details.canChart);
     const row=put(notes,'div','','leaves');
     for(const [id,label] of [['met','擦肩的人'],['dead',GardenMemory.heading(kit)],['lost','失物录'],['memo','顺子记得的事']]){
       const leaf=put(row,'button',label);
       leaf.type='button';leaf.setAttribute('aria-pressed',String(id===journal));
-      leaf.onclick=()=>{journal=id;displayPage();notes.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true})}
+      leaf.onclick=()=>{journal=id;displayPage();notes.querySelector('.leaves [aria-pressed="true"]')?.focus({preventScroll:true})}
     }
     if(journal==='met'){
       const entries=GardenEncounters.leaves(kit?.roadBook);
@@ -2492,6 +2527,86 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
        }
     }
   }
+  function showShoulders(){
+    const day=details.ramble?.shoulder;
+    if(!day)return;
+    const point=day.said===1,tile=put(notes,'div','','teaBook');
+    const page=put(tile,'button','','teaView');page.type='button';page.id='stOldDay';
+    const image=put(page,'span',''),art=put(image,'span',''),flip=put(image,'em','翻到背面');
+    const words=put(page,'span','');
+    put(words,'small','长春园　·　海晏堂');
+    const title=put(words,'b',''),line=put(words,'i','');
+    // Two faces of one paper cut. A small pair of boots on either
+    // side of a cap, and a horse on the other side of the sheet.
+    const lake='<path d="M5 79q20 4 36 0t36 0t38 0M17 87h22m36 0h28m-23 5h15" fill="none" stroke="#4c7a78" stroke-width="2"/>';
+    const pool='<path fill="#91a899" d="M6 72v-5h9v-7h8v-8h7v-7h14v-6h15V28h12v11h18v9h9v5h8v8h7v11z"/>'+
+      '<path d="M67 71q14-49 42 8M57 71Q42 25 11 79M71 70q13-25 31 7M46 70Q32 47 20 75" fill="none" stroke="#ffedc9" stroke-width="2.3"/>';
+    const standing='<path fill="#273831" d="M23 121l4-32 21-11 17 2 16 8q8 5 11 33z"/>'+
+      '<path d="M34 85l18 10 31-9M59 97v22M66 102h9" fill="none" stroke="#987d57" stroke-width="1.3"/>'+
+      '<path fill="#b56c43" d="M41 65q1-12 15-12 13 0 15 12l5 5H37z"/>'+
+      '<path fill="#243a34" d="M37 68h39v4H37zM44 71h24l-4 12-13 1z"/>'+
+      '<path fill="#253630" d="M66 80q-18 10-10 27l5 12H50q-8-30 11-42z"/>';
+    const child='<g transform="translate(0 '+(point?1:-4)+')">'+
+      '<path fill="#923e2c" d="M34 62l3-29q4-7 17-7 11 3 18 11l-5 20-28 9z"/>'+
+      '<circle fill="#ad653f" cx="53" cy="21" r="11"/><path fill="#253b36" d="M42 22q-2-13 10-13t13 10l-7 3-7-3-3 7zM39 19h31v3H39z"/>'+
+      '<path d="M39 52l-7 14 3 15m32-28 12 10v15" fill="none" stroke="#3d514a" stroke-width="9"/>'+
+      '<path fill="#282e2a" d="M29 77h11l-1 10H26q-5-5 3-6zM74 76h10l5 5v4H73z"/>'+
+      '<path fill="#9f4833" d="'+(point?'M62 31l27-5 3 6-24 10z':'M62 31l14 14-7 9-14-16z')+'"/>'+
+      (point?'<path fill="#b67448" d="M89 26l14-5 1 2-8 6 1 2-6 2z"/>':'')+'</g>';
+    const horse='<path fill="'+(point?'#a35332':'#44766b')+'" d="M37 109q8-12 11-26l1-21-12-13 9-15 5-3 2-18q10 4 10 16l7 3 10-14q5 7-1 19l14 30q-1 12-10 13l-18-9q-5 16 8 38z"/>'+
+      '<path fill="#253b36" d="M48 30Q32 37 27 57l9-5-15 27 15-7-12 23 14-9 7-21-4-13 12-20z"/>'+
+      '<path stroke="#eed298" stroke-width="2.5" d="M53 31l13 41m22-15L72 71m-5-9Q55 66 31 93" fill="none"/>'+
+      '<path d="M68 48q4-6 8 1-6 6-8-1M84 70l4-3 1 4z" fill="#161f1c"/>'+
+      (point?'':'<path stroke="#6ea7a6" d="M84 77q25 1 26 20M85 79q15 1 18 21" stroke-width="3" fill="none"/>');
+    let back=false;
+    function turn(){
+       page.setAttribute('aria-pressed',String(back));
+       art.innerHTML='<svg viewBox="0 0 120 120" aria-hidden="true"><clipPath id="stPaperEdge"><circle cx="60" cy="60" r="56"/></clipPath><circle cx="60" cy="60" r="59" stroke="#dcbc79" fill="none"/><g clip-path="url(#stPaperEdge)"><path fill="#f3da9f" d="M0 0h120v120H0z"/>'+pool+lake+(back?horse:child+standing)+'</g></svg>';
+       flip.textContent=back?'翻回正面':'翻到背面';
+       title.textContent=back?(point?'马耳朵':'鞋底上的泥'):(point?'看见啦':'还没呢');
+       line.textContent=back?(point?'田叔也学着动了两下耳朵。练了多少年，我就没学会。':
+         '回去才看见，他肩上有两只泥脚印。我拿袖子去擦，越擦越大。'):
+         point?'田叔让我指给他看。我指的，是他们牵来喝水的那匹。':
+         '我说没看见。他往上托了一把。池里一下子多出两个人影。'
+    }
+    page.onclick=()=>{back=!back;turn()};turn()
+  }
+  function drawWeather(){
+    const row=put(notes,'section','','');row.id='stSkies';
+    row.setAttribute('aria-label','换一换散骑的天色');
+    put(row,'strong','天色');
+    const sky=[
+      ['#86acb5','#f2d394','#fff3c7','#608584','#213e32',54,14],
+      ['#c87653','#f7c676','#ffeeb3','#935638','#452e29',24,31],
+      ['#9aaaa1','#e5dbc4','#fff3dc','#9bada8','#627873',27,18],
+      ['#467c89','#f9daa9','#ffe7ad','#5d857f','#1c4341',53,13],
+      ['#132841','#3d5f79','#fff7dc','#2c455d','#121f30',24,16],
+      ['#9cadc0','#fcf0d4','#fff9d9','#aab8be','#344b57',55,15]
+    ];
+    for(const id of [2,0,3,1,4,5]){
+       const [name,,words]=GardenRamble.skies[id];
+       const b=put(row,'button','');
+       b.type='button';b.dataset.sky=String(id);
+       b.setAttribute('aria-pressed',String(details.ramble.sky===id));
+       b.disabled=details.ramble.sky===id;
+       b.title=name+'　'+words;
+       const [top,base,light,far,ink,x,y]=sky[id];
+       const shade='stColour'+id;
+       b.innerHTML='<svg aria-hidden="true" viewBox="0 0 80 56" preserveAspectRatio="xMidYMid slice">'+
+          '<linearGradient x2="0" y2="1" id="'+shade+'"><stop stop-color="'+top+'"/><stop offset=".89" stop-color="'+base+'"/></linearGradient>'+
+          '<path fill="url(#'+shade+')" d="M0 0h80v56H0z"/>'+
+          '<circle cx="'+x+'" cy="'+y+'" r="'+(id===1?11:7)+'" fill="'+light+'"/>'+
+          '<path fill="'+far+'" d="M0 35Q12 30 21 33L35 25l12 7 19-5 14 4v20H0z"/>'+
+          (id===3||id===2?'<path stroke="#fff3dc" opacity=".6" stroke-width="3" d="M0 26h29m15 7h36M5 38h56"/>':'')+
+          '<path fill="'+ink+'" d="M0 48Q31 39 49 45L80 35V56H0zM42 30h20v2H42zM43 32h2v14h-2zM59 32h2v13h-2z"/>'+
+          '<path fill="'+ink+'" d="M34 26Q46 28 52 19Q60 28 70 26L64 31H40Z"/>'+
+          '<path fill="none" stroke="'+(id===5?'#fffbed':ink)+'" stroke-width="2.5" d="M34 26Q46 28 52 19Q60 28 70 26"/>'+
+          (id===5?'<path fill="#fffbed" d="M0 49Q31 39 49 45L80 35v6L44 49 0 53z"/>':'')+
+          '</svg>';
+       put(b,'span',name);
+       b.onclick=()=>actions.waitSky(id)
+    }
+  }
   function drawRamble(hearsay){
     const source=actions.chartSites(),kit=details.book;
     const trial=details.ramble?.trial;
@@ -2502,7 +2617,9 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
          '一杆鸟枪，一把短铳，都上了膛。朝前穿过院子，或设法让三个人放下枪。');
        put(notes,'p','随时可以重来。练手时捡到的东西和走过的地方只在这一局里。','detail')
     }
-    if(!hearsay)drawBowl(source,details.tea);
+    if(!trial&&!hearsay){
+       drawWeather();showShoulders();drawBowl(source,details.tea)
+    }
     const choices=[];
     const dist=o=>Math.hypot(details.x-o.px,details.z-o.py);
     const pick=(q,text)=>{if(q&&!choices.some(s=>s.q===q))choices.push({q,text,range:dist(q)})};
@@ -3321,6 +3438,18 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     el('Timebar').hidden=!(m.progress>0)||m.kind==='porcelain'||m.kind==='unclench'||m.kind==='murmur'||m.kind==='porter'&&m.phase==='file';
     if(m.progress)el('Timebar').firstElementChild.style.transform='scaleX('+m.progress+')'
   }
+  function hourMark(q){
+    const elHour=el('WaterHour');
+    elHour.hidden=!q||!!q.watching;
+    if(!q||q.watching)return;
+    const x=50+q.x*50,edge=root.classList.contains('touch')?2:Math.min(42,(q.story?16500:11000)/innerWidth);
+    const label=(q.story?'E 想起田叔　':'')+'U '+q.label+'　·　Y '+q.other;
+    const words=elHour.firstElementChild;
+    if(words.textContent!==label)words.textContent=label;
+    elHour.style.setProperty('--at',x.toFixed(3)+'%');
+    elHour.style.setProperty('--height',(50-q.y*50).toFixed(3)+'%');
+    words.style.left=(Math.max(edge,Math.min(100-edge,x))-x).toFixed(3)+'vw'
+  }
   let lakeLine='',lakeDots='';
   function waterVoice(d){
     const afloat=d.lanternBoat||d.onShore;
@@ -3374,7 +3503,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
   function update(d) {
     if (mode !== 'play') return;
     handControls(d.hand||[]);showHeld();
-    conversation(d.question);waterVoice(d);
+    conversation(d.question);waterVoice(d);hourMark(d.clockKey);
     root.dataset.mini=d.mini?'1':'0';root.dataset.cover=d.conceal||'';root.classList.toggle('shortBreath',d.breath>6);
     root.classList.toggle('onFuhai',!!d.boating);
     root.classList.toggle('lanternBoat',!!d.lanternBoat);

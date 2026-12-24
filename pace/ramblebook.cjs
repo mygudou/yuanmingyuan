@@ -65,6 +65,72 @@ assert(g.valid(sample));
   }
   drive.set(key,raw)
 }
+// The water clock uses the same record as a walk. It never owns or
+// rewrites a campaign slot. A trigger at the gate has no water controls.
+{
+  const p=g.station('clock'),mouth=[];
+  const face={select:(id,snap)=>mouth.push({id,snap})};
+  const f=g.waterMemory({westClock:face});
+  const dry=g.waterMemory(null);
+  dry.begin(p,true);dry.step(p,.04);assert(!dry.live&&!dry.inside);
+  f.begin(p,true);
+  assert(f.live&&f.inside);assert.equal(mouth[0].id,12);
+  for(let i=0;i<13*125;i++)f.step(p,.05);
+  assert.deepEqual(mouth.map(q=>q.id),[12,6,7,8,9,10,11,0,1,2,3,4,5,12]);
+  assert(mouth[0].snap&&!mouth[1].snap);
+  assert(!f.touch('Fire')&&!f.touch('KeyU'));
+  const sampleNote={slot:6,live:true,fixed:true,time:0};
+  for(const pool of [sampleNote,{...sampleNote,live:false,fixed:false},f.snapshot()]){
+    assert(g.valid({...sample,pool}));
+    const original=new Map(drive);
+    drive.set(key,JSON.stringify({...sample,pool,x:p.x,z:p.z}));
+    const trip=blank(),old=trip.begin(undefined,1,pass);
+    assert(old.resume);
+    f.begin(old,false,old.pool);
+    assert.deepEqual(JSON.parse(JSON.stringify(f.snapshot())),JSON.parse(JSON.stringify(pool)));
+    if(pool.fixed){
+      for(let j=0;j<301;j++)f.step(p,.064);
+      assert.equal(f.status().slot,6);assert(f.status().fixed)
+    }
+    f.step(g.station('bridge'),.04);
+    assert(!f.live&&!f.inside&&!f.status().fixed);
+    f.step(p,.04);assert(f.inside&&!f.live);
+    drive.clear();for(const [k,v] of original)drive.set(k,v)
+  }
+  for(const unpleasant of [[],1,false,{},'时辰',...[
+    {slot:13},{slot:1.2},{slot:null},{slot:NaN},{slot:-1},{slot:'6'},{live:false},
+    {live:1},{fixed:1},{time:-1},{time:NaN},{time:1},{fixed:false,time:6.26}].map(o=>({...sampleNote,...o}))]){
+      assert(!g.valid({...sample,pool:unpleasant}))
+  }
+  console.log('十二尊与正午轮转，尚未相遇、停水、定时和流转的记录，离开与无水景通过')
+}
+{
+   for(const shoulder of [1,{},[],{said:0,rode:true},{said:3,rode:false},{said:2},{said:'1',rode:true},{said:1,rode:1}])
+      assert(!g.valid({...sample,shoulder}));
+   for(const choice of [1,2]){
+     drive.set(key,raw);
+     const first=blank(),old=first.begin('clock',1,pass);
+     assert(!first.shoulder);
+     assert(!first.rememberHorse(0));
+     assert(first.rememberHorse(choice));
+     assert(!first.rememberHorse(3-choice));
+     assert(save(first,old));
+     const clean=drive.get(key);
+     const next=blank();next.begin('again',1,pass);
+     assert(!next.shoulder&&!next.inSaddle()&&!next.rememberHorse(1));
+     assert.equal(drive.get(key),clean);
+     const recall=next.begin('lake',1,pass);
+     assert.equal(next.shoulder.said,choice);
+     assert(!next.shoulder.rode);
+     assert(next.inSaddle().includes(choice===1?'耳朵':'这么高'));
+     assert(!next.inSaddle());
+     assert(save(next,recall));
+     const last=blank();last.begin(undefined,1,pass);
+     assert(last.shoulder.rode&&last.shoulder.said===choice&&!last.inSaddle())
+   }
+   drive.set(key,raw);
+   console.log('田叔的肩膀，回答两种，离开池边、练枪、下次上马只提一次')
+}
 assert(save(b,other));
 assert.equal(drive.get(key),raw);assert(b.warning.includes('另一页'));
 assert.equal(b.begin(undefined,1,pass).x,other.x);
@@ -141,6 +207,45 @@ const tight=blank();assert(tight.saved);assert(save(tight,tight.begin('gate',1,p
 assert(tight.warning.includes('本页'));assert.equal(drive.get(key),raw);
 assert.equal(drive.get(campaign),'留在原地');
 const man=()=>({hp:100,clear:true,dist:9,role:'patrol',cover:0});
+{
+ // Resume ordinary local storage after the quota-failure case.
+ full=false;
+ const sky=blank();
+ assert.equal(sky.sky,1);assert(!sky.waitSky(3));
+ const vigil=vm.runInNewContext(fs.readFileSync(__dirname+'/../campaign/stealth.js','utf8')+'\n;GardenVigil');
+ const sight=(light,d=34)=>vigil.sees({role:'patrol',d,angle:.45,clear:true,exposed:true,difficulty:1,light});
+ const slow=(light,d,angle=0,noise=false)=>{
+    const e=man();Object.assign(e,{dist:d,heard:noise?'step':'',searchTime:noise?2:0});
+    return g.passage(e,.6,.04,angle,true,false,1,true,light)
+ };
+ drive.set(key,raw);
+ let r=blank(),old=r.begin('clock',1,pass);
+ for(const id of [-1,6,2.5,[],true,999,'2',NaN]){
+    assert(!r.waitSky(id));assert(!g.valid({...sample,sky:id}))
+ }
+ const budgets=[];
+ for(const id of [4,3,5,2,0,1]){
+    assert(r.waitSky(id));assert(!r.waitSky(id));
+    assert(save(r,old));
+    const copy=blank();old=copy.begin(undefined,1,pass);
+    assert.equal(copy.sky,id);assert.equal(copy.light,g.skies[id][1]);budgets[id]=copy.light;
+    const same=drive.get(key);
+    assert.equal(Object.hasOwn(JSON.parse(same),'sky'),id!==1);
+    assert.equal(copy.begin('again',1,pass).ride,false);
+    assert.equal(copy.sky,1);assert(!copy.waitSky(2));
+    assert.equal(drive.get(key),same);
+    r=blank();old=r.begin(undefined,1,pass);assert.equal(r.sky,id)
+ }
+ const [bright,sunset,mist,,moon]=budgets;
+ assert(sight(bright)&&sight(sunset)&&!sight(mist)&&!sight(moon));
+ assert.equal(slow(sunset,12),2);assert.equal(slow(mist,12),1);
+ for(const light of budgets){
+    assert(sight(light,3.2));assert.equal(slow(light,3.24,1.43),2);
+    assert.equal(slow(light,5.96,1.72),1);assert.equal(slow(light,5.96,1.72,true),2)
+ }
+ drive.set(key,raw);
+ console.log('六套天色，改动与旧档、近身招手、远处视认、听见脚步回身、再闯宫门与双页隔离通过')
+}
 for(const fps of [12,15,24,30,60,90,120]){
    const dt=1/fps;
    const step=(e,t,slow,safe=true)=>g.passage(e,t,dt,0,slow,false,1,safe);
@@ -167,4 +272,4 @@ for(const fps of [12,15,24,30,60,90,120]){
    const busy=man();busy.role='looting';busy.dist=11;
    assert.equal(step(busy,0,true),1);assert(!busy.palm)
 }
-console.log('散骑三处起点，21 个哨兵，'+cases.length+' 份异常输入，双页保护，七档帧率的招手与冲哨通过');
+console.log('散骑四处起点，21 个哨兵，'+cases.length+' 份异常输入，双页保护，七档帧率的招手与冲哨通过');

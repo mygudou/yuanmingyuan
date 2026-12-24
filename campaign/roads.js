@@ -195,7 +195,22 @@ function makeGardenDusk(T,engine){
    }
    ink={mark,setting,embers,east,fog:scene.fog.color.getHex(),fill:fill.intensity}
  }
- return {set,clear,arm(metres){shoulder.value=metres},glare(x,z,power){lake.value.set(x,z,power,lake.value.w)},get status(){return ink}}
+ // A visit in the garden owns its light only until the title
+ // screen. Do not borrow the fires or a second moon from the story.
+ function outside(phase){
+   if(phase===1){set(0);return}
+   if(current===24+phase&&day.id===phase)return;
+   clear();
+   if(day.id!==phase){day.set(phase);engine.pool.reset()}
+   current=24+phase;base.copy(scene.fog.color);
+   if(phase===4){
+     fill.color.setHex(0xbcdbff);fill.groundColor.setHex(0xe4b592);
+     fill.intensity=1.07;
+     scene.fog.color.lerp(color.setHex(0x6484a0),.62)
+   }
+   ink={mark:day.label,setting:0,embers:0,east:0,fog:scene.fog.color.getHex(),fill:fill.intensity}
+ }
+ return {set,outside,clear,arm(metres){shoulder.value=metres},glare(x,z,power){lake.value.set(x,z,power,lake.value.w)},get status(){return ink}}
 }
 
 // Layers of wind-driven haze over the actual strip of road revealed by a
