@@ -1,6 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 module.exports=async(engine,api)=>{
+ if(process.env.HOMECALL)return require('./homewalk.cjs')(engine,api);
  const {story}=engine,{localStorage}=api;
  const {play,tap,walk,state,select,pad,begin,leave}=require('./teapilot.cjs')(engine,api);
  function pour(k){
@@ -79,5 +80,5 @@ module.exports=async(engine,api)=>{
  if(via){sip(2);act('锔碗',2);leave();begin();assert.equal(state().tea.bowl,2)}
  sip(1);act('放碗',via?4:3);leave();begin();
  assert.equal(state().tea.bowl,via?4:3);assert.equal(state().p.hp,100);
- console.log('捎碗',via?'铜钉':'歪尾鱼',Math.round(total));leave()
+ console.log('捎碗',via?'铜钉':'歪尾鱼',Math.round(total));leave();
 }

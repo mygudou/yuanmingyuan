@@ -5,27 +5,7 @@ function makeGardenRelief(nav,streets,clear){
  const {abs,atan2,hypot,min,max,cos,sin,exp}=Math;
  const gap=(a,b)=>hypot(a.x-b.x,a.z-b.z);
  const ramp=u=>{u=min(1,max(0,u));return u*u*(3-2*u)};
- function shared(e,team,x,z,pad){
-   for(const other of team){
-     if(other===e||!other.hp||other.approach==='waiting')continue;
-     if(hypot(other.x-x,other.z-z)<pad)return true;
-     const slot=other.street?.q;
-     if(slot&&(hypot(slot.hide.x-x,slot.hide.z-z)<pad||hypot(slot.px-x,slot.pz-z)<pad))return true
-   }
-   return false
- }
- // Do not cut in front of an already shouldered gun. Test the finite
- // segment to the known lane, never a line extending behind its shooter.
- function across(e,team,x,z,mark){
-   for(const o of team){
-     if(o===e||!o.hp||!o.warning||o.reload||o.stun||o.approach==='waiting')continue;
-     const m=o.sighted||mark,dx=m.x-o.x,dz=m.z-o.z;
-     const den=dx*dx+dz*dz;if(den<.01)continue;
-     const t=((x-o.x)*dx+(z-o.z)*dz)/den;
-     if(t>0&&t<1&&hypot(x-o.x-dx*t,z-o.z-dz*t)<.62)return true
-   }
-   return false
- }
+ const {shared,across}=GardenPatrol;
  function plan(e,team,m){
    if(team.some(o=>o!==e&&o.hp&&o.relief&&!o.relief.wait))return;
    const room=(x,z)=>!shared(e,team,x,z,1.25);

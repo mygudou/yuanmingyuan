@@ -235,6 +235,55 @@ function makeStreets(T,layer,nav,path,veranda){
     }
     previous={id:task.id,frames:frames.slice()};
   }
+  // A bullet in this man's own wood is a local cue, not a location fix.
+  // Test the second opening against the known road and his companions.
+  // Further impacts cannot pin him in a loop or make him change direction.
+  function rattle(hit,foes){
+    const board=frameAt(hit);
+    if(!board||board.player||board.fell)return;
+    for(const e of foes){
+      const f=e.street;
+      if(!e.hp||!f||f.q!==board||f.tried||f.chip||e.stun||e.disarmed||e.bash||
+         e.departure!=null||e.approach==='waiting'||hypot(e.x-board.x,e.z-board.z)>2.36)continue;
+      f.chip=true;
+      // A man already sighting finishes his action. Catch him on the
+      // way out instead and he draws back from the flying splinters.
+      if(!f.returning&&!e.warning&&!e.sighted&&!e.fire&&!e.reload&&!e.signal&&
+         !e.inquiry&&!e.trace&&!e.buddy&&!e.tarry){
+        e.stoop=max(e.stoop||0,.71);
+        if(f.opened||f.moving){
+          f.opened=f.moving=false;f.returning=f.flushed=true;f.brake=.21;f.hidden=0;
+          e.trigger=max(e.trigger,1.28);e.check=0;e.clear=false;
+          GardenPatrol.stop(e)
+        }
+      }
+      return
+    }
+  }
+  function farEdge(e,q,foes){
+    if(q.fell)return;
+    const out=at(q,q.side*1.32,-.98);
+    const h=nav.floor(out.x,out.z,e.y);
+    if(!Number.isFinite(h)||abs(h-e.y)>.17||!nav.line(e.x,e.z,out.x,out.z,.36,e.y))return;
+    const b={x:q.px+q.s*11,z:q.pz+q.c*11,y:h+1.1};
+    for(let i=1;i<=9;i++){
+      const x=e.x+(out.x-e.x)*i/9,z=e.z+(out.z-e.z)*i/9;
+      if(!free(x,z,.36)||!nav.clear(x,z,h,.36)||
+         GardenPatrol.shared(e,foes,x,z,1.07)||GardenPatrol.across(e,foes,x,z,b))return;
+      for(const o of foes){
+        if(o===e||!o.hp||o.approach==='waiting')continue;
+        const seat=o.bound||o.relief?.hide;
+        if(seat&&hypot(seat.x-x,seat.z-z)<1.07)return
+      }
+    }
+    // A clean opening for a low barrel. Sight, gun raising and a
+    // last check on the actual shot still belong to the ordinary AI.
+    const a={...out,y:h+1.1};
+    const len=hypot(a.x-b.x,a.z-b.z);
+    if(reach(a,b,len)<len-.02||nav.cameraReach(a,b)<len-.15||
+       veranda&&veranda.reach(a,b,len,len)<len-.02)return;
+    return out
+  }
   // A post consists of a firing step and a sheltered step. Walk between
   // them on the ground and turn back to the lane before raising the gun.
   function update(e,dt,p,foes,clock,walk){
@@ -253,7 +302,7 @@ function makeStreets(T,layer,nav,path,veranda){
     // the traveller is still there or not. Never look through the panel.
     const check=f.moving||f.returning||f.shots&&!f.opened||f.opened&&clock<e.setFeet;
     const side=q.s*cos(e.dir)-q.c*sin(e.dir);
-    const glance=check&&!e.fire?max(-.57,min(.57,side*.79)):0;
+    const glance=f.lookAcross?q.side*.52:check&&!e.fire?max(-.57,min(.57,side*.79)):0;
     const was=f.peekYaw||0;
     f.peekYaw=was+max(-3.18*dt,min(3.18*dt,(glance-was)*(1-Math.exp(-dt*12))));
     if(f.opened)return false;
@@ -261,7 +310,11 @@ function makeStreets(T,layer,nav,path,veranda){
     const toward=(p.x-e.x)*q.s+(p.z-e.z)*q.c;
     if(toward<0&&dist<18)return release();
     const called=e.alertUntil>clock&&clock>=e.answerAt;
-    if(!f.shots&&!f.moving&&((dist>f.range&&!called)||(f.wait-=dt)>0)){
+    if(f.brake>0){
+      f.brake-=dt;GardenPatrol.stop(e);
+      e.cover=min(1,e.cover+dt*2.6);return true
+    }
+    if(!f.shots&&!f.flushed&&!f.moving&&!f.lookAcross&&((dist>f.range&&!called)||(f.wait-=dt)>0)){
       GardenPatrol.stop(e);
       // A man behind a barricade watches the road. Do not track somebody
       // through a wall before the alarm has reached him.
@@ -278,13 +331,25 @@ function makeStreets(T,layer,nav,path,veranda){
       }
       f.moving=false;e.cover=min(1,e.cover+dt*1.9);return true
     }
+    if(f.chip&&!f.tried&&!f.moving){
+      if(!f.lookAcross&&farEdge(e,q,foes))f.lookAcross=clock+.44;
+      if(f.lookAcross>clock){
+        GardenPatrol.stop(e);
+        e.reload=max(0,e.reload-dt);
+        GardenPatrol.face(e,atan2(q.s,q.c)+q.side*.76,dt,2.21);
+        return true
+      }
+      // A companion can walk up between the glance and the first stride.
+      if(f.lookAcross)f.other=farEdge(e,q,foes);
+      f.lookAcross=0;f.tried=true
+    }
     f.moving=true;e.cover=max(0,e.cover-dt*2.2);
     if(e.reload)e.reload=max(0,e.reload-dt);
-    if(!walk(e,q.px,q.pz,1.85,dt)){
+    if(!walk(e,f.other?.x??q.px,f.other?.z??q.pz,1.85,dt)){
       if(e.blocked>.39)return release();
       return true
     }
-    f.opened=true;e.check=0;e.setFeet=clock+.22;
+    f.moving=false;f.opened=true;e.check=0;e.setFeet=clock+.22;
     // The last stride has spent this frame's movement and turn budget.
     // Preserve its gait. The free file takes over on the next tick.
     return true
@@ -307,11 +372,12 @@ function makeStreets(T,layer,nav,path,veranda){
   }
   // Classify only a confirmed collision with one of the cover props.
   // The slats update o.h and o.y as they drop, so an open lane stays open.
-  function woodAt(hit){
+  function woodAt(hit){return !!frameAt(hit)}
+  function frameAt(hit){
     for(const f of frames)for(const o of f.parts){
       if(abs(hit.y-o.y)>o.h+.023)continue;
       const x=hit.x-o.x,z=hit.z-o.z;
-      if(abs(x*o.c-z*o.s)<=o.w+.023&&abs(x*o.s+z*o.c)<=o.d+.023)return true
+      if(abs(x*o.c-z*o.s)<=o.w+.023&&abs(x*o.s+z*o.c)<=o.d+.023)return f
     }
     return false
   }
@@ -324,7 +390,7 @@ function makeStreets(T,layer,nav,path,veranda){
     }
     return false
   }
-  return {set,clear,free,reach,update,root,atBoard,woodAt,hurdle,seals,tick,cut,report,place:o=>obstacles.push(o),get frames(){return frames}};
+  return {set,clear,free,reach,update,root,atBoard,woodAt,rattle,hurdle,seals,tick,cut,report,place:o=>obstacles.push(o),get frames(){return frames}};
 }
 
 // 程序生成、离线可用的三套掩体。使用同一材质与图集，每处只提交一次绘制。

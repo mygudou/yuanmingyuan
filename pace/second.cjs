@@ -42,6 +42,8 @@ module.exports=function follow(engine,api){
       assert.equal(state().weapon,'rifle');
       const stock=state().stock,previous=state().shotCount;
       if(!ride)assert.equal(previous,0);
+      assert.match(option('gunHints').textContent,/留出视野/);
+      if(name==='hold')set('gunHints',/准星下方/);
       if(name==='off')set('followShot',/原枪/);
       if(name==='hard'){
         set('difficulty',/险境/);
@@ -62,7 +64,11 @@ module.exports=function follow(engine,api){
       const a=state();
       assert.equal(a.shotCount-previous,1,name);assert.equal(a.ammo,0);
       assert.equal(a.follow,!['off','hard'].includes(name),name);
-      if(a.follow)assert.match(find('stTrack').textContent,/再扣|再点/);
+      if(a.follow){
+         const note=find('stTrack');
+         assert.match(note.textContent,/再扣|再点/);
+         assert.equal(note.classList.contains('kit'),name!=='hold',tag+' '+name)
+      }
       if(name==='before')press('Aim',false);
       if(name==='fresh'){press('Aim',false);play(.34);press('Aim',true);play(.33)}
       if(name==='manual')tap('KeyR');else tap('Fire');
@@ -104,6 +110,7 @@ module.exports=function follow(engine,api){
       rounds++;
       if(process.env.TRACE)console.log(tag,ride,name,one,state().shotCount,state().ammo,state().stock);
       press('Aim',false);
+      if(name==='hold')set('gunHints',/留出视野/);
       if(name==='off')set('followShot',/补射/);
       if(name==='hard'||name==='easy')set('difficulty',/标准/);
       if(name==='toggle')set('toggle',/按住/);

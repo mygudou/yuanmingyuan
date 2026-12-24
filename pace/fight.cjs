@@ -141,9 +141,14 @@ module.exports=function fight({story,cam,inputDevice:keys,scene},{document,inner
  if(!pad)tap('Digit1');else assert(!by('Hand').children.some(b=>!b.hidden&&b.dataset.key==='Digit1'));
  run(.2);assert(!state().kit.improved);
  tap('Digit2');run(.52);
- // Let a guard finish the last step out of cover before raising
- // the second gun. The first volley is still on its original timer.
- run(.56,()=>front().soldiers.some(e=>e.hp&&e.visible&&e.seen));
+ // Men can withdraw on the signal when their leader falls. Watch the
+ // real line of fire, including their response, before trying to aim.
+ const startLook=state().elapsed,seen=()=>front().soldiers.some(e=>e.hp&&e.visible&&e.seen);
+ const activity=()=>front().soldiers.filter(e=>e.hp&&e.visible).map(e=>e.id+e.activity+(e.seen?'+':'-')).join(' ');
+ const firstLook=activity();
+ run(3.25,seen);
+ console.log('补射视野',firstLook,'到',activity(),(state().elapsed-startLook).toFixed(3),'秒');
+ assert(seen(),'second volley stayed out of sight');
  shoot(true);run(.9);
  const first=front().drops[0];
  assert(first.landed);assert.equal(front().withinReach,null);

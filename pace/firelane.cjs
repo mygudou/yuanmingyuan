@@ -107,6 +107,7 @@ module.exports=(engine,api)=>{
    const name=track();
    assert(!state().target);
    assert.match(name,shoulder?/枪口被挡/:/抬高一点/);
+   assert(!find('stTrack').classList.contains('kit'),'obstruction follows the muzzle');
    const before=state();
    if(raise){hold(.415,.41);play(.04)}
    if(!shoulder&&raise)assert(state().target&&!/抬高一点|枪口被挡/.test(track()));

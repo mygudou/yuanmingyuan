@@ -9,6 +9,63 @@ const GardenKnocker=(()=>{
  // The name the man at the gate shouts belongs to his neighbour.
  // The two red coats keep their identities even if their order changes.
  const given=id=>id===0?'威尔':id===2?'埃米尔':id===4?'汤姆':'';
+    const signs=[
+      [[-7,-8,-3.3,8.8],[-3.3,8.8,.45,-2.9],[.32,-3,3.18,8.5],[3.14,8.45,7,-9]],
+      [[-4.4,-8.3,-5,8.5],[-5.22,-7.9,5.58,-8.32],[-4.74,-.19,3.85,-.9],[-5,8,5.92,7.82],[-.86,-11.18,3.45,-15.38]],
+      [[-7.04,-8.08,6.92,-8.51],[.52,-8.1,-.44,9.49],[-2.47,9.08,1.94,8.92]]
+    ];
+ function stockPage(kit){
+   const id=kit?.stockOwner;
+   if(!kit?.improved||!given(id))return null;
+   const engraved=kit.salute===id,whom=engraved?given(id):'';
+   const gave=kit.disarmed?.includes(id);
+   const mark=signs[id/2],word=['像两道挨着的山沟','三横，上头还带了一撇','一横，一竖，像晒衣裳的木架子'][id/2];
+   const heading=engraved?whom+'的枪':'枪上有个记号';
+   let story;
+   if(engraved){
+     const again=kit.firstLoose&&kit.disarmed?.[0]===id?'我打落的那把枪，一路都在我肩上。':'他把枪交给我时，我只顾数弹药。';
+     story=again+'在西配房，他一拍胸口，说他叫'+whom+'。我摸了摸枪托。原来这儿也留着他的名字。'
+   }else if(gave)story='我把枪接过来，拇指碰着一块毛边。'+word+'。木头上一处，铁盖上还有一处。';
+   else story='枪是我从石板上捡的。铁盖上刻着个记号，'+word+'。我拿袖子擦了擦。贴脸的木头上也有。';
+   return {place:'大宫门 · '+heading,company:'线膛枪',words:story,carried:true,markName:whom,word,mark,owner:id}
+ }
+ // The drawing is made from the very cuts on the held rifle. The two
+ // surfaces sit side by side on a scrap of paper. No text from a save
+ // is ever interpreted as a tag or path.
+ function plate(id,rubbing){
+   if(!given(id))return '';
+   const d=signs[id/2].map(([x,y,a,b])=>'M'+x+' '+y+'L'+a+' '+b).join('');
+   const opening='<svg aria-hidden="true" viewBox="0 0 312 122" fill="none" stroke-linejoin="round" stroke-linecap="round">';
+   const edge='<path d="M17 16L283 8L295 19L302 99L34 113L11 97Z" fill="#b6975d" opacity=".21"/>';
+   if(!rubbing){
+      const knots=Array.from({length:15},(_,i)=>{
+         const y=35+3.18*i;
+         return '<path d="M18 '+y+' q42 '+(i-7)+' 76 0 t59 -1" opacity="'+(.08+.05*(i%3))+'"/>'
+      }).join('');
+      return opening+edge+
+       '<g transform="rotate(-4 156 62)"><path d="M13 35Q66 20 92 25L137 30 168 24 291 27 303 91H144Q86 85 16 96Z" fill="#996339" stroke="#573621" stroke-width="2"/>'+
+       '<g stroke="#2b180c">'+knots+'</g><path d="M16 37Q57 24 101 28L135 33" stroke="#d5aa63" stroke-width="2"/>'+
+       '<path d="M151 29H295V87H151Z" fill="#39443c" stroke="#302c1e" stroke-width="3"/>'+
+       '<path d="M156 35H289V78H156Z" fill="#758177" stroke="#e7c991" stroke-width="2"/>'+
+       '<path d="M183 40H263M181 73H265" stroke="#b1baa9"/>'+
+       '<g fill="#303a36" stroke="#c4b489" stroke-width="1.7"><circle cx="169" cy="56" r="6"/><circle cx="276" cy="56" r="6"/></g>'+
+       '<path d="M165 58l8-4m99 4l8-4" stroke="#ecd9a5" stroke-width="1.2"/>'+
+       '<path d="'+d+'" transform="translate(89 62) scale(1.87)" stroke="#e2ab6d" stroke-width="2.38"/>'+
+       '<path d="'+d+'" transform="translate(89 61) scale(1.87)" stroke="#42271b" stroke-width="1.5"/>'+
+       '<path d="'+d+'" transform="translate(223 58) scale(1.18)" stroke="#fff0cb" stroke-width="2.3"/>'+
+       '<path d="'+d+'" transform="translate(222.5 57) scale(1.18)" stroke="#222820" stroke-width="1.66"/></g></svg>'
+   }
+   const ink=Array.from({length:41},(_,i)=>{
+      const x=23+i*6.21,y=29+5*sin(i*1.74),z=94+7*sin(i*2.37);
+      return '<path d="M'+x+' '+z+'l18 '+(y-z)+'" opacity="'+(.24+.096*(i%4))+'"/>'
+   }).join('');
+   return opening+edge+
+     '<g transform="rotate(-3 156 61)"><g stroke="#2b352d" stroke-width="9.27">'+ink+'</g>'+
+     '<g stroke="#2d382f" opacity=".73"><path d="M20 42L289 39M13 86L291 82M27 54L302 54M89 47L288 46M17 69L198 66M25 37L286 31M27 94L259 89"/></g>'+
+     '<g class="pencil" stroke="#f7e5b9"><path d="'+d+'" transform="translate(91 65) scale(3.1)" stroke-width="1.91"/>'+
+     '<path d="'+d+'" transform="translate(219 67) scale(2.16)" stroke-width="2.18"/>'+
+     '<circle cx="169" cy="62" r="5" stroke-width="3"/><circle cx="271" cy="62" r="5" stroke-width="3"/></g></g></svg>'
+ }
  const source={x:653.8,z:1139.1};
  // Place the pin on a full paving slab south of both actors. Grid
  // rounding must not point the final stride through the helper's boot.
@@ -471,5 +528,5 @@ const GardenKnocker=(()=>{
        called,learned,offer,beat:phrase?.beat,age:phrase?.age,answer,shake,thank}:null}
    }
  }
- return {number,page,create,source,desk,ribbon,given}
+ return {number,page,create,source,desk,ribbon,given,stockPage,plate,signs}
 })();

@@ -35,7 +35,7 @@ const GardenRamble=(()=>{
    if(s.drops!=null){
      const ids=new Set([...(s.pack.disarmed||[]),...s.pack.fallen.map(v=>v&~1)]);
      if(!Array.isArray(s.drops)||s.drops.length>spots.length*3||!s.drops.every(row=>
-       Array.isArray(row)&&row.length===5&&ids.delete(row[0])&&position(row[1],row[2])&&
+       Array.isArray(row)&&row.length===5&&row[0]!==s.pack.stockOwner&&ids.delete(row[0])&&position(row[1],row[2])&&
        between(row[3],-Math.PI,Math.PI)&&[1,-1].includes(row[4])))return false;
    }
    if(s.strays!=null){
@@ -95,6 +95,7 @@ const GardenRamble=(()=>{
      marks=old?.marks||[];strays=old?.strays||[];here=null;storedAt=-1;
      let resume=!!old&&!chosen&&clear(old);
      const {ride,x,z,yaw}=fresh?{...from,z:1206.1,yaw:Math.atan2(-2,26.1)}:resume?old:from;
+     if(old&&chosen&&tea.visit!=null)GardenTinker.passage(tea,old,chosen);
      const pack=old?.pack||gardenRecord(difficulty);
      if(!old){
         pack.supplied=0;pack.reserve=[22,18,14][difficulty];
@@ -193,7 +194,13 @@ const GardenRamble=(()=>{
    function sight(p){
      if(here&&gap(p,here)<26&&!marks.includes(here.id))marks.push(here.id)
    }
-   function teaSites(){return from?GardenTea.stands.map(o=>GardenTea.site(o,tea)):[]}
+   function teaSites(){
+     if(!from)return [];
+     const sites=GardenTea.stands.map(o=>GardenTea.site(o,tea));
+     const t=GardenTinker.location(tea);
+     if(t&&!GardenTinker.settled(tea))sites.unshift(t);
+     return sites
+   }
    function skim(hops,distance){
      if(!from||!hops)return false;
      const tenths=Math.round(distance*10);

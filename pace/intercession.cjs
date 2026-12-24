@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const src=fs.readFileSync(__dirname+'/../campaign/mercy.js','utf8');
-const make=new Function(src+'\nreturn makeGardenIntercession')();
+const [make,mercy]=new Function(src+'\nreturn [makeGardenIntercession,GardenMercy]')();
 const point=(x,y,z)=>({x,y,z});
 const {PI,sin,cos,hypot}=Math;
 function setup(k,side,dt,mode){
@@ -79,18 +79,38 @@ function setup(k,side,dt,mode){
      a.clear=false;assert(!tick(1.5));assert(!b.checkFire)
   }else if(mode==='change'){
      a.fired=11;assert(!tick(1.5));assert(!b.checkFire)
+  }else if(mode==='clear'){
+     engine.clear(group);
+     assert(!a.truce);
+     mercy.reload(a,.71);mercy.reload(a,.71);
+     assert(a.reload<6);
   }else{
-     assert(!tick(4.1));assert(!b.checkFire)
+     const until=engine.report().until;
+     assert(until>=(level===0?17.33:15.58)&&until<=(level===0?17.41:15.66));
+     const before=a.reload;
+     for(let t=1.48;t+10<until-.001;t+=dt){
+        assert(tick(t));
+        assert(b.checkFire);
+        assert(mercy.answering(a,level)&&!mercy.answering(a,2));
+        mercy.reload(a,dt);
+        assert.equal(a.reload,before);
+        assert.equal(calls.length,2)
+     }
+     assert(!tick(until-10+.0001));assert(!b.checkFire);
+     assert(!a.truce&&!mercy.answering(a,level));
+     mercy.reload(a,.691);mercy.reload(a,.691);
+     assert(a.reload<before);
+     a.doubt=.7;tick(until-10+.48);assert(!b.checkFire&&calls.length===2)
   }
-  engine.clear(group);
+  engine.clear(group);assert(!a.truce);
   assert(!engine.report()&&!b.peerYaw&&!b.peerNod&&!a.peerJaw)
 }
 const modes=['aimed','lock','look','rear','far','low','stale','old','hard','easy','screen',
-             'given','fire','turn','strike','lost','change','through'];
+             'given','fire','turn','strike','lost','change','through','clear'];
 let count=0;
 for(const k of Array.from({length:16},(_,i)=>i))for(const side of [-1,1]){
    for(const dt of [1/15,1/25,1/60,1/120])for(const mode of modes){
       setup(k,side,dt,mode);count++
    }
 }
-console.log('先别打',count,'组，看手、呼名、回话、瞄定、视线、易位、扣扳机、换装与收枪');
+console.log('先别打',count,'组，看手、呼名、回话、瞄定、视线、易位、扣扳机、换装、答应后等待与收枪');

@@ -644,6 +644,29 @@ const GardenPatrol=(()=>{
     };
     return job
  }
+ function shared(e,team,x,z,pad){
+   for(const other of team){
+     if(other===e||!other.hp||other.approach==='waiting')continue;
+     if(hypot(other.x-x,other.z-z)<pad)return true;
+     const edge=other.street?.other;
+     if(edge&&hypot(edge.x-x,edge.z-z)<pad)return true;
+     const slot=other.street?.q;
+     if(slot&&(hypot(slot.hide.x-x,slot.hide.z-z)<pad||hypot(slot.px-x,slot.pz-z)<pad))return true
+   }
+   return false
+ }
+ // Do not cut in front of an already shouldered gun. Test the finite
+ // segment to the known lane, never a line extending behind its shooter.
+ function across(e,team,x,z,mark){
+   for(const o of team){
+     if(o===e||!o.hp||!o.warning||o.reload||o.stun||o.approach==='waiting')continue;
+     const m=o.sighted||mark,dx=m.x-o.x,dz=m.z-o.z;
+     const den=dx*dx+dz*dz;if(den<.01)continue;
+     const t=((x-o.x)*dx+(z-o.z)*dz)/den;
+     if(t>0&&t<1&&hypot(x-o.x-dx*t,z-o.z-dz*t)<.62)return true
+   }
+   return false
+ }
  function activity(e,time){
     if(e.giver)return e.raised>.35?'举手':'已缴械';
     if(e.departure!=null&&e.disarmed)return time-e.departure<1.09?'举手':'空手撤走';
@@ -682,7 +705,8 @@ const GardenPatrol=(()=>{
     if(e.bound)return e.bound.kind==='rush'?'逼近':'换位';
     if(e.street?.returning)return '退回掩体';
     if(e.inquiry)return ({look:'侧耳',watch:'留守',inspect:e.inquiry.close?'察看':'张望',approach:'探路',return:'归队'})[e.inquiry.phase];
-    if(e.street?.moving&&!e.street.opened)return '出掩体';
+    if(e.street?.lookAcross)return '探看另一侧';
+    if(e.street?.moving&&!e.street.opened)return e.street.other?'换边出掩体':'出掩体';
     if(e.reload)return '装填';
     if(e.holdFire)return '等同伴让开';
     if(e.warning>0)return '瞄准';
@@ -700,5 +724,5 @@ const GardenPatrol=(()=>{
     if(e.street||!e.move)return '警戒';
     return '巡逻'
  }
- return {watchEnd,lastLook,hail,fileLift,walk,face,stop,nearMiss,duck,commit,connects,recover,circuit,look,position,order,notice,point,attend,relay,gesture,activity}
+ return {shared,across,watchEnd,lastLook,hail,fileLift,walk,face,stop,nearMiss,duck,commit,connects,recover,circuit,look,position,order,notice,point,attend,relay,gesture,activity}
 })();

@@ -245,7 +245,8 @@ function makeGardenEar(sound,options){
  let line='',until=0,rank=0,last='',repeat=0,scraped=0;
  function clear(){line=last='';until=rank=repeat=scraped=0}
  function play(kind,source,p,yaw,now,info){
-   const [words,reach,priority,span]=rows[kind];
+   const [words,reach,priority,span]=kind==='boot'&&info?.post?
+     ['木障旁的靴声',24,2,1.41]:rows[kind];
    const x=source.x-p.x,z=source.z-p.z,d=hypot(x,z);
    if(d>reach&&(kind==='halt'||kind==='palmCall'||kind==='hailLow'||kind==='grasp'||kind==='fallIn'||kind==='rammer'||kind==='scrape'||kind==='cock'||kind==='boot'||kind==='closingBoot'||kind==='rally'||kind==='caution'))return;
    if(kind==='scrape'){

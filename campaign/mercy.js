@@ -45,6 +45,7 @@ const GardenMercy=(()=>{
  // back for him. Looking away or moving still breaks the exchange.
  function answering(e,difficulty){
    const t=considered(e);
+   if(difficulty!==2&&e.truce?.accepted&&e.truce.shot===e.fired&&t>=.25)return true;
    return t>=.25&&t<(difficulty===0?4.31:difficulty===1?3.54:1.28)
  }
  // A close comrade delays the decision. Once time to answer runs
@@ -86,6 +87,10 @@ const GardenMercy=(()=>{
  // Count actual paused seconds across quick repeated aim presses.
  function reload(e,dt){
    if(!e.reload||e.retreat)return;
+   // He cannot work the ramrod with a hand held clear of the stock.
+   // There is only one appeal per shot. Losing sight of the raised
+   // hand or turning away cannot renew it.
+   if(e.truce&&e.truce.shot===e.fired&&e.doubt>0)return;
    if(e.haltFor!==e.fired){e.haltFor=e.fired;e.halt=0}
    if(e.doubt>0&&(e.halt||0)<1){
      const spent=min(dt,1-(e.halt||0));
@@ -98,7 +103,28 @@ const GardenMercy=(()=>{
    e.trigger=max(e.trigger,1.2);GardenPatrol.stop(e)
  }
  function cancel(e){
-   e.retreat=e.helpLook=null;e.doubt=0
+   e.truce=e.retreat=e.helpLook=null;e.doubt=0
+ }
+ // The loose hand rises while the other keeps hold of the lock.
+ // Choose the resting direction once. The nearest lip can catch the
+ // moving end even if the man's own feet are well clear of the post.
+ function tuck(e,p,team,streets){
+   const face=atan2(p.x-e.x,p.z-e.z),s=sin(face),c=cos(face);
+   const x=e.x-.13*c+.062*s,z=e.z+.13*s+.062*c;
+   const room=(turn,pitch,forward=0)=>{
+     const dx=sin(face+turn)*cos(pitch),dz=cos(face+turn)*cos(pitch);
+     for(let i=0;i<=10;i++){
+       const X=x+s*forward+dx*.145*i,Z=z+c*forward+dz*.145*i;
+       if(!streets.free(X,Z,.165))return false;
+       for(const o of team)if(o!==e&&o.hp&&o.approach!=='waiting'&&hypot(o.x-X,o.z-Z)<.42)return false
+     }
+     return true
+   };
+   const crouched=max(e.knee||0,e.stoop||0);
+   if(room(-.883,.54-.535*crouched))return 0;
+   for(const turn of [-2.36,-2.63,-2.09,-1.74])
+     if(room(turn,.767-.454*crouched,.026))return turn;
+   return 0
  }
  function tick(e,p,team,nav,streets,dt,now,pinned,walk,line,level){
    if(!pinned)e.helpLook=null;
@@ -133,7 +159,10 @@ const GardenMercy=(()=>{
    if(pinned){
      // Stop the hands and look for an ally. The player still decides
      // whether to call out. There is no automatic disarm on a slow aim.
-     if(!e.doubt)e.helpLook=glance(e,team,p,line,level);
+     if(!e.doubt){
+       e.helpLook=glance(e,team,p,line,level);
+       e.tucked=tuck(e,p,team,streets)
+     }
      e.doubt=min(4.88,(e.doubt||0)+dt);
      if(ready(e)&&!answering(e,level))e.resolved=e.fired;
      e.cover+=(-e.cover)*(1-Math.exp(-dt*5.7));
@@ -316,9 +345,14 @@ const GardenMercy=(()=>{
        // With his free hand high the stock rests against his hip.
        // During that pause he cannot also be pumping the ramrod.
        // Keep the tremor, but decouple the tip from the reload cycle.
-       const down=.636-.535*max(e.knee||0,e.stoop||0);
+       const bend=max(e.knee||0,e.stoop||0);
+       if(e.tucked){
+         barrel.position.y-=.105*amount*(1-.44*bend);
+         barrel.position.z+=.026*amount
+       }
+       const down=e.tucked?.877-.454*bend:.636-.535*bend;
        barrel.rotation.x+=(down-barrel.rotation.x)*(.946*amount);
-       barrel.rotation.y+=(-.883-barrel.rotation.y)*amount
+       barrel.rotation.y+=((e.tucked||-.883)-barrel.rotation.y)*amount
      }else barrel.rotation.y-=.35*amount
    };
    const help=pause&&e.helpLook;
@@ -371,8 +405,12 @@ function makeGardenIntercession(point,line,voice){
  const offered=e=>e?.hp&&e.departure==null&&e.doubt>0&&e.reload&&
     !e.duck&&!e.stun&&!e.bash&&!e.tarry&&!e.buddy&&e.clear;
  let pact=null,after=0,fading=false;
+ function end(){
+    if(pact&&pact.e.truce===pact.truce)pact.e.truce=null;
+    pact=null
+ }
  function clear(team){
-    pact=null;after=0;fading=false;
+    end();after=0;fading=false;
     if(team)for(const e of team)e.peerYaw=e.peerNod=e.peerJaw=e.checkFire=0
  }
  function start(team,e,now){
@@ -387,7 +425,8 @@ function makeGardenIntercession(point,line,voice){
     if(!crew.length)return;
     e.askedOnce=e.fired;after=now+5.4;
     const mate=crew.filter(({o})=>!!o.unit?.french===!!e.unit?.french).sort((a,b)=>a.d-b.d)[0]?.o;
-    pact={e,shot:e.fired,from:now,crew,mate};
+    const truce=e.truce={shot:e.fired,accepted:false};
+    pact={e,shot:e.fired,from:now,crew,mate,truce};
     voice(e,false,mate)
  }
  const jaw=t=>ramp(t/.07)*(1-ramp((t-.116)/.064))+.86*ramp((t-.205)/.08)*(1-ramp((t-.37)/.154));
@@ -399,9 +438,12 @@ function makeGardenIntercession(point,line,voice){
     if(pact){
        const {e,shot,from}=pact;
        const handover=e.disarmed&&e.departure!=null&&now-e.departure<.91;
-       const until=level===0?3.62:2.82;
+       // Allow a full answer after a real reply. The time it took
+       // for his mate to turn and speak never counts against the player.
+       const late=pact.reply!=null?now>=pact.truce.until:now-from>(level===0?3.62:2.82);
+       const cut=pact.answer&&(!team.includes(pact.answer)||!hearing(pact.answer,e));
        if(!allow||level===2||firedAt>=from||!team.includes(e)||e.fired!==shot||
-          !handover&&(who!==e||!offered(e)||now-from>until||!GardenMercy.answering(e,level)))pact=null;
+          !handover&&(who!==e||!offered(e)||e.truce!==pact.truce||late||cut||!GardenMercy.answering(e,level)))end();
        else if(!handover){hero=e;spoke=jaw(now-from)}
     }
     for(const o of team){
@@ -430,6 +472,8 @@ function makeGardenIntercession(point,line,voice){
                    if(!e.disarmed&&pact.reply==null&&now-from>.935&&
                       (!pact.mate||pact.mate===o||now-from>1.21)){
                       pact.reply=now;pact.answer=o;
+                      pact.truce.accepted=true;
+                      pact.truce.until=now+(level===0?6.4:4.65);
                       voice(o,true,e)
                    }
                    if(pact.answer===o)words=jaw(now-pact.reply)
@@ -447,6 +491,7 @@ function makeGardenIntercession(point,line,voice){
  function report(){
     if(!pact)return null;
     return {speaker:pact.e.number,called:pact.mate?.number,reply:pact.answer?.number,
+       until:pact.truce.until,
        looking:pact.crew.filter(a=>!a.over&&Math.abs(a.o.peerYaw)>.18).map(a=>a.o.number),
        waiting:pact.crew.filter(a=>!!a.o.checkFire).map(a=>a.o.number)}
  }

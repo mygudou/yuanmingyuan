@@ -126,6 +126,12 @@ function gardenInventory(r,extraRounds){
   if(leaves&&(typeof r.leaves!=='string'||!/^[-ns]{4}$/.test(r.leaves)))return false;
   const ninth=Object.hasOwn(r,'ninth');
   if(ninth&&!['hand','hush','road','word'].includes(r.ninth))return false;
+  // The name cut in the metal goes with the first rifle picked up,
+  // never a later pouch or the identity of a different man at the gate.
+  // Old records do not tell us whose gun it was.
+  const owner=Object.hasOwn(r,'stockOwner');
+  if(owner&&(!r.improved||r.salvaged<4||![0,2,4].includes(r.stockOwner)||
+     !r.disarmed?.includes(r.stockOwner)&&!r.fallen.some(k=>(k&~1)===r.stockOwner)))return false;
   const heard=Object.hasOwn(r,'heardName'),met=Object.hasOwn(r,'salute');
   const visitor=r.disarmed?.find(n=>n<=4);
   // Both red coats at the gate can call the other by name. Zero is a
@@ -138,7 +144,7 @@ function gardenInventory(r,extraRounds){
   if(show&&(typeof r.theatre!=='string'||!/^(ride|(skiff|fly)(\/ride)?)(\/silk)?$/.test(r.theatre)))return false;
   const dial=Object.hasOwn(r,'dial');
   if(dial&&(typeof r.dial!=='string'||!/^(luo|cheng)(\/(word|hand|shot)(\/kept)?)?$/.test(r.dial)))return false;
-  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(partial)+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(loose)+Number(show)+Number(answered)+Number(heard)+Number(met)+Number(bank)+Number(willow)+Number(porch)+Number(leaves)+Number(ninth)+Number(hasParcel)+Number(album)+Number(wick)+Number(shoe)+Number(Object.hasOwn(r,'reached'));
+  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(partial)+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(loose)+Number(show)+Number(answered)+Number(owner)+Number(heard)+Number(met)+Number(bank)+Number(willow)+Number(porch)+Number(leaves)+Number(ninth)+Number(hasParcel)+Number(album)+Number(wick)+Number(shoe)+Number(Object.hasOwn(r,'reached'));
 }
 // The same offline file may be open in two windows. Compare against
 // the exact bytes this page last read or wrote before replacing a slot.

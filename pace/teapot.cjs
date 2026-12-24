@@ -2,7 +2,7 @@
 // Visit the three stands in every order. A drink needn't lead to an errand.
 // Returning the chipped bowl is an ending in its own right.
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const text=['raiders','memory','shoe','album','checkpoints','tea','answerboat','ramble'].map(k=>fs.readFileSync(__dirname+'/../campaign/'+k+'.js','utf8')).join('\n');
+const text=['raiders','memory','shoe','album','checkpoints','tinker','tea','answerboat','ramble'].map(k=>fs.readFileSync(__dirname+'/../campaign/'+k+'.js','utf8')).join('\n');
 const {t,ride,valid,record}=vm.runInNewContext(text+'\n;({t:GardenTea,ride:GardenRamble,valid:validGardenRecord,record:gardenRecord})');
 const key=q=>[q.visited,q.bowl].join('/');
 const states=new Map(),figures=new Set(),names=new Set();
@@ -72,4 +72,3 @@ assert(ride.valid(long));assert(!valid(long.pack));assert(!ride.valid({...old,pa
 assert(!ride.valid({...long,tea:{...long.tea,rounds:23}}));
 for(const tea of bad)if(tea!==null)assert(!ride.valid({...old,tea}));
 console.log('茶担 ·',states.size,'种行程',turns,'次对话',refills,'种补给',bad.length,'份坏记录，旧散骑与战役分账通过');
-

@@ -13,6 +13,9 @@ module.exports=(engine,api)=>require('./mercy.cjs')(engine,api,({play,press,tap,
      JSON.stringify(q.keeper),find('stPrompt').textContent,q.chart?.name)
  };
  assert(!where());
+ const owner=state().kit.disarmed[0];
+ assert([0,2,4].includes(owner));
+ assert.equal(state().kit.stockOwner,owner);
  tap('KeyX');play(.47);walk(q=>q.tied,46);tap('KeyX');play(1.14);show('解缰');
  const site=where();
  assert(site&&state().keeper);
@@ -152,6 +155,8 @@ module.exports=(engine,api)=>require('./mercy.cjs')(engine,api,({play,press,tap,
  tap('Escape');reset();story.actions.quit();story.actions.continue();story.actions.next();
  play(1.24);assert.equal(state().id,5);assert.equal(state().watchman,choice);
  assert(!where()&&!state().keeper.nearby);
+ assert.equal(record().pack.stockOwner,owner);assert.equal(state().kit.stockOwner,owner);
+ console.log('从前院到西配房，退出重进保留枪上的刻字',owner);
  if(kind){
     assert.equal(state().keeper.learned,state().keeper.id);
     assert.equal(state().kit.salute,state().keeper.id);

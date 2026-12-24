@@ -950,6 +950,16 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stPage .absence{position:relative;margin:12px 0;padding:8px 16px 10px;background:#fff4d663;border:1px solid #89652c52;box-shadow:inset 0 0 0 4px #f7ebca, inset 0 0 0 5px #90774a33}
 #stPage .absence h4{padding:0;font:21px/1.5 var(--f)}
 #stPage .absence p{margin:.46em 0}
+#stPage .stockprint{box-sizing:border-box;display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-around;gap:7px;padding:6px 8px;width:100%;min-height:68px;color:#4d3321;background:#855e2610;border:1px solid #71552241;box-shadow:inset 1px 1px 0 #fcedb453;cursor:pointer}
+#stPage .stockprint:is(:hover,:focus-visible){background:#cab1723d;outline:1px solid #976539}
+#stPage .stockprint svg{display:block;flex:1 1 73%;min-width:0;width:70%;max-width:292px;height:auto}
+#stPage .stockprint span{display:block;flex:0 0 auto;text-align:center;letter-spacing:.045em;font:500 clamp(14px,1vw,18px)/1.48 var(--kai)}
+#stPage .stockprint i{display:block;margin-top:6px;letter-spacing:.03em;color:#325543;font:500 13px/1.3 var(--ui);border-bottom:1px solid #32554364}
+#stPage .stockprint[aria-pressed=true]{background:#b5904650}
+@media(prefers-reduced-motion:no-preference){
+  #stPage .stockprint .pencil{animation:transferMark .45s ease-out both}
+  @keyframes transferMark{from{opacity:.09}to{opacity:1}}
+}
 #stPage .paper-note{padding:11px 0;border-bottom:1px solid #81693136}
 #stPage .paper-note p{margin:.35em 0}
 #stPage .shoeleaf{display:flex;align-items:center;flex-wrap:wrap;gap:.4em;margin:.55em 0 .22em}
@@ -1572,6 +1582,84 @@ body[data-rider-type] #storyUI #stPrompt{font-size:calc(clamp(13px,1.32vw,17px) 
  #storyUI.touch.lanternBoat #stPlay #stHand{right:max(12px,env(safe-area-inset-right));bottom:calc(17px + env(safe-area-inset-bottom))}
  #storyUI.touch.lanternBoat #stPlay #stHand button{min-height:42px;min-width:63px}
  #storyUI.touch.lanternBoat #stPlay #stPrompt[aria-disabled=true]{top:auto;bottom:5%;transform:translateX(-50%);max-width:48vw;font-size:13px}
+}
+/* The uninterrupted part of the sight is for people, not the next
+   reload. Keep the other hand's key and the ammunition count visible. */
+#storyUI #stPlay #stTrack.kit:not(:empty){
+  top:61%;font:500 clamp(13px,1.06vw,16px)/1.36 var(--ui);
+  font-variant-numeric:tabular-nums;letter-spacing:.045em;color:#ffe4a4;
+  background:linear-gradient(90deg,transparent,#161d19dc 15%,#161d19dc 85%,transparent);
+  padding:5px 25px;pointer-events:none
+}
+#storyUI #stPlay #stTrack.kit.together{top:55.3%}
+@media(orientation:landscape) and (max-height:520px){
+ #storyUI #stPlay #stTrack.kit:not(:empty){top:63%;font-size:12px;padding:3px 15px}
+ #storyUI #stPlay #stTrack.kit.together{top:55.5%}
+}
+@media(orientation:portrait){
+ #storyUI #stPlay #stTrack.kit:not(:empty){top:59.5%;font-size:13px;padding:4px 14px}
+ #storyUI #stPlay #stTrack.kit.together{top:54%}
+}
+@media(min-width:841px) and (min-height:521px){
+ #storyUI:not(.touch) #stPlay #stTrack.kit:not(:empty){
+   top:auto;left:auto;right:calc(var(--edge) + env(safe-area-inset-right));
+   bottom:calc(var(--vEdge) + env(safe-area-inset-bottom) + 77px);
+   transform:none;max-width:32vw;white-space:normal;text-align:right;
+   padding:5px 9px 5px 23px;border-right:2px solid #f0c573;
+   background:linear-gradient(90deg,transparent,#171d18dc 17%,#151d19ed)
+ }
+}
+/* A conversation can still be actionable when the rifle fires. Keep
+   the button at the finger and let the read-only gun caption move.
+   The reticle and the button are only one line apart on a phone. */
+@media(orientation:portrait){
+ #storyUI.touch #stPlay:has(#stPrompt:not([hidden])) #stTrack.kit.together:not(:empty){
+   top:calc(max(86px,12.45vh) + env(safe-area-inset-top));
+   padding:3px 12px;font-size:clamp(12px,2vw,14px);line-height:1.26
+ }
+}
+@media(orientation:landscape) and (max-height:520px){
+ #storyUI.touch #stPlay:has(#stPrompt:not([hidden])) #stTrack.kit.together:not(:empty){
+   top:calc(max(6px,3vh) + env(safe-area-inset-top));transform:translateX(-50%);
+   max-width:35vw;font-size:12px;line-height:1.25;padding:2px 8px;white-space:normal;text-wrap:balance
+ }
+}
+/* On short portrait displays the rider's words can be two lines tall.
+   Use the narrow space just above the row of actions. */
+@media(orientation:portrait) and (max-height:740px){
+ #storyUI #stPlay #stTrack.kit:not(:empty){
+   top:calc(max(86px,12.45vh) + env(safe-area-inset-top));padding:3px 10px;
+   font-size:12px;line-height:1.26;letter-spacing:.025em
+ }
+}
+@media(orientation:portrait) and (max-height:930px){
+ body[data-rider-type] #storyUI #stPlay #stTrack.kit:not(:empty){
+   top:calc(max(86px,12.45vh) + env(safe-area-inset-top));padding:3px 10px;font-size:12px;line-height:1.26
+ }
+ body[data-rider-type] #gate-indicators #rideSub:not(.across){
+   line-height:1.26;max-width:95%;padding:3px 9px;text-wrap:balance
+ }
+}
+@media(orientation:landscape) and (max-height:520px){
+ body[data-rider-type] #storyUI.touch #stPlay #stTrack.kit:not(:empty){
+   top:max(calc(19px + env(safe-area-inset-top)),6.5%);max-width:35vw;font-size:12px;padding:2px 8px
+ }
+}
+@media(orientation:portrait) and (max-height:620px){
+ body[data-rider-type] #gate-indicators #rideSub:not(.across):not(.bySalvage){
+   bottom:calc(202px + env(safe-area-inset-bottom))
+ }
+}
+@media(orientation:portrait) and (max-height:670px){
+ #storyUI.touch.sighting[data-scene="0"] #stPlay #stToast{
+   top:calc(21% + 59px + env(safe-area-inset-top))
+ }
+}
+@media(orientation:landscape) and (max-height:520px){
+ body[data-rider-type]:has(#storyUI.touch) #gate-indicators #rideSub:not(.across):not(.bySalvage){
+   max-width:max(160px,min(63vw,calc(100% - 298px)));
+   line-height:1.23;text-wrap:balance;padding:3px 6px
+ }
 }
 body[data-rider-steady] #storyUI :is(#stPaper,#stStatus,#stToast,#stCallout,#stHand){animation:none;transition:none}
 body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
@@ -2237,7 +2325,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       '料门　我守到他们退开。门里却是实心的。'
     ].filter((s,i)=>details.found&(1<<i));
     const bridge=GardenWestBridge.page(kit?.dial,details.westOpen);
-    const surrender=GardenMercy.page(kit),watchman=GardenKnocker.page(kit);
+    const surrender=GardenMercy.page(kit),watchman=GardenKnocker.page(kit),rifle=GardenKnocker.stockPage(kit);
     if(surrender&&details.canChart&&!watchman){
        const mark=actions.chartSites().find(p=>p===GardenKnocker.desk);
        if(mark)surrender.mark=mark
@@ -2247,7 +2335,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const oil=GardenLampman.page(kit?.wick,details.canChart?(details.isle?GardenLampman.site:GardenWaters.piers[0]):null);
     const shoe=GardenSole.page(kit?.shoe,details.canChart&&!details.isle);
     const ninth=kit?.ninth;
-    if(ninth||shoe||oil||bridge||kit?.ink||surrender||theatre||baggage.length){
+    if(ninth||shoe||oil||bridge||kit?.ink||surrender||theatre||rifle||baggage.length){
       put(notes,'h4','纸背小记','history-title');
       const leaves=kit?.ink?GardenInk.leaves(kit.ink).reverse():[];
       if(surrender)leaves.unshift(surrender);
@@ -2263,10 +2351,25 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       if(oil)leaves.unshift(oil);
       if(shoe)leaves.unshift(shoe);
       leaves.push(...baggage);
+      if(rifle)leaves.unshift(rifle);
       for(const item of leaves){
         const card=put(notes,'article','','paper-note');
         const head=put(card,'div','','paper-head');
         put(head,'b',item.place);put(head,'span',item.company);
+        if(item===rifle){
+          put(card,'p',item.words,'inked');
+          const copy=put(card,'button','','stockprint');
+          copy.type='button';
+          const trace=ink=>{
+             copy.innerHTML=GardenKnocker.plate(item.owner,ink);
+             const button=put(copy,'span',ink?'两处一样':'枪托和铁盖');
+             put(button,'i',ink?'翻回枪背':'拓到纸上');
+             copy.setAttribute('aria-label',(ink?'拓片上是两个一样的记号，':'枪托和铁盖上，')+item.word+'。'+(ink?'翻回枪背':'拓到纸上'));
+             copy.setAttribute('aria-pressed',String(ink));
+             copy.onclick=()=>trace(!ink)
+          };
+          trace(false);continue
+        }
         if(item===shoe){
           put(card,'p',item.words,'inked');
           const {where,known}=kit.shoe;
@@ -2634,7 +2737,9 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
          ['缴械',choose('举枪瞄住正在装填的守兵。见他犹豫，按 U','按住「瞄准」对着正在装填的守兵。见他犹豫，点「缴械」')+'。走到他放下的枪旁再拾。近旁有人掩护时，他不肯松手。'],
          ['马背挑枪',choose('放慢马步靠近长枪，U 挑起。U 另有用处时按 3','放慢马步靠近长枪，点「挑枪」或「收弹包」')+'。举枪、换枪或跳跃会松绳。'],
          ['击落长枪','守兵侧身或装填，枪管会伸到身外。瞄住露出的枪管。准星变成一对青色方括号，出现「打落长枪」再开火。人会松手退走。枪声会惊动旁人，先找掩护，再去拾枪。'],
-         ['缴枪',choose('步行靠近掉落的长枪，按 1 换枪','步行靠近掉落的长枪，点「拾枪」')+'。换过后路过弹包自动补弹。'],
+         ['缴枪',choose(actions.toggle?'步行靠近长枪，按 1 捡。受伤时点 E 包扎。':
+           '步行靠近长枪，按 1 捡。看到「E 拾线膛枪」时，也能轻点 E 捡，按住 E 包扎。',
+           '步行靠近长枪，点「拾枪」。受伤时，旁边还有「包扎」。')+'换过后路过弹包自动补弹。'],
          ['竖屏瞄准','竖起手机，举枪先看两侧。'+choose('按住 F','按「屏息」')+'再放大看远处。设置里能改回举枪直接放大。'],
          ['装两把',choose('短按 R','点「装填」')+'只装手里这把。两把都空着，'+choose('长按 R','长按「装填」')+'，看到「两把」再松开。装第二把时射击可直接还击。只想换回装好的那把，'+choose('再按 R','点「换回」')+'。手里已经装好了，长按也能装另一把。只有一发，先装手里的枪。'],
          ['补射','低或标准强度下，第一枪后保持瞄准，'+choose('再扣一次扳机','再点一次「射击」')+'，就用另一把装好弹的枪补射。拔枪时放下瞄准可以收手。想接着用原枪，'+choose('按 R','点「装填」')+'。'],
@@ -3364,6 +3469,10 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
        else if(d.muzzleCovered&&prompt.startsWith('略抬枪口'))prompt='';
        else if(d.frontSight?.help&&prompt.startsWith('手腕稳住'))prompt=''
     }
+    // The repeated courtyard tutorial can make room for the second
+    // shot. Don't move a bandage, surrender or pickup under a finger.
+    if(actions.gunHints&&!use&&!d.thumb?.key&&!d.interaction&&(d.follow||d.drawingSecond||d.reload>0)&&
+       /^(左右移步避枪|G 放烟掩护|横移避枪|G 放烟避枪|点烟幕避枪|持长枪的是联军)/.test(prompt))prompt='';
     if(d.keySight&&!root.classList.contains('touch')&&prompt)
        prompt=prompt.replace(/左右键|右键|左键/g,k=>k==='右键'?'I 键':k==='左键'?'O 键':k);
     el('Prompt').classList.toggle('hauling',!!(d.hauling||d.helping));
@@ -3494,7 +3603,11 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       actions.toggle?'　·　点架枪':'　·　按住架枪';
     const timber=d.settingStock?'抬枪中':d.raiseHint?'抬高一点'+brace:d.muzzleCovered?'枪口被挡'+brace:'';
     const answer=root.classList.contains('touch')?'挡住了　点「反击」':'挡住了　B 反击';
-    dataText('Track',d.onPalm?'':counter?answer:d.parry&&!d.loadStop?'格挡中':d.follow&&timber?timber:waiting||timber||(focus&&distance?focus+'　'+distance:focus||distance));
+    const track=d.onPalm?'':counter?answer:d.parry&&!d.loadStop?'格挡中':d.follow&&timber?timber:waiting||timber||(focus&&distance?focus+'　'+distance:focus||distance);
+    const kit=!!(actions.gunHints&&waiting&&track===waiting);
+    el('Track').classList.toggle('kit',kit);
+    el('Track').classList.toggle('together',kit&&!!(use||prompt||which));
+    dataText('Track',track);
     el('Ammo').classList.toggle('low',!reload&&!d.ammo);
     if(Number.isFinite(d.sightTime)){
       const gap=d.sightTime-strikeAt;

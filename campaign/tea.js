@@ -17,7 +17,8 @@ const GardenTea=(()=>{
  // 0 at the pot, 1 in hand, 2 stapled, 3 home as it was, 4 home mended.
  const blank=()=>({visited:0,bowl:0,rounds:0});
  function valid(q){
-   return !!(q&&typeof q==='object'&&Object.keys(q).length===3&&Number.isInteger(q.visited)&&q.visited>=0&&q.visited<=7&&
+   return !!(q&&typeof q==='object'&&(Object.keys(q).length===3&&!('visit' in q)||
+     Object.keys(q).length===4&&'visit' in q&&GardenTinker.valid(q))&&Number.isInteger(q.visited)&&q.visited>=0&&q.visited<=7&&
      [0,1,2,3,4].includes(q.bowl)&&Number.isSafeInteger(q.rounds)&&q.rounds>=0&&q.rounds<=1e7&&
      (!q.rounds||q.visited)&&(!q.bowl||q.visited&4)&&
      (q.bowl<3||q.visited&1)&&(q.bowl!==2&&q.bowl!==4||q.visited&2))
@@ -29,6 +30,10 @@ const GardenTea=(()=>{
    return ['河堤粥棚','随身带着','随身带着 · 已锔好','柳荫茶担','柳荫茶担 · 已锔好'][q.bowl]
  }
  function hint(o,q){
+   if(o.bit===2&&q.bowl===3&&!GardenTinker.started(q))return '铜匠还惦记那只碗。路过时可以告诉他，碗已经到家了。';
+   if(o.bit===2&&GardenTinker.away(q))return '铜匠离开了。有人在茶罐下压了张字条，热水和药包尽管取。';
+   if(o.bit===1&&GardenTinker.here(q))return '陆叔和铜匠守着一只碗。可以请他锔，也能蹲下说把豁口留着。';
+   if(o.bit===1&&q.visit>GardenTinker.length)return mend(q)?'一圈茶水漫到铜钉前头，一滴也没漏。':'豁口转向陆叔，案边放着两只空茶碗。';
    if(o.bit===1)return home(q)?mend(q)?'两只碗挨着，夕阳照亮了碗沿上那枚铜钉。':'两只碗挨着。陆叔把有缺口的那边转向了自己。':
       carry(q)?'碗底和茶案上的水印一样大。':'两只粗碗中间，空着一圈浅浅的水印。';
    if(o.bit===2)return q.bowl===1?'铜匠的担子还在渡口。要不要绕过去锔一下？':
@@ -38,10 +43,20 @@ const GardenTea=(()=>{
  }
  function site(o,q){
    return {name:o.name,tea:o.bit,kind:'歇脚',garden:o.garden,px:o.px,py:o.py,
-       aliases:['茶','茶摊','歇脚','休息','热粥','补给','子弹','备弹','弹药','补弹','回血','包扎','缺口碗','锔碗',o.who,o.name,o.garden,...(o.bit===1?['米粒','黄狗','田园犬','小狗']:[])],
+       aliases:['茶','茶摊','歇脚','休息','热粥','补给','子弹','备弹','弹药','补弹','回血','包扎','缺口碗','锔碗',o.who,o.name,o.garden,...(o.bit===1?['米粒','黄狗','田园犬','小狗']:[]),
+         ...(o.bit===1&&GardenTinker.settled(q)?['铜匠','背着工具的铜匠','工具袋','找铜匠']:[])],
        invitation:hint(o,q)+'　歇脚补体力和弹药。'}
  }
  function answer(o,q){
+   if(o.bit===1&&GardenTinker.here(q))return '陆叔|小宁磕的。那年，他还没这茶案高。你说……锔么？';
+   if(o.bit===1&&q.visit>GardenTinker.length)return mend(q)?
+      '陆叔|他把缝儿锔严了，没磨那豁口。小宁一摸就知道。':
+      '陆叔|多谢你替我转过来。往后小宁回来，还跟从前一样坐那边。';
+   if(o.bit===2&&GardenTinker.home(q))return mend(q)?'铜匠|那个豁口，我可没给他磨。老陆让我留着。':
+      '铜匠|你把碗一转，他就笑了。留着好。';
+   if(o.bit===4&&q.visit>GardenTinker.length)return mend(q)?
+      '小宁|缺的那块还在啊？我小时候，老拿舌尖去碰。':
+      '小宁|我早学会躲那道口了。我爹还拿我当六岁。';
    if(o.bit===1){
      if(home(q))return mend(q)?'陆叔|你瞧，这一颗铜钉像不像颗小米？他小时候，老爱拿指头拈碗沿上的米。':
        '陆叔|豁子朝我。等他回来，闭着眼喝都碰不着。';
@@ -50,7 +65,8 @@ const GardenTea=(()=>{
    if(o.bit===2){
      if(q.bowl===1)return '铜匠|借我瞧瞧，裂纹快到底了。两边各打一个眼儿，一颗铜钉就能扣住。';
      if(mend(q))return '铜匠|再敲一下听听。瓷的声儿短，铜的声儿长。';
-     if(q.bowl===3)return '铜匠|已经送回去了？好，收摊我自己去一趟。'
+     if(q.bowl===3)return q.visit>GardenTinker.ready?'铜匠|小铜钉带了，锤子带了。好，走着。':
+        '铜匠|已经送回去了？好，收摊我自己去一趟。'
    }
    if(o.bit===4){
      if(home(q))return mend(q)?'小宁|锔上了？那我爹该舍得盛满一碗了。来，这勺稠的给你。':
@@ -59,7 +75,13 @@ const GardenTea=(()=>{
    }
    return o.first
  }
- function offer(o,q,served){
+ function offer(o,q,served,crouch=false){
+   if(o.bit===2&&GardenTinker.away(q))return served?{act:'talk',order:'看字条',title:'压在茶罐底下'}:
+      {act:'drink',order:'自斟',title:'铜匠留了茶和补给'};
+   if(o.bit===1&&served&&GardenTinker.here(q)){
+      return crouch?{act:'turn',order:'留豁口',title:'让陆叔转过去，起身可锔'}:
+         {act:'patch',order:'请他锔',title:'蹲下可留原样'}
+   }
    if(!served)return {act:'drink',order:o.bit===4?'喝粥':'喝茶',title:o.name+'　·　歇脚补给'};
    if(o.bit===4&&!q.bowl)return {act:'take',order:'捎碗',title:'带回东石桥'};
    if(o.bit===2&&q.bowl===1)return {act:'fix',order:'锔碗',title:'给裂口钉上铜钉'};
@@ -67,11 +89,19 @@ const GardenTea=(()=>{
    return {act:'talk',order:'说话',title:o.who}
  }
  function next(o,q,act){
-   if(act==='drink'||act==='talk')return {...q,visited:q.visited|o.bit};
-   if(!(q.visited&o.bit)||offer(o,q,true).act!==act)return null;
+   if(act==='drink'||act==='talk'){
+      const n={...q,visited:q.visited|o.bit};
+      if(o.bit===2&&q.bowl===3&&!GardenTinker.started(q))n.visit=GardenTinker.ready;
+      return n
+   }
+   if(!(q.visited&o.bit)||offer(o,q,true,act==='turn').act!==act)return null;
+   if(act==='patch'||act==='turn')return {...q,bowl:act==='patch'?4:3,visit:GardenTinker.length+.001};
    return {...q,bowl:act==='take'?1:act==='fix'?2:mend(q)?4:3}
  }
  function reply(o,q,act){
+   if(act==='patch')return '铜匠|得了。缝儿我锔住了。这一小块，照旧留着。';
+   if(act==='turn')return '陆叔|成，听你的。我转过来。小宁坐那头，轮着他的是圆的。';
+   if(o.bit===2&&GardenTinker.away(q))return act==='talk'?'顺子|纸上写着，茶自己倒。我去东石桥，一会儿回。':'顺子|好热的茶。他临走还给添了火。';
    if(act==='take')return '小宁|端平些。底下那条小鱼，是我爹画的。';
    if(act==='fix')return '铜匠|不渗了。豁口我磨圆了，拿给陆叔试试。';
    if(act==='give')return mend(q)?'陆叔|小鱼还在。等小宁回来，我给他盛得满满的。':'陆叔|是他那只。还热着呢……好，好。人好着就成。';
@@ -233,6 +263,24 @@ const GardenTea=(()=>{
          line(pot,copper,[-.229,.106,0],[-.251,.135,0],.031);
       }
       const cup=bowl(g,-.131,.844,.47);
+      const note=o.bit===2?anchor(g,'压在茶罐下的字条',-.436,.846,.44):null;
+      if(note){
+         const paper=document.createElement('canvas');paper.width=240;paper.height=196;
+         const ink=paper.getContext('2d');
+         ink.fillStyle='#f4dfa8';ink.fillRect(0,0,240,196);
+         ink.fillStyle='#3a281c';ink.textAlign='center';ink.font='bold 44px STKaiti,KaiTi,serif';
+         ink.fillText('茶自己倒',120,67);ink.fillText('去東石橋',120,130);
+         ink.fillStyle='#ac3f29';ink.fillRect(167,146,31,31);
+         const label=new T.CanvasTexture(paper);label.colorSpace=T.SRGBColorSpace;
+         // One fold is trapped under the jar. The other leans
+         // against it so the writing faces anyone approaching on foot.
+         slab(note,cream,0,.006,-.012,.318,.006,.234);
+         const flap=obj(note,new T.PlaneGeometry(.318,.259),mat(0xffffff,{map:label,side:T.DoubleSide}),0,.128,.067);
+         flap.rotation.x=-.326;
+         pole(note,teal,0,.055,-.071,.068,.116);
+         pole(note,reed,0,.118,-.071,.072,.022);
+         note.visible=false
+      }
       if(soup)cup.fill.material=rice;
       const keepsake=bowl(g,-.433,.844,.515,true);
       ring(g,ash,-.433,.846,.515,.056);
@@ -268,7 +316,7 @@ const GardenTea=(()=>{
       function toBody(v){
          return v.applyMatrix4(local.compose(man.g.position,man.g.quaternion,man.g.scale).invert())
       }
-      let hand=0,warm=0,shy=0,nail=0,reach=0,slam=0,watch=0;
+      let hand=0,warm=0,shy=0,nail=0,reach=0,slam=0,watch=0,hold=0;
       man.g.position.set(.105,0,.048);
       man.g.userData.storyHold=(k,arm,pole)=>{
          const w=arm.wrist;
@@ -284,13 +332,24 @@ const GardenTea=(()=>{
          }else{
             w.set(-.237-.086*shy,1.012+.189*shy,.263-.142*shy);
             if(nail)w.lerp(end.set(-.069,.914,.356),nail);
-            if(reach)w.lerp(end.set(-.436,.968,.391),reach)
+            if(reach)w.lerp(end.set(-.436,.968,.391),reach);
+            if(hold){
+               const m=keepsake.g.position;
+               w.lerp(toBody(end.set(m.x+.096,m.y+.084,m.z-.052)),hold)
+            }
          }
          pole.set(.72*k,-.91,-.45)
       };
       const ease=t=>{t=max(0,min(1,t));return t*t*(3-2*t)};
       function animate(q,t,dt,near,fear,turn,chat,job,fill){
-         const u=job?.age||0,what=job?.act;
+         const gone=o.bit===2&&GardenTinker.away(q);
+         const packing=o.bit===2&&q.visit<0;
+         if(note){
+            note.visible=gone||packing&&q.visit>-3;
+            note.position.y=.846+(packing?.072*ease((-q.visit-2.51)/.49):0)
+         }
+         man.g.visible=!gone;
+         const u=job?.age||0,what=gone||job?.self?'':job?.act;
          shy+=(Number(fear)-shy)*(1-exp(-dt*(fear?9:3.1)));
          watch+=(turn-watch)*(1-exp(-dt*6.2));
          warm+=(Number(near)-warm)*(1-exp(-dt*3.9));
@@ -300,6 +359,8 @@ const GardenTea=(()=>{
          nail=what==='fix'?ease(u/.24)*(1-ease((u-1.42)/.26)):0;
          slam=(.5-.5*cos((u-.51)*PI*4))**.64;
          reach=what==='take'||what==='give'?ease(u/.39)*(1-ease((u-.83)/.41)):0;
+         if(packing)reach=ease((q.visit+3.54)/.52)*(1-ease((q.visit+2.49)/.54));
+         hold=what==='patch'||what==='turn'?ease(u/.23)*(1-ease((u-(what==='patch'?1.4:1))/.254)):0;
          small.visible=nail>.32;
          if(soup){
             // Rise out of the pot before travelling over the rim. Once
@@ -331,7 +392,7 @@ const GardenTea=(()=>{
             const radius=(soup?.017:.008)*tilt;
             pour.scale.set(radius,run.length(),radius);pour.quaternion.setFromUnitVectors(up,run.normalize())
          }
-         cup.fill.visible=what==='drink'?u>.87:fill;
+         cup.fill.visible=gone||!!job?.self||(what==='drink'?u>.87:fill);
          const lifted=what==='give'&&u>.4||what==='take'&&u<.71;
          keepsake.g.visible=o.bit===4?!q.bowl&&(what!=='take'||lifted):
              o.bit===1?home(q)||lifted:what==='fix'&&u>.24&&u<1.51;
@@ -341,9 +402,14 @@ const GardenTea=(()=>{
             keepsake.g.rotation.y=angle
          }else{
             keepsake.g.position.set(-.433,.844+reach*.09,.515+.101*reach);
-            keepsake.g.rotation.y=home(q)?PI:.19
+            // Old Lu turns the chipped side out for the smith. If
+            // asked to leave it alone, he turns it back to himself.
+            const shown=o.bit===1&&q.visit>0?ease((q.visit-GardenTinker.length+2.6)/2.6):0;
+            const kept=what==='turn'?ease((u-.21)/.81):q.bowl===3&&q.visit>GardenTinker.length?1:0;
+            keepsake.g.rotation.y=home(q)?PI*(1-shown*(1-kept)):.19;
+            keepsake.g.position.z+=shown*(1-kept)*.067
          }
-         keepsake.staples.visible=mend(q)||what==='fix'&&u>1.075;
+         keepsake.staples.visible=mend(q)||(what==='fix'||what==='patch')&&u>1.075;
          for(const [i,v] of steam.entries()){
             const f=(t*.64+i/5)%1;
             v.visible=near;
@@ -353,23 +419,25 @@ const GardenTea=(()=>{
                v.scale.set(.028+.074*f,.063+.034*f,.048)
             }
          }
-         man.pose({time:t,dt,phase:0,speed:0,lower:.071+.245*shy+.085*max(hand,reach,nail),
+         man.pose({time:t,dt,phase:0,speed:0,lower:.071+.245*shy+.085*max(hand,reach,nail,hold),
            look:watch*.56,speak:chat?.5+.23*cos(12*t):0});
-         man.head.rotation.x+=.13*(1-warm)+.19*max(hand,reach,nail);
+         man.head.rotation.x+=.13*(1-warm)+.19*max(hand,reach,nail,hold);
          flag.rotation.y=.69+.148*sin(t*1.426)+.058*sin(t*4.03);
          flag.rotation.x=.075+.083*cos(t*2.41)
       }
-      return {g,animate}
+      return {g,animate,bowl:keepsake.g}
    }
    return build
  }
  function create(T,layer,nav,streets,field,sound){
    const stops=stands.map(q=>({...q,y:nav.floor(q.x,q.z),model:null}));
    const dist=(o,p)=>hypot(o.x-p.x,o.z-p.z);
-   let maker,current=null,job=null,served=false,sayFor=0,wait=0,called=false,afraid=false;
-   function close(){
+   const tinker=GardenTinker.create(T,layer,nav,streets,field);
+   let maker,current=null,job=null,served=false,sayFor=0,wait=0,called=false,afraid=false,guest=false;
+   function close(leaving=true){
+     if(leaving)tinker.close();
      for(const o of stops)if(o.model)o.model.g.visible=false;
-     current=job=null;served=called=afraid=false;sayFor=wait=0
+     current=job=null;served=called=afraid=guest=false;sayFor=wait=0
    }
    function place(){
      for(const {x,y,z,s,c} of stops)
@@ -391,27 +459,32 @@ const GardenTea=(()=>{
       const o=current;
       return o&&dist(o,p)<(ride?4.52:4.21)&&abs(o.y-p.y)<1.26&&nav.line(p.x,p.z,o.x,o.z,.15,p.y)
    }
-   function ask(p,ride,q){
+   function ask(p,ride,q,crouch){
      if(!near(p,ride)||wait>0||job||afraid)return null;
-     return {...offer(current,q,served),bit:current.bit}
+     const action=offer(current,q,served,crouch&&!ride);
+     if(ride&&action.act==='patch')action.title='下马蹲下可留原样';
+     return {...action,bit:current.bit}
    }
-   function start(p,ride,q){
-     const choice=ask(p,ride,q);if(!choice)return false;
-     const act=choice.act,span=act==='drink'?2.04:act==='fix'?1.71:act==='talk'?.18:1.27;
-     job={act,span,age:0};
+   function start(p,ride,q,crouch){
+     const choice=ask(p,ride,q,crouch);if(!choice)return false;
+     const act=choice.act,self=choice.bit===2&&GardenTinker.away(q);
+     const span=act==='drink'?self?1.24:2.04:act==='fix'||act==='patch'?1.71:act==='talk'?.18:1.27;
+     job={act,span,age:0,self};
      sound.play('rustle');return true
    }
    function tick(p,t,dt,q,frame){
       const o=stops.find(a=>dist(a,p)<72);
       if(o!==current){
-         close();current=o;
+         close(false);current=o;
          if(o){
             if(!maker)maker=craft(T,layer,field);
             if(!o.model)o.model=maker(o);
             o.model.g.visible=true
          }
       }
-      if(!o)return;
+      const visit=tinker.tick(p,t,dt,q,frame,job,o?.model?.bowl);
+      if(!o)return visit;
+      const gone=o.bit===2&&GardenTinker.away(q);
       const d=dist(o,p),nearby=d<9.5&&nav.line(p.x,p.z,o.x,o.z,.14,p.y);
       if(d>8.3)served=false;
       if(d>31)called=false;
@@ -430,9 +503,10 @@ const GardenTea=(()=>{
             job.age+=dt;
             const pan=sin(atan2(o.x-p.x,p.z-o.z)-frame.yaw)*.72;
             const crosses=a=>age<a&&job.age>=a;
-            if(act==='fix'&&(crosses(.51)||crosses(1.01)))sound.play('staple',pan);
-            if(act==='drink'&&crosses(.82))sound.play(o.bit===4?'ladle':'teaPour',pan);
-            if(act==='give'&&crosses(1.17)||act==='take'&&crosses(.27)||act==='drink'&&crosses(1.718))
+            if((act==='fix'||act==='patch')&&(crosses(.51)||crosses(1.01)))sound.play('staple',pan);
+            if(act==='drink'&&!job.self&&crosses(.82))sound.play(o.bit===4?'ladle':'teaPour',pan);
+            if((act==='give'||act==='turn')&&crosses(1.17)||act==='take'&&crosses(.27)||
+               act==='drink'&&crosses(job.self?.53:1.718))
                sound.play('teaBowl',pan);
             if(job.age>=span){
                const value=next(o,q,act);
@@ -444,19 +518,23 @@ const GardenTea=(()=>{
                job=null
             }
          }
-      }else if(!called&&nearby&&!afraid&&frame.quiet&&frame.hear&&d>4.13){
+      }else if(!visit&&!gone&&!called&&nearby&&!afraid&&frame.quiet&&frame.hear&&d>4.13){
          called=true;sayFor=2.46;
-         result={line:o.caller}
+         result={line:o.bit===1&&GardenTinker.here(q)?'陆叔|师傅到了。来，你拿个主意。':o.caller}
       }
-      o.model.animate(q,t,dt,d<13,afraid,nearby?Math.max(-1,Math.min(1,atan2(sin(face),cos(face)))):sin(t*.61)*.22,sayFor>0,job,served);
-      return result
+      if(result?.line){
+         guest=o.bit===1&&result.line.startsWith('铜匠|');
+         if(guest)tinker.speak()
+      }
+      o.model.animate(q,t,dt,d<13,afraid,nearby?Math.max(-1,Math.min(1,atan2(sin(face),cos(face)))):sin(t*.61)*.22,!guest&&sayFor>0,job,served);
+      return result||visit
    }
    function status(q){
-     return {...q,place:current?.bit,served,doing:job?.act,phase:job?job.age/job.span:0,voice:sayFor,
+     return {...q,tinker:tinker.status(q),place:current?.bit,served,doing:job?.act,phase:job?job.age/job.span:0,voice:sayFor,
         visible:current?.model?.g.visible||false,offered:current?offer(current,q,served).act:''}
    }
    return {close,place,tick,ask,start,near,status,clearFooting,get busy(){return !!job},get name(){return current?.name},get speaking(){return !!sayFor},
-     get title(){return job?({drink:current.bit===4?'舀一勺热粥':'倒一碗热茶',take:'收好豁口碗',fix:'听铜锤落下',give:'轻轻放在案上',talk:'听他说'})[job.act]:''}}
+     get title(){return job?({drink:job.self?'取茶歇脚':current.bit===4?'舀一勺热粥':'倒一碗热茶',patch:'陆叔扶稳了碗',turn:'把圆的一面留给小宁',take:'收好豁口碗',fix:'听铜锤落下',give:'轻轻放在案上',talk:job.self?'展开字条':'听他说'})[job.act]:''}}
  }
  function bowlPrint(q,reverse){
    const ink='#153d56',blue='#325b75',glaze='#f1e4c0';
@@ -501,7 +579,10 @@ const GardenTea=(()=>{
  }
  function account(q,reverse){
    const heading=reverse?'歪尾鱼':mend(q)?'碗沿一颗铜钉':'豁口碗';
-   const line=reverse?(home(q)?'送回去才想起，那条鱼尾巴往左歪。爷俩画鱼，都用左手。':'碗底有条青花小鱼，尾巴有点歪。小宁说是他爹画的。'):
+   const line=!reverse&&q.visit>GardenTinker.length?
+      mend(q)?'铜匠收了摊，真来了。我说锔吧。陆叔扶着碗，铜匠只锔了裂纹。':
+       '铜匠来了。我说，给小宁留着吧。陆叔把碗转过来，拿指头摸了一遍碗沿，笑了。':
+      reverse?(home(q)?'送回去才想起，那条鱼尾巴往左歪。爷俩画鱼，都用左手。':'碗底有条青花小鱼，尾巴有点歪。小宁说是他爹画的。'):
       home(q)?mend(q)?'陆叔试着盛满，捧了半天。一滴也没漏。':'陆叔把豁口转向自己，给儿子留了圆的那一边。':
       mend(q)?'碎边磨圆了。拿碗的手一松，铜钉轻轻磕了一下马镫。':
       '小宁在河堤守着粥锅。可以捎给东石桥的陆叔，也可以先去找铜匠。';

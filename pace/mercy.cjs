@@ -3,6 +3,8 @@
 // selector nor a saved inventory is used to put the player in position.
 const assert=require('node:assert/strict');
 module.exports=function mercy(engine,api,onAcquire,onGround){
+ const well=process.env.REACH_GUN==='well';
+ if(process.env.REACH_GUN&&!well&&!onGround)return require('./takegun.cjs')(engine,api,mercy);
  const {story,cam}=engine;
  const {start,step,play,state,press,tap,find,look,pad,reset,dt,walk}=require('./roam.cjs').pilot(engine,api);
  const front=()=>story.encounter(),team=()=>front().soldiers,by=id=>team().find(e=>e.id===id);
@@ -25,8 +27,16 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
  }
  function approach(){
     start();move(true);play(17,s=>s.p.z<=1190);move(false);
-    const spent=()=>team().find(o=>o.hp&&o.reload>6.5);
-    play(10,s=>spent()||s.id||s.mode!=='play');
+    const spent=()=>team().find(o=>o.hp&&(process.env.BESIDE?o.id===0&&o.reload>5.4:o.reload>6.5));
+    const firstShot=()=>spent()||state().id||state().mode!=='play';
+    play(1.21,firstShot);
+    if(process.env.ANSWER_TIME&&process.env.LEVEL==='0'&&!firstShot()){
+       // Low intensity guards may let a stationary player pass. Showing
+       // the gun is a regular input and makes this a firefight.
+       press('Aim',true);play(8.79,firstShot);press('Aim',false)
+    }else play(8.79,firstShot);
+    if(!spent())console.log('开场',tag,state().elapsed,state().p,state().id,
+       state().mode,team().map(o=>[o.id,o.activity,o.reload,o.dist]));
     assert(spent(),'近身前守兵已开第一枪');
     return spent().id
  }
@@ -63,7 +73,37 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
    const atOffer=state().p.hp;
    if(!onAcquire&&!onGround||onAcquire&&process.env.NAMES&&process.env.NAMES!=='quiet'){
      const stance=by(id).knee,dir=state().yaw;
-     if(!process.env.READ_GRIP)play(1.86);
+     if(process.env.BESIDE){
+       const first=by(id);
+       const guards=[];
+       engine.scene.traverse(o=>{if(/^(英|法)军 · \d+$/.test(o.name))guards.push(o)});
+       const guard=guards.find(m=>m.visible&&Math.hypot(m.position.x-first.x,m.position.z-first.z)<.51);
+       const stock=guard?.getObjectByName('步枪');
+       let rig;
+       guard.traverse(o=>{if(o.skeleton?.bones.length>=17)rig=o.skeleton});
+       assert(stock&&rig);
+       const bones=rig.bones,rest=k=>cam.position.clone().setFromMatrixPosition(rig.boneInverses[k].clone().invert());
+       const length=rest(8).distanceTo(rest(9))+rest(9).distanceTo(rest(10));
+       let gap=10,low=10,palm=0,arm=0;
+       for(let j=0;j*dt<1.86;j++){
+          const target=by(id);
+          for(let i=-1;i<=15;i++){
+             const point=stock.localToWorld(cam.position.clone().set(0,0,i*.096));
+             low=Math.min(low,point.y-target.y);
+             for(const [x,w,z,r] of [[664.52,.58,1185.98,.41],[665.45,.34,1185.98,.38]]){
+                gap=Math.min(gap,Math.hypot(Math.max(0,Math.abs(point.x-x)-w),Math.max(0,Math.abs(point.z-z)-r)))
+             }
+          }
+          const wrist=bones[10].getWorldPosition(cam.position.clone());
+          const shoulder=bones[8].getWorldPosition(cam.position.clone());
+          const centre=stock.localToWorld(cam.position.clone().set(0,0,.315));
+          palm=Math.max(palm,wrist.distanceTo(centre));
+          arm=Math.max(arm,wrist.distanceTo(shoulder)/length);
+          step()
+       }
+       console.log('贴箱',first.id,'木板间距',gap,'离地',low,'枪托到腕',palm,'肩腕 / 臂长',arm);
+       assert(gap>.114&&low>.061&&palm<.19&&arm<=1.01);
+     }else if(!process.env.READ_GRIP)play(1.86);
      else{
         let first=0,heard=0,answered=0,saw=0;
         const before=state().p.hp;
@@ -120,6 +160,7 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
    play(1.4,s=>front().drops[0].landed);assert(front().drops[0].landed);
    if(!onGround&&!onAcquire){
      const reach=beforePass-span(front().drops[0]);
+     if(process.env.BESIDE)assert(id===0&&reach>1.4&&span(front().drops[0])<4.12,'离开左侧矮箱');
      assert(reach>=1&&reach<=3.31,'空地上向玩家推枪，留出走去接枪的距离');
      console.log(tag,'保持姿势，枪向前送了',reach.toFixed(2),'米');
      play(.82,()=>by(id).answered>0);
@@ -175,8 +216,8 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
       }
       tryCancel(node);
       assert(!state().kit.improved&&!state().bandage&&!state().shotCount);
-      if(read==='wrap'||read==='turn'){
-         const waiting=read==='turn';
+      if(read==='wrap'||read==='turn'||read==='ask'){
+         const waiting=read!=='wrap';
          if(waiting){
             // Reach the end of the watch without moving the guard.
             // He approaches a stationary player during the long press.
@@ -201,10 +242,19 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
          assert(!state().kit.improved&&!state().shotCount&&front().drops.length===1);
          console.log('身边有枪，包扎只消耗一块布，生命',hp,'→',state().p.hp,'枪仍在原地');
          if(waiting){
-            play(1.18);
+            play(7.38);
             const local=state();
             console.log('扎好后',local.id,local.ready,local.arrived,local.near,local.elapsed.toFixed(3),front().withinReach,find('stPrompt').textContent);
-            assert(!local.arrived&&local.near&&local.id===0)
+            assert(!local.arrived&&local.near&&local.id===0);
+            assert.match(find('stPrompt').textContent,/问路/);
+            if(read==='ask'){
+               const ask=find('stHand').children.find(b=>!b.hidden&&b.dataset.key==='KeyU'&&b.textContent==='问路');
+               assert(ask,'问路按钮');
+               tap('KeyU');play(4,q=>q.id===1);
+               assert.equal(state().id,1);
+               assert(!state().kit.improved&&!state().shotCount&&state().kit.cloth===spare-1);
+               console.log('选择问路，没有替玩家拿走枪');return
+            }
          }
          step();const now=find('stPrompt');
          assert.match(now.textContent,/这里拾枪/);
@@ -227,6 +277,11 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
          console.log('临时退开，抬指不拾远处的枪');return
       }
       touchNear(node)
+   }else if(well){
+      assert.equal(state().p.hp,100);
+      assert.match(find('stPrompt').textContent,/E 或 1 拾线膛枪/);
+      press('KeyE',true);assert(state().kit.improved);press('KeyE',false);
+      console.log('开场没受伤，按下 E 直接拾枪')
    }else tap('Digit1');
    play(.4);
    const q=state();
@@ -386,7 +441,83 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
     }
     console.log('退路',tag,blocked,markers);assert(markers>0)
  }
- if(process.env.READ_GRIP)return take();
+ function answer(action){
+   const id=approach();level(id);
+   const initial=state(),start=initial.elapsed,word=()=>front().waitCall;
+   const living=()=>team().filter(m=>m.hp&&m.id!==id);
+   play(7,q=>word()?.reply!=null||!q.mayDisarm);
+   assert.notEqual(word()?.reply,undefined);
+   const when=state().elapsed,from=by(id).reload,stamp=word().until,n=word().waiting.length;
+   assert(when>start+.69&&from>0&&n===2);
+   assert.match(front().fileCall.say,/退回来/);
+   const budget=process.env.LEVEL==='0'?6.4:4.65;
+   let opening=false,last=false,finished=0;
+   const expect=state=>{
+      const q=word();
+      if(state.hold>=state.holdFor&&!state.cleared)finished++;
+      assert.equal(state.mode,'play');
+      assert(state.mayDisarm&&q&&q.until===stamp&&q.waiting.length===n,
+         JSON.stringify([state.elapsed-when,state.mayDisarm,q,stamp,n,by(id)?.reload]));
+      assert.equal(state.p.hp,initial.p.hp);
+      assert.equal(state.shotCount,0);
+      assert.equal(state.yaw,initial.yaw);
+      assert.equal(by(id).reload,from);
+      assert(living().every(e=>e.checking&&!e.aiming));
+      const prompt=find('stPrompt').textContent;
+      opening||=prompt.includes('等你开口');last||=prompt.includes('趁现在');
+      return state.elapsed-when>=budget-.355
+   };
+   assert(play(24,expect).elapsed>=when+budget-.37);
+   console.log('等他',action,tag,id,(when-start).toFixed(3),(state().elapsed-when).toFixed(3),
+      '装填还剩',from.toFixed(2),'秒，守军已过',finished,'帧',find('stPrompt').textContent);
+   assert(opening&&last);
+   if(action==='accept'){
+      if(pad)touchNear(find('stPrompt'));else tap('KeyU');
+      step();
+      assert(by(id).disarmed);
+      assert.equal(front().drops.length,1);assert.equal(front().drops[0].id,id);
+      assert.equal(state().kills,0);assert.equal(state().shotCount,0);
+      assert.equal(state().p.hp,initial.p.hp);
+      press('Aim',false);play(1.2);
+      assert(!word()&&!living().some(e=>e.checking))
+   }else{
+      if(action==='turn')press('Aim',false);
+      else if(action==='fire')tap('Fire');
+      else assert.equal(action,'expire');
+      const done=play(3,q=>!word());
+      assert(!word()&&!living().some(e=>e.checking));
+      assert(!by(id).disarmed);
+      assert.equal(done.shotCount,action==='fire'?1:0);
+      if(action==='fire'){press('Aim',false);assert.equal(done.shotHits,1)}
+      if(action==='expire'){
+         assert(done.elapsed-when>=budget-.002&&done.elapsed-when<budget+.22);
+         press('Aim',false)
+      }
+      if(action!=='fire'){
+         play(1.34);assert(!word()&&by(id).reload<from-.1);
+         if(finished)assert(state().cleared);
+         assert(!state().kit.disarmed&&!state().shotHits)
+      }
+   }
+   console.log(tag,action,'握住这一发，是否开枪、放行、离开由输入决定',state().shotCount,state().kills)
+ }
+ if(process.env.ANSWER_TIME){
+   // These scenarios use the actual buttons. The campaign pilot's
+   // difficulty flag alone does not change the opening menu.
+   if(process.env.LEVEL==='0'){
+      const controls=api.document.createElement('div');story.actions.options(controls);
+      const rule=n=>n.dataset.rule==='difficulty'?n:n.children.map(rule).find(Boolean);
+      const key=rule(controls);
+      assert(key);key.click();key.click();
+      assert.equal(JSON.parse(api.localStorage.getItem('threeGardens.rider.1860.solo.options')).difficulty,0)
+   }
+   for(const action of process.env.ANSWER_TIME.split(',')){answer(action);reset()}
+   return
+ }
+ if(process.env.BREAK_LINE)return require('./breakline.cjs')({
+   scene:engine.scene,cam,approach,team,face,state,front,tag,play,press,tap,step,by,dt
+ });
+ if(process.env.READ_GRIP||process.env.BESIDE)return take();
  if(process.env.HIDE_LANE)return watch();
  if(process.env.PICK_AT_GATE){
    onGround=({gun})=>{
@@ -465,6 +596,8 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
  }
  if(onAcquire||onGround)return take();
  require('./palms.cjs')(engine);
- take();reset();leave();reset();close();reset();returnFire();reset();
+ take();reset();
+ if(well)return;
+ leave();reset();close();reset();returnFire();reset();
  for(const change of ['hold','release','pause','turn','fire']){beforePalm(change);reset()}
 };

@@ -68,6 +68,25 @@ function makeGardenSalvage(T,actors,nav,streets){
    const clear=(x,z,y)=>streets.free(x,z,.119)&&nav.clear(x,z,y,.116)&&
      abs(nav.floor(x,z,y)-y)<.124&&
      !others.some(o=>o!==e&&o.hp&&o.approach!=='waiting'&&hypot(x-o.x,z-o.z)<.436);
+   // The stock is low on this side of a chest. A short hop that
+   // fits the first opening can still leave it behind the boards.
+   // Check the straight runs on the open flank before accepting it.
+   if(e.tucked&&e.doubt){
+     let best=null,gap=dist;
+     for(const skew of [.42,.5,.61]){
+       for(const side of [e.handed,-e.handed]){
+         const lane=forward+skew*side;
+         for(const turn of [PI+.23,PI-.16,2.61]){
+           const hand=pass(lane,lane+side*turn);
+           if(!hand)continue;
+           const d=hypot(hand.x-p.x,hand.z-p.z);
+           if(d<gap){best=hand;gap=d}
+           if(gap<3.99)return best
+         }
+       }
+     }
+     if(best&&gap<dist-1.1)return best
+   }
    // Give it sideways if possible. When up against a box, tuck the
    // butt in and turn it along the gap. Never bounce it around a corner.
    for(const turn of [PI*.5-.082,1.9,1.14,2.29,.8]){
@@ -115,7 +134,10 @@ function makeGardenSalvage(T,actors,nav,streets){
      }
      if(!goal)return null;
      const {x,z,y}=goal;
-     const len=hypot(x-start.x,z-start.z),lift=.19;
+     const len=hypot(x-start.x,z-start.z);
+     // A short underarm release clears the paving by another 47 mm.
+     // The same launch speed and flight time drive the visible stock.
+     const lift=e.tucked&&e.doubt?.96:.19;
      const fall=(lift+Math.sqrt(lift*lift+19.62*max(.16,start.y-y-.061)))/9.81;
      const slide=min(.447,.15+len*.109);
      if(fall>.648||len>5.3*(fall+slide*.5))return null;
@@ -137,7 +159,7 @@ function makeGardenSalvage(T,actors,nav,streets){
         for(let i=-5;i<=5;i++)
            if(!clear(X+i*.1536*axis.x,Z+i*.1536*axis.z,Y))return null
      }
-     return {x,z,y,angle,fall,slide,len}
+     return {x,z,y,angle,fall,slide,len,lift}
    }
  }
  function spill(e,time,p,keep,limit=12,others=null){
@@ -183,7 +205,7 @@ function makeGardenSalvage(T,actors,nav,streets){
    const x=d.start.x+(d.x-d.start.x)*u,z=d.start.z+(d.z-d.start.z)*u;
    const floor=b===1?d.y:nav.floor(x,z,d.y);
    const bounce=.039*sin(PI*min(1,b*2.57));
-   const drop=d.start.y+fall*.19*a-4.905*(fall*a)**2;
+   const drop=d.start.y+fall*d.hand.lift*a-4.905*(fall*a)**2;
    root.position.set(x,a<1?max(floor+.061,drop):floor+.061+bounce,z);
    root.quaternion.copy(d.q).slerp(d.dest,a);
    barrel.rotation.z=d.side*(PI*.5*min(1,a*1.17)+bounce*1.87);

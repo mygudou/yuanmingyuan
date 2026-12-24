@@ -331,8 +331,51 @@ function makeEscortFPS(T,field,options={}){
     bead(p,silver,x,y,z+.002,s*.0048,s*.0048,.0017);
     box(p,black,x,y,z+.0036,.007*s,.0009,.00036,0,0,s*.61);
   }
+  // A hand-cut initial under the thumb and a second, finer scratch on
+  // the priming cover. These belong to separate moving parts. Coordinates
+  // in the letter drawing are millimetres viewed from the shooter's side.
+  function ownership(p,latch,stock){
+    const signs=GardenKnocker.signs;
+    let owner=null,woodcut,stamp;
+    function lines(root,which,map,r,lit,dark){
+       for(const [a,b,c,d] of signs[which]){
+         const first=map(a,b),last=map(c,d);
+         pin(root,dark,first,last,r,.75*r,6);
+         // Leave a single burr of light on the inside of the cut.
+         const length=Math.hypot(c-a,d-b),u=(d-b)/length,v=(a-c)/length;
+         pin(root,lit,map(a+u*.7,b+v*.7),map(c+u*.7,d+v*.7),r*.4,r*.17,6)
+       }
+       return bake(root)
+    }
+    // Store the three possible marks lazily. A restart may return to a
+    // weapon earned from another man, or to a gun with no known maker.
+    const cache=new Map();
+    return id=>{
+       if(owner===id)return;
+       owner=id;
+       if(woodcut)woodcut.visible=stamp.visible=false;
+       if(id!==0&&id!==2&&id!==4)return;
+       if(!cache.has(id)){
+          const name=['W','É','T'][id/2];
+          const lock=group(latch,'盖上划痕 · '+name),butt=group(p,'枪托刻痕 · '+name);
+          lines(lock,id/2,(x,z)=>[-.025+x*.001,.0081,z*.00136],.00086,pearl,black);
+          // Follow the walnut between cross-sections 1 and 2 on
+          // the near cheek, well clear of the upper sight line.
+          lines(butt,id/2,(x,z)=>{
+             const a=stock[1],b=stock[2],d=.055-x*.0022,t=(d-a[0])/(b[0]-a[0]);
+             const y=z*-.002,h=mix(a[3],b[3],t),exp=mix(a[4],b[4],t);
+             return [mix(a[5],b[5],t)-mix(a[2],b[2],t)*pow(max(0,1-pow(abs(y)/h,2/exp)),exp/2),
+               y+mix(a[1],b[1],t),-d]
+          },.00148,darkGold,black);
+          cache.set(id,[butt,lock])
+       }
+       [woodcut,stamp]=cache.get(id);
+       woodcut.visible=stamp.visible=true
+    }
+  }
   const sightHeight=.011;
   function weapon(pistol,captured=false){
+    let stock;
     const p=group(weaponMount,pistol?"短火铳":captured?"线膛枪":"长火枪"),front=pistol?.691:1.154,
       rear=pistol?.433:.295,barrel=-.037,c=rear-.076;
     const ironLine=(m,z,r,len)=>metalwork(p,m,z,barrel,r,len);
@@ -362,7 +405,7 @@ function makeEscortFPS(T,field,options={}){
     if(!pistol){
       // A dropped comb and slight cast at the heel tuck the stock into the
       // right shoulder. The narrow wrist sits between the trigger fingers.
-      const stock=[[-.086,-.174,.024,.062,.67,.027],[.003,-.149,.022,.055,.71,.017],[.096,-.098,.022,.041,.75,.008],[.163,-.064,.024,.034,.72],
+      stock=[[-.086,-.174,.024,.062,.67,.027],[.003,-.149,.022,.055,.71,.017],[.096,-.098,.022,.041,.75,.008],[.163,-.064,.024,.034,.72],
         [.194,-.063,.031,.036,.67],[.263,-.065,.034,.039,.68],[.31,-.067,.031,.033,.74],[.40,-.065,.03,.03,.72],
         [.58,-.06,.026,.027,.67],[.743,-.055,.022,.023,.7],[.985,-.054,.021,.02,.75],[.991,-.054,.005,.008]];
       profile(p,wood,stock);
@@ -586,7 +629,7 @@ function makeEscortFPS(T,field,options={}){
     wire(trigger,blued,[[0,0,0],[0,-.027,.012],[0,-.037,.01]],.004);
     wire(p,brass,[[0,-.094,-c+.032],[0,-.133,-c-.012],[0,-.132,-c-.058],[0,-.09,-c-.092]],.005);
     bake(p);
-    return {root:p,lever,cap,trigger,front,end,rear,c,pistol};
+    return {root:p,lever,cap,trigger,front,end,rear,c,pistol,mark:captured?ownership(p,latch,stock):null};
   }
   const rifle=weapon(false),pistol=weapon(true);
   let service=null;
@@ -1424,13 +1467,14 @@ function makeEscortFPS(T,field,options={}){
     }
   }
   const baseIron=V(),movedIron=V();
-  function render(renderer,{toss=null,frontSight=null,dt=.016,time=0,move=0,ride=false,duck=0,weapon="rifle",aim=0,pitch=0,fire=0,reload=0,raise=1,dodge=0,bash=0,parry=0,elapsedShot,confirm=0,improved=false,escort=null,beg=null,holster=false,folio=null,watching=false,lowered=false,wall=null,present=null,belt=0}={}){
+  function render(renderer,{toss=null,frontSight=null,dt=.016,time=0,move=0,ride=false,duck=0,weapon="rifle",aim=0,pitch=0,fire=0,reload=0,raise=1,dodge=0,bash=0,parry=0,elapsedShot,confirm=0,improved=false,stockOwner=null,escort=null,beg=null,holster=false,folio=null,watching=false,lowered=false,wall=null,present=null,belt=0}={}){
     const gun=weapon==="pistol"?pistol:improved?fieldGun():rifle;
     if(gun.pistol)improved=false;
     if(previous&&previous!==gun)draw=0;
     previous=gun;draw=min(1,draw+dt*4.45);
     pistol.root.visible=gun===pistol;rifle.root.visible=gun===rifle;
     if(service)service.root.visible=gun===service;
+    if(gun===service)gun.mark(stockOwner);
     const W=renderer.getSize(screen);eye.aspect=W.x/max(1,W.y);
     const slim=1-range(eye.aspect,.55,1.46);
     // Bring the stock up empty-handed when returning to a half load.

@@ -198,5 +198,6 @@ module.exports=T=>{
    ok++
   }
   console.log('矮箱旁',ok,'种持枪姿势，转动',framesInGap,'帧，端点最低',Math.round(lowest*1000),'毫米');
-  assert(low>-.009,'gun clipping below the paving');assert.equal(frames,seen)
+  assert(low>-.009,'gun clipping below the paving');assert.equal(frames,seen);
+  require('./besidebox.cjs')(T,world,drops,gun,nav)
 };

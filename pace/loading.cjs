@@ -34,6 +34,41 @@ module.exports=function inspect(engine,{document}){
   let slim=false,tilts=0;
   for(slim of [false,true]){
     renderer.getSize=v=>slim?v.set(390,844):v.set(1280,720);
+    // Cut in two materials. The butt belongs to the stock and the other
+    // mark turns with the cover. Revisit the first after two restarts.
+    const names=['W','É','T'];
+    const count=()=>{
+       let n=0;scene.traverseVisible(o=>{if(/^(盖上划痕|枪托刻痕) · /.test(o.name))n++});return n
+    };
+    for(const stockOwner of [4,0,2,null,4,undefined,0]){
+       const field={improved:true,weapon:'rifle',stockOwner,dt:.24,time:12,elapsedShot:8};
+       gun.render(renderer,field);gun.render(renderer,field);
+       scene.updateMatrixWorld(true);cam.updateMatrixWorld(true);
+       if(stockOwner==null){assert.equal(count(),0);continue}
+       assert.equal(count(),2);
+       const key=names[stockOwner/2],plate=scene.getObjectByName('盖上划痕 · '+key),
+             wood=scene.getObjectByName('枪托刻痕 · '+key);
+       assert(wood.visible&&plate.visible);
+       assert.equal(wood.parent.name,'线膛枪');assert.equal(plate.parent.name,'盖板');
+       const point=cam.position.clone(),edge=[9,-9,9,-9],area=renderer.getSize({set:(x,y)=>[x,y]});
+       for(const child of plate.children){
+          const positions=child.geometry.attributes.position;
+          for(let j=0;j<positions.count;j++){
+             point.fromBufferAttribute(positions,j);
+             child.localToWorld(point);point.project(cam);
+             assert(Number.isFinite(point.y)&&point.z>0&&point.z<1);
+             edge[0]=Math.min(edge[0],point.x);edge[1]=Math.max(edge[1],point.x);
+             edge[2]=Math.min(edge[2],point.y);edge[3]=Math.max(edge[3],point.y);
+          }
+       }
+       const w=(edge[1]-edge[0])*area[0]*.5,h=(edge[3]-edge[2])*area[1]*.5;
+       console.log('刻字',key,slim?'窄':'宽',w.toFixed(1),h.toFixed(1),edge.map(q=>+q.toFixed(3)));
+       assert(w>7&&h>4&&edge.every(n=>Math.abs(n)<.983));
+       gun.render(renderer,{...field,reload:.84});
+       assert(Math.abs(plate.parent.parent.rotation.z)>1);
+       gun.render(renderer,{...field,weapon:'pistol'});
+       assert.equal(count(),0)
+    }
     for(const type of ['rifle','improved','pistol','ride']){
       const ride=type==='ride',weapon=ride||type==='pistol'?'pistol':'rifle';
       const props={improved:type==='improved',weapon,ride,escort:ride?escort:null};
