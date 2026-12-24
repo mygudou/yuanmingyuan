@@ -2,6 +2,17 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 第二下扳机
+
+```sh
+DT=.04 FROM_HIP=all node pace/offline.cjs rearmcheck
+DT=.064 TOUCH=1 PORTRAIT=1 FROM_HIP=all node pace/offline.cjs rearmcheck
+DT=.04 LOWER_HAND=1 node pace/offline.cjs clothcheck
+DT=.064 TOUCH=1 PORTRAIT=1 LOWER_HAND=1 node pace/offline.cjs clothcheck
+```
+
+从宫门外走进来。二十种操作包括第一枪或第二枪打空、按住、重复点按、临近结束和主动放弃，核对两把枪、备弹、亮边、计时和准星。对着木障再走一遍，追踪挥手的人何时迈步、退进掩体、探头、举枪和开火。
+
 ## 打上去的那一枪
 
 ```sh
