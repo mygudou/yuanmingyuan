@@ -182,6 +182,33 @@ async function entireGame() {
   console.log('完整游戏',plan.sha256,'原请求',count,'首次请求',cold.length);
   const hot=await visit(disk,build);assert.equal(hot.length,0);
   console.log('再开游戏复用',disk.rows.size,'项，游戏文件请求',hot.length);
+  // Resume an interrupted first visit to the exact shipped groups. A
+  // cached member of a garden group must not travel a second time.
+  const scenery=plan.bundles.filter(g=>g.path.startsWith('web/garden'));
+  assert(scenery.length>1);
+  const packed=new Set(plan.bundles.flatMap(g=>g.members));
+  assert.equal(packed.size,plan.bundles.reduce((s,g)=>s+g.members.length,0));
+  const missing=[];
+  for(const g of scenery){
+    assert(g.size<=4_420_000&&g.members.length>=2);
+    for(const path of g.members.slice(1)){
+      disk.rows.delete(prefix+plan.digests[path]);
+      missing.push(path)
+    }
+  }
+  const resumed=await visit(disk,build);
+  assert.deepEqual(resumed.map(x=>x.file).sort(),missing.sort());
+  for(const g of scenery)assert(!resumed.some(x=>x.file===g.path));
+  assert.equal((await visit(disk,build)).length,0);
+  console.log('中断后只取回',missing.length,'项，原有单件和新包互通');
+  // Lose one complete package in transit. Unrelated large assets and
+  // the other bundles must only travel once.
+  disk.rows.clear();
+  const lost=scenery[1];
+  const fallback=await visit(disk,build,{fault:p=>p===lost.path?'network':''});
+  assert.deepEqual(fallback.map(x=>x.file).sort(),cold.map(x=>x.file).concat(lost.members).sort());
+  assert.equal((await visit(disk,build)).length,0);
+  console.log('园林包读不到时单独补全',lost.members.length,'项，其余无重下');
   const file=plan.sources[0],url=prefix+plan.digests[file];
   disk.rows.set(url,Buffer.alloc(plan.sizes[file],1));
   const healed=await visit(disk,build);

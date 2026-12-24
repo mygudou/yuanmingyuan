@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
   <a href="https://mygudou.github.io/yuanmingyuan/"><strong>▶ 在线试玩</strong></a>　／　<a href="https://github.com/mygudou/yuanmingyuan/releases/latest/download/Yuanmingyuan-1860.zip"><strong>下载离线版</strong></a>　／　<a href="docs/PLAY.md">操作指南</a>　／　<a href="campaign/README.md">分章攻略（含剧透）</a>
 </p>
 
-> 在线试玩和离线包均为 [v8.3.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v8.3.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
+> 在线试玩和离线包均为 [v9.1.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v9.1.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
 
 咸丰十年，英法联军入园。你是御马厩当差的小太监顺子，十九岁。
 
@@ -53,6 +53,72 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 <img src="docs/images/atlas.png" width="100%" alt="舆图上选中圆明园的四宜书屋，虚线穿过水岸到达院前，沿路约 1500 米">
 
 三园里有两座四宜书屋。地名相同，去的路不同。到一处僻静的地方，不妨停一停。在狮子林，顺子独自来时会想起田叔补鞋的样子。牵着枣红来，惹他分神的是马鼻子。
+
+## 枪背上的字
+
+<img src="docs/images/lockplate.jpg" alt="在西配房听他报过名字，顺子翻开手记，认出了枪上的刻痕。" width="100%">
+
+扳机上面的铁盖有道划痕。拇指往后一摸，木头上也有。等他拍着胸口念出自己的名字，我才明白为什么刻了两回。
+
+从宫门前院带出一把线膛枪，翻开手记，把那个记号拓下来。
+
+## 等你开口
+
+<img src="docs/images/saywhen.jpg" alt="宫门口，士兵举着一只手，等同伴和顺子各说一句话。" width="100%">
+
+「把枪放下，退回来！」
+
+他望了我一眼。装药的手摊开了，没再往下压。
+
+在宫门前院，听见同伴回话，再决定要不要按 **U**。触屏点「缴械」。他愿意等一会儿。
+
+## 他倒了
+
+<img src="docs/images/holdfast.jpg" alt="宫门前院，法兵抬手向同伴示警，枪口垂向地面。" width="100%">
+
+枪声停下来，埃米尔才认出石板上躺着的是汤姆。
+
+他举起一只手，往下一压。远处的威尔转头，看见了，点一下头。再转身的时候，枪口才朝你抬起来。
+
+## 伸手就拿
+
+<img src="docs/images/quicklift.jpg" alt="前院的联军放下了步枪，顺子站在枪边。" width="100%">
+
+他把枪推了过来。我左手按着伤口，右手正好够得着枪托。
+
+步行靠近，见到提示轻点 **E** 就拿。想先止血，站住按住 **E**。手机上点「拾枪」或「包扎」。要是刚扎完侍卫就过来了，他会在旁边等你。
+
+## 收摊我就来
+
+<img src="docs/images/appointment.jpg" alt="柳荫下，铜匠和陆叔隔着茶案端详那只碗。米粒守在案边。" width="100%">
+
+“这豁口，小宁磕的。那年，他还没这茶案高。”
+
+铜匠从南岸赶了近二里路。到了桥头，他先把锤子收了起来。
+
+陆叔把碗转了个面，问我还锔不锔。
+
+## 留出视野
+
+<img src="docs/images/clearsight.jpg" alt="宫门前院的第一枪。木箱边还有两个人，短铳补射的提示在右下角。" width="100%">
+
+长枪响了。再扣一下扳机之前，先看看旁边那两个人。他们往哪儿走？谁手里还有枪？
+
+## 把枪搁下
+
+<img src="docs/images/passing.jpg" alt="箱边的守兵举着双手，顺子站在几步以外。" width="100%">
+
+“搁下。你走吧。”
+
+他把枪贴着身子收回来，沿着箱边送出去。铁箍磕了下石板，枪托滑到离你几步远的地方。
+
+## 木障另一边
+
+<img src="docs/images/postedge.jpg" alt="左哨已经绕到高木障的外侧。矮箱后空出一道缺口。" width="100%">
+
+枪响，木头崩了一块。守兵从矮箱旁缩了回去。
+
+脚步隔着板子，响在另一头。
 
 ## 再闯宫门
 

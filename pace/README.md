@@ -2,6 +2,91 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 枪背上的字
+
+```sh
+node pace/ownership.cjs
+node pace/offline.cjs loadcheck
+NAMES=listen DT=.04 node pace/offline.cjs answercheck
+```
+
+检查三人的记号，接枪、拾枪、后来收弹、姓名尚未听到、旧档和无效的原主。实际用两种画幅轮流抬起每一把枪，检查铁盖翻转、刻字尺寸和换回没有记号的旧枪。经宫门、西配房到存档点，退出后重进。
+
+## 等你开口
+
+```sh
+node pace/intercession.cjs
+ANSWER_TIME=accept,turn,expire,fire DT=.064 node pace/offline.cjs mercycheck
+ANSWER_TIME=accept,expire DT=.04 LEVEL=0 node pace/offline.cjs mercycheck
+ANSWER_TIME=accept,turn,expire,fire TOUCH=1 PORTRAIT=1 LEVEL=0 DT=.064 node pace/offline.cjs mercycheck
+```
+
+先让同伴实际应声。计时从应声时开始，核对装填、视角、血量、子弹和等待人数。接枪、松开、过期和继续开火逐项重来。低强度通过设置按钮切换，读回选项再进门。
+
+## 他倒了
+
+```sh
+node pace/ranks.cjs
+BREAK_LINE=4 DT=.064 node pace/offline.cjs mercycheck
+BREAK_LINE=2 DT=.04 node pace/offline.cjs mercycheck
+BREAK_LINE=4 TOUCH=1 PORTRAIT=1 HANDSET=1 DT=.064 node pace/offline.cjs mercycheck
+RANKS=check INPUTS=1 DT=.064 UNTIL=37 node pace/offline.cjs tactical
+```
+
+936 组转身、听觉、手势、方向、打断和帧率测试。在宫门前院瞄住不同的人开一枪，观察转身、报信、点头、恢复移动与射击。检查手腕与枪托、头部、地面的实际相对位置。继续走过西夹道与临湖东桥，记录随行士兵听声和亲眼看见领队倒下时各自的反应。
+
+## 伸手就拿
+
+```sh
+REACH_GUN=well DT=.04 node pace/offline.cjs mercycheck
+BESIDE=1 REACH_GUN=hurt,tend,moving,one,prompt,back,pause,fire,aim,lost,blink,late DT=.064 node pace/offline.cjs mercycheck
+READ_GRIP=ask DT=.04 TOUCH=1 node pace/offline.cjs mercycheck
+TOGGLE=1 BESIDE=1 REACH_GUN=tend,one DT=.064 node pace/offline.cjs mercycheck
+```
+
+从宫门外跑进院子，分两边找守兵。在场内实际交涉、拾枪、包扎及中断。逐项检查体力、布条、枪弹数、空枪和撤回。满血时按下即取，带到下一处退出再继续。后退试验在松开之前确认已经走出同一把枪的拾取范围。
+
+## 收摊我就来
+
+```sh
+node pace/tinker.cjs
+HOMECALL=1 DT=.064 node pace/offline.cjs teacheck
+HOMECALL=1 TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs teacheck
+```
+
+从未修的碗走起，按两种输入重走河堤、柳荫、渡口和桥头。途中退出再接上，校验独立存档、茶罐下的纸条、茶壶不凭空动、铜匠只出现一次、两次落锤接触铜钉、访客返程、炉火和两种选择。往返查六万余个地面点，另测八种步长、迎面挡路、附近开火和远处赶路。
+
+## 留出视野
+
+```sh
+DT=.04 node pace/offline.cjs followcheck
+DT=.064 TOUCH=1 PORTRAIT=1 node pace/offline.cjs followcheck
+node pace/offline.cjs firelanecheck
+```
+
+两种输入各试 28 组，检查第二枪、取消、按住、骑行、原枪装填和把提示切回准星。木板挡住枪口时仍要在准星附近提醒。浏览器里从「再闯宫门」举枪，检查第一枪后、补射后和手动装填的对白、准星、开火键和提示位置。小屏再用特大字幕走一遍。
+
+## 把枪搁下
+
+```sh
+BESIDE=1 DT=.05 node pace/offline.cjs mercycheck
+BESIDE=1 TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs mercycheck
+node pace/offline.cjs snagcheck
+```
+
+找前院贴箱的左哨，观察举手时肩到腕的距离、枪和木板的间距、落点与拾取。下一路标续档，检查备弹和放行手记。另用整支枪检查 16 个朝向、三档步长、空地和堵住的通道。再换 864 种蹲姿、站位、装填和距离组合，检查枪托与枪管在松手、落地和滑行时的轨迹。
+
+## 木障另一边
+
+```sh
+node pace/edge.cjs
+node pace/behindboard.cjs
+DT=.05 node pace/offline.cjs edgecheck
+TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs edgecheck
+```
+
+左右两侧、八个朝向、三种步长下的 816 组情况，检查站定回头、向前迈步、路口被占、迎面枪口、身边同伴和已在瞄准的守兵。单局实弹只打左哨木板，核对打木未伤人、旁人没有跟着换边、靴声方向、露身后停步举枪、退回装填和重来。
+
 ## 再闯宫门
 
 ```sh

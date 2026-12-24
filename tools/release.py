@@ -14,6 +14,33 @@ sys.path.insert(0, str(ROOT / "campaign"))
 import rebuild
 
 
+def scenery_groups(sizes):
+    """Bound cold-start requests without making a cache per release."""
+    # The large scenery, template, model and murals still stream individually.
+    # Only include stable, independent files, in a repeatable order. Keep
+    # every original available for updates, retries or insufficient storage.
+    selected = [
+        name for name, size in sizes.items()
+        if (name.startswith("garden/assets/") and 224_000 < size <= 1_000_000)
+        or (name.startswith("campaign/typography/") and size <= 1_000_000)
+    ]
+    groups = []
+    limit = 4_420_000
+    for name in sorted(selected, key=lambda path: (-sizes[path], path)):
+        for batch in groups:
+            if sum(sizes[item] for item in batch) + sizes[name] <= limit:
+                batch.append(name)
+                break
+        else:
+            groups.append([name])
+    for index, batch in enumerate(groups):
+        # Older loaders recognise only lower-case, alphabetic filenames.
+        # Keep groups beyond this fixed set on their original paths.
+        if index >= 26:
+            break
+        yield f"web/garden{chr(97 + index)}.bin", batch, "identity"
+
+
 def shards(sizes, refresh):
     """Group small downloads. The paths and digests of the originals stay valid."""
     scripts = [name for name in sizes if name.endswith(".js") and sizes[name] <= 1_000_000]
@@ -23,6 +50,7 @@ def shards(sizes, refresh):
     for path, members, encoding in [
         ("web/chapters.bin", scripts, "gzip"),
         ("web/ornaments.bin", scenery, "identity"),
+        *scenery_groups(sizes),
     ]:
         if len(members) < 2:
             continue
