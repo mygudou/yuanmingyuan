@@ -311,6 +311,7 @@ body #hud,body #map,body #panel,body #paused,body #converse,body #mount118-tip,b
 #storyUI #stHand button.retiring{position:absolute;visibility:hidden}
 #storyUI.touch[data-listen="1"] #stHand{gap:clamp(12px,5vw,32px)}
 #storyUI.touch[data-listen="1"] #stHand button{min-width:clamp(56px,15vw,78px);min-height:46px}
+#storyUI #stHand button[data-key=CatchPistol]:not(.pressed){color:#241c11;background:#f2d395;border-color:#fff0bf}
 #storyUI #stHand button.pressed{background:#efd09b;color:#322720}
 #storyUI #stHand button[data-wait]:not(.retiring){position:relative;color:transparent;background:#182826dc;border-color:#a0a79088}
 #storyUI #stHand button[data-wait]::after{content:attr(data-wait);position:absolute;inset:0;display:grid;place-items:center;color:#d9d9bf;font-variant-numeric:tabular-nums;font-size:.93em;white-space:nowrap}
@@ -1537,6 +1538,13 @@ body[data-rider-type] #storyUI #stPrompt{font-size:calc(clamp(13px,1.32vw,17px) 
    top:min(66%,calc(100% - 138px - env(safe-area-inset-bottom)))
  }
 }
+/* Keep the grip, fingers and bandage action clear of the invitation. */
+#storyUI.touch #stPlay #stPrompt.tapChoice.passedGun:not(.accepting){
+ color:#21190f;background:#efd297;border-color:#fff0c2;box-shadow:0 3px 11px #120c07b0,inset 0 0 0 2px #896536;text-shadow:none
+}
+@media(orientation:portrait){
+ #storyUI.touch #stPlay #stPrompt.tapChoice.passedGun{top:max(36%,calc(174px + env(safe-area-inset-top)));min-height:45px}
+}
 #stCrosslake,#stHeartwood{position:absolute;left:50%;transform:translate(-50%,-50%);pointer-events:none;
  width:max-content;max-width:min(74vw,608px);color:#fff8dd;font:clamp(17px,1.62vw,24px)/1.55 var(--kai);
  text-shadow:0 1px 4px #16211c,0 0 7px #121c17;letter-spacing:.04em;text-align:center}
@@ -2166,6 +2174,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     node.hidden=!lastPrompt&&!active;
     node.classList.toggle('tapChoice',!!claimKey&&!dual);
     node.classList.toggle('withPick',dual);
+    node.classList.toggle('passedGun',key==='sidearm');
     node.setAttribute('aria-disabled',String(!active));
     node.tabIndex=active?0:-1;
     dataText('Prompt',promptText(lastPrompt||(lastUse?'按 E 交互':'')));
@@ -2372,11 +2381,14 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const oil=GardenLampman.page(kit?.wick,details.canChart?(details.isle?GardenLampman.site:GardenWaters.piers[0]):null);
     const shoe=GardenSole.page(kit?.shoe,details.canChart&&!details.isle);
     const ninth=kit?.ninth;
-    if(ninth||shoe||oil||bridge||kit?.ink||surrender||theatre||rifle||baggage.length){
+    if(ninth||kit?.exchanged||shoe||oil||bridge||kit?.ink||surrender||theatre||rifle||baggage.length){
       put(notes,'h4','纸背小记','history-title');
       const leaves=kit?.ink?GardenInk.leaves(kit.ink).reverse():[];
       if(surrender)leaves.unshift(surrender);
       if(watchman)leaves.unshift(watchman);
+      if(kit?.exchanged)leaves.unshift({place:'大宫门前',company:ninth?'杨九的短铳':'两道刻痕',carried:true,
+        words:kit.ninthSign?'那两道是他哥刻的。在西岸，我把手松了两下。他哥也松了两下。':
+          '我把空铳和一发药子搁他手里。他递过来那支还没响过。铳柄上，两道刻痕，深一道，浅一道。'});
       if(ninth)leaves.unshift({place:'大宫门前',company:'杨九',carried:true,words:{
         hand:'我喊了一声。侍卫掉头往回跑，一路喊他杨九。到这时我才知道他叫什么。',
         hush:'挨着他趴下时，他小声教我装死。叫我把手指头松开，自己却还在招手。',
@@ -2384,7 +2396,8 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
         word:'马夫说，杨九叫人架着，走到河边还回头看。说那小子装得还成。'
       }[ninth]});
       if(kit?.ninthSign)leaves.unshift({place:'山房西岸',company:'杨家兄弟',carried:true,
-        words:'杨九教我把手松两下。那老兵也朝我松了两下手，指了指远处。他没出声。我也没。'});
+        words:kit.exchanged?'那老兵冲我指了指远处。他弟弟也这样，一只手就把话说完了。':
+          '杨九教我把手松两下。那老兵也朝我松了两下手，指了指远处。他没出声。我也没。'});
       if(bridge)leaves.unshift(bridge);
       if(theatre)leaves.unshift(theatre);
       if(oil)leaves.unshift(oil);
@@ -2865,6 +2878,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
          ['竖屏瞄准','竖起手机，举枪先看两侧。'+choose('按住 F','按「屏息」')+'再放大看远处。设置里能改回举枪直接放大。'],
          ['装两把',choose('短按 R','点「装填」')+'只装手里这把。两把都空着，'+choose('长按 R','长按「装填」')+'，看到「两把」再松开。装第二把时射击可直接还击。只想换回装好的那把，'+choose('再按 R','点「换回」')+'。手里已经装好了，长按也能装另一把。只有一发，先装手里的枪。'],
          ['补射','低或标准强度下，第一枪后保持瞄准，'+choose('再扣一次扳机','再点一次「射击」')+'，就用另一把装好弹的枪补射。选「再瞄也补射」，步行交火时还可以松开瞄准，三秒内重新举枪，看到补射提示再开火。在马背上，两把打空了，再扣一下可用鞍边的备枪。拔枪时放下瞄准可以收手。想接着用原枪，'+choose('按 R','点「装填」')+'。'],
+         ['换短铳','前院石板边有个伤兵。两把枪都空了，放下瞄具走到他手边。'+choose('按 2','点「接短铳」')+'，把空铳和一发备弹留给他，换一支已经装好的。也可以自己装填。救人和问路照旧。'],
          ['续装','倒药、送弹、压实后换枪或收手，做完的步骤还在。'+choose('按 R 续装','点「续装」')+'。两把枪各记各的，用最后一发时只装一把。'],
          ['装药','标准难度下，鸟枪约 4.6 秒，线膛枪约 3 秒，短铳约 3.3 秒。站定或蹲下会快一些。'],
          ['备弹','换章时，低、标准、险境分别补到 14、10、6 发。箱里的药子另外算。'],
@@ -3761,7 +3775,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const purpose=d.aimDevice==='射红结 · 落木障'?'射红结':d.aimDevice==='击落长枪'?'打落长枪':'';
     const followTarget=d.follow&&!d.slingNext&&d.aim&&d.ads>.63&&purpose?
       (root.classList.contains('touch')?'再点射击':'再扣扳机')+' · '+purpose:'';
-    const track=d.onPalm||byPot&&d.ads<.24?'':counter?answer:d.parry&&!d.loadStop?'格挡中':
+    const track=d.onPalm||d.thumb?.key==='sidearm'||byPot&&d.ads<.24?'':counter?answer:d.parry&&!d.loadStop?'格挡中':
       d.follow&&timber?timber:barrier||followTarget||waiting||timber||(focus&&distance?focus+'　'+distance:focus||distance);
     const kit=!!(actions.gunHints&&waiting&&track===waiting);
     el('Track').classList.toggle('kit',kit);

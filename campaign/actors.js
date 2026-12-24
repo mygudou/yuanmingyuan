@@ -301,9 +301,8 @@ function makeStoryActors(T,scene,glbData,config={}){
     root.rotation.x=.38;root.visible=false;
     return root
   }
-  function gun(){
-    const root=group(stage,"小太监 · 火器"),long=rifle(root,true),
-      short=part(root,"短火铳",({rod,egg,cord,box})=>{
+  function shortArm(root){
+    const pistol=part(root,"短火铳",({rod,egg,cord,box})=>{
         rod(wood,[0,-.114,.186],[0,-.022,.254],.035,.032,16,.74);
         rod(gold,[0,-.118,.182],[0,-.108,.19],.037,.037,16,.74);
         rod(wood,[0,-.02,.215],[0,-.022,.486],.036,.021,16,.72);
@@ -317,8 +316,20 @@ function makeStoryActors(T,scene,glbData,config={}){
         cord(gold,[[0,-.051,.241],[0,-.084,.268],[0,-.076,.32],[0,-.038,.332]],.005);
         rod(steel,[0,-.043,.29],[0,-.075,.274],.005);
       });
+    const marks=part(pistol,"铳柄 · 两道刻痕",({rod})=>{
+      for(const d of [0,.012]){
+        rod(0x2c180e,[-.024,-.045+d,.222+d*.7],[-.024,-.049+d,.247+d*.7],.0022,.0014,6);
+        rod(0xe1ac6a,[-.024,-.047+d,.223+d*.7],[-.024,-.051+d,.245+d*.7],.001,.0006,6)
+      }
+    });
+    pistol.userData.notches=marks;
+    return pistol
+  }
+  function gun(){
+    const root=group(stage,"小太监 · 火器"),long=rifle(root,true),
+      short=shortArm(root);
     let barrel=long,service=null,loading=0,resting=0,readyAtBelt=0;
-    short.visible=false;
+    short.visible=short.userData.notches.visible=false;
     const grip=V(),axis=V(),q=new T.Quaternion(),local=new T.Quaternion();
     function bind(...actors){
       for(let target of actors.filter(Boolean)){
@@ -370,9 +381,10 @@ function makeStoryActors(T,scene,glbData,config={}){
     }
     const ramp=(x,a,b)=>ease(max(0,min(1,(x-a)/(b-a))));
     const windowed=(x,a,b,c,d)=>ramp(x,a,b)*(1-ramp(x,c,d));
-    function pose({fire=0,pitch=0,time=0,move=0,reload=0,weapon="rifle",improved=false,bash=0,parry=0,bore=null,rest=0,reach=0}={}){
+    function pose({fire=0,pitch=0,time=0,move=0,reload=0,weapon="rifle",improved=false,exchanged=false,bash=0,parry=0,bore=null,rest=0,reach=0}={}){
       loading=reload;resting=rest;readyAtBelt=reach;
       short.visible=weapon==="pistol";
+      short.userData.notches.visible=!!exchanged;
       if(!short.visible&&improved&&!service)service=rifle(root,false);
       long.visible=!short.visible&&!improved;
       if(service)service.visible=!short.visible&&improved;
@@ -923,5 +935,5 @@ function makeStoryActors(T,scene,glbData,config={}){
     for(let object of own)object.dispose();
     own.clear();shapes.clear();
   }
-  return {soldier,emperor,gun,lantern,lightAt,fieldArm,saddleArm,shot,passing,hit,tick,effects,dispose,get tripoReady(){return tripoReady}};
+  return {soldier,emperor,gun,lantern,lightAt,shortArm,fieldArm,saddleArm,shot,passing,hit,tick,effects,dispose,get tripoReady(){return tripoReady}};
 }

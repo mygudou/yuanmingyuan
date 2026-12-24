@@ -505,11 +505,11 @@ function makeDistraction(T,layer,nav,streets){
 
 // Two unarmed men already lie beside the path. A player who never shoots
 // can still hide here. Their bodies never count as squad members or shots.
-function makeFallenGuard(T,layer,nav,person,journey,streets,shadow){
+function makeFallenGuard(T,layer,nav,person,journey,streets,shadow,makePistol){
  const {sin,cos,abs,atan2,PI,hypot}=Math,{route:path,traveled}=journey;
  const men=[],from=new T.Vector3(),to=new T.Vector3();
- let early=false,scatter=false,chip=null;
- const hand={age:0,up:0,bend:0,wave:0,called:null,draw:0,snap:0};
+ let early=false,scatter=false,chip=null,offeredGun=null;
+ const hand={age:0,up:0,bend:0,wave:0,called:null,draw:0,snap:0,lend:0};
  const pile=new T.Group();pile.name='弃刀的守门人';layer.add(pile);pile.visible=false;
  // Search back along the actual approach. The final stretch at the
  // doorway may be less than a metre long. A centre test there leaves
@@ -541,7 +541,8 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow){
    early=task.id===0&&!task.roam&&!leg;
    scatter=task.id===0&&task.roam&&visit&&!leg;
    if(chip)chip.visible=false;
-   hand.draw=hand.snap=0;
+   if(offeredGun)offeredGun.visible=false;
+   hand.draw=hand.snap=hand.lend=0;
    if(men[1]&&hand.age){
      hand.age=hand.up=hand.bend=hand.wave=0;
      men[1].man.pose({time:2,dt:.016,phase:.53,speed:0,turn:0,look:.75})
@@ -581,6 +582,11 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow){
                  const over=hand.called?.behind?1:0;
                  arm.wrist.set(.085+.137*up+.063*wave+(-.154+.128*over)*bend,
                    1.043+.256*up+(.175+.402*over)*bend,.142+.402*up+.27*bend);
+                 if(hand.lend){
+                    arm.wrist.x+=.211*hand.lend;
+                    arm.wrist.y+=.043*hand.lend;
+                    arm.wrist.z+=.059*hand.lend
+                 }
                  if(scatter){
                     arm.wrist.x+=.402*hand.snap-.19*hand.draw;
                     arm.wrist.y+=.133*hand.draw+.032*hand.snap;
@@ -672,7 +678,7 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow){
  // The living man is on the right, with his head toward the mouth
  // of the gate. Find the short side of the pair from which the witness
  // can reach him. A shoulder, rather than a point, must clear both men.
- function route(q,p){
+ function route(q,p,detour=false){
     if(!pile.visible||!q||!early||hand.called)return;
     const {x,y,z}=pile.position,s=sin(pile.rotation.y),c=cos(pile.rotation.y);
     const spot=(u,v)=>({x:x+c*u+s*v,z:z-s*u+c*v});
@@ -681,6 +687,22 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow){
     // The last three points are alternate approaches to the shoulder.
     const turns=[spot(1.21,-1.43),spot(-1.21,-1.43),spot(-1.22,1.42),spot(1.13,1.47)];
     const ends=[spot(1.034,.535),spot(.667,1.291),spot(.165,1.288)];
+    // A guard who saw a shot may have sheltered on the far side
+    // of a chest. Keep a short direct approach if it works. Otherwise
+    // add the four outside corners of each actual piece of cover,
+    // including the low crate that sticks out past the high board.
+    if(detour)for(const b of streets.frames||[]){
+       if(!b.player||distance(q,b)>10)continue;
+       let left=0,right=0,front=0,back=0;
+       for(const o of b.parts){
+          const u=(o.x-b.x)*b.c-(o.z-b.z)*b.s,v=(o.x-b.x)*b.s+(o.z-b.z)*b.c;
+          left=Math.min(left,u-o.w);right=Math.max(right,u+o.w);
+          front=Math.min(front,v-o.d);back=Math.max(back,v+o.d)
+       }
+       for(const u of [left-.49,right+.49])for(const v of [front-.56,back+.56]){
+          turns.push({x:b.x+u*b.c+v*b.s,z:b.z-u*b.s+v*b.c})
+       }
+    }
     function blocked(X,Z){
        return abs((X-x)*c-(Z-z)*s)<.934&&abs((X-x)*s+(Z-z)*c)<1.203
     }
@@ -689,7 +711,15 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow){
        let clear=free,h=nav.floor(a.x,a.z,y),reluctance=0;
        for(let i=1;i<=n;i++){
           const X=a.x+(b.x-a.x)*i/n,Z=a.z+(b.z-a.z)*i/n;
-          if(!nav.clear(X,Z,h,.303)||!streets.free(X,Z,.316))return;
+          // At rest his shoulder may already touch the wood.
+          // Start with the same radius as his stride, then allow
+          // extra room to turn once he has stepped clear.
+          const edge=detour&&a===q&&i<=3;
+          // The stride starts its turn up to .078 m before a corner.
+          // Reserve that margin on outgoing legs, not just the thin
+          // line from the mathematical corner.
+          const bend=detour&&a!==q?.085:0;
+          if(!nav.clear(X,Z,h,edge?.27:.303+bend)||!streets.free(X,Z,edge?.29:.316+bend))return;
           const Y=nav.floor(X,Z,h);
           if(!(abs(Y-h)<.199))return;
           if(!blocked(X,Z))clear=true;
@@ -724,18 +754,53 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow){
           if(value<(cost[j]??Infinity)){prior[j]=i;cost[j]=value}
        }
     }
-    if(k<0)return null;
+    if(k<0)return detour?null:route(q,p,true);
     const steps=[];
     for(let i=k;i>0;i=prior[i])steps.unshift(nodes[i]);
     return {steps,torso,behind:k>turns.length+1,arrived:false,
        rise:(q,human,torso,foot)=>makeGardenExit(T,nav,streets,pile,men[1],q,human,torso,foot),
        handAt:out=>men[1].man.rightHand.localToWorld(out.set(0,-.062,0))}
  }
- function wave(p,dt,quiet,hidden,carry){
+ // Pass the butt first, cradling the barrel. The receiver
+ // can take the gun from the actual hand, not the centre of the two men.
+ const butt=new T.Vector3(),palmPoint=new T.Vector3(),handle=new T.Vector3();
+ function holdPistol(man,returned){
+   if(!makePistol)return;
+   if(hand.lend<.025||hand.called){
+      if(offeredGun)offeredGun.visible=false;
+      return
+   }
+   if(!offeredGun){
+      offeredGun=makePistol(pile);
+      offeredGun.name='石板上 · 朝外的铳柄'
+   }
+   const g=offeredGun;
+   g.userData.notches.visible=!returned;
+   g.visible=true;
+   man.rightHand.localToWorld(palmPoint.set(0,-.049,.017));
+   pile.worldToLocal(palmPoint);
+   g.rotation.set(-.12+.16*hand.lend,-PI+.91,.98+.46*hand.lend,'YXZ');
+   const at=handle.set(0,-.008,.395).applyQuaternion(g.quaternion);
+   g.position.copy(palmPoint).sub(at);
+   g.localToWorld(butt.set(0,-.091,.204));
+   man.rightHand.userData.grasp?.(2)
+ }
+ function canReach(p,yaw){
+   if(!early||!pile.visible||!offeredGun?.visible||hand.called||hand.lend<.77||!near(p,2.91))return false;
+   const dx=butt.x-p.x,dz=butt.z-p.z,d=hypot(dx,dz);
+   if(d>2.57||d>1.07&&dx*sin(yaw)-dz*cos(yaw)<.16*d)return false;
+   from.set(p.x,p.y+1.14,p.z);
+   const span=from.distanceTo(butt);
+   return streets.reach(from,butt,span)>=span-.01&&nav.line(p.x,p.z,butt.x,butt.z,.115,p.y)
+ }
+ function wave(p,dt,quiet,hidden,carry,lend=false,returned=false){
    if(!early||!pile.visible||!dt)return;
    if(hand.called&&!carry){pile.visible=false;return}
    const {x,z}=pile.position;
-   if(hand.called?.journey||!hand.called&&hypot(x-p.x,z-p.z)>13)return;
+   if(hand.called?.journey||!hand.called&&hypot(x-p.x,z-p.z)>13&&!hand.lend){
+      if(offeredGun)offeredGun.visible=false;
+      return
+   }
    // He lifts his hand twice over his breast, with a longer pause
    // between calls. When Shunzi hides beside him, he goes still.
    const t=hand.age+=dt;
@@ -745,13 +810,18 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow){
    const up=quiet&&!hidden&&!worry?Math.max(0,Math.min(1,age/.63,(2.14-age)/.85)):0;
    const lift=up*up*(3-2*up);
    const ease=1-Math.exp(-dt*13);
-   const before=hand.up+hand.bend;
-   hand.up+=(lift-hand.up)*ease;
-   hand.wave=Math.sin(7.61*age)*hand.up;
+   const before=hand.up+hand.bend+hand.lend;
+   const trade=lend&&!worry;
+   if(trade)hand.last=t;
+   hand.lend+=((trade?1:0)-hand.lend)*(1-Math.exp(-dt*6.6));
+   if(hand.lend<.001)hand.lend=0;
+   hand.up+=((trade?.72:lift)-hand.up)*ease;
+   hand.wave=Math.sin(7.61*age)*hand.up*(1-hand.lend);
    hand.bend+=((worry?.arrived?.91:worry?.28:0)-hand.bend)*ease;
-   if(before<.001&&hand.up+hand.bend<.001)return;
+   if(before<.001&&hand.up+hand.bend+hand.lend<.001)return;
    men[1].man.pose({time:2+.15*t,dt,phase:.53,speed:0,turn:0,
       look:.75-.95*hand.up-.77*hand.bend,speak:.118*hand.up});
+   holdPistol(men[1].man,returned);
    if(worry?.held)men[1].man.rightHand.userData.grasp?.(2)
  }
  // In an excursion the witness in the campaign is somewhere else.
@@ -806,7 +876,8 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow){
      }
    }
  }
- return {set,near,lie,route,wave,cover,
+ return {set,near,lie,route,wave,cover,canReach,
+   get offer(){return offeredGun?.visible&&pile.visible?{x:butt.x,y:butt.y,z:butt.z,lift:hand.lend}:null},
    get called(){return hand.called},
    signal(plan){hand.called=plan},
    get arm(){return early&&pile.visible?hand.up:0}}

@@ -642,6 +642,24 @@ function makeEscortFPS(T,field,options={}){
     return {root:p,lever,cap,trigger,front,end,rear,c,pistol,mark:captured?ownership(p,latch,stock):null};
   }
   const rifle=weapon(false),pistol=weapon(true);
+  // Two staggered cuts where the stock curves under the thumb.
+  let tally;
+  function gripMarks(visible){
+    if(visible&&!tally){
+      tally=group(pistol.root,'铳柄 · 两道刻痕');
+      for(const start of [.069,.056]){
+        const y=(x,z)=>-.068+(.058-z)*(z>.058?1.075:.94)-34*x*x;
+        const cut=(skew,h)=>[-.014,-.008,0,.006].map(x=>{
+           const z=start-.22*x+skew;
+           return [x,y(x,z)+h,-pistol.c+z]
+        });
+        wire(tally,black,cut(0,.0003),.00168);
+        wire(tally,pearl,cut(.00132,.00063),.00071)
+      }
+      bake(tally)
+    }
+    if(tally)tally.visible=visible
+  }
   let service=null;
   const fieldGun=()=>service??(service=weapon(false,true));
   // Borrow the garden's articulated fingers, hand shader and nail details.
@@ -1478,7 +1496,7 @@ function makeEscortFPS(T,field,options={}){
     }
   }
   const baseIron=V(),movedIron=V();
-  function render(renderer,{toss=null,frontSight=null,dt=.016,time=0,move=0,ride=false,duck=0,weapon="rifle",aim=0,pitch=0,fire=0,reload=0,raise=1,dodge=0,bash=0,parry=0,elapsedShot,confirm=0,improved=false,stockOwner=null,escort=null,beg=null,holster=false,folio=null,watching=false,lowered=false,wall=null,present=null,belt=0}={}){
+  function render(renderer,{toss=null,frontSight=null,dt=.016,time=0,move=0,ride=false,duck=0,weapon="rifle",aim=0,pitch=0,fire=0,reload=0,raise=1,dodge=0,bash=0,parry=0,elapsedShot,confirm=0,improved=false,stockOwner=null,exchanged=false,escort=null,beg=null,holster=false,folio=null,watching=false,lowered=false,wall=null,present=null,belt=0}={}){
     const gun=weapon==="pistol"?pistol:improved?fieldGun():rifle;
     if(gun.pistol)improved=false;
     if(previous&&previous!==gun)draw=0;
@@ -1486,6 +1504,7 @@ function makeEscortFPS(T,field,options={}){
     pistol.root.visible=gun===pistol;rifle.root.visible=gun===rifle;
     if(service)service.root.visible=gun===service;
     if(gun===service)gun.mark(stockOwner);
+    gripMarks(gun===pistol&&!!exchanged);
     const W=renderer.getSize(screen);eye.aspect=W.x/max(1,W.y);
     const slim=1-range(eye.aspect,.55,1.46);
     // Bring the stock up empty-handed when returning to a half load.

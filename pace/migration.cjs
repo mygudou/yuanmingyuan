@@ -317,6 +317,7 @@ function transferCodec(){
 // The script-level tests exercise plausible slots. Re-export every real
 // save written during the run too, without touching the active profile.
 module.exports.filePicker=filePicker;
+module.exports.transferCodec=transferCodec;
 module.exports.roundtrip=function roundtrip(entries,departure){
  const make=transferCodec();
  const {events,chapters}=require('./route.cjs').journey();

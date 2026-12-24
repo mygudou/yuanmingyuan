@@ -1242,6 +1242,39 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
   // One footprint for each encounter. The plane is fixed; individual
   // transforms still follow their own witness through the gate.
   const witnessShadow=own(new T.PlaneGeometry(1.18,.83).rotateX(-PI*.5));
+  // At rest the trouser mesh is tapered inside the long robe. The
+  // supporting knee comes out of that silhouette when he takes a hand.
+  // Follow the same solved joints, including the boot on the back foot.
+  let foldedCloth;
+  function kneeFolds(body,human){
+    if(!foldedCloth){
+       const cloth=surfaced(0x1b3048,weave,.86,.015),parts=new T.Group();
+       spindle(parts,cloth,0,0,0,[[.041,.0],[.047,.076],[.055,.096],[.053,.117],[.071,.133],
+         [.079,.156],[.072,.18],[.079,.191],[.072,.225],[.072,.29],[.079,.334],[.073,.348],
+         [.08,.361],[.08,.414],[.076,.44],[.059,.47],[.033,.485],[0,.493]],18);
+       spindle(parts,cloth,0,0,0,[[.072,-.02],[.081,.04],[.077,.069],[.09,.083],[.084,.102],
+         [.085,.169],[.098,.31],[.101,.386],[.079,.42],[0,.45]],18);
+       foldedCloth=parts
+    }
+    const rig=group(body,'侍卫 · 屈膝'),direction=vec();
+    const trouser=human.legs.map(()=>{
+       const pair=foldedCloth.clone();rig.add(pair);return pair.children
+    });
+    function fit(mesh,a,b,width){
+       direction.subVectors(b,a);
+       mesh.position.copy(a);
+       mesh.scale.set(width,direction.length()/.419,width);
+       mesh.quaternion.setFromUnitVectors(Y,direction.normalize())
+    }
+    return {rig,pose(care){
+       const width=ease(care*2.31);
+       for(let i=0;i<2;i++){
+          const {hip,knee,foot}=human.legs[i];
+          fit(trouser[i][0],foot,knee,width);
+          fit(trouser[i][1],knee,hip,width)
+       }
+    }}
+  }
   function makeWitness(site){
     const {x,z,yaw,id,next,voice,streets}=site,origin={x,z,y:nav.floor(x,z)};
     const ninth=id===132&&voice==='杨九';
@@ -1327,7 +1360,7 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
     const gateGuard=guard&&id===0;
     // This is the witness who ran to cover, with his existing position
     // and gait. The caller cannot manufacture another guard or move him.
-    let routeToCover=null,aid=null;
+    let routeToCover=null,aid=null,folds=null;
     function returnFor(plan){
        if(!gateGuard||!plan?.steps.length||aid||q.done||ending)return false;
        aid=plan;q.returning=true;q.care=0;
@@ -1703,6 +1736,8 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
           look:role===2||role===3?min(.57,max(-.57,steer)):.23*sin(q.age*1.73+id)+.17*twist*run,
           lower:(ride&&role===2?-.246:0)+.082*beat*q.work+.49*(q.care||0)});
         if(q.care>0){
+          if(!folds)folds=kneeFolds(body,human);
+          folds.pose(q.care);
           const {wrist,elbow}=human.legs[0];
           aim.subVectors(wrist,elbow).setLength(.062).add(wrist);
           q.gap=human.size*aim.distanceTo(palm);
@@ -1715,7 +1750,7 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
         accrued=0;
       }
     }
-    return {tick,q,props,returnFor,retreat(){ending=true},dispose(){aid?.journey?.release();props.removeFromParent();body.removeFromParent();tool.removeFromParent();delete body.userData.storyHold;delete body.userData.storyFoot;delete body.userData.storyGrip;delete body.userData.pillion}};
+    return {tick,q,props,returnFor,retreat(){ending=true},dispose(){aid?.journey?.release();folds?.rig.removeFromParent();props.removeFromParent();body.removeFromParent();tool.removeFromParent();delete body.userData.storyHold;delete body.userData.storyFoot;delete body.userData.storyGrip;delete body.userData.pillion}};
   }
   function wheel(p,x,y,z){
     const w=group(p,"辐轮",x,y,z),axis=vec(1,0,0);

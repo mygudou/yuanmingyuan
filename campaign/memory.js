@@ -330,6 +330,8 @@ const GardenMemory=(()=>{
      if(kit.firstLoose)rows.push(['枪管',broken?'枪早掉了，后来那一声是我开的。':'那杆长枪还在石板上打转。人跑了，挺好。']);
      else rows.push(['掌心',broken?'他把枪放下了。我那一枪却没收住。':'那人举着两只空手。我也把手张开看了看。'])
    }
+   if(kit.exchanged)rows.push(['铳柄',kit.ninthSign?'顺子闭着眼摸了两下。有人也朝他松过两下手。':
+     kit.ninth?'两道刻痕摸得发亮。杨九那支空铳，后来装上了么？':'那人递给他一支铳。顺子没来得及问他叫什么。']);
    if(['2','3'].includes(kit.moments?.[1]))rows.push(['手里那圈绳','顺子张开手。早松了绳，手心里还有一道红印。']);
    if(kit.willow==='call')rows.push(['前湖的口哨','顺子吹了一声。停了停，自己又吹了两声。']);
    else if(kit.willow==='near')rows.push(['东柳底下','前头有匹马打了个响鼻。顺子踮了踮脚，想瞧瞧是不是墨子。']);

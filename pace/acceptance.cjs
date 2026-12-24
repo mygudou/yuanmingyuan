@@ -33,7 +33,7 @@ const records=[...campaigns,...horses];
 const filename=name=>path.join(directory,name+'.json');
 const game=run('python3',['campaign/rebuild.py','--check']).trim();
 console.log(game);
-for(const [file,...args] of [['tools/loader_test.cjs'],['tools/inscriptions_test.cjs'],['campaign/verify.cjs'],['pace/forward.cjs','--all'],['pace/guideflow.cjs'],['pace/horsepath.cjs'],['pace/hitch.cjs'],['pace/skipcurve.cjs'],['pace/soundtravel.cjs'],['pace/guide.cjs'],['pace/jump.cjs'],['pace/patrol.cjs'],['pace/ranks.cjs'],['pace/ownership.cjs'],['pace/intercession.cjs'],['pace/column.cjs'],['pace/aftershot.cjs'],['pace/covercall.cjs'],['pace/behindboard.cjs'],['pace/edge.cjs'],['pace/woodshot.cjs'],['pace/sideview.cjs'],['pace/inquiry.cjs'],['pace/stepcheck.cjs'],['pace/spincheck.cjs'],['pace/stealth.cjs'],['pace/hinges.cjs'],['pace/musket.cjs'],['pace/catchup.cjs'],['pace/memory.cjs'],['pace/shoe.cjs'],['pace/waterkin.cjs'],['pace/ramblebook.cjs'],['pace/teapot.cjs'],['pace/hound.cjs'],['pace/tinker.cjs'],['pace/lookout.cjs']]){
+for(const [file,...args] of [['tools/loader_test.cjs'],['tools/inscriptions_test.cjs'],['campaign/verify.cjs'],['pace/forward.cjs','--all'],['pace/guideflow.cjs'],['pace/horsepath.cjs'],['pace/hitch.cjs'],['pace/skipcurve.cjs'],['pace/soundtravel.cjs'],['pace/guide.cjs'],['pace/jump.cjs'],['pace/patrol.cjs'],['pace/ranks.cjs'],['pace/ownership.cjs'],['pace/intercession.cjs'],['pace/column.cjs'],['pace/aftershot.cjs'],['pace/covercall.cjs'],['pace/behindboard.cjs'],['pace/edge.cjs'],['pace/woodshot.cjs'],['pace/sideview.cjs'],['pace/relief.cjs'],['pace/inquiry.cjs'],['pace/stepcheck.cjs'],['pace/spincheck.cjs'],['pace/stealth.cjs'],['pace/hinges.cjs'],['pace/musket.cjs'],['pace/catchup.cjs'],['pace/memory.cjs'],['pace/shoe.cjs'],['pace/waterkin.cjs'],['pace/ramblebook.cjs'],['pace/teapot.cjs'],['pace/hound.cjs'],['pace/tinker.cjs'],['pace/lookout.cjs']]){
  const report=node(file,...args).trim();
  console.log(file,report.split('\n').filter(s=>/检查通过　24|存档读取|不回血|福海可操作/.test(s)).join('\n')||report.split('\n').at(-1))
 }
@@ -85,6 +85,7 @@ if(replay){
  for(const flags of [{DT:'.04'},{TOUCH:'1',PORTRAIT:'1',DT:'.064'}]){
    console.log(run(process.execPath,['pace/offline.cjs','clothcheck'],flags).trim().split('\n').slice(-6).join('\n'));
    console.log(run(process.execPath,['pace/offline.cjs','flankcheck'],flags).trim().split('\n').slice(-6).join('\n'));
+   console.log(run(process.execPath,['pace/offline.cjs','exchangecheck'],{...flags,EXCHANGE:''}).trim().split('\n').slice(-4).join('\n'));
    // Start both exposures from the same state. The second patrol
    // in a session can choose a different gunman and miss entirely.
    for(const CASES of ['','graze','linger'])
