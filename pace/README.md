@@ -2,6 +2,21 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 谁没回头
+
+```sh
+node pace/inquiry.cjs
+node pace/ramblebook.cjs
+LAMP_RUN=1 DT=.04 node pace/offline.cjs skycheck
+TOUCH=1 PORTRAIT=1 LAMP_RUN=1 DT=.064 node pace/offline.cjs skycheck
+PALM_RUN=1 DT=.064 node pace/offline.cjs skycheck
+TOUCH=1 PORTRAIT=1 PALM_RUN=1 DT=.064 node pace/offline.cjs skycheck
+ROAD_SHOT=pause DT=.064 node pace/offline.cjs mercycheck
+TOUCH=1 PORTRAIT=1 ROAD_SHOT=read DT=.064 node pace/offline.cjs mercycheck
+```
+
+检查提灯人的落脚方向、手指与提环位置、灯影实际落在地面的位置。沿石板蹲行，分别试收手、听完离开、暂停再进、掷瓷后回访。核对离手那帧的位置、方向和大小，落地前不触发查探，查探只派一人。另在宫门口等待对方说话，核对视角未偏离及首枪可用。
+
 ## 等衣襟过来
 
 ```sh
