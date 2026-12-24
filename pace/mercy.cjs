@@ -555,19 +555,9 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
      if(which!=='early'&&which!=='sight')tap('KeyV');
      const describe=q=>JSON.stringify([q.id,q.p.x,q.p.z,q.mode,q.p.hp,
        q.ready,q.arrived,q.interact,q.gunBusy,q.shotCount,q.weapon,q.ammo,find('stPrompt').textContent]);
-     // Stand in the open by the rifle. Chasing the guard back to
-     // the injured man would open the independent rescue interaction.
-     const court={x:668.44,z:1188.16};
-     for(let i=0;i<65;i++){
-        const s=state();
-        if(s.arrived||s.interact||Math.hypot(s.p.x-court.x,s.p.z-court.z)<.24)break;
-        const straight=Math.abs(turn(court.x,court.z))<.21;
-        face(court);
-        if(pad)pad.steer(0,straight?-.63:0);else press('KeyW',straight);
-        step()
-     }
-     move(false);
-     let q=play(26,s=>s.interact>0||s.arrived||s.id||s.mode!=='play');
+     // Stand by the dropped rifle. Running back to the stone instead
+     // starts a different conversation which waits for a deliberate tap.
+     let q=play(22,s=>s.interact>0||s.arrived||s.id||s.mode!=='play');
      if(!q.interact)console.log('访客',q.speaker,q.near,q.cleared,q.id,q.p);
      console.log(tag,which,'答话中',describe(q));
      assert(q.id===0&&q.interact>0&&!q.gunBusy,describe(q));

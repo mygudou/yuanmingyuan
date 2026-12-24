@@ -2720,7 +2720,7 @@ function createCampaign(T,engine,modelBytes,map){
    if(!clip[weapon])return false;
    const land=scene==='field',water=scene==='boat',rifle=weapon==='rifle';
    queued=-1;stored[weapon]=0;clip[weapon]--;casts++;firedAt=clock;
-   secondGun=land&&held('Aim')&&otherLoaded()&&canFollow();
+   secondGun=land&&held('Aim')&&(otherLoaded()||slingFollow())&&canFollow();
    gunTime=elapsed+(rifle?.86:.374);confirm=settle=0;
    if(range.active)range.shot(!!lock);
    else{
@@ -3891,21 +3891,27 @@ function wardrobe(king,rider){
  // There is one ready shot on the off side of the horse. A switch
  // never fires that shot. Normal reload and sidearm controls keep
  // their meaning even with a loaded spare.
- function bySling(){
-    return !!(pack.saddleGun&&!clip.rifle&&freeToLoad()&&!range.active&&
+ function bySling(trigger=false){
+    return !!(pack.saddleGun&&!clip.rifle&&freeToLoad()&&!range.active&&!panShot.active&&
       // The sling moves with the rider through a startle. A shot must
       // not disable the very next control. On foot wait for stillness.
       (ride||steed.near(p)&&!bond.buck)&&!bond.action&&!royal.question&&!royal.sliding&&
-      !held('Fire')&&!saddleLine.active&&!draw&&!secondPress&&!keeper.work)
+      (trigger||!held('Fire'))&&!saddleLine.active&&!draw&&!secondPress&&!keeper.work)
  }
- function fromSling(){
-    if(!bySling())return false;
+ // Both carried chambers always take priority. Reach for the saddle
+ // only when astride. A passer-by on foot must explicitly take the gun.
+ function slingFollow(){
+    return ride&&pack.saddleGun&&!clip.rifle&&!clip.pistol&&bySling(true)
+ }
+ const slingTime=.446;
+ function fromSling(trigger=false){
+    if(!bySling(trigger))return false;
     interrupt('抽枪');
-    if(weapon!=='rifle')switchGun('rifle',.446);
-    else {draw=.446;gunTime=elapsed+draw;focusDraw();sound.play('ready')}
+    if(weapon!=='rifle')switchGun('rifle',slingTime);
+    else {draw=slingTime;gunTime=elapsed+draw;focusDraw();sound.play('ready')}
     delete pack.saddleGun;clip.rifle=1;stored.rifle=0;
     settle=confirm=flash=loadUntil=0;onPress=null;
-    storyUI.toast('抽出鞍边的线膛枪　·　已装好');
+    if(!trigger)storyUI.toast('抽出鞍边的线膛枪　·　已装好');
     return true
  }
  // A fresh trigger can draw a loaded sidearm while the player keeps
@@ -3922,10 +3928,10 @@ function wardrobe(king,rider){
       !ford.active&&!ferry.active&&!(range.active&&range.wait)&&!reload
  }
  function mayDrawSecond(){
-    return secondGun&&!clip[weapon]&&otherLoaded()&&canFollow()
+    return !!(secondGun&&!clip[weapon]&&(otherLoaded()||slingFollow())&&canFollow())
  }
  function shortDraw(){
-    return weapon==='rifle'&&mayDrawSecond()?GardenMusket.reachForPistol(clock-firedAt):0
+    return weapon==='rifle'&&otherLoaded()&&mayDrawSecond()?GardenMusket.reachForPistol(clock-firedAt):0
  }
  function changedSight(){
     return secondPress&&Math.hypot(norm(yaw-secondPress.yaw),pitch-secondPress.pitch)>.093
@@ -4246,6 +4252,14 @@ function wardrobe(king,rider){
          return
       }
       if(mayDrawSecond()){
+        if(!otherLoaded()){
+           // The fresh down event, never a held button, commits the
+           // draw. A cancelled shot leaves the round in the new rifle.
+           if(slingFollow()&&fromSling(true)){
+              secondPress={yaw,pitch,sling:true,damage,until:clock+slingTime+.095}
+           }
+           return
+        }
         const duration=drawTime-.113*shortDraw();
         // Hold the direction under the visible dot, even on empty ground.
         // A change of lens or the next idle breath must not acquire a man.
@@ -4500,10 +4514,10 @@ function wardrobe(king,rider){
  }
  function navigate(dt){
     if(arrived){
+      if(task.learnSign&&p.speed>.15)delay=min(.18,delay);
       // A press on the very last frame belongs here. Don't carry it
       // through the next save, across a camera move or into a new squad.
       if(task.canShoot&&!workInHand()&&(queued>=clock||secondPress||finishingPress))return;
-      if(task.learnSign&&p.speed>.15)delay=min(.18,delay);
       if(task.hear&&clock-task.probe>=1.57){task.hear=false;say(task.line,5.45)}
       // The chest is a safe stopping place, not a compulsory wait. A
       // movement key always takes the cloth on to the next objective.
@@ -6627,7 +6641,8 @@ function wardrobe(king,rider){
     pitch=clamp(pitch-(rifle?.009:.014)*(1-.46*braced)*(crouch?.7:1),-1.18,1.28);
     yaw+=impactOffset*(rifle?.0018:.0036)*(1-.5*ads);
     if(range.active)stock=60;
-    if(!stock)storyUI.toast(otherLoaded()?swapHint():'药子用尽　·　用枪托或收枪潜行');
+    if(!stock)storyUI.toast(otherLoaded()?swapHint():slingFollow()||bySling()?
+         '鞍边还挂着一枪':'药子用尽　·　用枪托或收枪潜行');
  }
  // Lift the long barrel before solving both arms if the guard faces
  // a solid screen. Do this only at rest. A shot, a reload, a moment with
@@ -7232,7 +7247,7 @@ function wardrobe(king,rider){
        (!!dressingCue||foes.some(e=>e.buddy?.noticed||e.buddy?.accepted)),
      loadPlan:reloadPlan(),reachingLoad:!!(reload&&raiseLeft),
      nearby:foes.some(e=>e.hp>0&&e.approach!=='waiting'),hp:p.hp,ammo:clip[weapon],reload:progress(),loadFrom,nextGrip:nextGrip(),partial:retained(weapon),spareGrip:spareGrip(),loadStop:loadUntil>clock?loadStop:'',escort:taken,
-     onPalm:showWatch(),swap:otherLoaded()?swapHint():'',canTake:!!fallenGun&&!threat&&!ready,
+     onPalm:showWatch(),slingNext:!!(mayDrawSecond()&&!otherLoaded()),swap:otherLoaded()?swapHint():'',canTake:!!fallenGun&&!threat&&!ready,
      objective:goal,reading:roadReading(road),noise:ear.read(clock),fileCall:currentCall(),mini:aids.mini,line:aids.line,access:!!options.access,conceal:veil.pose,breath:veil.age,prompt:cue,thumb,loadStep:loadStep(),pendingFire:!!finishingPress,improved:pack.improved,cloth:pack.cloth,shield,shieldRest,distance,angle,road,auto:looseRein,aim:!!target&&!target.disarmed&&!boreObstructed&&!gunRest.waiting,use:!!(task.watch?.reach&&!cleared)||kneeling||carrying()||ready&&!arrived||offerBandage()||!!careHint&&!parcel,focus:aimed,ads,dodge,timer,melee,counter:canAnswerBlow()?retaliate/answerSpan:0,parry:parry>.42,smoke:pack.smokeWait,goal:destination?.name||task.name,near,hiddenShot:!options.aid,
      stool:kneeling&&!!atFlank,interaction:interactionWords(fallenGun),interactionProgress:keeper.work?keeper.work.progress:saddleLine.active?saddleLine.progress:kneeling?royal.mountProgress:royal.care?royal.care/(safe<70&&pack.cloth?3:2.45):bond.action?bond.progress:bandage?bandage/3:interact,
      allies:ramble.active?'':taken?(pursuit>=55?'追兵迫近 · ':'')+(royal.faint?'接住他':safe<70?'衣背带伤':ride?'同骑':'搀扶'):task.obj==='royal'&&task.performed?'接驾':'寻驾'})
@@ -7542,7 +7557,7 @@ function wardrobe(king,rider){
       transit:panShot.distance,packed,road:roadState(),combat:activeCombat,visibleMen:foes.concat(rearGuard).filter(e=>e.unit.root.visible&&e.approach!=='waiting').map(e=>e.number),
       sentries:foes.map(e=>[e.alarm||e.alertUntil>clock?'alert':e.role,e.heard||'',e.searchTime>clock&&e.search?e.search.slice():null,e.reserveMan]),
       keySight:keySight.active&&held('Aim'),loadPlan:reloadPlan(),reachingLoad:!!(reload&&raiseLeft),
-      bandage,loadStep:loadStep(),gunBusy:workInHand(),pendingFire:!!finishingPress,follow:!!mayDrawSecond(),drawingSecond:!!secondPress,loadCue,loadFrom,raiseLeft,loadProgress:progress(),nextGrip:nextGrip(),loadStop:loadUntil>clock?loadStop:'',canBind:canBind(),smoke:pack.smokeWait,horse:{...steed.status(p),earCount:tracks.earCount,opportunity:careHint,care:bond.action,handling:stagecraft.care,stroke:bond.progress,led,refusal,earBack,scared:bond.scared,buck:bond.buck,pace:bond.pace},action:handling(),roadside,advantage,benefit:task.gain,roadLeft:passage.remaining,trial:!!task.wonTrial,gait,objectiveMode:task.siegeMode,flanked:task.flanked,unseen:task.unseen,hold:task.holdTime,shield,shieldRest,
+      bandage,loadStep:loadStep(),gunBusy:workInHand(),pendingFire:!!finishingPress,follow:!!mayDrawSecond(),slingNext:!!(mayDrawSecond()&&!otherLoaded()),drawingSecond:!!secondPress,loadCue,loadFrom,raiseLeft,loadProgress:progress(),nextGrip:nextGrip(),loadStop:loadUntil>clock?loadStop:'',canBind:canBind(),smoke:pack.smokeWait,horse:{...steed.status(p),earCount:tracks.earCount,opportunity:careHint,care:bond.action,handling:stagecraft.care,stroke:bond.progress,led,refusal,earBack,scared:bond.scared,buck:bond.buck,pace:bond.pace},action:handling(),roadside,advantage,benefit:task.gain,roadLeft:passage.remaining,trial:!!task.wonTrial,gait,objectiveMode:task.siegeMode,flanked:task.flanked,unseen:task.unseen,hold:task.holdTime,shield,shieldRest,
       carryingNinth:shelter.called?.journey?.report()||null,
       steadySight:[frontSight.x,frontSight.y],mayDisarm:mayDisarm(),earlyCall:mayCallEarly(),wordFor:warningTo?.man.number??null,behindBoard:!!occlusionNote,rest:gunRest.status(),eye:eye(),crouch,intel,clue:wayside.clue(cam),hot:pursuit>=55,locked:!!lock,leader:task.command?task.leader??0:-1,broken:task.broken,signalCut:!!task.noReinforce,warning:foes.filter(e=>e.hp&&e.warning).length,last:events.length-1,waiting:guide.waiting,route:guide.points(step,task.i),speaker:field.speaker?{...field.speaker}:null,ninth:task?.id===0?{hand:shelter.arm,call:!!canCallGuard(),called:!!task.ninth,byStone:!!task.byStone,heard:!!task.quietWord,arrived:!!shelter.called?.arrived,held:!!shelter.called?.held,behind:!!shelter.called?.behind}:null,airborne:leap.air,elevated:leap.active,mode,chapter,index,step,at,kills,boating:ford.active,elapsed,weapon,ammo:clip[weapon],stock,reload,yaw,pitch,cleared,taken,auto:looseRein,p:{...p},fps,ride,ads,bash,parry,navBlock,ready,near,arrived,interact,task:task.name,kind:task.kind,obj:task.obj,wave,meters:journey.traveled[at],dist:goalDist(),target:!!target,melee,aimed,timer,saved,found,loot,marks,safe,stamina,tripo:actors.tripoReady,
     leg,practice:range.active?range.result():null,shotCount,shotHits,cleanShots,braced,focusLeft:concentration.left,focusRate:concentration.rate,exchange:concentration.answering,objects:signals.aim?[[!!signals.aim.hp,signals.aim.dist,signals.aim.clear]]:[],

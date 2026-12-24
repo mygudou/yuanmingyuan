@@ -2745,7 +2745,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
            '步行靠近长枪，点「拾枪」。受伤时，旁边还有「包扎」。')+'换过后路过弹包自动补弹。'],
          ['竖屏瞄准','竖起手机，举枪先看两侧。'+choose('按住 F','按「屏息」')+'再放大看远处。设置里能改回举枪直接放大。'],
          ['装两把',choose('短按 R','点「装填」')+'只装手里这把。两把都空着，'+choose('长按 R','长按「装填」')+'，看到「两把」再松开。装第二把时射击可直接还击。只想换回装好的那把，'+choose('再按 R','点「换回」')+'。手里已经装好了，长按也能装另一把。只有一发，先装手里的枪。'],
-         ['补射','低或标准强度下，第一枪后保持瞄准，'+choose('再扣一次扳机','再点一次「射击」')+'，就用另一把装好弹的枪补射。拔枪时放下瞄准可以收手。想接着用原枪，'+choose('按 R','点「装填」')+'。'],
+         ['补射','低或标准强度下，第一枪后保持瞄准，'+choose('再扣一次扳机','再点一次「射击」')+'，就用另一把装好弹的枪补射。在马背上，两把打空了，再扣一下可用鞍边的备枪。拔枪时放下瞄准可以收手。想接着用原枪，'+choose('按 R','点「装填」')+'。'],
          ['续装','倒药、送弹、压实后换枪或收手，做完的步骤还在。'+choose('按 R 续装','点「续装」')+'。两把枪各记各的，用最后一发时只装一把。'],
          ['装药','标准难度下，鸟枪约 4.6 秒，线膛枪约 3 秒，短铳约 3.3 秒。站定或蹲下会快一些。'],
          ['备弹','换章时，低、标准、险境分别补到 14、10、6 发。箱里的药子另外算。'],
@@ -3591,7 +3591,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       (d.pendingFire?d.loadStep+' · 待发':pair==='spare'?(d.reachingLoad?'取枪':d.loadStep)+'  ·  '+fullGun+'可还击':
         pair==='both'?stage+'  ·  两把':pair==='hold'?pairHint:stage):
       pair==='hold'?pairHint:
-      d.drawingSecond?'拔枪中':d.follow?d.swap:
+      d.drawingSecond?'拔枪中':d.slingNext?(root.classList.contains('touch')?'再点射击':'再扣扳机')+' · 鞍边补射':d.follow?d.swap:
       d.loadStop==='换回'?second+(otherStage?' · 可续装':''):
       d.loadStop&&!(resume&&d.loadStop==='换枪')?d.loadStop+' · 装填中断':d.ammo===0?[d.swap,reloadHint,pair==='offer'&&!d.swap?'长按装两把':''].filter(Boolean).join('　')||'无药子':'';
     const name=d.aimDevice||d.sightName;

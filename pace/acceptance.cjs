@@ -115,9 +115,11 @@ if(replay){
  console.log(run(process.execPath,['pace/offline.cjs','paircheck'],{TOUCH:'1',PORTRAIT:'1',DT:'.064'}).trim());
  for(const flags of [{},{TOUCH:'1',PORTRAIT:'1'}])
    console.log(run(process.execPath,['pace/offline.cjs','snagcheck'],{...flags,SADDLE_LONG:'1'}).trim().split('\n').at(-1));
+ for(const flags of [{SADDLE_LONG:'trio'},{SADDLE_LONG:'lower',TOUCH:'1',PORTRAIT:'1'}])
+   console.log(run(process.execPath,['pace/offline.cjs','snagcheck'],{...flags,DT:'.04'}).trim().split('\n').at(-1));
  for(const flags of [{PICK_AT_GATE:'early'},{PICK_AT_GATE:'last',TOUCH:'1',PORTRAIT:'1'}])
    console.log(run(process.execPath,['pace/offline.cjs','mercycheck'],{DT:'.064',...flags}).trim().split('\n').at(-1));
- for(const flags of [{ROAD_SHOT:'early',DT:'.04'},{ROAD_SHOT:'last',DT:'.064',TOUCH:'1',PORTRAIT:'1'},
+ for(const flags of [{ROAD_SHOT:'early',DT:'.064'},{ROAD_SHOT:'last',DT:'.064',TOUCH:'1',PORTRAIT:'1'},
                      {ROAD_SHOT:'sight',DT:'.064'},{ROAD_SHOT:'shoulder',DT:'.064',TOUCH:'1',PORTRAIT:'1'}])
    console.log(run(process.execPath,['pace/offline.cjs','mercycheck'],flags).trim().split('\n').at(-1));
  console.log(run(process.execPath,['pace/offline.cjs','ninthcheck'],{DT:'.04'}).trim());

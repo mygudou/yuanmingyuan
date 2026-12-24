@@ -110,6 +110,62 @@ module.exports=(engine,api)=>require('./mercy.cjs')(engine,api,null,({play,state
    assert(!mapGuns().length);
    if(!pad){spare();play(.47);assert(state().kit.saddleGun)}
    const before=state().shotCount;
+   const test=process.env.SADDLE_LONG;
+   if(['trio','lower','off','reload'].includes(test)){
+      const three=test==='trio';
+      if(three){
+         tap(pad?'SwapGun':'Digit2');play(.49);assert.equal(state().weapon,'pistol');
+         tap('KeyR');play(4.42);
+         assert.equal(state().ammo,1);
+         tap(pad?'SwapGun':'Digit1');play(.51);
+         assert.equal(state().weapon,'rifle')
+      }
+      if(test==='off'){
+         tap('Escape');const pane=api.document.createElement('section');
+         story.actions.options(pane);
+         const button=e=>e.dataset.rule==='followShot'?e:e.children.map(button).find(Boolean);
+         const b=button(pane);b.click();assert.match(b.textContent,/原枪/);story.actions.resume();step()
+      }
+      const stock=expected-Number(three);
+      press('Aim',true);play(.67);
+      const trace=step=>console.log(step,JSON.stringify([state().weapon,state().ammo,state().stock,
+        state().shotCount,state().follow,state().slingNext,!!state().kit.saddleGun,find('stTrack').textContent]));
+      press('Fire',true);play(.56);trace('扣住第一枪');
+      assert.equal(state().shotCount,before+1);assert.equal(state().stock,stock);
+      press('Fire',false);play(.17);trace('松开扳机');
+      if(three){
+         assert(state().follow&&!state().slingNext);assert.match(find('stTrack').textContent,/短铳补射/);
+         press('Fire',true);play(.95);trace('第二枪');
+         assert.equal(state().shotCount,before+2);
+         assert(state().kit.saddleGun);assert.equal(state().weapon,'pistol');
+         press('Fire',false);play(.12)
+      }
+      const q=state(),count=before+(three?2:1);
+      assert.equal(q.shotCount,count);assert(!q.ammo&&q.kit.saddleGun&&root().visible);
+      assert.equal(q.follow,test!=='off');assert.equal(q.slingNext,q.follow);
+      if(q.slingNext)assert.match(find('stTrack').textContent,/鞍边补射/);
+      if(test==='off'||test==='reload'){
+         tap(test==='off'?'Fire':'KeyR');play(.54);trace('装原来的枪');
+         assert(state().reload>0&&state().kit.saddleGun&&root().visible);
+         assert.equal(state().shotCount,count);
+         assert.equal(state().stock,stock);press('Aim',false);
+         console.log('PASS',tag,'照旧装填',test);return
+      }
+      tap('Fire');play(.15);trace('抽枪中');
+      assert.equal(state().weapon,'rifle');assert(!root().visible);
+      assert(!state().kit.saddleGun&&state().drawingSecond);
+      assert.equal(state().shotCount,count);
+      if(!three)press('Aim',false);
+      play(1.16);trace('收手或补射');
+      assert.equal(state().shotCount,count+Number(three));
+      assert.equal(state().ammo,Number(!three));assert.equal(state().stock,stock);
+      assert(!state().drawingSecond&&!state().reload&&!state().follow);
+      if(!three){tap('Fire');play(.93);assert.equal(state().shotCount,count+1)}
+      else press('Aim',false);
+      assert.equal(state().ammo,0);
+      console.log('PASS',tag,test,'鞍边一发，第三次扣下才响，松开瞄准保留膛内一发');
+      return
+   }
    tap('Fire');play(.63);show('第一枪');
    assert.equal(state().shotCount,before+1);
    assert(!state().ammo&&battle().bySling);
