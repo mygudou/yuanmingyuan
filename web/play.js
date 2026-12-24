@@ -9,8 +9,8 @@
   const name = location.pathname.split('/')[1];
   // Use the immutable release snapshot only for this exact game. A fork or
   // a new build loads its own tree. Never accept a mismatched assembled game.
-  const snapshot = '8ace4638b8eb433c74448b2e72998db1f4a7c4bd';
-  const version = '54ba67753899086864a8c8d777a190b6a9d562887f4c59ce35cecae8cbff63af';
+  const snapshot = '3aaeef1c3938b6a35835a9ec0abeb06f4c73404e';
+  const version = 'e1a1e3424cba4b8ce596c1ab8f3c04cdaa0539872229f8cbeb4ed8d4407ce6ee';
   const published = host?.[1] === 'mygudou' && name === 'yuanmingyuan';
   const mirror = 'https://raw.githubusercontent.com/mygudou/yuanmingyuan/' + snapshot + '/';
   if (host && /^[\w.-]+$/.test(name)) {
@@ -60,7 +60,7 @@
       if (/^[0-9a-f]{64}$/.test(id)) keys.set(path, new URL('.garden/' + id, directory).href);
     }
     // CacheStorage opens before its index is necessarily in memory.
-    // A slow first read used to fetch both archives even on a full disk.
+    // A slow first read used to fetch whole archives even on a full disk.
     // Bound the cost of a stalled backend across the whole visit.
     let writable = true, present, stalled = 0;
     const readTime = path => Math.min(7200, 3400 + Math.ceil(plan.sizes[path] / 2000));
@@ -105,7 +105,7 @@
     };
   }
 
-  // Two optional files save a long tail of small requests on the first
+  // Optional bundles save a long tail of small requests on the first
   // ride. The cache still stores each member separately. After an update,
   // prefer the individual files when most of a bundle is unchanged.
   async function downloads(plan, disk) {
@@ -124,7 +124,9 @@
           raw += plan.sizes[path];
           if (present?.has(path)) saved += plan.sizes[path];
         }
-        if (!raw || saved > raw / 3) continue;
+        // A single cached texture can be almost a megabyte. After a
+        // partial first visit resume those groups from the loose files.
+        if (!raw || saved > raw / 3 || (saved && item.path.startsWith('web/garden'))) continue;
         groups.set(item.path, { ...item, raw });
         item.members.forEach(path => single.delete(path));
       }
