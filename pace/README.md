@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 末了那声
+
+```sh
+node pace/soundtravel.cjs
+node pace/offline.cjs watercheck
+TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs watercheck
+```
+
+在六处码头轻按、蓄力、抬手或压低手腕，按落点至船的距离核对敲击间隔。另验碰船、换渡、离岸、中止、停顿和左右声像。南岸实走，先用举枪与重投打断，再记三跳四响、五跳六响。跨一次读档听船头接上，自己敲三下后上岸再来，应优先听到这三下。全程保留原战役。
+
 ## 一片青花
 
 ```sh
