@@ -1,7 +1,7 @@
 // 章首留在眼前。未删节的章稿和旧打法随原章存入手记。
 const GARDEN_BRIEFS=[
  ['马厩那边还有嘶声。迎面跑来的全是自己人。','去前院问问侍卫，或循马嘶先去东石桥。'],
- ['前湖上泊着御舟。船边溅起水花，舱帘一动不动。','沿岸往南码头去。'],
+ ['前湖上泊着御舟。船边溅起水花，舱帘一动不动。','沿岸去东柳。也留意水边哪根篙上系着蓝布。'],
  ['九洲清晏里尽是笑声。人缝里闪过一抹明黄。','跟上去，看清是谁。'],
  ['鱼池边亮着一盏送驾的灯。风一吹，水里的殿也晃了。','过桥去万方安和。'],
  ['换马的急帖是杏花春馆开的。坡上刚跑过一队马。','去临湖西桥找白马。'],
@@ -280,6 +280,8 @@ const GardenMemory=(()=>{
  }
  function trace(kit,chapter){
    if(!kit)return '';
+   if(chapter===2&&kit.moments?.[1]==='2')return '船工抛得准。一扬手，绳圈正好套住了桩。';
+   if(chapter===2&&kit.moments?.[1]==='3')return '我揣着船票折回来。篙上那块蓝布还在。';
    if(chapter===2&&kit.willow)return kit.willow==='call'?
      '我吹了一声。水上飘过来两声。一高一低，没错儿。':'我还没开口，墨子先打了个响鼻。';
    if(chapter===1&&kit.north){
@@ -321,6 +323,7 @@ const GardenMemory=(()=>{
      const broken=kit.fallen.some(n=>(n&~1)===kit.disarmed[0]);
      rows.push(['掌心',broken?'他把枪放下了。我那一枪却没收住。':'那人举着两只空手。我也把手张开看了看。'])
    }
+   if(['2','3'].includes(kit.moments?.[1]))rows.push(['手里那圈绳','顺子张开手。早松了绳，手心里还有一道红印。']);
    if(kit.willow==='call')rows.push(['前湖的口哨','顺子吹了一声。停了停，自己又吹了两声。']);
    else if(kit.willow==='near')rows.push(['东柳底下','前头有匹马打了个响鼻。顺子踮了踮脚，想瞧瞧是不是墨子。']);
    else if(kit.north&&kit.firstRide?.helped)rows.push(['一声钟','顺子把手拢在嘴边。往东，学着田叔的口哨，吹了两声。']);
@@ -371,6 +374,8 @@ const GardenMemory=(()=>{
    if(i===0&&groom(kit))met.unshift(groom(kit));
    if(i===1&&kit.willow)met.unshift({id:19,code:kit.willow,who:'马夫田叔',
      line:kit.willow==='call'?'我吹一声，隔着前湖，田叔还我两声。':'跟前一匹马打了个响鼻。是墨子。田叔也在。'})
+   if(i===1&&['2','3'].includes(kit.moments[1]))met.push({id:24,code:'line',who:'南码头船工',
+     line:'我帮他把船拴稳。他指了指台阶上头，说接药的小公公往那儿跑了。'})
    return {carried,traceText,footnote,relics,met,count:people.length,wounded:witnesses.length}
  }
  return {recalled,record,validWitness,joined,validPairs,heading,names,gravestone,trace,passage,echo,leaf,groom,bridgeBrief}

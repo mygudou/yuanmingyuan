@@ -170,6 +170,17 @@ for(const north of ['hoof','foot'])for(const method of ['hand','shot','unheard',
     assert.match(leaf.traceText,willow==='call'?/一高一低/:/响鼻/);
     const reply=mem.echo(linked).filter(p=>['前湖的口哨','东柳底下','一声钟','官道东边'].includes(p[0]));
     assert.equal(reply.length,1);assert.equal(reply[0][0],willow==='call'?'前湖的口哨':'东柳底下')
+    for(const route of ['2','3']){
+       const tie={...linked,moments:'1'+route+linked.moments.slice(2)};
+       assert(valid(tie));
+       const page=mem.leaf(tie,events,1);
+       assert.match(page.traceText,route==='2'?/套住/:/船票/);
+       assert.equal(page.met[0].who,'马夫田叔');
+       assert.equal(page.met.at(-1).who,'南码头船工');
+       assert.match(mem.echo(tie).flat().join(''),/手心/);
+       assert(leaf.met.every(row=>row.code!=='line'));
+       assert(!mem.echo(linked).flat().join('').includes('手里那圈绳'))
+    }
  }
 }
 for(const method of ['hand','shot','west']){

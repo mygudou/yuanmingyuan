@@ -2,7 +2,7 @@
 // Start at the courtyard. Rescue the other horse, come back to the
 // bridge, take the north bank and play into the next chapter.
 const assert=require('node:assert/strict');
-module.exports=function willow(engine,api){
+module.exports=function willow(engine,api,quay=null){
  function help({tap,press,play,walk,state,note,select,mounted}){
    tap('KeyX');play(2.6);assert(state().ride);
    play(9,s=>s.paddock?.heard);assert(state().paddock.heard);
@@ -13,8 +13,10 @@ module.exports=function willow(engine,api){
    select(718,1156,'东石桥');walk(q=>!q.chart);note('绕回桥北');
    if(!mounted){tap('KeyX');play(2.6);assert(!state().ride)}
  }
- const {play,press,look,walk,tap,note,step,pad,state,story,saved,label}=require('./north.cjs')(engine,api,help);
- assert(saved().pack.firstRide.helped&&saved().pack.north);
+ const quiet=!!quay&&!!process.env.NO_GROOM;
+ const pilot=require('./north.cjs')(engine,api,quiet?undefined:help);
+ const {play,press,look,walk,tap,note,step,pad,state,story,saved,label}=pilot;
+ assert(saved().pack.north);assert.equal(!!saved().pack.firstRide?.helped,!quiet);
    note('前湖西岸');
    if(state().mode==='cleared')story.actions.next();
    if(state().mode==='brief')story.actions.next();
@@ -41,7 +43,8 @@ module.exports=function willow(engine,api){
    walk(q=>q.ready||q.arrived||q.id!==18,31);note('水线');
    if(state().id===18){press('KeyE',true);play(7,q=>q.id===19||q.moment);press('KeyE',false)}play(.29);
    note('查船');assert.equal(state().id,19);
- play(15,q=>q.mayWhistle);play(.17);
+ play(15,q=>quiet?q.south?.ready&&q.p.x>=650:q.mayWhistle);play(.17);
+ if(quay)return quay(pilot);
  const start=state(),by=!!process.env.WALK_BY,rifle=!!process.env.RIFLE;
  assert(start.willow.visible&&start.mayWhistle&&start.willow.d>44&&start.p.hp===100);
  assert.match(label(),/吹声哨/);
