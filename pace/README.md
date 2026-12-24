@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 擦耳
+
+```sh
+node pace/aftershot.cjs
+node pace/stealth.cjs
+EXPOSED=1 node pace/offline.cjs courtcheck
+```
+
+三十二个方向，各自转身核左右。测木障倒下后能否碰到下一道墙，换段时清掉余响。再分别核对立柱、柱外、石座和短程修正。门前六次停步同时看枪响、生命、擦身弧、声音字幕和真正的落点，核对近弹与受伤分开记录。
+
 ## 末了那声
 
 ```sh
