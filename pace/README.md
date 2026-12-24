@@ -2,6 +2,18 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 隔着朱门
+
+```sh
+node pace/hinges.cjs
+node pace/patrol.cjs
+DT=.04 node pace/offline.cjs doorcheck
+PANELS=3quietringthroughpalm,3quietringnextraise,3quietringnext,2quietringsoon,0quietringother,0quietringarch DT=.04 node pace/offline.cjs doorcheck
+PANELS=0quietringthroughpalm,0quietringnextraise,0quietringnext,1quietringsoon,3quietringother,3quietringarch TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs doorcheck
+```
+
+同一人回敲、看门缝、给门让路。两种方向都要能在原门和相邻门擦身经过。提前推门、改走远端和中路时，近处回敲的信号不应跟过去。核对门扇保存、手指接触、旧档、突然举枪、视线遮挡与转身速度。
+
 ## 马背上的第三枪
 
 ```sh
