@@ -32,7 +32,7 @@ function makeGardenDressing(T,layer,nav,streets,clear,smoke){
  const last=v(),next=v(),from=v(),to=v(),seen=v();
  let cast=null;
  const release=.292,extend=.103,recover=.607;
- const left=v(),right=v(),grip=v(),down=v(0,-1,0);
+ const left=v(),right=v(),grip=v(),finger=v(),down=v(0,-1,0);
  const turnHand=new T.Quaternion(),toss={job:'offer',grip:v()};
  const smooth=u=>{u=max(0,min(1,u));return u*u*(3-2*u)};
  // One physical roll, shared by the player's field lens and both
@@ -69,13 +69,21 @@ function makeGardenDressing(T,layer,nav,streets,clear,smoke){
     const k=gesture.weight;
     u.storyHold=(s,arm,pole)=>{
        hold?.(s,arm,pole);if(s<0)return;
-       left.copy(grip);left.x+=.029;left.y-=.062;left.z-=.048;
-       left.sub(arm.shoulder).clampLength(0,.573).add(arm.shoulder);
+       // A crouch has moved the collar forward and down since this
+       // frame began. Resolve the ring in the final shoulder frame.
+       if(gesture.loop){
+         avatar.g.worldToLocal(grip.copy(gesture.loop));
+         finger.copy(grip).sub(arm.shoulder).normalize();
+         left.copy(grip).addScaledVector(finger,-.103)
+       }else{
+         left.copy(grip);left.x+=.029;left.y-=.062;left.z-=.048
+       }
+       left.sub(arm.shoulder).clampLength(0,gesture.loop?.564:.573).add(arm.shoulder);
        arm.wrist.lerp(left,k);pole.lerp(right.set(.74,-.86,-.138),k)
     };
     u.storyGrip=(s,hand,support,i)=>{
        grasp?.(s,hand,support,i);if(s<0)return;
-       turnHand.setFromUnitVectors(down,right.set(-.39,.56+.26*gesture.open,.68).normalize());
+       turnHand.setFromUnitVectors(down,gesture.loop?finger:right.set(-.39,.56+.26*gesture.open,.68).normalize());
        hand.quaternion.slerp(turnHand,k);
        const curl=support.tools[i]?.mesh?.morphTargetInfluences;
        if(curl)curl[4]+=(.674-.58*gesture.open-curl[4])*k

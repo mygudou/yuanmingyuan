@@ -158,7 +158,7 @@ console.log('巡哨 · 过岗看路、擦身避弹、隔墙、回身、出手与
 
 // One man addresses the traveller. The order to point to a comrade,
 // permission to approach and permission to fire cannot stand in for it.
-let stops=0,replies=0;
+let stops=0,replies=0,closeDoor=0;
 for(const dt of [.008,.016,.04,.064,.078,.1])for(const side of [-1,1]){
  const start=()=>{
     const man=(n,x)=>({idx:n,number:n*2,hp:100,side:n?-side:side,x,z:0,y:.18,dir:0,dist:22,
@@ -247,6 +247,54 @@ for(const dt of [.008,.016,.04,.064,.078,.1])for(const side of [-1,1]){
     assert(task.gateCall.done&&!q.team.some(e=>e.gateSign));
     assert.equal(q.calls,1);replies++
  }
+ // A man at the jamb reacted to the bronze. A patrolman passing the
+ // same spot, or a man behind another door, cannot give the signal.
+ for(const choice of ['slow','answer','rush','blocked','past','away','behind','aim','warn','turn','down','gun','draw','low','lost','blind','touch','peer','wall','early']){
+   const q=start(),{a,b,c,talk,task,user}=q;
+   user.z=a.dist=3.2;user.speed=1.54;
+   a.alarm=b.alarm=c.alarm=false;a.answeredDoor=4.2;
+   b.z=c.z=-15;
+   const show={still:false,low:true,visible:()=>choice!=='peer'};
+   if(choice==='blocked')a.clear=false;
+   if(choice==='past')a.answeredDoor=.95;
+   if(choice==='away')a.dist=5.74;
+   if(choice==='behind')a.dir=Math.PI;
+   if(choice==='early')a.doorStep={};
+   if(choice==='warn')b.warning=.76;
+   if(choice==='draw')a.drawnTo=2;
+   if(choice==='down')a.stun=.35;
+   if(choice==='wall')show.see=e=>e!==a;
+   talk(.31,{...show,low:choice!=='answer'});
+   if(!['slow','answer','rush','aim','turn','gun','low','lost','blind','touch','peer'].includes(choice)){
+     assert(!task.gateCall,choice);closeDoor++;continue
+   }
+   assert(a.gateSign?.atDoor&&a.gateSign.giving&&a.gateSign.elapsed<0,choice);
+   if(choice==='answer'){
+      task.gateCall.offered=q.t;show.low=false
+   }
+   if(choice==='rush')user.speed=3.41;
+   if(choice==='aim')show.quiet=false;
+   if(choice==='turn')a.dir=Math.PI;
+   if(choice==='gun')a.sighted={};
+   if(choice==='lost')a.clear=false;
+   if(choice==='blind')show.see=()=>false;
+   if(choice==='touch')user.z=a.dist=.71;
+   talk(.67,show);
+   if(['slow','answer','low','peer'].includes(choice)){
+     assert(task.gateCall?.pass&&!task.gateCall.done,choice);
+     assert(a.gateSign.elapsed>0&&drill.gesture(a,q.t));
+     assert(!c.gateSign);assert.equal(!!b.gateSign,choice!=='peer');
+     user.z=a.dist=1.13;talk(.43,show);assert(!task.gateCall.done);
+     if(choice==='low')show.low=false;
+     else show.quiet=false;
+     talk(.23,show)
+   }else{
+     if(choice==='rush')talk(4,show);
+     assert(!task.gateCall?.pass,choice)
+   }
+   assert(task.gateCall.done&&!q.team.some(e=>e.gateSign),choice);
+   assert.equal(q.calls,1);closeDoor++
+ }
  const {a,b,task,talk}=start();
  a.signal={};b.alarm=false;
  talk(.36,{low:true});assert(!task.gateCall);
@@ -261,6 +309,7 @@ for(const dt of [.008,.016,.04,.064,.078,.1])for(const side of [-1,1]){
  }
  assert(depths[0]<.19&&depths.at(-1)>.59)
 }
+console.log('回敲后',closeDoor,'组，低头、举手、直冲、惊动、遮挡、转身与擦肩');
 console.log('门内',stops,'组手势，拦路、放低枪、转身、烟和枪机已锁住时的反应通过');
 
 console.log('举手',replies,'组，行走、迟答、遮挡、烟幕、失去视线与中断通过');

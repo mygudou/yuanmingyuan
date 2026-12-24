@@ -62,8 +62,12 @@ if(replay){
    for(const IRON of [flags.TOUCH?'fire':'meet','word','still',...(flags.TOUCH?[]:['away'])])
      console.log(run(process.execPath,['pace/offline.cjs','barrelcheck'],{...flags,IRON}).trim().split('\n').at(-1))
  }
- for(const flags of [{},{TOUCH:'1',PORTRAIT:'1'}])
+ for(const flags of [{},{TOUCH:'1',PORTRAIT:'1'}]){
    console.log(run(process.execPath,['pace/offline.cjs','doorcheck'],{...flags,DT:'.04'}).trim().split('\n').at(-1));
+   const PANELS=flags.TOUCH?'0quietringthroughpalm,0quietringnextraise,0quietringnext,1quietringsoon,3quietringother,3quietringarch':
+     '3quietringthroughpalm,3quietringnextraise,3quietringnext,2quietringsoon,0quietringother,0quietringarch';
+   console.log(run(process.execPath,['pace/offline.cjs','doorcheck'],{...flags,PANELS,DT:flags.TOUCH?'.064':'.04'}).trim().split('\n').filter(x=>/^(入院|摆手|收手)/.test(x)).join('\n'))
+ }
  for(const flags of [{},{TOUCH:'1',PORTRAIT:'1'}])
    console.log(run(process.execPath,['pace/offline.cjs','cordcheck'],{...flags,DT:'.04',TOGGLE_PIN:'stock,away,third,sky,low'}).trim().split('\n').at(-1));
  console.log(node('pace/offline.cjs','displaycheck').trim());

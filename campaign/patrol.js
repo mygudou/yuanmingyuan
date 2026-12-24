@@ -507,17 +507,21 @@ const GardenPatrol=(()=>{
     if(q?.done)return;
     const end=()=>{if(q)q.done=true};
     if(!quiet||men.some(e=>e.fire||e.fired!=null||e.sighted||e.bash||!e.hp||e.reload))return end();
-    const possible=e=>e.hp&&e.clear&&e.dist>2.65&&e.dist<43&&!e.signal&&!e.stun&&!e.pathIn?.length&&
+    // He just answered a knock and let the moving door by. Give
+    // this man time to see an empty hand at arm's length. The other
+    // posts know nothing about it until they can see the gesture.
+    const possible=(e,near=false)=>e.hp&&e.clear&&e.dist>(near?.746:2.65)&&e.dist<43&&!e.signal&&!e.stun&&!e.pathIn?.length&&
        !(e.attention?.until>now||e.drawnTo>now||e.bound||e.balanceAt>now||e.buddy||e.inquiry||e.duck||e.trace)&&
-       !e.move&&abs(angle(atan2(p.x-e.x,p.z-e.z)-e.dir))<1.12;
+       !e.doorStep&&(near||!e.move)&&abs(angle(atan2(p.x-e.x,p.z-e.z)-e.dir))<1.12;
     if(!q){
-       const man=men.find(e=>possible(e)&&e.alarm&&e.dist<=31&&e.dist>8.2&&e.trigger>2.39&&
+       const neighbour=men.find(e=>e.answeredDoor>now&&e.dist<5.54&&possible(e,true)&&see(e));
+       const man=neighbour||men.find(e=>possible(e)&&e.alarm&&e.dist<=31&&e.dist>8.2&&e.trigger>2.39&&
           !e.warning&&see(e));
        if(!man||men.some(e=>e.warning))return;
-       q=task.gateCall={lead:man.number,from:now,closest:hypot(p.x-man.x,p.z-man.z),wait:0}
+       q=task.gateCall={lead:man.number,atDoor:!!neighbour,from:now,closest:hypot(p.x-man.x,p.z-man.z),wait:0}
     }
     const lead=men.find(e=>e.number===q.lead);
-    if(!lead||!possible(lead)||!see(lead))return end();
+    if(!lead||!possible(lead,q.atDoor)||!see(lead))return end();
     const range=hypot(p.x-lead.x,p.z-lead.z);
     const age=now-q.from;
     if(!q.pass){
@@ -525,10 +529,11 @@ const GardenPatrol=(()=>{
        // of the call, give that single movement time to finish.
        const responding=q.offered!=null;
        const finishing=(responding||low&&still&&q.wait>0)&&age<6.16;
-       if(!lead.alarm||range<=7.7||age>5.55&&!finishing)return end();
+       if(q.atDoor?range<.755||range>6||age>3.65&&!finishing:
+          !lead.alarm||range<=7.7||age>5.55&&!finishing)return end();
        q.closest=min(q.closest,range);
        if(!q.called&&age>=.19){q.called=true;call(lead)}
-       q.wait=low&&still?q.wait+dt:0;
+       q.wait=low&&(still||q.atDoor&&p.speed<1.71)?q.wait+dt:0;
        // The empty palm has to come up. A step back while lifting
        // it should not be mistaken for refusing to approach.
        if(responding&&now-q.offered>.48){
@@ -541,11 +546,11 @@ const GardenPatrol=(()=>{
     }
     if(q.pass){
        if(q.offered==null&&!low&&(!q.back||range<q.line+.78))return end();
-       if(men.some(e=>e.hp&&e.dist<=2.65))return end()
+       if(men.some(e=>e.hp&&e.dist<=(q.atDoor&&e===lead?.746:2.65)))return end()
     }
     for(const e of men){
        const giving=e===lead;
-       if(!giving&&(!possible(e)||!see(e)))continue;
+       if(!giving&&(!possible(e)||!see(e)||q.atDoor&&!visible(e,lead)))continue;
        const elapsed=q.pass?now-q.pass:-1;
        // The guard at the other barricade looks at the raised palm,
        // checks his own lane, then comes back to the traveller.
@@ -553,8 +558,8 @@ const GardenPatrol=(()=>{
           clamp(angle(atan2(lead.x-e.x,lead.z-e.z)-e.dir),.68);
        const t=elapsed-.11-(e.idx%3)*.102;
        const lower=giving?0:.055*max(0,sin(t*1.22+e.pattern))+.34*min(1,max(0,1-t*3.1));
-       const waiting=(still||q.offered!=null)&&!q.pass;
-       e.gateSign={giving,age,elapsed,back:q.back,reply,low:lower,waiting,answered:q.offered!=null,
+       const waiting=(still||q.offered!=null||q.atDoor&&low)&&!q.pass;
+       e.gateSign={giving,atDoor:q.atDoor,age,elapsed,back:q.back,reply,low:lower,waiting,answered:q.offered!=null,
           insist:q.pass||waiting?1:min(1,max(0,(lead.trigger-1.53)/.48))}
     }
  }
@@ -704,7 +709,8 @@ const GardenPatrol=(()=>{
     if(e.trace)return ({guard:'封住缺口',listen:'停步',round:'绕侧',look:'探看',back:'回防'})[e.trace.stage];
     if(e.bound)return e.bound.kind==='rush'?'逼近':'换位';
     if(e.street?.returning)return '退回掩体';
-    if(e.inquiry)return ({look:'侧耳',watch:'留守',inspect:e.inquiry.close?'察看':'张望',approach:'探路',return:'归队'})[e.inquiry.phase];
+    if(e.doorStep)return e.doorStep.look!=null?'回看门缝':'让开门扇';
+    if(e.inquiry)return ({look:'侧耳',watch:'留守',inspect:e.inquiry.sill?'侧耳':e.inquiry.close?'察看':'张望',approach:'探路',return:'归队'})[e.inquiry.phase];
     if(e.street?.lookAcross)return '探看另一侧';
     if(e.street?.moving&&!e.street.opened)return e.street.other?'换边出掩体':'出掩体';
     if(e.reload)return '装填';

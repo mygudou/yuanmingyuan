@@ -864,15 +864,16 @@ function makeEscortFPS(T,field,options={}){
         // Touch the moving face of the selected door. The other arm
         // retains the stock and can bring it up at any point.
         const {weight,open,camera}=beg;
-        contact.copy(beg.grip).project(camera);
+        contact.copy(beg.loop||beg.grip).project(camera);
         if(contact.z>0&&contact.z<1&&Number.isFinite(contact.x+contact.y)){
-          const span=.472+.052*slim,yScale=Math.tan(eye.fov*PI/360)*span;
+          const span=.523+.067*slim,yScale=Math.tan(eye.fov*PI/360)*span;
           const k=weight;
-          reachTurn.setFromEuler(fetching.set(-.455-.435*open,PI+.138,.39+.276*open,'ZYX'));
-          // The ring may already be just beyond a portrait viewport.
-          // The heel of the hand can still press against the board.
-          const u=max(-.65,min(.62,contact.x))*yScale*eye.aspect,v=max(-.61,min(.33,contact.y))*yScale;
-          pinch.set(max(-.304,min(.131,u)),max(-.234,min(.12,v))-.061,-span);
+          // Hook under the bottom of the ring. Its centre rises and
+          // moves towards the hand as the loop swings on the bracket.
+          reachTurn.setFromEuler(fetching.set(-.911-.21*open,PI+.128,2.07+.13*open,'ZYX'));
+          const u=max(-.851,min(.81,contact.x))*yScale*eye.aspect,v=max(-.69,min(.554,contact.y))*yScale;
+          pinch.set(max(-.304,min(.172,u)),max(-.234,min(.137,v)),-span);
+          pinch.sub(ring.set(-.008,-.097,.009).applyQuaternion(reachTurn));
           root.position.lerp(pinch,k);root.quaternion.slerp(reachTurn,k);
           hand.morphTargetInfluences[4]+=(.636-.595*open-grip)*k;
           elbow.lerp(out.set(-.394+.095*slim,-.34+.092*open,-.095),k)

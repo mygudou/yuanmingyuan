@@ -1632,20 +1632,22 @@ function createCampaign(T,engine,modelBytes,map){
    takeReins();switches.drop('KeyU');
    task.gateCall.offered=clock;
    sound.play('rustle');
-   say('顺子|我……我去瞧瞧地上那俩人！',2.36);
+   say(task.gateCall.atDoor?'顺子|门是我敲的。借过。':'顺子|我……我去瞧瞧地上那俩人！',2.36);
    return true
  }
  function gateHint(mobile,thumb){
     const e=givingGuard();
     if(!e)return '';
     const note=e.gateSign;
+    if(note.atDoor&&note.elapsed>=0&&!note.back)
+       return note.elapsed>2.18?'':openHand()?'他点了头　·　慢慢走':'他让开了　·　慢些走';
     if(openHand())return note.elapsed<0?'举起空手　·　等他点头':
       note.elapsed<1.42?'他放低了枪　·　慢慢走':'去石板上那两人身边';
     if(note.elapsed>=0){
       if(note.back&&!crouch)return mobile?'他放低了枪　·　蹲伏后再往前':'他放低了枪　·　按 C 蹲下再往前';
       return '他放低了枪　·　蹲着往前走'
     }
-    if(crouch)return '停住　·　等他放低枪口';
+    if(crouch)return note.atDoor?'他抬手了　·　慢些走':'停住　·　等他放低枪口';
     if(!inViewOf(e)){
        if(note.age>2.34)return '';
        const a=norm(bearing(e.x-p.x,e.z-p.z)-yaw);
@@ -1680,7 +1682,7 @@ function createCampaign(T,engine,modelBytes,map){
     return a
  }
  function nearbyLeaf(){
-   if(nav!==outside||abs(p.z-1212)>2.4||ride||arrived||range.active||moment||cut||kneeling||
+   if(nav!==outside||abs(p.z-1212)>3.04||ride||arrived||range.active||moment||cut||kneeling||
        held('Aim')||held('Fire')||ads>.16||melee||threat||ready||leap.active||evade||handsFull()||
        bash||reload||bandage||pickup||steed.motion||veil.pose||royal.question||
        pitch<-.58||pitch>.92)return;
@@ -1690,10 +1692,41 @@ function createCampaign(T,engine,modelBytes,map){
    const q=nearbyLeaf();if(!q)return false;
    takeReins();switches.drop('KeyU');
    pack.leaves=gateLeaves.push(q,p,crouch,pack.leaves);
-   const at={x:q.center,z:q.origin};
-   ear.play(crouch?'softGate':'portal',at,p,yaw,clock);
-   if(!crouch)callOut('portal',at);
+   if(!q.angle)hearDoor(q,crouch);
    return true
+ }
+ function hearDoor(q,quiet,shut=false,knocking=0){
+   const at={x:q.center,z:q.origin,shut:shut?q.id:null,knocking};
+   ear.play(quiet?'softGate':'portal',at,p,yaw,clock);
+   // A second tap on the same board can still be heard. The man
+   // already on his way need not stop to start the same walk again.
+   const coming=shut&&foes.some(e=>e.hp&&e.inquiry?.lead&&e.inquiry.door===q&&e.inquiry.phase!=='return');
+   if(!quiet&&!coming)callOut('portal',at)
+ }
+ function ringHere(q){
+   return q&&!q.angle&&!taken&&!canMeet(true)&&!keeper.work&&!keeper.chatting
+ }
+ function ringGate(){
+   const q=nearbyLeaf();
+   if(!ringHere(q)||!gateLeaves.knock(q,p))return false;
+   switches.drop('KeyY');takeReins();
+   return true
+ }
+ function ringFalls(q,side,reply,man){
+   // A reply is a local sound. It mustn't issue a second order or
+   // give a soldier the rider's present position.
+   if(reply){
+     man.ringReply={bay:q.bay,side,until:clock+6.58};
+     const same=side*(p.z-q.origin)>0;
+     const at={x:q.center+.25*q.side,z:q.origin+.23*side};
+     ear.play('portal',at,p,yaw,clock,{reply:true,same});
+     if(!same&&!options.captions&&dist(at,p.x,p.z)<10.5&&!threat&&!melee&&!activeCombat)
+       storyUI.toast('门那边也敲了一下')
+   }else hearDoor(q,false,true,side)
+ }
+ function shutDoor(q,quiet){
+   pack.leaves=gateLeaves.latch(q,pack.leaves);
+   hearDoor(q,quiet,true)
  }
  function wordKey(e){return 'palm-'+e.number+'-'+e.fired}
  function pickKey(gun){return 'gun-'+gun.number}
@@ -1713,7 +1746,7 @@ function createCampaign(T,engine,modelBytes,map){
     if(!storyUI.touching||mode!=='play'||cut||moment||arrived||threat||melee||held('Fire')||
        bandage||range.active||handsFull()||veil.pose||royal.question)return false;
     if(key&&key.startsWith('empty-')&&!held('KeyU'))return answerGuard(key);
-    if(key&&key==='gate-'+nearbyLeaf()?.id&&!held('KeyU'))return openLeaf();
+    if(key&&key===gateLeaves.key(nearbyLeaf())&&!held('KeyU'))return openLeaf();
     if(key&&key===keeper.word&&!held('Aim')&&!held('KeyU')&&!ready){
        press('KeyU',true);press('KeyU',false);return true
     }
@@ -1748,7 +1781,10 @@ function createCampaign(T,engine,modelBytes,map){
        !foes.some(e=>e.hp&&e.warning))return '';
    const leaf=nearbyLeaf();
    if(leaf){
-      if(mobile)thumb.key='gate-'+leaf.id;
+      if(mobile)thumb.key=gateLeaves.key(leaf);
+      if(leaf.angle)return (mobile?'点此':'U ')+(crouch?'轻掩朱门　·　托着门环':'带上朱门');
+      if(!mobile&&ringHere(leaf))
+         return (crouch?'U 轻推朱门':'U 推开朱门　·　蹲下能轻推')+'　·　Y 敲门环';
       return (mobile?'点此':'U ')+(crouch?'轻推朱门　·　托着门环':'推开朱门　·　蹲下能轻推')
    }
    if(ferry.ashore&&lamplighter.near(p)&&(held('Aim')||held('Fire')||ads>.18))
@@ -2013,6 +2049,12 @@ function createCampaign(T,engine,modelBytes,map){
        elapsed<6&&p.speed<.18&&target&&!target.object&&target.hp&&!target.disarmed&&
        !boreObstructed&&!triggerBlocked()&&handsClear())
      return mobile?'准星亮了 · 点「射击」':'准星亮了 · 左键开火';
+   // A traveller can answer the same guard during an unscripted
+   // ride. Once he waves you by, do not teach shooting at his coat.
+   if(task.id===0&&!cleared&&!shotCount&&!ride&&!held('Aim')&&!held('Fire')&&ads<.2&&!reload){
+      const words=gateHint(mobile,thumb);
+      if(words||task.gateCall?.pass&&!task.gateCall.done&&!activeCombat&&!melee&&!threat)return words
+   }
    if(ramble.active&&!activeCombat&&!melee&&!threat&&!guide.mark)
      return ride&&elapsed<8?(mobile?'点下马就能走小路':'X 下马　·　Shift 策马'):'';
    if(task.cutAndRun&&!task.extinguished)return '冲到火捻旁　·　灭火就能撤走';
@@ -2037,10 +2079,6 @@ function createCampaign(T,engine,modelBytes,map){
    if(!task.slipRead&&!activeCombat&&!ads){
      const sign=wayside.clue(cam);
      if(sign)return sign.side+'蓝穗　·　靠近取烟药和'+((task.id===3||task.id===186)&&pack.cloth<6?'裹布':'巡路图')
-   }
-   if(task.id===0&&!cleared&&!shotCount&&!ride&&!held('Aim')&&!held('Fire')&&ads<.2&&!reload){
-      const words=gateHint(mobile,thumb);
-      if(words)return words
    }
    if(task.id===0&&!task.flanked&&gardenSideDoor(p))return roadWind.until>clock?'':'小门也能进前院　·　对准门心走';
    if(crouch&&gunRest.available&&!reload&&!bash&&!threat&&!melee&&!bandage&&!ride&&!arrived&&clip[weapon]){
@@ -2643,7 +2681,7 @@ function createCampaign(T,engine,modelBytes,map){
     return true
  }
 
- const inquiry=makeGardenInquiry(nav,streets);
+ const inquiry=makeGardenInquiry(nav,streets,gateLeaves.answer);
  const relief=makeGardenRelief(nav,streets,(m,x,y,z)=>clearShot(pt(m.x,m.y,m.z),pt(x,y,z)));
  const cornerWatch=makeCornerWatch(nav,streets,(x,y,z,a,b,c)=>clearShot(pt(x,y,z),pt(a,b,c)));
  function callOut(kind,source){
@@ -4118,6 +4156,7 @@ function wardrobe(king,rider){
        switches.drop(code);takeReins();return
     }
     if(code==='KeyU'&&(openLeaf()||answerGuard()))return;
+    if(code==='KeyY'&&ringGate())return;
     if(code==='KeyU'&&askBoatman())return;
     if(code==='KeyU'&&(askKeeper()||takeWork()||takeParcel()||passShoe()||taste()||lendShade()||sailOut()))return;
     if(code==='KeyX'&&ferry.ashore){seekBoat();return}
@@ -4965,6 +5004,15 @@ function wardrobe(king,rider){
     p.dir=turn(p.dir,heading,1-exp(-dt*10));
     if(!ride&&!velocity&&mode==='play'&&(held('Aim')||held('KeyF')||held('Fire')||skipping?.winding)&&abs(norm(p.dir-yaw))>.44)
        p.dir=turn(p.dir,yaw,1-exp(-dt*7));
+    if(!ride&&!velocity&&mode==='play'&&abs(p.z-1212)<3.1&&abs(p.x-669)<6.5&&
+       !held('Aim')&&!held('Fire')&&!leap.active&&!reload&&!evade&&!bash&&!melee&&!threat&&
+       !veil.pose&&!bandage&&!pickup&&!cut&&!moment&&!draw&&nav===outside){
+       const facing=gateLeaves.face(nearbyLeaf(),p);
+       if(facing!=null){
+         const gap=norm(facing-p.dir);
+         p.dir+=clamp(gap*(1-exp(-dt*12)),-6.7*dt,6.7*dt)
+       }
+    }
     if(leap.active){
       leap.step(p,dt,heading,velocity,ride,lastStand?houseNight.Z-2.26:-Infinity,roadFree);
       navBlock=0;return
@@ -5210,6 +5258,49 @@ function wardrobe(king,rider){
  }
  function infantryStep(e,X,Z,speed,dt,arrival){
    return GardenPatrol.walk(e,X,Z,speed,dt,nav,streets,foes,p,arrival,clock)
+ }
+ function yieldAtDoor(e,dt){
+   let out=e.doorStep;
+   if(e.stun||e.reload||e.warning||e.bash||e.signal||e.fire||e.retreat||e.disarmed||e.street||e.trace){
+      e.doorStep=null;return false
+   }
+   if(!out){
+      out=gateLeaves.onHinge(e,clock);
+      if(!out)return false;
+      e.doorStep=out;out.until=clock+2.4;
+      e.blocked=e.waited=0;e.bypass=e.probe=null;
+      if(e.inquiry){
+        e.inquiry.sill=false;
+        e.inquiry.tried=true
+      }
+   }
+   if(clock>out.until||e.blocked>.82){
+      e.doorStep=null;return false
+   }
+   // At the end of the step check the opening, even if the rider
+   // has not made a footfall. Face fixed wood, never follow a body
+   // which might be waiting behind a different leaf.
+   const gone=out.look!=null||infantryStep(e,out.x,out.z,2.51,dt,.105);
+   e.check=0;e.trigger=max(e.trigger,1.46);e.setFeet=max(e.setFeet||0,clock+.23);
+   e.dist=dist(p,e.x,e.z);e.clear=canSee(e);
+   if(gone){
+      if(!e.alarm&&e.ringReply?.until>clock&&out.q.bay===e.ringReply.bay){
+        if(out.look==null){
+           const q=out.q;
+           out.look=atan2(q.center+.57*q.side-e.x,q.origin-e.z);
+           out.until=clock+1.32
+        }
+        GardenPatrol.stop(e);
+        if(GardenPatrol.face(e,out.look,dt,4.42)>.41)return true;
+        e.answeredDoor=min(e.ringReply.until,clock+3.48)
+      }
+      e.doorStep=null;
+      if(e.inquiry?.phase==='inspect'){
+         if(e.clear)inquiry.cancel(e);
+         else inquiry.home(e,e.inquiry,clock)
+      }
+   }
+   return true
  }
  function moveToPost(e,dt){
    if(e.reload||e.bash||e.warning||e.stun||e.dist<2.25||e.street){
@@ -5619,6 +5710,7 @@ function wardrobe(king,rider){
        }
        if(!scout&&e.trace)cornerWatch.cancel(e);
        if((e.doubt||e.retreat)&&(!scout||e.stun||!e.reload))GardenMercy.cancel(e);
+       if(yieldAtDoor(e,dt))continue;
        if(!e.inquiry&&!e.trace&&streets.update(e,dt,p,foes,clock,infantryStep))continue;
        e.dist=dist(p,e.x,e.z);
        const checked=(e.check-=dt)<=0;
@@ -5673,7 +5765,12 @@ function wardrobe(king,rider){
        // gesture. The call itself expires. Moving on, raising a weapon,
        // and a shot already committed all retain their ordinary response.
        if(e.gateSign?.waiting&&e.clear&&!e.sighted){
-         lowerGun(e);e.trigger=max(e.trigger,2.07)
+         lowerGun(e);e.trigger=max(e.trigger,2.07);
+         if(e.gateSign.atDoor){
+            GardenPatrol.stop(e);
+            GardenPatrol.face(e,atan2(p.x-e.x,p.z-e.z),dt,3.57);
+            continue
+         }
        }
        if(e.gateSign?.elapsed>=0&&e.clear){
          // Honour the pause while the man can see the lowered weapon.
@@ -6722,6 +6819,11 @@ function wardrobe(king,rider){
     if(show&&!mount){
       const shift=taken&&ride?pillion.riderShift:0;
       const stand=pt(p.x+front*shift,seat-.98,p.z-side*shift);
+      const touchGate=!ride&&gateLeaves.pushing&&gateLeaves.brace(tossPose(),p,bent);
+      if(touchGate){
+         stand.x+=touchGate.step*touchGate.stride.x;
+         stand.z+=touchGate.step*touchGate.stride.z
+      }
       const avatar=ride?rider:foot;avatar.g.position.copy(stand);avatar.g.rotation.set(0,angle,0,'YXZ');
       if(lying||bandage||settled>.12||saddleLine.active||keeper.work?.method==='hands')gun.root.visible=false;
       if(veil.pose==='water')avatar.g.position.y-=1.03;
@@ -6730,6 +6832,7 @@ function wardrobe(king,rider){
       const shoulder=seat+.414,weight=gunRest.weight;
       let gunPitch=target?atan2(chest(target)-shoulder,target.dist):-.035;
       if(openHand())gunPitch=-.7;
+      if(touchGate)gunPitch+=(-.792-gunPitch)*touchGate.press;
       gun.root.rotation.y=angle-twist;
       // At full extension put the bore on the sight line. The barrel
       // itself sways by 6 mm. Allow for that motion and the small angle
@@ -6780,7 +6883,8 @@ function wardrobe(king,rider){
       const bodyPose={time:clock,dt:dt||.016,phase:ride?0:leap.air?.674+.061*arc:(hStep/(2*PI))%1,
         speed:ride?0:leap.air?min(2.62,p.speed*.49+1.13*tuck):p.speed,seated:ride,ride,aimSeat,look:aimSeat?aimSeat.look:-twist,duck:shieldPose,
         greet:ride?0:spring,lower:0,ground:spring&&!ride?(x,z)=>tuck*(x>0?.142:.211):undefined};
-      const onFoot=()=>lowStep(bodyPose,p.x,p.y,p.z,angle,resting?.first,settled,bent,gun.root.visible);
+      const onFoot=()=>lowStep(bodyPose,touchGate?stand.x:p.x,p.y,touchGate?stand.z:p.z,angle,
+         resting?.first,settled,touchGate?max(bent,.48*touchGate.press):bent,gun.root.visible);
       if(stool){
         pillion.prop(steed.horse,atFlank,royal.mountProgress,appeal,()=>avatar.pose({...bodyPose,look:0}))
       }else if(saddleLine.active&&ride){
@@ -6793,7 +6897,10 @@ function wardrobe(king,rider){
         gun.root.visible=false;bodyPose.binding=true;
         rice.lend(avatar,()=>bent?onFoot():avatar.pose(bodyPose))
       }else if(tossPose()){
-        dressing.lend(avatar,()=>bent?onFoot():avatar.pose(bodyPose),tossPose())
+        const reach=tossPose();
+        if(reach.job==='gate')bodyPose.binding=true;
+        if(touchGate)bodyPose.plant=touchGate.step;
+        dressing.lend(avatar,()=>bent||touchGate?onFoot():avatar.pose(bodyPose),reach)
       }else if(!ride&&keeper.work?.method==='hands'){
         bodyPose.binding=true;
         keeper.lend(avatar,()=>bent?onFoot():avatar.pose(bodyPose))
@@ -6941,7 +7048,11 @@ function wardrobe(king,rider){
         if(foot||!a.hasSoles&&e.gait>.54){
           const spot=foot?{x:foot.px,z:foot.pz}:e;
           const near=dist(spot,p.x,p.z)<18.5&&cornerWatch.foot(e,p,clock);
-          ear.play(near?'closingBoot':'boot',spot,p,yaw,clock,onEdge?{post:true}:undefined);
+          const gate=e.inquiry?.door&&e.inquiry.lead&&dist(spot,p.x,p.z)<10&&
+             dist(spot,e.inquiry.x,e.inquiry.z)<9;
+          const stepAt=gate&&e.stepPace>.6?{gate:true,
+            closer:(p.x-spot.x)*sin(e.dir)+(p.z-spot.z)*cos(e.dir)>0}:onEdge?{post:true}:undefined;
+          ear.play(near?'closingBoot':'boot',spot,p,yaw,clock,stepAt);
           e.nextBoot=clock+(foot?.11:.28+.115*(1-e.gait)+.025*(e.idx%3))
         }
       }
@@ -7208,7 +7319,7 @@ function wardrobe(king,rider){
      ...(!disarmable&&!parcel&&canRest()?[['KeyU','歇脚']]:[]),
      ...(!disarmable&&canTakeSilk()?[['KeyU','取绒花']]:[]),
      ...(!disarmable&&canMeet()?[['KeyU',west.order]]:[]),
-     ...(canMeet(true)?[['KeyY','敲铜片']]:north?[['KeyY',north]]:call?[['KeyY','吹声哨']]:[]),
+     ...(ringHere(nearbyLeaf())?[['KeyY','敲门环']]:canMeet(true)?[['KeyY','敲铜片']]:north?[['KeyY',north]]:call?[['KeyY','吹声哨']]:[]),
      ...(keeper.key?[['KeyU',keeper.key]]:[]),
      ...(!dressingCue&&!keeper.key&&!keeper.work&&!keeper.chatting&&!disarmable&&!parcel&&canAnswerWhistle()?[['KeyU',paddock.near?'拔销':guide.goal&&!guide.mark?'西行':'回哨']]:[]),
      ...(taken&&!ride?[['KeyL','护住']]:[]),
@@ -7300,7 +7411,7 @@ function wardrobe(king,rider){
    clock+=dt;viewDt=min(.15,viewDt+dt);
    if(mode==='coda'){if(coda.tick(dt))closeCoda();return}
    if(mode==='play'){
-     gateLeaves.tick(dt,p,steed.away||steed.phase==='absent'?null:steed.horse,foes);
+     gateLeaves.tick(dt,p,steed.away||steed.phase==='absent'?null:steed.horse,foes,shutDoor,ringFalls);
      fpsGun.driftSmoke(clock);
      if(pack.smokeWait>0)pack.smokeWait=max(0,pack.smokeWait-dt);
      elapsed+=dt;chapterTime+=dt;manualPan=max(0,manualPan-dt);captionTime=max(0,captionTime-dt);caption.hidden=!captionTime;
@@ -7539,7 +7650,9 @@ function wardrobe(king,rider){
        wounded:!!e.wounded,aid:comrade.report(e),holding:!!e.tarry,room:GardenMercy.grace(e.tarry,clock),received:e.tarry?.received!=null,glance:e.hailYaw||0,shelter:relief.report(e),regroup:e.muster&&e.die<1?{call:e.muster.call,delay:e.muster.leave,age:clock-e.muster.start}:null,
        disarmed:!!e.disarmed,report:e.echo?.state,bearing:e.echo&&e.echo.mark.slice(),whistled:!!e.echo?.sounded,replying:e.tarry?.yielded!=null,answered:e.appeal?.seen||0,hesitation:e.doubt||0,looksTo:e.doubt&&!GardenMercy.ready(e)?e.helpLook?.id:null,retreat:e.retreat?.to||null,
        stoop:e.stoop||0,knee:e.knee||0,chest:chest(e),inquiry:e.inquiry?{role:e.inquiry.lead?'probe':'hold',phase:e.inquiry.phase,
-         x:e.inquiry.x,z:e.inquiry.z,close:!!e.inquiry.close,kind:e.inquiry.kind}:null,
+         x:e.inquiry.x,z:e.inquiry.z,close:!!e.inquiry.close,kind:e.inquiry.kind,door:e.inquiry.door?.id,atSill:!!e.inquiry.sill,
+         answering:e.inquiry.tap&&!e.inquiry.tap.cancelled&&e.inquiry.tap.age<.899?e.inquiry.tap.age:null,
+         answered:!!e.inquiry.tap?.sounded,reach:e.inquiry.gap}:null,
        speed:e.stepTime===clock?e.stepPace:0,notice:e.notice||0,signal:!!e.signal,responding:e.signalledAt!=null&&clock-e.signalledAt<3.6,leaving:e.departure!=null});
      return {guardCall:fileCover.status(clock),waitCall:intercession.report(),fileCall:currentCall(),passingShot:passingShot&&{...passingShot},soldiers:foes.concat(rearGuard).map(sentry),curtains:streets.report(),sight:target?.device,drops:salvage.report(),saddleReach:ride?saddleLoot()?.id??null:null,canStow:ride?saddleLoot(true)?.id??null:null,bySling:bySling(),line:saddleLine.status(),withinReach:availableGun()?.id??null}
    },

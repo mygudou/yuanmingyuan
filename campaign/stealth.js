@@ -245,10 +245,12 @@ function makeGardenEar(sound,options){
  let line='',until=0,rank=0,last='',repeat=0,scraped=0;
  function clear(){line=last='';until=rank=repeat=scraped=0}
  function play(kind,source,p,yaw,now,info){
-   const [words,reach,priority,span]=kind==='boot'&&info?.post?
+   const [words,reach,priority,span]=kind==='portal'&&info?.reply?
+     [info.same?'有人敲门环':'门那边也敲了一下',14,3,1.74]:kind==='boot'&&info?.gate?
+     [info.closer?'门边的靴声近了':'门边的靴声远了',10,2,1.33]:kind==='boot'&&info?.post?
      ['木障旁的靴声',24,2,1.41]:rows[kind];
    const x=source.x-p.x,z=source.z-p.z,d=hypot(x,z);
-   if(d>reach&&(kind==='halt'||kind==='palmCall'||kind==='hailLow'||kind==='grasp'||kind==='fallIn'||kind==='rammer'||kind==='scrape'||kind==='cock'||kind==='boot'||kind==='closingBoot'||kind==='rally'||kind==='caution'))return;
+   if(d>reach&&(info?.reply||kind==='halt'||kind==='palmCall'||kind==='hailLow'||kind==='grasp'||kind==='fallIn'||kind==='rammer'||kind==='scrape'||kind==='cock'||kind==='boot'||kind==='closingBoot'||kind==='rally'||kind==='caution'))return;
    if(kind==='scrape'){
      if(now<scraped)return;
      scraped=now+.48;
@@ -729,11 +731,11 @@ function makeLowStance(T,actor,nav,king=false){
  const {sin,cos,min,max,PI,atan2}=Math,root=king?actor.root:actor.g,g=king?root.children[0]:root,data=g.userData;
  const cloth=storyTunic(g),pos=cloth?.attributes.position,v=new T.Vector3();
  const mix=(a,b,k)=>a+(b-a)*k;
- let oldFoot,oldArm,c,s,dy,dz,drop,fall,dx,sz,px,py,pz,step,weight,armed;
+ let oldFoot,oldArm,c,s,dy,dz,drop,fall,dx,sz,px,py,pz,step,weight,armed,plant;
  const local=(x,y,z)=>v.set(x,c*(y-dy)+s*(z-dz),c*(z-dz)-s*(y-dy));
  function soles(i,leg,pole){
    oldFoot?.(i,leg,pole);
-   const x=i*.168,z=i*(.097+.18*step);
+   const x=i*.168,z=i*(.097+.18*step)+(i>0?min(.171,plant*.35):-min(.39,plant*.96));
    // The ankle and toe can be on different steps.
    const ax=px+sz*x+dx*z,az=pz-dx*x+sz*z;
    const ground=max(nav.floor(ax,az,py),nav.floor(ax+dx*.171,az+sz*.171,py));
@@ -772,7 +774,7 @@ function makeLowStance(T,actor,nav,king=false){
    pos.needsUpdate=true;cloth.computeVertexNormals()
  }
  return function draw(pose,x,y,z,yaw,lie,blend,lower,gun){
-   armed=gun||pose.binding;
+   armed=gun||pose.binding;plant=pose.plant||0;
    const beat=2*PI*(pose.phase||0),pace=min(1,(pose.speed||0)/1.5);
    weight=lower;step=sin(beat)*pace;drop=cos(beat)*pace;
    fall=blend*blend*(3-2*blend);
