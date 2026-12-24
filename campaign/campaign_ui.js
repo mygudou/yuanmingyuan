@@ -3603,7 +3603,10 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       actions.toggle?'　·　点架枪':'　·　按住架枪';
     const timber=d.settingStock?'抬枪中':d.raiseHint?'抬高一点'+brace:d.muzzleCovered?'枪口被挡'+brace:'';
     const answer=root.classList.contains('touch')?'挡住了　点「反击」':'挡住了　B 反击';
-    const track=d.onPalm?'':counter?answer:d.parry&&!d.loadStop?'格挡中':d.follow&&timber?timber:waiting||timber||(focus&&distance?focus+'　'+distance:focus||distance);
+    // Keep the countdown clear on small screens. The switch and
+    // reload controls remain available while the messenger crosses.
+    const byPot=d.atJar&&mobileReload&&!reload&&!d.follow&&!counter&&!d.parry&&!d.loadStop;
+    const track=d.onPalm||byPot&&d.ads<.24?'':counter?answer:d.parry&&!d.loadStop?'格挡中':d.follow&&timber?timber:waiting||timber||(focus&&distance?focus+'　'+distance:focus||distance);
     const kit=!!(actions.gunHints&&waiting&&track===waiting);
     el('Track').classList.toggle('kit',kit);
     el('Track').classList.toggle('together',kit&&!!(use||prompt||which));

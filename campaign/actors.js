@@ -416,7 +416,7 @@ function makeStoryActors(T,scene,glbData,config={}){
       // A wounded man braces on his elbows. Do not lever the entire
       // skeleton off the ground around an ankle as the shoulders rise.
       const pull=wounded&&!work?.prone?ramp(trauma,.78,1.17)*(1-ramp(trauma,4.8,6.14))*(.64+.36*sin(time*4.2)):0;
-      Object.assign(reaction,{flinch,buckle,twist,fall,land,side:handed,plead,work,pull,glance:max(-.95,min(.95,(who?.hailYaw||0)+(who?.peerYaw||0)+(who?.callYaw||0))),
+      Object.assign(reaction,{flinch,buckle,twist,fall,land,side:handed,plead,work,pull,checking:who?.lookBack||who?.turnTail||null,glance:max(-.95,min(.95,(who?.hailYaw||0)+(who?.peerYaw||0)+(who?.callYaw||0))),
         callNod:(who?.callNod||0)+(who?.peerNod||0),callJaw:max(who?.callJaw||0,who?.peerJaw||0)});
       const strideAllowed=terrain&&who&&down===0&&trauma>.38&&bash<.01&&stun<.01;
       if(boots&&!strideAllowed)boots.clear();
@@ -469,7 +469,7 @@ function makeStoryActors(T,scene,glbData,config={}){
       body.rotation.y+=sign*(.17*draw-.12*thrust);
       if(imported){imported.pose(phase,run,kick,fall,pitch,kneel,cover,step,load,draw,thrust,stun,reaction);return}
       head.position.set(-.031,1.552+nod,.039);
-      head.rotation.set(.07-pitch*.55+reaction.callNod+(work?.gaze||0)+.052*fire+.17*fall+.36*load+.208*cover,(work?.yaw||0)+reaction.glance+.031*sin(idle*.23),.065);
+      head.rotation.set(.07-.19*(reaction.checking?.rise||0)-pitch*.55+reaction.callNod+(work?.gaze||0)+.052*fire+.17*fall+.36*load+.208*cover,(work?.yaw||0)+reaction.glance+(reaction.checking?.face||0)+.031*sin(idle*.23),.065);
       barrel.position.set(-.131,1.412+nod-.14*run-.21*fall,.069-.057*kick);
       barrel.rotation.set(-pitch+.25*run-.124*kick+.29*fall+nod,.031+.37*run+sign*.72*fall,.015*run);
       barrel.position.y-=.181*kneel+.129*cover;

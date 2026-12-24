@@ -559,7 +559,36 @@ const GardenMoments=(()=>{
      }
    }
    function twelve(){
-     if(m.phase==='start'){go('breach');m.steps=0;m.count=0;m.cycle=0;m.pace=0}
+     if(m.phase==='start'){
+       go('breach');m.steps=0;m.count=0;m.cycle=0;m.pace=0;
+       m.shutter=!!context.shutter;m.withMe=false;m.rise=0;m.crossed=0
+     }
+     if(m.shutter){
+       // The rider already forced the gun back. He can take the courier
+       // with him, pass the opening on his own or stop beside the wall.
+       m.low=held('c');m.foe=false;
+       if(!m.withMe&&(tap('e')||held('e'))){
+          m.withMe=true;m.chosenAt=m.age;hear('linen',.42)
+       }
+       const rise=m.withMe?min(1,(m.age-m.chosenAt)/.49):0;
+       m.rise=rise*rise*(3-2*rise);
+       if(held('w')){
+          m.acted+=dt;m.z=min(12,m.z+dt*(m.low?1.24:2.13));
+          if(Math.floor(m.z)>m.steps){m.steps=Math.floor(m.z);hear('step',-.48)}
+       }
+       m.progress=m.z/12;
+       if(m.withMe){
+          m.crossed=min(8.14,m.crossed+dt*m.rise*2.81);
+          cue(m.rise<1?'顺子　嘘。听。':'传事人　八、九……十！这回能数到十了。',
+            'W 一起过去　·　'+m.steps+' / 十二步','w走 c伏低')
+       }else{
+          cue('传事人数到八，等了好一会儿。木板还合着。',
+            'W 走过矮墙　·　E 招呼他　·　'+m.steps+' / 十二步','w走 e招手 c伏低')
+       }
+       if(m.z>=12&&(!m.withMe||m.crossed>=8.14))finish(m.withMe?3:2);
+       else if(m.z>=12)cue('顺子　就在这儿，跟过来。','他在过最后几步。')
+       return
+     }
      const count=1+Math.floor(m.age%4.32/.48);
      if(m.count!==count){
        m.count=count;
@@ -618,30 +647,69 @@ const GardenMoments=(()=>{
          m.dark?'按住 F，A / D 转头　·　正对声音听两下':'按住 F 闭眼听桥下的声音','f闭眼 a左 d右');
        if(m.hit>=2){m.dark=false;go('cut')}
      }else if(m.phase==='cut'){
-       cue('杖头卡在水口，顺着缆绳摸到了捻子。','松开 F，按住 E 剪断火捻','e剪断');
+       cue(context.jar===3?'传事人　缸砸了。这根我替你掐着，剪！':
+           context.jar===2?'蓝缸底下一道灭了。水口还剩这一根。':'杖头卡在水口，顺着缆绳摸到了捻子。','松开 F，按住 E 剪断火捻','e剪断');
        const before=m.progress;
        if(work(held('e')&&!held('f'),1.68,1.08)){
          hear('nippers',.09);go('drop');cue('','')
        }else if(before<.32&&m.progress>=.32)hear('hinge',.17)
      }else if(m.phase==='drop'){
        if(m.age>=.31&&!m.plunged){m.plunged=true;hear('douse',-.14)}
-       if(m.age>=.82)finish()
+       if(m.age>=.82)finish(context.jar||1)
      }
+   }
+   // The bearer walks the full landing, plants his feet at each end,
+   // then turns to take the return path. A splash interrupts one circuit.
+   function patrolLamp(){
+     if(!m.cast&&tap('f')){
+       const side=sin((m.age+.485)*.98+1.18)<0?-1:1;
+       m.cast={side,at:m.age,z:m.z,low:m.low,age:0};
+       m.acted+=dt;hear('swing',side*.45)
+     }
+     const cast=m.cast;
+     let a=m.age*.98+1.18,now;
+     if(cast){
+       cast.age=m.age-cast.at;
+       now=cast.age-.485;
+       if(now>=0&&!cast.heard){
+         cast.heard=true;cast.start=m.light;cast.face=m.facing;
+         cast.walk=Math.max(.15,Math.abs(cast.side-cast.start)*1.91);
+         cast.reach=.47+cast.walk;
+         cast.returnAt=cast.reach+(m.shard?9.6:7.8);
+         hear('splash',cast.side*.87)
+       }
+     }
+     m.search=0;
+     if(cast?.heard){
+       if(now<cast.returnAt){
+         const ease=t=>{const u=clip(t);return u*u*(3-2*u)};
+         const approach=ease((now-.47)/cast.walk);
+         m.light=cast.start+(cast.side-cast.start)*approach;
+         const turn=cast.side*clip(cast.walk/.34);
+         const bend=ease((now-cast.reach)/.5);
+         m.facing=(cast.face+(turn-cast.face)*ease(now/.47))*(1-bend);
+         m.search=bend*ease((cast.returnAt-now)/.62);
+         m.threat=abs(m.light)<.436;m.sweeping=false;
+         return
+       }
+       // Rejoin the regular beat at the very end where he stopped.
+       a=cast.side*PI/2+(now-cast.returnAt)*.98
+     }
+     m.light=clip(sin(a)/.95,-1,1);
+     m.facing=clip(cos(a)/.31,-1,1);
+     m.threat=abs(m.light)<.436;
+     const coming=m.light*m.facing<0&&abs(m.light)<.785;
+     if(coming&&!m.sweeping)hear('scrape',m.light,-.43);
+     m.sweeping=coming
    }
    function reeds(){
      if(m.phase==='start'){
-       go('rushes');Object.assign(m,{z:0,light:1,low:0,exposed:0,miss:false,shaded:false,tension:0})
+       go('rushes');Object.assign(m,{z:0,light:1,facing:1,low:0,exposed:0,miss:false,
+         shard:context.shard,tension:0})
      }
      if(m.phase==='rushes'){
-       // The lit paper and the man carrying it approach from the sides.
-       // Their return has a short warning while the centre is still dark.
-       const a=m.age*.98+1.18;
-       m.light=sin(a);m.threat=abs(m.light)<.436;
-       const coming=m.light*cos(a)<0&&abs(m.light)<.785;
-       if(coming&&!m.sweeping)hear('scrape',m.light,-.43);
-       m.sweeping=coming;
        m.low=held('h')||held('c');
-       if(m.threat&&m.low)m.shaded=true;
+       patrolLamp();
        if(held('w')&&!m.low&&!m.threat&&m.age>m.last){
          m.acted+=dt;m.z=min(8.32,m.z+dt*1.27);foot(dt*.86)
        }
@@ -652,17 +720,22 @@ const GardenMoments=(()=>{
          m.z=max(0,m.z-.63);hear('scrape',m.light,-.62)
        }
        m.progress=m.z/8.32;
-       const warning=coming||m.threat||m.z>=8.32&&!m.shaded;
-       const line=m.age<m.last?'灯停了，别晃芦苇。':m.z<1.66?'药囊挂在舷边。':'';
-       cue(line,warning||m.age<m.last?(m.low?'藏稳，等他走开':'按住 H，藏在芦苇里'):
-         m.low?'松开 H　·　W 贴着苇根往前':'W 贴着苇根往前','h藏身 w走');
-       if(m.z>=8.32&&!warning&&m.shaded)go('knot')
+       const warning=m.sweeping||m.threat||m.age<m.last;
+       const line=m.age<m.last?'灯停了，别晃芦苇。':
+          m.search>.3?'他在照水。':m.cast?.heard&&m.cast.age<1.42?
+          (m.cast.side<0?'左边，水响了。':'右边，水响了。'):
+          m.z<1.66?(m.shard?'袖口里还有一片蓝瓷。':'药囊挂在舷边。'):'';
+       const item=m.shard?'掷蓝瓷':'投石';
+       const hint=warning?(m.low?'藏稳，等他走开':'按住 H 藏身'):
+           m.low?'松开 H，按住 W 走':'按住 W 贴苇根走';
+       cue(line,hint+(m.cast?'':'　·　F '+item),m.cast?'h藏身 w走':'h藏身 w走 f'+item);
+       if(m.z>=8.32&&!m.threat)go('knot')
      }else{
        const tug=held('d')&&!held('a');
        if(tug&&!m.tension)hear('clasp',.3);
        m.tension=clip(m.tension+dt*(tug?2.7:-3.9));
        cue(tug?'这头越拽越紧。':'缆绳里绕着一根细弦。',m.tension?'换左边的绳头　·　按住 A':'看哪头松，按住 A 往左拉，或 D 往右拉','a左绳 d右绳');
-       if(work(held('a'),1.61,.16)){hear('oar',-.41);finish()}
+       if(work(held('a'),1.61,.16)){hear('oar',-.41);finish(m.cast?.heard?(m.shard?3:2):1)}
      }
    }
    function medicine(){

@@ -720,7 +720,10 @@ const GardenPatrol=(()=>{
     if(e.notice>.1)return '起疑';
     if(e.lookout&&e.lookout.order===e.search&&e.lookout.until===e.searchTime&&e.onBeat&&time<e.searchTime+.64)return '张望';
     if(e.search&&e.searchTime>time)return e.heard==='signal'?'支援':'搜寻';
-    if(e.atLoot||e.role==='looting')return '搜掠';
+    if(e.atLoot&&e.lookBack?.rise>.15)return e.lookBack.doubt?'瞥见动静':'回头张望';
+    if(e.atLoot)return '搜掠';
+    if(e.role==='looting'&&e.returnToLoot&&time-e.returnToLoot.at<.18)
+       return e.returnToLoot.waiting?'张望':'返回原处';
     if(e.street||!e.move)return '警戒';
     return '巡逻'
  }

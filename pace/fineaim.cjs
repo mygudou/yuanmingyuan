@@ -4,6 +4,7 @@
 // clicking, even if the intended man runs or slips behind a parapet.
 const assert=require('node:assert/strict');
 module.exports=(engine,api)=>{
+ if(process.env.CARRY_SIGHT)return require('./linger.cjs')(engine,api);
  const {story,cam}=engine;
  const {pad,start,play,look,state,press,tap,find,step,reset}=require('./roam.cjs').pilot(engine,api);
  const men=()=>story.encounter().soldiers;
@@ -108,4 +109,3 @@ module.exports=(engine,api)=>{
  }
  console.log('停手',hits,total,other,'扶枪',helped,'正中',exact,'触屏',!!pad)
 };
-

@@ -1,6 +1,9 @@
 'use strict';
 const assert=require('node:assert/strict');
 module.exports=async(engine,api)=>{
+  if(process.env.BLUE_JAR)return require('./bridgepot.cjs')(engine,api);
+  if(process.env.SHUTTER)return require('./gunport.cjs')(engine,api);
+  if(process.env.WALK_IN)return require('./turnback.cjs')(engine,api);
   require('./fall.cjs')(engine.slingTestKit);
   const {story}=engine;
   const {play,press,tap,walk,reset,state,select}=require('./roam.cjs').pilot(engine,api);

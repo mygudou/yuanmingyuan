@@ -358,6 +358,7 @@ for(;ticks<1000000;){
   tap('Escape');
   if(state().mode!=='pause'){stop(s,'pause not entered');break}
   act.quit();act.continue();act.next();
+  world.auditReentry?.();
   const restored=state();
   const before=[s.index,s.leg,s.chapter,s.sky,JSON.stringify(s.twilight),s.elapsed,s.kills,s.taken,s.mode,s.task,s.marks,s.advantage,s.benefit,JSON.stringify(s.kit)].join('/');
   const after=[restored.index,restored.leg,restored.chapter,restored.sky,JSON.stringify(restored.twilight),restored.elapsed,restored.kills,restored.taken,restored.mode,restored.task,restored.marks,restored.advantage,restored.benefit,JSON.stringify(restored.kit)].join('/');

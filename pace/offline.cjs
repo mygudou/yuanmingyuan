@@ -236,8 +236,13 @@ async function run(){
    const shoes=process.env.BOOT_TEST&&require('./footing.cjs')(engine);
    const advance=engine.story.advance;
    if(shoes)engine.story.advance=(dt)=>{advance(dt);shoes.sample()};
-   try{await require('./'+test+'.cjs')(engine,api)}finally{
-     if(shoes){shoes.done();engine.story.advance=advance}
+   // A partial encounter may never have reached a turn. Report the
+   // original failed input before asking for a full walk sample.
+   try{
+     await require('./'+test+'.cjs')(engine,api);
+     if(shoes)shoes.done()
+   }finally{
+     if(shoes)engine.story.advance=advance;
      Math.random=ordinary
    }
    if(failed)process.exitCode=1;
@@ -269,12 +274,14 @@ async function run(){
    if(!inputs||scenario||process.env.TOUCH)throw Error('BRIDGE needs a keyboard campaign with INPUTS=1');
    engine.bridgeStart=()=>require('./fork.cjs')(engine,api,process.env.BRIDGE)
  }
+ const feet=process.env.GAIT&&require('./walkaudit.cjs')(engine);
  const ranks=process.env.RANKS&&require('./watchranks.cjs')(engine.story);
  const pilot=read('pilot');
  const expr=scenario?'('+read('horse')+')(async(settings,window)=>{'+pilot+'},'+JSON.stringify(scenario)+')':
   '(async(settings)=>{'+pilot+'})('+JSON.stringify(settings)+')';
  const out=await new Function(...Object.keys(api),'return '+expr)(...Object.values(api));
  if(ranks)ranks();
+ if(feet)feet();
  if(inputs){engine.inputDevice.release();out.inputs=engine.inputDevice.stats();console.log('键鼠控制器及绘制回调',out.inputs)}
  if(engine.inputPad){engine.inputPad.lift();out.touch=engine.inputPad.stats();if(engine.handset)out.touch.road=engine.handset.stats()}
  if(out.end?.mode==='won'&&!scenario){

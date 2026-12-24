@@ -94,7 +94,7 @@ function makeWaterTrail({T,props,nav,streets,sound,cam,personFactory,options={}}
  const solid=new T.MeshStandardMaterial({vertexColors:true,roughness:.72,metalness:.1});
  const lit=new T.MeshBasicMaterial({vertexColors:true}),dim=new T.MeshBasicMaterial({color:0x8a3f23});
  const model=makeGardenModeler(T,solid);
- let active,route,visit=null,barrier=null,haul=null,slide=null;
+ let mark=null,active,route,visit=null,barrier=null,haul=null,slide=null;
  function spot(at,side=0){
    let u=at;
    for(let i=1;i<route.length;i++){
@@ -131,14 +131,6 @@ function makeWaterTrail({T,props,nav,streets,sound,cam,personFactory,options={}}
  };
  function aimed(s,target,r){
    return s.aim&&s.aim.distanceSqToPoint(target)<r*r&&visible(s.aim.origin,target)
- }
- const ab=vec(),ap=vec();
- function hit(s,target,r){
-   if(!s.bullet)return false;
-   const {from,to}=s.bullet;
-   ab.subVectors(to,from);ap.subVectors(target,from);
-   const k=max(0,min(1,ap.dot(ab)/(ab.lengthSq()||1)));
-   return ap.addScaledVector(ab,-k).lengthSq()<r*r
  }
  function win(toast,line){
    return {toast,line,reward:true,cover:4}
@@ -350,19 +342,23 @@ function makeWaterTrail({T,props,nav,streets,sound,cam,personFactory,options={}}
    base.rotation.y+=.315;
    const muzzle=base.localToWorld(flash.position.clone());
    const origin=spot(4);
+   // The board still has a firing port after the first shot. Only a
+   // strike against it closes the shutter for the rest of this scene.
+   const gun=mark={x:muzzle.x,z:muzzle.z,y:muzzle.y,hp:1,object:true,device:'slit',w:.255,h:.187};
    barrel.visible=true;flash.visible=tracer.visible=shutter.visible=false;
    let time=0,beat=0,done=false,trail=0;
    const numbers='一二三四五六七八九';
    return (dt,s)=>{
+     if(gun.hp&&s.bullet?.mark===gun){
+       done=true;gun.hp=0;trail=0;
+       tracer.visible=barrel.visible=flash.visible=false;shutter.visible=true;sound.play('stone');
+       return win('枪口缩回去了 · 趁机过堤','顺子|木板合上了。传事的，留神看我。')
+     }
      if(done){
        trail-=dt;tracer.visible=options.flash!==0&&trail>.055;flash.visible=options.flash!==0&&trail>0;
        return
      }
      const d=dist(s.p,a);
-     if(hit(s,muzzle,.31)){
-       done=true;barrel.visible=flash.visible=false;shutter.visible=true;sound.play('stone');
-       return win('枪口偏了 · 趁机过堤','顺子|这一枪，你就甭想打出来了。')
-     }
      if(!time){
        if(s.progress<2&&dist(s.p,origin)>1.85)return {hint:'堤上长枪 · 数到九就伏低'};
        if(d>28)return
@@ -419,45 +415,207 @@ function makeWaterTrail({T,props,nav,streets,sound,cam,personFactory,options={}}
      orb(cream,0,0,0,.093);
      for(let i=0;i<17;i++)orb(i%2?0xff8918:0xffd94f,.144*cos(i*2.43),.041+i*.017,.11*sin(i*2.43),.023,.056,.024)
    },lit);
-   const spray=model(base,({orb})=>{
-     for(let i=0;i<35;i++)orb(i%2?0x9ce1ed:0x70a9c5,(.2+i*.018)*cos(i*2.43),sin(i*2.1)*.46,(.2+i*.018)*sin(i*2.43),.064,.11,.058)
-   },lit);
-   return {jar,spark,spray}
+   // The flow breaks over the edge of the stand and fans out along
+   // the live fuse. Keep the rim and the broken pieces after the splash.
+   const crack=model(base,({post,box})=>{
+     post(0x204559,0,1.07,0,.333,.275,.101);
+     for(let i=0;i<13;i++){
+       const t=2.39996*i;
+       box(i%4?0x34718a:cream,.295*cos(t),1.117+.039*sin(5*t),.295*sin(t),.133,.071+.118*(.5+.5*cos(5*t)),.087,.82*sin(t))
+     }
+   });
+   const cascade=gardenRill(T,base,0,1.307,.38,1.208,1.21,.283);
+   const water=new T.MeshStandardMaterial({color:0x37535c,transparent:true,opacity:.64,
+      roughness:.19,depthWrite:false,metalness:.32});
+   const pools=model(base,({orb})=>{
+     for(let i=0;i<11;i++){
+       const z=i*.417;
+       orb(0xffffff,.223*sin(i*5.37),.018+.004*sin(i*3),z,
+           .55+.144*cos(i*7.38),.017,.71+.41*cos(i*6.96))
+     }
+   },water);
+   pools.position.z=.688;
+   const chipGeo=new T.BoxGeometry(.17,.031,.18);
+   const chipMat=new T.MeshStandardMaterial({color:0x477e93,roughness:.44});
+   const chips=new T.InstancedMesh(chipGeo,chipMat,14);
+   chips.frustumCulled=false;base.add(chips);
+   const chunk=new T.Object3D();
+   function spill(t){
+      crack.visible=pools.visible=chips.visible=t>0;
+      cascade(t,min(1,max(0,(1.32-t)/.83)));
+      if(!t)return;
+      const wet=min(1,max(0,(t-.391)/.91));
+      pools.visible=wet>0;pools.scale.set(min(1,wet*3.25),1,wet);
+      for(let i=0;i<14;i++){
+        const angle=i*2.39996,vy=1.47*sin(i*4.18),speed=1.286+.718*cos(i*4.46);
+        const height=1.33+.236*cos(angle*.7),land=(vy+Math.sqrt(vy*vy+19.62*height))/9.81;
+        const s=min(t,land),r=.426+speed*s;
+        const bounce=max(0,min(1,(t-land)/.171));
+        chunk.position.set(r*cos(angle),.084+height+vy*s-4.905*s*s+.224*bounce*(1-bounce),r*sin(angle));
+        const lift=sin(PI*s/land);
+        chunk.rotation.set(lift*(4+i*.21),angle+.86*s,lift*(-1+i*.26));
+        chunk.scale.set(.83+.348*sin(angle*3),1,.82+.296*cos(angle));
+        chunk.updateMatrix();chips.setMatrixAt(i,chunk.matrix)
+      }
+      chips.instanceMatrix.needsUpdate=true
+   }
+   const pole=new T.Group();base.add(pole);
+   model(pole,({box,post})=>{
+      box(dark,0,.126,0,.293,.25,.286);
+      post(wood,0,1.186,0,.041,.061,2.38);
+      box(wood,-.16,2.285,0,.643,.071,.082);
+      post(iron,-.339,2.113,0,.017,.017,.294);
+      for(const y of [1.579,1.986]){
+        post(red,-.339,y,0,.118,.118,.072);
+        post(gold,-.339,y+.028,0,.121,.121,.012)
+      }
+      post(red,-.339,1.415,0,.018,.05,.266);
+      for(const y of [.16,.376,1.47,2.24])post(iron,0,y,0,.065,.065,.049)
+   });
+   model(pole,({orb})=>orb(0xffc369,-.339,1.775,0,.193,.222,.193),lit);
+   const lamp=new T.PointLight(0xffc989,8.5,7.31,1.69);
+   lamp.position.set(-.339,1.77,.292);pole.add(lamp);
+   return {jar,spark,spill,pole,friend:null}
  }
- function snuff(base,{jar,spark,spray}){
-   const a=along(base,.56,-1.84,.52)||along(base,.59,1.2,.49);if(!a)return;
-   const target=base.localToWorld(vec(0,1.414,0));
-   jar.visible=true;spark.visible=spray.visible=false;
+ // Only the traveller from the dyke will recognise the same signal here.
+ // Work in the space beside the stand. Leave the road and the line from
+ // the player's muzzle to the centre of the blue pot open.
+ function join(base,gear,a){
+   const side=Math.sign(a.side),b=vec(),world=vec();
+   function floor(x,z){
+     b.set(x,0,z).applyMatrix4(base.matrixWorld);
+     const y=nav.floor(b.x,b.z,a.y);
+     return Number.isFinite(y)&&abs(y-a.y)<.46&&nav.clear(b.x,b.z,y,.29)&&streets.free(b.x,b.z,.28)?y-a.y:null
+   }
+   let lane,run;
+   for(const length of [3.9,3,2.1,1.3])for(const x of [side*.91,side*1.15,side*.76]){
+      if(lane)continue;
+      const line=[];
+      for(let i=0;i<=16;i++){
+        const z=.42+length*i/16,y=floor(x,z);
+        if(y===null||i&&abs(y-line[i-1])>.137)break;
+        line.push(y)
+      }
+      if(line.length===17){lane={x,line};run=length}
+   }
+   if(!lane)return;
+   if(!gear.friend){
+      const man=personFactory(7,{role:'attendant',job:'empty'});
+      base.add(man.g);man.g.name='传事人 · 过堤的旧相识';
+      const mallet=model(man.g,({post,box})=>{
+         post(0x7d4729,0,.129,0,.025,.021,.68);
+         box(0xa57544,0,.442,0,.128,.123,.235);
+         for(const k of [-1,1])box(0x402d26,0,.442,.072*k,.133,.128,.029)
+      });
+      gear.friend={man,mallet};
+   }
+   const {man,mallet}=gear.friend,g=man.g;
+   g.visible=true;
+   const state=visit={helper:true,x:a.x,z:a.z,at:a.m,available:false,invited:false,done:false,draw:0,left:9};
+   const wrist=vec(),hand=-side;
+   g.userData.storyHold=(sign,limb)=>{
+     if(sign===hand)limb.wrist.copy(wrist)
+   };
+   const smooth=t=>{t=min(1,max(0,t));return t*t*(3-2*t)};
+   let walked=0,face=0,swing=0,returning=0;
+   function act(dt,s){
+      if(state.done)returning+=dt;
+      const back=smooth((returning-.14)/.65);
+      if(state.called&&!state.done){
+        face=min(1,face+dt/.43);
+        walked=min(run,walked+dt*3.31*smooth(face));
+        if(walked>=run)swing=min(1,swing+dt/.511)
+      }else if(returning>.72)walked=max(0,walked-dt*2.2);
+      state.draw=walked/run;
+      const step=16*(1-state.draw),i=min(15,Math.floor(step)),height=lane.line;
+      const wave=state.invited&&!state.called&&!state.done;
+      const lift=smooth(swing/.42),strike=smooth((swing-.46)/.54);
+      const blow=lift*(1-back),reach=strike*(1-back);
+      const x=lane.x,z=.42+run-walked;
+      g.position.set(x,height[i]+(height[i+1]-height[i])*(step-i),z);
+      const stride=walked>0&&walked<run;
+      const front=atan2(-x,-.42)+side*.26;
+      const dir=-side*.34,round=dir+(-side*PI-dir)*smooth(face);
+      const turn=round+(front-round)*smooth(state.draw);
+      g.rotation.y=turn+(dir-turn)*back;
+      wrist.set(hand*(.275-.077*blow),1.093+.469*blow-.234*reach,.271+.256*reach);
+      mallet.position.copy(wrist);
+      mallet.rotation.x=.48-.89*blow+1.78*reach;
+      man.pose({time:s.clock,dt,phase:(walked*.66)%1,speed:stride?1:0,
+        look:wave?.15*sin(s.clock*2.2):0,duck:.31*reach,
+        greet:wave?.63+.17*sin(s.clock*4):state.done?.49*back:0});
+      world.copy(g.position).applyMatrix4(base.matrixWorld);
+      state.mx=world.x;state.mz=world.z;state.swing=swing;
+      return swing>=1
+   }
+   return {act,state}
+ }
+ function snuff(base,gear,task){
+   const a=along(base,.469,-2.25,.54)||along(base,.56,-1.84,.52)||along(base,.59,1.2,.49);if(!a)return;
+   gear.pole.position.set(-Math.sign(a.side)*.983,0,1.045);
+   gear.pole.rotation.y=a.side<0?0:PI;
+   const target=base.localToWorld(vec(0,1.391,0));
+   const pot=mark={x:a.x,z:a.z,y:target.y,hp:1,object:true,device:'jar',w:.443,h:.36};
+   const {jar,spark,spill}=gear;
+   jar.visible=true;spark.visible=false;spill(0);
+   if(gear.friend)gear.friend.man.g.visible=false;
+   const agent=task.courier&&join(base,gear,a),helper=agent?.state;
    let left=9,running=false,done=false,splash=0;
+   function finish(){
+      done=true;pot.hp=0;spark.visible=false;
+      if(helper){helper.done=true;helper.available=false}
+   }
    return (dt,s)=>{
      if(done){
-       if(splash>0){
-         splash-=dt;const t=1-splash/.73;
-         spray.visible=splash>0;spray.scale.set(1+t*2.7,1.6-t,1+t*2.7);
-         spray.position.y=1.43+.71*t-2.23*t*t
+       if(splash>0&&splash<1.38){
+         splash+=dt;
+         spill(splash);
+         spark.visible=running&&splash<.482;
+         spark.scale.setScalar(max(.025,1-splash/.482));
+         if(spark.visible)spark.position.z=max(.42,spark.position.z-.65*dt);
+         if(splash>=.482&&splash-dt<.482)sound.play('oar')
        }
+       if(helper)agent.act(dt,s);
        return
      }
      const d=dist(s.p,a);
-     const struck=hit(s,target,.525)||s.bash&&d<2.91&&aimed(s,target,1.32);
-     if(struck){
-       jar.visible=spark.visible=false;done=true;splash=.73;spray.visible=true;
-       spray.position.y=1.38;spray.scale.setScalar(1);
-       sound.play('stone');sound.play('oar');
-       return win('水缸砸开 · 副捻已灭','顺子|还剩桥脚下那一道。枣红，跑！')
-     }
-     if(!running){
-       if(d>23||!visible(s.aim.origin,target))return;
+     const struck=s.bullet?.mark===pot||s.bash&&d<2.91&&aimed(s,target,1.32);
+     if(!running&&d<=23&&visible(s.aim.origin,target)){
        running=true;sound.play('flame')
      }
+     let greet=false,call=false,cracked=false;
+     if(helper){
+        const near=running&&d<25&&s.progress<a.m+5&&!s.combat&&!s.busy&&!struck;
+        if(near&&!helper.invited)greet=helper.invited=true;
+        if(near&&!helper.called&&helper.available&&helper.requested){
+           call=helper.called=true;
+           // A signal just as the spark arrives still buys time to reach the stand.
+           left=max(left,2.54)
+        }
+        helper.requested=false;helper.available=near&&!helper.called;
+        helper.left=left;
+        cracked=agent.act(dt,s)&&!struck
+     }
+     if(struck||cracked){
+       finish();jar.visible=false;splash=.001;spill(splash);
+       if(!running)spark.position.set(0,.124,1.53);
+       spark.visible=running;sound.play('stone');
+       if(cracked)return {...win('传事人砸了蓝缸 · 副捻已灭','传事人|八、九……十！接着跑，水口那根归你。'),helper:true};
+       return win('水缸砸开 · 副捻已灭',helper?'传事人|好快的手！我去找另一根。':'顺子|还剩桥脚下那一道。枣红，跑！')
+     }
+     if(!running)return;
      left-=dt;spark.visible=true;
      spark.position.set(0,.124,.35+4.98*left/9);spark.rotation.y=s.clock*12;
      spark.scale.setScalar(.93+.23*sin(32*s.clock));
      if(left<=0){
-       done=true;spark.visible=false;sound.play('enemy',-.6);
+       finish();sound.play('enemy',-.6);
        if(d<26)return {toast:'副捻烧尽 · 快去截主捻'}
      }else if(d<28&&(s.progress<a.m+9||aimed(s,target,1.1))){
-       return {slow:d>3&&s.progress<a.m,hint:(d<2.91?'用枪托砸碎蓝缸':'击碎蓝缸浇灭火捻')+' · '+Math.ceil(left)+' 秒'}
+       const action=helper?.called?'传事人奔向蓝缸':d<2.91?'用枪托砸碎蓝缸':'击碎蓝缸浇灭火捻';
+       const help=helper?.available?(s.mobile?'　·　点「招手」':'　·　U 招手'):'';
+       return {slow:!helper?.called&&d>3&&s.progress<a.m,
+         hint:action+help+' · '+Math.ceil(left)+' 秒',
+         line:call?'传事人|我来！你去桥下。':greet?'传事人|认得我吗？要我砸缸，再招一下手！':''}
      }
    }
  }
@@ -693,7 +851,7 @@ function makeWaterTrail({T,props,nav,streets,sound,cam,personFactory,options={}}
 
  const scenes={43:[lanterns,lightTrial],57:[tracks,chase],69:[mirror,reflection],80:[slit,twelve],92:[cistern,snuff],166:[sluice,divert]};
  function reset(task,points){
-   root.visible=false;active=null;route=visit=barrier=haul=slide=null;
+   root.visible=false;active=null;mark=null;route=visit=barrier=haul=slide=null;
    const id=task?.id,entry=scenes[id];
    if(!entry||!points?.length)return;
    route=points;
@@ -703,8 +861,8 @@ function makeWaterTrail({T,props,nav,streets,sound,cam,personFactory,options={}}
    }
    const {base,set}=cache[id];
    for(const child of root.children)child.visible=child===base;
-   active=entry[1](base,set);
+   active=entry[1](base,set,task);
    root.visible=!!active
  }
- return {reset,free:(x,z,ride)=>!barrier||barrier(x,z,ride),get haul(){return haul},get slide(){return slide},get visit(){return visit},tick(dt,s){return active?.(dt,s)}}
+ return {reset,get mark(){return mark},free:(x,z,ride)=>!barrier||barrier(x,z,ride),get haul(){return haul},get slide(){return slide},get visit(){return visit},tick(dt,s){return active?.(dt,s)}}
 }

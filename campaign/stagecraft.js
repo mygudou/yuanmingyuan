@@ -1363,10 +1363,10 @@ function makeGardenStage(T,layer,cam,nav,path,cast){
  // In these close views the surface carries the clue. Use the same
  // water for a reflected flame and a pressure wave, with their actual times.
  function nearWater(place,viewer,flames){
-   const bridge=place==='bridge',bank=place==='bank',willow=place==='willow';
+   const bridge=place==='bridge',bank=place==='bank',willow=place==='willow',reeds=place==='reeds';
    const time={value:0},one={value:V(0,0,50)},two={value:V(0,0,50)};
-   const mat=use(new T.ShaderMaterial({uniforms:bridge||bank||willow?{time,one,two}:{time,one,two,viewer,flames},toneMapped:false,
-     defines:{ON_BRIDGE:bridge?1:0,ON_BANK:bank?1:0,ON_WILLOW:willow?1:0},
+   const mat=use(new T.ShaderMaterial({transparent:reeds,depthWrite:!reeds,uniforms:bridge||bank||willow||reeds?{time,one,two}:{time,one,two,viewer,flames},toneMapped:false,
+     defines:{ON_BRIDGE:bridge?1:0,ON_BANK:bank?1:0,ON_WILLOW:willow?1:0,ON_REEDS:reeds?1:0},
      vertexShader:`
        varying vec2 lake;
        void main(){lake=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
@@ -1375,7 +1375,7 @@ function makeGardenStage(T,layer,cam,nav,path,cast){
        varying vec2 lake;
        uniform float time;
        uniform vec3 one,two;
-       #if !ON_BRIDGE && !ON_BANK && !ON_WILLOW
+       #if !ON_BRIDGE && !ON_BANK && !ON_WILLOW && !ON_REEDS
          uniform vec3 viewer,flames[3];
        #endif
        float wake(vec3 beat,float chop){
@@ -1418,6 +1418,25 @@ function makeGardenStage(T,layer,cam,nav,path,cast){
            col=mix(col,vec3(.92,.611,.362),pass*two.z);
            col+=vec3(.61,.53,.41)*(.67*froth+max(.0,rings)*(.53+.17*wave));
            col*=1.+min(.0,rings)*.51;
+         #elif ON_REEDS
+           // The lamp and the eye are both in deck coordinates. Intersect
+           // the ray from the virtual image with the lake. Small ripples
+           // split the light, so it follows the hand as the pole lowers.
+           vec2 toEye=two.xz-one.xz;
+           vec2 along=toEye/max(.001,length(toEye));
+           vec2 p=lake-one.xz-toEye*(one.y-.032)/max(.01,two.y+one.y-.064);
+           float dx=dot(p,vec2(along.y,-along.x))+.046*wave+.036*wash;
+           float dz=dot(p,along)+.102*wave+.049*wash;
+           float gold=1.-smoothstep(.015,.235,abs(dx));
+           float edge=1.-smoothstep(.026,.27,abs(dz));
+           float glitter=.09+.91*smoothstep(.18,1.68,wash+wave);
+           float tip=1.-smoothstep(.04,1.06,length(vec2(dx,dz*.75)));
+           float band=smoothstep(.14,.76,abs(sin(a*1.19)));
+           float shade=.56+.44*smoothstep(.29,1.62,abs(z-1.5+.12*wave));
+           col=mix(vec3(.063,.091,.105),vec3(.173,.247,.298),
+              .48+.18*band+.089*wave+.061*wash);
+           col=(col+(.045+.035*band)*sheen)*shade;
+           col+=vec3(1.,.61,.24)*(tip*.195+gold*glitter*(.31+.58*edge)+gold*edge*.24);
          #elif ON_BANK
            float shore=-z-5.51+.022*wash+.008*wave+.104*sin(x*4.);
            if(shore<0.)discard;
@@ -1471,20 +1490,27 @@ function makeGardenStage(T,layer,cam,nav,path,cast){
          #if ON_WILLOW
            // Rendered directly in the isolated close view.
            gl_FragColor=vec4(col,1.);
+         #elif ON_REEDS
+           float blend=1.-smoothstep(4.82,10.8,length(lake-vec2(0.,1.8))+.13*wash);
+           // This view is rendered to the screen. Keep the dusk reflected
+           // between the bright streaks, even on a dim phone display.
+           vec3 ink=max(vec3(0.),col);
+           gl_FragColor=vec4(mix(ink,pow(ink,vec3(2.14)),.31),blend);
          #else
            gl_FragColor=vec4(pow(max(vec3(0.),col),vec3(2.14)),1.);
          #endif
        
        }`
    }));
-   const water=new T.PlaneGeometry(34,28,1,willow?14:1).rotateX(-PI/2);
+   const water=new T.PlaneGeometry(reeds?23:34,reeds?24:28,1,willow?14:1).rotateX(-PI/2);
    if(willow){
      // At the widest portrait angle the top ray can graze the horizon.
      // Continue the reflection into the distance beyond the last leaf.
      const pos=water.attributes.position;
      for(let i=0;i<pos.count;i++)pos.setY(i,.49*max(0,-pos.getZ(i)-4))
    }
-   const surface=mesh(root,water,mat,0,bank?.016:.056,0);
+   const surface=mesh(root,water,mat,0,reeds?.032:bank?.016:.056,0);
+   if(reeds)surface.renderOrder=-2;
    surface.receiveShadow=surface.castShadow=false;
    return (t,x1,z1,t1,x2,z2,t2)=>{
      time.value=t%1000;one.value.set(x1,z1,t1);two.value.set(x2,z2,t2)
@@ -1956,21 +1982,109 @@ function makeGardenStage(T,layer,cam,nav,path,cast){
    }
  }
  function twelve(){
+   // A flat strip on the water side of the colonnade. Keep the live
+   // stone piers outside both walking lines and the final camera stop.
+   root.translateX(3.19);root.translateZ(-1.25);root.updateMatrixWorld(true);
+   localLights(true);
    const base=group('两段矮墙');
-   for(let i=0;i<=12;i++){
-     box(base,i%2?0x6c6a59:0x6a655c,0,.09,1.23-i*.71,2.37,.16,.689);
-     box(base,0x53514b,1.07,.46,1.23-i*.71,.29,.57,.714);
-     if(!(i%4))box(base,0x716a5c,-.73,.71,1.23-i*.71,.72,1.15,.368)
+   const stone=use(new T.MeshStandardMaterial({vertexColors:true,roughness:.92}));
+   const sculpt=makeGardenModeler(T,stone);
+   const blocks=sculpt(base,({box,post})=>{
+     const warm=[0x867961,0x988972,0x897e6a,0x746e63,0x716856];
+     for(let i=0;i<=16;i++){
+       const z=1.94-i*.71;
+       box(warm[(3*i)%5],-.57,.046,z,1.18,.107,.692);
+       box(warm[(i+2)%5],.621,.046,z,1.18,.107,.692);
+       box(0x676256,1.07,.397,z,.326,.61,.704);
+       box(0x958468,1.07,.702,z,.347,.096,.705);
+       box(0xa69579,1.07,.789,z,.40,.101,.699);
+       box(0x524e42,1.07,.195,z,.39,.16,.70);
+       if(i>0&&(i-1)%4===0){
+          box(0x716956,-.81,.64,z,.747,1.139,.418);
+          box(warm[(i+2)%5],-.81,1.185,z,.831,.117,.496);
+          box(0xab997c,-.81,1.274,z,.765,.075,.429);
+          box(0x696052,-.81,.22,z,.812,.23,.489)
+       }
+       if(i===5||i===12){
+          post(0x635a4c,1.065,.823,z,.144,.177,.153);
+          post(0x44362a,1.065,.912,z,.164,.153,.064);
+          post(0x44362a,1.065,1.196,z,.153,.16,.05);
+          post(0x35271d,1.065,1.269,z,.076,.209,.11);
+          for(let j=0;j<6;j++){
+            const x=j*1.0472;
+            post(0x48301e,1.065+.142*cos(x),1.066,z+.142*sin(x),.011,.011,.29)
+          }
+       }
+     }
+   });
+   use(blocks.geometry);
+   const paper=use(new T.MeshBasicMaterial({color:0xffc57e}));
+   for(const z of [-1.61,-6.58]){
+      rod(base,paper,1.065,1.061,z,.136,.254,.142);
+      const fire=new T.PointLight(0xffb762,3.61,5.85,1.71);
+      fire.position.set(.856,1.082,z);base.add(fire)
    }
+   const bounce=new T.DirectionalLight(0xf2c6a1,1.36);
+   bounce.position.set(.37,.419,.68);study.add(bounce);
    const wall=group('堤上枪眼',-2.46,.01,-5.41);
    for(const i of [-1,1])box(wall,0x625545,i*.841,1.1,0,1.41,2.29,.94);
    box(wall,0x625545,0,.732,0,.322,1.49,.94);
    box(wall,0x625545,0,2.02,0,.322,.461,.94);
    const tube=rod(wall,0x32302c,0,1.66,.35,.054,1.17);tube.rotation.x=PI/2;
+   const casing=sculpt(wall,({box,orb})=>{
+      for(const sign of [-1,1]){
+         box(0x422414,.267*sign,1.664,.492,.14,.762,.059);
+         box(0xad8a54,.267*sign,1.66,.536,.102,.236,.033);
+         for(const k of [-1,1])orb(0x26201e,.267*sign,1.657+.079*k,.556,.014);
+         box(0x463128,sign,1.09,.492,.155,2.21,.099);
+         box(0x624838,sign,1.77,.56,.112,.258,.055);
+      }
+      box(0x725031,0,1.897,.505,.827,.091,.07);
+      box(0x3d2a1c,0,1.41,.51,.822,.112,.083);
+      box(0x443226,0,2.255,0,3.32,.139,1.138)
+   });
+   use(casing.geometry);
    const muzzle=new T.PointLight(0xffa862,0,6,2);muzzle.position.set(0,1.66,1.13);wall.add(muzzle);
-   const courier=guest(7);root.add(courier.g);
-   courier.g.position.set(.89,.04,-7.29);courier.g.rotation.y=-.47;
+   const plank=box(wall,0x6c462c,0,1.655,.492,.54,.332,.068);
+   const bolt=box(wall,0x362920,-.11,1.624,.539,.38,.069,.038);
+   const wave=hand(root,true);
+   rod(wave.arm,0x2d3939,0,.343,0,.099,.352,.064);
+   rod(wave.arm,0x243031,0,.203,0,.072,.022,.071);
+   const foot=oval(root,use(new T.MeshBasicMaterial({
+     color:0x291f18,transparent:true,opacity:.34,depthWrite:false
+   })),.55,.107,-7.29,.31,.003,.196);
+   foot.castShadow=foot.receiveShadow=false;
+   const courier=guest(7,{role:'attendant',job:'empty'});root.add(courier.g);
+   courier.g.position.set(.55,.1,-7.29);courier.g.rotation.y=-.47;
    return (m,t,p,dt)=>{
+     wave.arm.visible=false;
+     plank.visible=bolt.visible=!!m.shutter;tube.visible=!m.shutter;
+     if(m.shutter){
+        muzzle.intensity=0;
+        const d=m.crossed,turn=m.rise,arrive=min(1,max(0,(d-7.15)/.99));
+        const pace=d<8.14?turn:0;
+        courier.g.position.set(.565-.21*turn+.194*arrive,.1,-3.11-.71*d);
+        courier.g.rotation.y=-.31-(PI-.31)*turn+2.75*arrive;
+        foot.position.set(courier.g.position.x,.107,courier.g.position.z);
+        foot.rotation.y=courier.g.rotation.y;
+        courier.pose({time:t,dt:dt||.016,phase:(d*.51)%1,speed:pace,
+          duck:.75*(1-turn)+.26*arrive,look:-.47*(1-turn)-.32*arrive,greet:arrive*.63});
+        const z=2.09-.71*m.z;
+        const look=min(1,max(0,(-courier.g.position.z+z-.5)/2));
+        const age=m.age-m.chosenAt;
+        if(m.withMe&&age>=0&&age<1.13){
+           const signal=smooth(age/.265)*(1-smooth((age-.79)/.34));
+           const curl=smooth((age-.31)/.17)*(1-smooth((age-.61)/.23));
+           wave.arm.visible=signal>0;
+           wave.arm.position.set(-.354+.145*signal,1.068-.74*m.low+.466*signal,z-.437+.021*curl);
+           wave.arm.rotation.set(2.58+.297*curl,.14,-.14+.22*signal,'YXZ');
+           wave.palm.rotation.y=-1.29+.16*curl;
+           wave.grip(.027+.66*curl,false,.75*(1-curl))
+        }
+        view(m,[-.16,1.665-.74*m.low+.023*sin(PI*m.z),z],
+             [-.19+.45*look,1.11+.19*turn,z-3.36],65,.65);
+        return
+     }
      const firing=m.count===9;
      courier.pose({time:t,dt:dt||.016,phase:0,speed:0,duck:firing?.89:.46,look:-.7});
      tube.position.z=firing?.31:.15+.03*m.count;
@@ -2126,16 +2240,25 @@ function makeGardenStage(T,layer,cam,nav,path,cast){
    use(halo.material.map);use(halo.material);
    halo.scale.setScalar(radius);halo.material.opacity=.63;return halo
  }
+ // One reusable skinned patrolman. A stage visit never borrows a
+ // soldier's rifle, route, damage or pose from the live encounter.
+ let lampGuard=null;
  function* reeds(){
    localLights(true);
    // Look out over Fuhai from the actual mooring. Keep the hillside and
    // the stone embankment behind the camera rather than under the boat.
    let moored=false;
    const rush=group('苇丛'),deck=group('南岸跳板',0,0,1.65);
+   const ripples=nearWater('reeds'),watcher=V();
    fringe(rush,({orb,add})=>{
      for(let n=0;n<88;n++){
        const side=n%2?1:-1,h=.94+.44*cos(9*n)+.094*sin(n*1.82);
-       const z=2.31+1.48*((n*.3123)%1),x=side*(.81+.67*(1+sin(n*33.02)))-.27*(z-2.3);
+       // Break the bank into clumps. Keep two open patches of water
+       // where a stone can land and the searcher can see its rings.
+       const a0=(n*.3123)%1,edge=n<34;
+       const z=edge?2.253+.307*a0:n<60?3.756+.52*a0:2.31+1.37*a0;
+       const x=side*(edge?1.047+.21*sin(n*33.02):
+         n<60?1.4+.48*sin(n*33.02):3.264+.282*sin(n*33.02));
        const a=.31*cos(7.19*n);
        add(new T.CylinderGeometry(.009,.019,h,5),n%2?0x697045:0x485431,x,h*.5,z,0,0,a);
        if(n%3===0)orb(n%4?0x998765:0x796944,x-a*h*.5,h,z,.021,.089,.021);
@@ -2154,21 +2277,27 @@ function makeGardenStage(T,layer,cam,nav,path,cast){
      }
    });
    yield;
-   const sentry=guest(925,{role:'duty',job:'empty',level:1,age:34});
+   const sentry=lampGuard??=cast.actors.soldier(1);
+   const guard=sentry.root;
+   guard.name='南岸巡灯（虚构）';
+   guard.position.set(0,.247,1.66);guard.visible=true;root.add(guard);
+   const boards={floor:()=>.247},bearing={};
    yield;
-   const guard=group('南岸巡灯（虚构）',0,.247,1.66);guard.add(sentry.g);
-   const staff=group('挑灯',.12,1.35,.42,guard);
-   rod(staff,0x9a6435,0,.097,.291,.024,.991,.029).rotation.x=1.27;
-   const grip=staff.position.clone();
-   sentry.g.userData.storyHold=(side,wrist)=>{if(side===1)wrist.wrist.copy(grip)};
-   sentry.g.userData.storyGrip=(sign,palm,support,index)=>{
-     if(sign>0){
-       palm.rotation.set(-1.47,.21,.24);
-       gripCentre(palm,support,index,staff.position);
-       staff.position.multiply(sentry.g.scale)
-     }
-   };
-   const lamp=paperLamp(staff,0,-.18,.74,0xffd17b),glow=lampAura(lamp,2.44);
+   const staff=group('挑灯'),tip=group('提灯的绳扣',-.015,-.058,1.093,staff);
+   rod(staff,0x87562d,-.015,-.057,.584,.018,1.11,.026).rotation.x=PI/2;
+   for(const z of [.074,.221,.367,.88,1.061])
+      rod(staff,0xb59051,-.015,-.057,z,.024,.038,.026).rotation.x=PI/2;
+   const lamp=paperLamp(tip,0,-.408,0,0xffd17b),glow=lampAura(lamp,2.44);
+   let gaze=0,sway=0;
+   // The stock IK already gives both hands a firm grip. Keep that
+   // contact under the pole, hide the long gun and let the lantern
+   // hang vertically, independent of the slope of the bamboo.
+   function carry(handle){
+      handle.visible=false;
+      handle.position.x=-.052;
+      handle.position.y-=.126+.056*gaze;
+      handle.rotation.set(-.12+.29*gaze+.025*sway,.13+.044*sway,0,'YXZ')
+   }
    // Park the source in the local scene so hiding the sentry on
    // the knot does not trigger a second round of shader compilation.
    const halo=new T.PointLight(0xffad52,4.27,4.89);root.add(halo);
@@ -2218,7 +2347,57 @@ function makeGardenStage(T,layer,cam,nav,path,cast){
    // last cold skylight and keep it readable on a small screen.
    const rim=new T.PointLight(0xffd594,1.51,2.14);
    rim.position.set(-.34,1.33,2.77);root.add(rim);
-   let last=0,phase=0,depth=0,slipped=0;
+   // Both objects follow the same throw. The pale broken edge catches
+   // the lantern. Rings and drops stay on the water as the viewer moves.
+   const missile=group('从袖里飞出去的一小片'),splash=group('落水处');
+   const stone=oval(missile,0x958575,0,0,0,.038,.023,.027);
+   const shard=group('蓝缸碎片',0,0,0,missile);
+   box(shard,0xdaccac,0,0,0,.075,.019,.062);
+   box(shard,0x294a88,0,.011,0,.076,.006,.061);
+   box(shard,0x476d97,.004,.01,.029,.055,.011,.019).rotation.x=.23;
+   const pulse=Array.from({length:3},()=>{
+      const rim=mesh(splash,new T.TorusGeometry(1,.026,6,42),
+        use(new T.MeshBasicMaterial({color:0xf7d7a7,transparent:true,depthWrite:false})));
+      rim.rotation.x=PI/2;rim.castShadow=rim.receiveShadow=false;
+      return rim
+   });
+   const glint=use(new T.MeshBasicMaterial({color:0xffe4b0}));
+   const rain=Array.from({length:14},()=>oval(splash,glint,0,0,0,.011,.032,.011));
+   function castStone(m,k){
+     missile.visible=splash.visible=false;
+     const c=m.cast;
+     if(!c||k||c.age>1.8)return;
+     const time=c.age,rise=smooth(time/.114),flight=f(time,.114,.485),fall=time-.485;
+     const x=-.61+.63*c.z/8.32,head=c.low?.45:1.26,near=3.74-.91*c.z/8.32;
+     const bank=c.side*2.57;
+     missile.visible=fall<0;stone.visible=!m.shard;shard.visible=!!m.shard;
+     missile.position.set(lerp(x+c.side*.21,bank,flight),
+        lerp(head-.3+.23*rise,.035,flight)+.702*flight*(1-flight),
+        lerp(near-.29-.19*rise,2.44,flight));
+     missile.rotation.set(time*16,.62+time*17.4,.47-time*14);
+     if(time<.48){
+        const h=hands[+(c.side>0)],arm=h.arm,push=smooth(f(time,.11,.48));
+        arm.visible=true;
+        arm.position.set(x+c.side*(.261+.298*push),head-.314+.214*rise-.74*push,near-.234-.159*rise+.217*push);
+        arm.quaternion.setFromUnitVectors(up,dir.set(c.side*.29,-.59,.93).normalize());
+        arm.rotateY(-.85*c.side);h.grip(.77*(1-smooth(f(time,.073,.153))))
+     }
+     if(fall<0)return;
+     splash.visible=true;splash.position.set(bank,.059,2.44);
+     pulse.forEach((ring,i)=>{
+        const u=f(fall-i*.114,0,1.07);
+        ring.visible=u>0&&u<1;ring.scale.setScalar(.041+.94*u);
+        ring.material.opacity=.9*(1-u)**2
+     });
+     rain.forEach((drop,i)=>{
+        const speed=1.18+.28*(i%5),a=i*2.4;
+        const y=fall*(speed-4.9*fall);
+        drop.visible=y>0;
+        drop.position.set(fall*cos(a)*.93,y,fall*sin(a)*.93);
+        drop.rotation.z=-cos(a)*.53
+     })
+   }
+   let last=null,phase=0,depth=0,slipped=0;
    return (m,t,p,dt)=>{
      const k=m.phase==='knot'||m.done,z=3.74-.91*m.z/8.32;
      if(m.done)slipped+=dt;
@@ -2235,17 +2414,30 @@ function makeGardenStage(T,layer,cam,nav,path,cast){
      seat.set(.55,.607,.924).applyQuaternion(tackle.quaternion);
      rush.rotation.z=.031*sin(1.93*t);
      const x=m.light*2.65;
-     const v=(x-last)/(dt||1);last=x;
-     phase+=dt*min(2.3,Math.abs(v))/1.42;
-     guard.position.x=x;guard.rotation.y=.42*cos(m.age*.98+1.18);
+     const dx=last===null?0:x-last,v=dx/(dt||1);last=x;
+     phase+=Math.abs(dx)/1.42;
+     guard.position.x=x;guard.rotation.y=m.facing*PI/2;
      guard.visible=stain.visible=!k;
-     if(!k)sentry.pose({time:t,dt:dt||.016,speed:min(2.6,Math.abs(v)),phase,lower:m.threat?.094:0,look:-m.light*.6,turn:0});
+     staff.visible=!k;
+     if(!k){
+        gaze=m.search;sway=sin(phase*PI*2);
+        carry.gaze=.074+.48*gaze;
+        carry.yaw=gaze?.17*sin(t*1.73):-.31*m.facing-.28*m.light;
+        sentry.pose({time:t,move:min(1,Math.abs(v)/2.83),ground:boards,
+           who:bearing,cover:.36*gaze,stoop:.34*gaze,work:carry});
+        const gun=sentry.barrel;
+        gun.getWorldPosition(staff.position);root.worldToLocal(staff.position);
+        gun.getWorldQuaternion(staff.quaternion);
+        tip.quaternion.copy(staff.quaternion).invert();
+        tip.rotateZ(.084*sway+.023*sin(1.71*t))
+     }
      lamp.getWorldPosition(halo.position);root.worldToLocal(halo.position);
      halo.intensity=k?0:4.27;
-     lamp.rotation.z=.136*sin(phase*PI*2);
-     stain.position.set(x,.071,z-.52);
+     lamp.rotation.z=.027*sin(phase*PI*2);
+     stain.position.set(x,.071,lerp(z-.52,2.45,m.search));
+     stain.scale.setScalar(1-.43*m.search);
      glow.material.opacity=.624+.189*(1-Math.abs(m.light));
-     stain.material.opacity=m.threat?.83:.54;
+     stain.material.opacity=m.threat?.48:.25;
      rim.intensity=k?.91-.36*lay:.26;
      const u=m.done?1:smooth(m.progress),tug=m.tension;
      if(k){
@@ -2287,11 +2479,20 @@ function makeGardenStage(T,layer,cam,nav,path,cast){
        h.arm.quaternion.setFromUnitVectors(up,dir);
        h.arm.rotateY(i?-.63:.69);h.grip(.19+.594*reach)
      }
+     castStone(m,k);
      if(k)view(m,[.058,1.138+.222*u+.12*lay,3.18],[-.027-.22*lay,.72+.26*u-.16*drop,2.202-.56*lay],53+11*lay,.23);
      else{
        depth+=(+m.low-depth)*(1-Math.exp(-12*dt));
-       view(m,[-.61+.63*m.z/8.32,1.26-.81*depth,z],[0,1.02+.39*depth,.61],75,.38)
+       const c=m.cast,seen=(c?.reach||0)+1.12;
+       const glance=c&&cast.options?.bob!==0?
+         smooth(f(c.age,.072,.537))*(1-smooth(f(c.age,seen,seen+1.24)))*
+         (1-smooth(f(m.z-c.z,0,.96))):0;
+       view(m,[-.61+.63*m.z/8.32,1.26-.81*depth,z],
+         [glance*(c?.side||0)*2.38,1.02+.39*depth-.398*glance,.61+glance*1.33],75,.38)
      }
+     root.worldToLocal(watcher.copy(cam.position));
+     const lit=halo.position;
+     ripples(t,k?40:lit.x,lit.y,lit.z,watcher.x,watcher.y,watcher.z)
    }
  }
  function hill(color=0x736752){

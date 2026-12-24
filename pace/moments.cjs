@@ -168,6 +168,15 @@ for(const [chapter,[id,action]] of Object.entries(book)){
    if(ch===7){
      const exposed=attempt(ch,'tactical',dt,m=>!m.failures?['KeyW']:null);
      assert(m.steps===12&&m.count<9&&m.heard.filter(s=>s[0]==='enemy').length>=2);
+     const dodge=attempt(ch,'stealth',dt,()=>null,{solved:true});
+     assert.equal(dodge.choice,1);assert(dodge.heard.some(s=>s[0]==='enemy'));
+     for(const invite of [-1,0,11]){
+       const walk=attempt(ch,'escort',dt,x=>x.z>=invite&&invite>=0&&!x.withMe?['KeyE']:['KeyW'],{solved:true,shutter:true});
+       assert.equal(walk.choice,invite<0?2:3);
+       assert.equal(walk.steps,12);assert.equal(walk.failures,0);
+       assert(!walk.heard.some(q=>q[0]==='enemy'));
+       if(invite>=0)assert(walk.crossed>=8.14)
+     }
      assert.equal(exposed.failures,1)
    }
    if(ch===8){
@@ -194,6 +203,27 @@ for(const [chapter,[id,action]] of Object.entries(book)){
      assert(state.done)
    }
    if(ch===9){
+     for(const shard of [false,true]){
+       for(const when of [.039,1.81,3.24,4.98]){
+         let returned=false,faced=false,lit=false;
+         const walk=attempt(ch,'stealth',dt,s=>{
+           if(s.phase==='knot')return ['KeyA'];
+           if(s.age<when)return ['KeyH'];
+           if(!s.cast)return ['KeyF'];
+           if(s.search>.96){lit=true;assert(!s.threat);assert(Math.abs(s.light)>.97)}
+           if(s.cast.heard&&s.cast.age>s.cast.returnAt+1.62)returned=true;
+           if(s.cast.heard&&s.search<.01&&s.cast.age<.96)faced=true;
+           if(!returned)return ['KeyH'];
+           return null;
+         },{shard});
+         assert(walk.done&&lit&&returned&&faced);
+         assert.equal(walk.heard.filter(e=>e[0]==='splash').length,1);
+         assert.equal(walk.choice,shard?3:2)
+       }
+       const slip=attempt(ch,'escort',dt,s=>s.phase==='knot'?['KeyA']:
+         s.cast?s.search>.65||s.z>0?['KeyW']:[]:['KeyF'],{shard});
+       assert(!slip.failures&&slip.choice===(shard?3:2)&&slip.done);
+     }
      const exposed=attempt(ch,'tactical',dt,m=>!m.failures?['KeyW']:null);
      assert(!m.failures&&exposed.failures&&m.z>=8);
      const tight=attempt(ch,'stealth',dt,m=>m.phase==='knot'&&m.age<1?['KeyD']:null);

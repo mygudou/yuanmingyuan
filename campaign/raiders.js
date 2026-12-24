@@ -1,6 +1,40 @@
 // Idle work has its own beat. All contacts require line of sight to the
 // object, a stationary actor and both hands free of the fighting state.
 const GardenPlunder=Object.freeze({
+ // Coming back from a sound is still a walk, not an idle pose beside
+ // the noise. A blocked worker stops to listen before trying again.
+ back(e,dt,now,step){
+   const [x,z]=e.home;
+   const d=Math.hypot(e.x-x,e.z-z);
+   if(d<=.155){
+     e.returnToLoot=null;e.blocked=0;
+     return false
+   }
+   let q=e.returnToLoot;
+   if(!q||q.order!==e.search||now-q.at>.29){
+      e.blocked=0;
+      q=e.returnToLoot={order:e.search,at:now,best:d,slow:0,waiting:0,facing:e.dir}
+   }
+   q.at=now;
+   if(q.waiting>0){
+      q.waiting=Math.max(0,q.waiting-dt);
+      GardenPatrol.stop(e);
+      const t=(1-q.waiting/1.94);
+      GardenPatrol.face(e,q.facing+e.side*.64*Math.sin(t*6.283),dt,2.14);
+      if(!q.waiting){e.blocked=0;q.slow=0;q.best=d}
+      return true
+   }
+   if(d<q.best-.08){q.slow=0;q.best=d}
+   else q.slow+=dt;
+   if(e.blocked>.95||q.slow>2.21){
+      e.bypass=e.probe=e.march=null;
+      q.waiting=1.94;q.facing=e.dir;
+      GardenPatrol.stop(e);
+      return true
+   }
+   step(e,x,z,1.74,dt,.123);
+   return true
+ },
  allowed(e,clock,at){
    return !!(e.atLoot&&e.hp>0&&!e.alarm&&!(e.alertUntil>clock)&&!(e.searchTime>clock)&&
      !e.reload&&!e.stun&&!e.bash&&!e.fire&&!e.warning&&!e.move&&e.departure==null&&
@@ -33,6 +67,61 @@ const GardenPlunder=Object.freeze({
    junk:['这么小一条船。','连帆都有两面。','船帮上有个字。'],
    go:['怎么全是白的？','听，石头碰在一起。','黑的那一罐呢？'],
    stare:['就这一只。','这里头还塞着棉花。','这么小的鞋。']
+ },
+ // Finish the current motion before checking the approach. There are no
+ // player coordinates here. The direction comes from the guard's route.
+ lookout(w,dt,working){
+    const e=w.e,m=w.q.state;
+    if(!e||w.actors?.length>1)return dt;
+    if(!working||!e.atLoot||!e.hp||e.keepWorking||w.fall||e.exchange||e.glance){
+       w.pause=null;e.lookBack=null;
+       return dt
+    }
+    if(!(dt>0))return 0;
+    const ready={case:2.91,bell:2.46,scroll:5.86,stare:7.12}[w.kind];
+    let a=w.pause;
+    if(!a&&ready&&m.hits&&m.hits!==w.looked&&m.age>=ready&&!m.touch&&m.swing<.02){
+       const turn=(e.watch??e.dir)-e.dir;
+       const lane=Math.atan2(Math.sin(turn),Math.cos(turn));
+       let sign=Math.sign(lane)||e.side||1;
+       if(m.hits%3===2)sign*=-1;
+       const reach=sign*Math.max(.66,Math.min(2.08,Math.abs(lane)));
+       const step=Math.max(0,Math.abs(reach)-1.02);
+       const sweep=.33+.157*step;
+       const left=.26+.067*(((e.idx||0)+m.hits)%3);
+       a=w.pause={time:0,reach,left,sweep,step,yaw:0,body:0,face:0,rise:0};
+       w.looked=m.hits;
+    }
+    if(!a)return dt;
+    const rise=x=>Math.min(1,Math.max(0,x));
+    const smooth=x=>x*x*(3-2*x);
+    const t=a.time+=dt;
+    const last=.067+a.sweep+a.left;
+    if(t>=last+a.sweep+.057){
+       w.pause=e.lookBack=null;return Math.min(dt,t-last-a.sweep-.057)
+    }
+    // Weight comes off the free boot before the stronger turn. Facing,
+    // the moving line of sight and the rendered head share the same angle.
+    const out=smooth(rise((t-.065)/a.sweep));
+    const back=smooth(rise((t-last)/a.sweep));
+    a.rise=smooth(rise(t/.29))*(1-smooth(rise((t-last-a.sweep+.24)/.29)));
+    a.face=Math.sign(a.reach)*Math.min(1.02,Math.abs(a.reach))*out*(1-back);
+    a.body=Math.sign(a.reach)*a.step*smooth(rise((t-.097)/a.sweep))*
+      (1-smooth(rise((t-last-.025)/a.sweep)));
+    a.yaw=a.face+a.body;
+    e.lookBack=a;
+    return 0
+ },
+ // A figure at the edge of the worker's view has to stay exposed long
+ // enough for him to look twice. Getting behind the wall clears the look.
+ glimpse(e,dt,angle,seen,level,speed){
+   const a=e.lookBack;
+   if(a&&!seen)a.doubt=0;
+   if(!a||!seen||e.alarm||e.role!=='looting')return seen;
+   if(Math.abs(angle)<.52||e.dist<=3.25)return true;
+   const live=a.rise>.65&&e.dist<13.6&&speed>.31;
+   a.doubt=live?(a.doubt||0)+dt:0;
+   return a.doubt>=[.46,.36,.24][level]
  },
  create(kind){
    const bell=kind==='bell',s={age:0,swing:0,bend:0,angle:0,touch:false,hits:0,breaks:0,working:false};
@@ -605,7 +694,7 @@ function makeRaiderProps(T,layer,nav){
     if(!w?.jobs)return;
     w.posed=0;
     const acting=!w.fall&&w.jobs.every(at=>at.actor.keepWorking||GardenPlunder.allowed(at.actor,clock,at));
-    w.pending=w.q.advance(dt,acting);
+    w.pending=w.q.advance(GardenPlunder.lookout(w,dt,acting),acting);
     if(!acting&&w.sheet&&!w.fall&&!w.root.visible&&dt>0&&
        w.actors.some(a=>a.street||!a.hp||a.alarm||a.stun||a.searchTime>clock||a.alertUntil>clock)){
        // He may be guarding a barricade or already engaged when the
@@ -732,7 +821,7 @@ function makeRaiderProps(T,layer,nav){
     if(!work||e!==work.e)return;
     const {q,lid,ring}=work,m=q.state;
     const acting=GardenPlunder.allowed(e,clock,work);
-    work.pending=q.advance(dt,acting);
+    work.pending=q.advance(GardenPlunder.lookout(work,dt,acting),acting);
     lid.rotation.x=m.angle;
     if(acting)e.cover=.32+.53*m.bend;
     if(!acting||!m.swing)return;
@@ -843,14 +932,14 @@ function makeRaiderProps(T,layer,nav){
     const {kind,x,z,e,seen,near,maxGap,q}=work,{hits,breaks,working,touch,angle,swing}=q.state;
     const sheet=work.sheet&&{code:work.sheet.code,y:work.y,claimed:!!work.taken,landed:!!work.fall?.settled,
       falling:!!work.fall&&!work.fall.settled,checking:e.bendForLoad||0,missing:!!work.missing};
-    return {kind,x,z,sheet,detail:work.detail,idx:e.idx,partner:work.actors?.[1]?.idx,told:!!work.told,reply:!!work.reply,seen,near,hits,breaks,working,touch,angle,swing,maxGap}
+    return {kind,x,z,sheet,looking:e.lookBack?.yaw||0,detail:work.detail,idx:e.idx,partner:work.actors?.[1]?.idx,told:!!work.told,reply:!!work.reply,seen,near,hits,breaks,working,touch,angle,swing,maxGap}
   }
   const pool=[],keep=new T.Matrix4(),head=V(),aim=new T.Quaternion();
   let used=0;
   function reset(){
     band?.removeFromParent();
     if(found){found.root.visible=false;found=null}
-    if(work){work.root.visible=false;work=null}
+    if(work){work.root.visible=false;work.e.lookBack=null;work=null}
     for(const a of pool){
       a.mesh.visible=false;if(a.fx)a.fx.g.visible=false;
       a.foe=a.bone=null;

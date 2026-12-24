@@ -280,6 +280,12 @@ const GardenMemory=(()=>{
  }
  function trace(kit,chapter){
    if(!kit)return '';
+   if(chapter===9&&kit.moments?.[8]==='3')return '桥上碎的那只蓝缸，还有一片跟我到了福海。灯光追着水纹走了。';
+   if(chapter===9&&kit.moments?.[8]==='2')return '一颗小石子惊动了巡灯的人。我从他背后，摸到了那根琴弦。';
+   if(chapter===8&&kit.moments?.[7]==='3')return '他也朝我招招手，手背湿透了。桥下那根捻子，是他替我攥着的。';
+   if(chapter===8&&kit.moments?.[7]==='2')return '蓝缸里的水沿着桥板往下淌，我顺着湿脚印摸到了另一根捻子。';
+   if(chapter===7&&kit.moments?.[6]==='2')return '枪眼合上了。我走完十二步，墙那头静悄悄的。';
+   if(chapter===7&&kit.moments?.[6]==='3')return '我招招手。那人头一回数到十，后两步，他没再数。';
    if(chapter===2&&kit.moments?.[1]==='2')return '船工抛得准。一扬手，绳圈正好套住了桩。';
    if(chapter===2&&kit.moments?.[1]==='3')return '我揣着船票折回来。篙上那块蓝布还在。';
    if(chapter===2&&kit.willow)return kit.willow==='call'?
@@ -373,6 +379,8 @@ const GardenMemory=(()=>{
    }
    const met=GardenEncounters.leaves(kit.roadBook).filter(m=>events.find(e=>e.id===m.id)?.arc===i);
    if(i===0&&groom(kit))met.unshift(groom(kit));
+   if(i===6&&kit.moments[6]==='3')met.push({id:80,code:'walk',who:'堤上的传事人',
+     line:'他拿手捂着嘴，肩膀直抖。我跟到矮墙那头，才看出来他在笑。'})
    if(i===1&&kit.willow)met.unshift({id:19,code:kit.willow,who:'马夫田叔',
      line:kit.willow==='call'?'我吹一声，隔着前湖，田叔还我两声。':'跟前一匹马打了个响鼻。是墨子。田叔也在。'})
    if(i===1&&['2','3'].includes(kit.moments[1]))met.push({id:24,code:'line',who:'南码头船工',

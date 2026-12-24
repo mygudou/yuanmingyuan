@@ -10,9 +10,9 @@ function makeGardenFootwork(){
  const shoes=[shoe(1),shoe(-1)];
  const gait={shoes,phase:0,weight:0,contact:null};
  let owner=null,lx=0,lz=0,ly=0,last=0,head=0,pace=0,cycle=0;
- let moving=false,finish=0;
+ let moving=false,finish=0,rock=null;
  function clear(){
-   owner=null;pace=cycle=finish=0;moving=false;gait.weight=0;gait.contact=null;
+   owner=rock=null;pace=cycle=finish=0;moving=false;gait.weight=0;gait.contact=null;
    for(const f of shoes){f.pinned=false;f.age=0}
  }
  function step(who,p,yaw,t,scale,nav){
@@ -28,7 +28,7 @@ function makeGardenFootwork(){
    gait.contact=null;
    const speed=travel/dt,twist=abs(turn)/dt;
    const walking=speed>(moving?.009:.12),turning=twist>.7;
-   if(!walking&&!turning&&!moving&&!finish)return null;
+   if(!walking&&abs(turn)<.00003&&!moving&&!finish&&!rock)return null;
    const c=cos(yaw),s=sin(yaw);
    function ground(x,z){
      const y=nav.floor(x,z,p.y)-p.y;
@@ -36,11 +36,12 @@ function makeGardenFootwork(){
    }
    // A planted ankle is a place, not a parameter of a sine wave. Store
    // the heading too: otherwise the toe describes an arc during a turn.
-   function plant(f,x,z){
+   function plant(f,x,z,at=yaw){
+     const c=cos(at),s=sin(at);
      f.px=p.x+(x*c+z*s)*scale;
      f.pz=p.z+(z*c-x*s)*scale;
      f.py=p.y+ground(f.px,f.pz)*scale;
-     f.dir=yaw;f.pinned=true;
+     f.dir=at;f.pinned=true;
    }
    function hold(f){
      const x=(f.px-p.x)/scale,z=(f.pz-p.z)/scale;
@@ -49,6 +50,62 @@ function makeGardenFootwork(){
      f.turn=min(.79,max(-.79,angle(f.dir-yaw)));f.pitch=0;
      f.x=f.sign*max(.046,min(.29,f.sign*f.x))
    }
+   // A sentry can turn on the spot very slowly while he follows a sound.
+   // Keep the support boot in world space, even below walking speed. Once
+   // the stance has twisted, lift a single foot and set it a little ahead
+   // of the hips. The planted one stays down until the other has landed.
+   if(!walking&&(rock||abs(turn)>.00003&&(!moving&&!finish||turning))){
+     if(!rock){
+       rock={quiet:0,free:null,next:turn>0?0:1};
+       for(const f of shoes){
+         if(!moving&&!finish){f.x=.151*f.sign;f.z=.154*f.sign;f.y=f.pitch=f.turn=0}
+         plant(f,f.x,f.z,yaw-turn);f.dir+=f.turn;
+         if(f.y>.008&&f.y>shoes[1-rock.next].y)rock.next=f.sign===1?0:1
+       }
+       moving=false;finish=pace=0;
+     }
+     const r=rock;
+     r.quiet=abs(turn)<.00003?r.quiet+dt:0;
+     const settle=r.quiet>=.063;
+     const free=shoes[r.next],stay=shoes[1-r.next];
+     hold(stay);
+     if(!r.free){
+       hold(free);
+       const debt=f=>abs(angle(f.dir-yaw))+.87*hypot(f.x-.151*f.sign,f.z-.154*f.sign);
+       const err=debt(free);
+       if(settle&&max(err,debt(stay))<.001){
+         rock=null;gait.weight=0;return null
+       }
+       if(settle||err+min(.33,twist*.08)>.29){
+         const swift=ease(min(1,twist/3.4));
+         r.free=free;r.duration=.181-.078*swift;r.time=0;
+         r.x=free.px;r.z=free.pz;r.y=free.py;r.dir=free.dir;
+         r.anticipate=max(-.49,min(.49,turn/dt*.099));
+         r.lift=.048*min(1,.19+err*2+twist*.27);
+         r.width=.151+.02*swift;
+         r.reach=.154-.128*swift;
+         free.pinned=false
+       }
+     }
+     if(r.free){
+       const lastDir=free.dir;
+       r.time+=dt;
+       const u=min(1,r.time/r.duration),blend=ease(u),arc=sin(PI*u);
+       const dir=yaw+r.anticipate;
+       plant(free,free.sign*r.width,free.sign*r.reach,dir);
+       free.pinned=u===1;
+       free.px=r.x+(free.px-r.x)*blend;free.pz=r.z+(free.pz-r.z)*blend;
+       free.py=r.y+(free.py-r.y)*blend;
+       const aim=r.dir+angle(dir-r.dir)*blend;
+       free.dir=lastDir+max(-19*dt,min(19*dt,angle(aim-lastDir)));
+       hold(free);free.y+=r.lift*arc;free.pitch=r.lift*arc*1.67;
+       if(u===1){r.free=null;r.next=1-r.next}
+     }
+     gait.phase=r.next*PI;gait.weight=1;
+     return gait
+   }
+   const carried=rock&&(rock.free||(shoes[0].z<shoes[1].z?shoes[0]:shoes[1]));
+   if(rock){rock=null;finish=.11}
    // A last short footfall settles the leading boot. Stop the clock once
    // the firing stance has been reached. A kneel can then take over.
    if(!walking&&!turning){
@@ -72,11 +129,19 @@ function makeGardenFootwork(){
      return gait
    }
    if(!moving){
-     moving=true;cycle=!walking&&turn>0?.5:0;pace=speed;
+     moving=true;
+     const foot=carried&&shoes[carried.sign>0?1:0];
+     cycle=carried?(carried.sign>0?.5:0)+max(.115,.217-foot.z*.69):!walking&&turn>0?.5:0;
+     pace=speed;
      if(!finish)for(const f of shoes){
        f.x=.151*f.sign;f.z=.154*f.sign;f.y=f.pitch=f.turn=0
      }
-     for(const f of shoes){plant(f,f.x,f.z);f.age=0;f.prev=(cycle+(f.sign===1?0:.5))%1}
+     for(const f of shoes){
+       if(f===carried){
+         f.pinned=false;f.sx=f.x;f.sy=f.y;f.sz=f.z;f.angle=f.turn;f.leaving=f.pitch
+       }else{plant(f,f.x,f.z);f.dir+=f.turn;f.leaving=null}
+       f.age=0;f.prev=(cycle+(f.sign===1?0:.5))%1
+     }
    }
    finish=0;
    pace+=(speed-pace)*(1-exp(-dt*16));
@@ -106,7 +171,7 @@ function makeGardenFootwork(){
      }
      const w=max(0,(u-duty)/(1-duty)),arc=sin(PI*w);
      if(f.pinned){
-       hold(f);f.pinned=false;f.age=0;
+       hold(f);f.pinned=false;f.age=0;f.leaving=null;
        f.sx=f.x;f.sy=f.y;f.sz=f.z;f.angle=f.turn
      }
      f.age+=dt;
@@ -118,8 +183,9 @@ function makeGardenFootwork(){
      f.turn=f.angle*(1-blend);
      const lift=min(.17,.062+pace*.039);
      const y=ground(p.x+(x*c+z*s)*scale,p.z+(z*c-x*s)*scale);
-     f.y=f.sy+(y-f.sy)*blend+arc*arc*lift;
-     f.pitch=arc*(.08+walk*(.11+.14*cos(PI*w)))
+     const blendUp=f.leaving==null?1:ease(min(1,f.age/.076));
+     f.y=f.sy+(y-f.sy)*blend+arc*arc*lift*blendUp;
+     f.pitch=(f.leaving||0)*(1-blendUp)+blendUp*arc*(.08+walk*(.11+.14*cos(PI*w)))
    }
    return gait
  }

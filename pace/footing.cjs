@@ -7,7 +7,7 @@ function trace({scene,cam,nav,story}){
  const path=require('node:path');
  const images=process.env.BOOT_IMAGES;
  if(images)fs.mkdirSync(images,{recursive:true});
- const actors=[],seen=new Set(),last=new Map(),clips=[],all=[];
+ const actors=[],seen=new Set(),last=new Map(),clips=[],all=[],stationary=[];
  const v=cam.position.clone(),make=()=>v.clone(),dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),swivel=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
  function scan(){
    scene.traverse(o=>{
@@ -73,6 +73,12 @@ function trace({scene,cam,nav,story}){
        const values=shoes.map((u,k)=>[dist(u,prev.shoes[k]),Math.max(u.y,prev.shoes[k].y)]);
        all.push({id:e.id,t,s:pair.speed,d,side:Math.abs(a)/d,w:turn/pair.dt,state:e.activity,feet:values});
      }
+     if(d<.00001&&turn>.0004&&!e.reload&&!e.wounded&&!e.aiming&&!e.shot&&!e.post){
+       const shifts=shoes.map((u,k)=>dist(u,prev.shoes[k]));
+       const floors=shoes.map((u,k)=>Math.max(u.y,prev.shoes[k].y));
+       stationary.push({w:turn/pair.dt,t,ground:Math.min(...floors),
+          x:Math.min(...shifts)/turn,slip:Math.min(...shifts),turn,id:e.id,state:e.activity})
+     }
      if(process.env.DUMP_BOOTS&&(d>.001||turn>.08))clips.push(pair)
    }
  }
@@ -93,6 +99,12 @@ function trace({scene,cam,nav,story}){
      assert(air<.072,n+' 双脚悬空');
      if(n==='直行')assert(q95<.014&&stable<.012,n+' 落脚打滑');
      if(n==='转向'&&group.length>=25)assert(q95<.065&&stable<.054,n+' 脚尖跳转')
+   }
+   for(const [name,group] of [['慢',stationary.filter(f=>f.w<=.7)],['急',stationary.filter(f=>f.w>.7)]]){
+     const sum=k=>group.reduce((s,f)=>s+f[k],0);
+     const mm=x=>Math.round(x*1000);
+     console.log('原地'+name+'转',group.length,'帧，双滑/弧度',mm(sum('slip')/(sum('turn')||1)),
+       '毫米，逐帧双滑 P95',mm(quant(group.map(f=>f.slip),.95)),'毫米，近地鞋底 P95',mm(quant(group.map(f=>f.ground),.95)),'毫米');
    }
    assert(turns>10,'未测到转身');
    return all

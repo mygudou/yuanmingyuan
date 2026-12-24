@@ -11,28 +11,64 @@ function makeGardenSupport(){
     sight.help=id!==null&&(abs(sight.x)+abs(sight.y)>.001);
     return sight
  }
+ // Only take up ground lost to a moving coat. A hand movement, a new
+ // sight picture, or the same uniform on a different man breaks contact.
+ // Nothing here acquires a target or changes the direction of the camera.
+ let edge=null,carrying=false;
+ function note(e,t,gun){
+    if(!e){edge=null;return}
+    edge={actor:e,x:e.x,z:e.z,t,gun}
+ }
+ function remembers(t,gun){
+    if(edge&&(edge.gun!==gun||t<edge.t||t-edge.t>.285))edge=null;
+    return edge!==null
+ }
+ function follow(pick,yaw,t,h,easy){
+    if(!edge)return 0;
+    if(!pick||edge.actor!==pick.actor||pick.range<5.1){
+       edge=null;return 0
+    }
+    const e=pick.actor,age=t-edge.t,span=easy?.285:.231;
+    const shift=(e.x-edge.x)*Math.cos(yaw)+(e.z-edge.z)*Math.sin(yaw);
+    if(age<=0||age>=span||pick.x*shift<=0||abs(shift)>.74||
+       abs(shift)>age*3.4+.009||abs(pick.y)*pick.range>.52){
+       edge=null;return 0
+    }
+    // Project a few centimetres of movement back to the hand on screen.
+    // The physical dot is visible before firing, including in third person.
+    const cap=min((easy?.49:.36)/pick.range,tan((easy?2.1:1.68)*radians),.15/h);
+    const amount=min(abs(shift)*1.12/pick.range,abs(pick.x),cap)*min(1,(span-age)/.059);
+    return Math.sign(shift)*amount
+ }
  // Hold an already chosen direction through a change of focal length.
  // Present it on the gun and the HUD. Only a fresh aim can seek a coat.
  function present(x,y,lens){
-    id=null;age=burn=0;
+    edge=null;id=null;carrying=true;age=burn=0;
     dx=x/lens[0];dy=y/lens[5];output(lens[0],lens[5])
  }
  function reset(){
-    dx=dy=age=wait=burn=0;id=null;output(1,1)
+    edge=null;carrying=false;dx=dy=age=wait=burn=0;id=null;output(1,1)
  }
  function manual(){
-    wait=.113;age=0;id=null
+    if(carrying){dx=dy=0;carrying=false}
+    edge=null;wait=.113;age=0;id=null
  }
  // Once the trigger goes, leave the mark and the first impulse at the
  // last visible position. Recovery follows the stock coming down.
  function shot(){
+    edge=null;carrying=false;
     if(dx||dy)burn=.145;
     wait=.195;age=0;id=null
  }
- function step(dt,h,v,enabled,pick,easy){
+ function step(dt,h,v,enabled,pick,easy,drift=0){
     if(!Number.isFinite(dt)||dt<=0)return sight;
     wait=max(0,wait-dt);
     if(burn>0){burn=max(0,burn-dt);return output(h,v)}
+    if(drift&&pick){
+       carrying=true;id=pick.id;dx=drift;dy=age=0;
+       return output(h,v)
+    }
+    if(carrying){carrying=false;dx=dy=0}
     const who=enabled&&!wait&&pick?pick.id:null;
     if(who!==id){age=0;id=who}
     let x=0,y=0;
@@ -56,6 +92,6 @@ function makeGardenSupport(){
     if(!x&&!y&&hypot(dx,dy)<.00011)dx=dy=0;
     return output(h,v)
  }
- return {sight,reset,manual,shot,step,present}
+ return {sight,reset,manual,shot,step,note,remembers,follow,present}
 }
 

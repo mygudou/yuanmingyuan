@@ -5,7 +5,7 @@
 const assert=require('node:assert/strict');
 module.exports=function follow(engine,api){
  const {story}=engine;
- const {state,start,play,look,press,tap,pad,reset,find,begin,leave}=require('./teapilot.cjs')(engine,api);
+ const {state,start,play,look,press,tap,pad,reset,find,begin,leave,step,dt}=require('./teapilot.cjs')(engine,api);
  const tag=pad?'触屏':'键鼠';
  const change=()=>tap(pad?'SwapGun':state().weapon==='rifle'?'Digit2':'Digit1');
  const option=(key)=>{
@@ -85,8 +85,17 @@ module.exports=function follow(engine,api){
          assert(b.drawingSecond&&!b.follow&&!b.reload,name);
          if(name==='repeat')tap('Fire');
          if(name==='wait'||name==='long'){
-            play(.156);
-            assert.equal(state().shotCount-previous,name==='wait'?2:1,name)
+            // Check each physical frame of the draw, including through
+            // the slow motion that can start on a phone after the switch.
+            const ready=name==='wait'?.117:.23;
+            const frames=Math.ceil(ready/dt);
+            for(let i=1;i<frames;i++){
+              const q=step();assert.equal(q.shotCount-previous,1,name);
+              assert(q.drawingSecond&&q.ammo===1)
+            }
+            const sent=step();
+            assert.equal(sent.shotCount-previous,2,name);
+            assert(!sent.ammo&&!sent.drawingSecond)
          }else play(name.startsWith('late')?.031:.069);
          if(name==='shake')look(3,2);
          if(name==='lower'||name==='lateLower')press('Aim',false);

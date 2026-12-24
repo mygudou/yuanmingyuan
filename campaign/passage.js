@@ -25,7 +25,7 @@ function makePassage(env,journey){
    ray.direction.set(0,.1,.5).unproject(cam).sub(ray.origin).normalize();
    return current.tick(dt,{...s,progress,total,aim:ray})
  }
- return {reset,locate,tick,free:water.free,get haul(){return water.haul},get slide(){return water.slide},get visit(){return water.visit},courser:palace.courser,get total(){return total},get remaining(){return total-progress},get active(){return !!current}}
+ return {reset,locate,tick,get mark(){return current===water?water.mark:null},free:water.free,get haul(){return water.haul},get slide(){return water.slide},get visit(){return water.visit},courser:palace.courser,get total(){return total},get remaining(){return total-progress},get active(){return !!current}}
 }
 // Physical actions keep their commitment window. Everything with just a
 // single action is either collected in stride or triggered by one input.
