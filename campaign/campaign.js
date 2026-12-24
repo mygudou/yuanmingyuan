@@ -556,6 +556,32 @@ function createCampaign(T,engine,modelBytes,map){
  let saddleWrap;
  let resting=null,low=0,settled=0;
  let throwAt=0,neighAt=0,stepsAt=0;
+ let skipping=null;
+ function canSkip(){
+   if(!ramble.active||ride||activeCombat||melee||threat||rounds.length||
+      mode!=='play'||ferry.active||arrived||moment||cut||kneeling||keeper.work||kettle.busy||
+      eaves.working||steed.motion||leap.active||evade||veil.pose||bandage||pickup||handsFull()||
+      parry||bond.action||saddleLine.active||held('Aim')||held('Fire')||bash||reload||
+      ads>.15||clock-firedAt<1.12||p.hp<=0||outside.waterDistance(p.x,p.z)>7)return false;
+   skipping??=makeSkipper(T,layer,outside,engine.top,shotReach,sound);
+   return skipping.offered(p,yaw)
+ }
+ function chipFrame(dt){
+   if(!skipping)return;
+   if(skipping.winding&&!canSkip())skipping.cancel();
+   const result=skipping.tick(dt,p,yaw);
+   if(!result)return;
+   const {stop,hops,travel}=result;
+   if(stop)callOut('china',result);
+   const record=ramble.skim(hops,travel);
+   if(record)quietBank(true);
+   if(activeCombat||threat||held('Aim')||held('Fire'))return;
+   if(!hops){
+     skipping.announce(stop?'碰到'+(stop==='hull'?'船舷':stop==='plank'?'跳板':'岸边')+'了　·　换个方向':'沉了　·　视线抬高些');
+     return
+   }
+   skipping.announce(hops+' 跳　·　'+travel.toFixed(1)+' 米'+(record?'　·　新纪录':''))
+ }
  const vfx=typeof makeBattleEffects==='function'?makeBattleEffects(T,scene,nav,cam,sound,options):null;
  const coda=typeof makeCoda==='function'?makeCoda(T,engine,sound,options):null;
  let intel=false,pursuit=0,shield=0,shieldRest=0,shieldPose=0,bandage=0,loadTotal=0,loadCue=-1,loadStop='',loadUntil=0,pack=gardenRecord();
@@ -896,7 +922,7 @@ function createCampaign(T,engine,modelBytes,map){
    }else if(m==='coda'){
      if(!cut?.complete)dusk.clear()
    }else dusk.set(chapter);
-   if(m!=='play'&&m!=='pause'){saddleLine.cancel();crossingWatch.hide();shard.reset();dressing.reset();dressingCue=null;chartPreview=null}
+   if(m!=='play'&&m!=='pause'){saddleLine.cancel();crossingWatch.hide();shard.reset();skipping?.reset();dressing.reset();dressingCue=null;chartPreview=null}
    if(m!=='play'){teaLook=null;support.reset();concentration.stop();ear.clear();roadWind.hide();moment?.clear();stagecraft.stopCare();bond.tend('',0,false);preferences.stop();signals.tag(cam,false);queued=-1;}takeReins();mode=m;markerLayer.hidden=m!=='play';alert.hidden=true;resetInput();target=lock=null;auto=false;
    if(m!=='play'&&document.pointerLockElement===world)document.exitPointerLock();
    ahead?.return();ahead=null;packed=false;
@@ -929,7 +955,7 @@ function createCampaign(T,engine,modelBytes,map){
    const shore=[110,111].includes(events[index].id);
    ride=taken&&(!data.pack?.royal?.mounts||data.ride!==false)||index>stable&&!shore&&data.ride===true;weapon=data.weapon==='rifle'||!ride&&data.weapon!=='pistol'?'rifle':'pistol';
    lean=yaw=0;melee=threat=aimed=deferredLoad=false;flinch=jolt=hands=0;horseHint=reinPause=0;pitch=.098;boom=4.4;dodge=evade=parry=perfect=retaliate=bash=flash=reload=ads=manualPan=pickup=navBlock=hStep=0;
-   resting=null;low=settled=0;veil.stop();shard.reset();dressing.reset();dressingCue=null;throwAt=neighAt=stepsAt=0;
+   resting=null;low=settled=0;veil.stop();shard.reset();skipping?.reset();dressing.reset();dressingCue=null;throwAt=neighAt=stepsAt=0;
    thinking=loadThought=loadHeard=false;loadUntil=0;loadCue=-1;damage=elapsed-10;stamina=1;gunTime=draw=0;pack=gardenInventory(data.pack,data.roaming?ramble.tea.rounds:0)?{smokeWait:0,...data.pack}:gardenRecord(options.difficulty);pursuit=pack.noise;bond.restore(pack.horse);royal.restore(pack.royal);kneeling=slipped=corner=justTended=false;whisperAt=answeredAt=0;armSide=1;callAgain=careCooldown=0;
    clip={rifle:pack.loadLong,pistol:pack.loadShort};stock=pack.reserve;
    stored.rifle=pack.partial?.[0]||0;stored.pistol=pack.partial?.[1]||0;
@@ -1259,6 +1285,12 @@ function createCampaign(T,engine,modelBytes,map){
      return mobile?'松开瞄准，再问灯':'松开右键，再按 U 问灯';
    if(mayVisitLight())return lamplighter.speaking||mobile?'':'U 问灯　·　柳四';
    const landing=pier();
+   const skipTip=skipping?.hint();
+   if(skipTip&&!threat&&!activeCombat&&!held('Aim')&&!held('Fire')&&
+      (!skipping.showing||canSkip()&&!meetTea()&&!reachUmbrella()))return skipTip;
+   const shore=canSkip()&&clock>=throwAt&&!skipping.flying;
+   if(shore&&!mobile&&!landing&&!meetTea()&&!reachUmbrella()&&!mayVisitLight())
+     return 'J 打水漂　·　长按掷远些';
    if(landing&&steed.banking&&steed.phase==='coming')return '枣红绕岸　·　还有约 '+Math.ceil(dist(p,steed.horse.x,steed.horse.z))+' 米';
    if(carrying()&&!melee&&!threat&&!held('Aim')&&!activeCombat&&
         (ferry.ashore||landing||supporting()&&ferry.here(p,4.16))){
@@ -1268,7 +1300,7 @@ function createCampaign(T,engine,modelBytes,map){
      if(ferry.ashore)return care
    }
    if(landing)return ride?(mobile?'先下马，再登船':'X 下马　·　'+landing.name):
-     (mobile?'点「登船」':'U 登船')+'　·　'+landing.name;
+     (mobile?'点「登船」':'U 登船')+'　·　'+(shore&&!mobile?'J 打水漂':landing.name);
    if(ferry.ashore&&!threat&&!melee&&!ads)
      return guide.mark?'':(mobile?'打开舆图找添灯人':'M 搜「添灯人」');
    if(!threat&&!melee&&target?.device==='cord'&&ads>.43&&!reload&&clip[weapon])
@@ -1937,6 +1969,11 @@ function createCampaign(T,engine,modelBytes,map){
    if(!e&&!dressing.loose)return null;
    return dressing.plan(e,p,yaw,eye(),cam,pack.cloth)
  }
+ function skipPose(){
+   return skipping&&ramble.active&&!ride&&!steed.motion&&!activeCombat&&!threat&&!held('Aim')&&
+     !held('Fire')&&!evade&&!veil.pose&&!bash&&!leap.active&&!bandage&&!reload&&
+     !pickup&&!bond.action&&!keeper.work&&!eaves.working&&!kettle.busy&&skipping.motion()
+ }
  function tossPose(){
    return !ride&&!bandage&&!bash&&!reload&&!evade&&!held('Aim')&&!held('Fire')&&ads<.25&&
      !leap.active&&!draw&&dressing.motion(cam)
@@ -2140,6 +2177,7 @@ function createCampaign(T,engine,modelBytes,map){
    if(!held('KeyH')&&veil.pose)veil.stop();
    if(before==='water'&&!veil.pose){sound.play('dodge');if(veil.wind>6)callOut('china',p)}
    dressing.tick(dt,clock,takeRoll);
+   chipFrame(dt);
    const fragment=shard.tick(dt);
    if(fragment){
      ear.play('stone',fragment,p,yaw,clock);
@@ -2517,6 +2555,7 @@ function createCampaign(T,engine,modelBytes,map){
    const offShore=!!ferry.ashore;
    quietBank(true);
    if(!ferry.begin(p,q,taken,ramble.oars))return false;
+   skipping?.reset();
    // Walking around the island should not undo a stealthy arrival
    // on the guarded bank. The player can stand as soon as they land.
    lieLow=crouch||offShore&&lieLow;
@@ -3254,6 +3293,10 @@ function wardrobe(king,rider){
     if(risingShot){risingShot=false;queued=-1;onPress=null}
  }
  function lift(code){
+    if(code==='KeyJ'&&skipping?.winding){
+       if(canSkip())skipping.release(p,yaw,pitch,eye(),ferry.berth);
+       else skipping.cancel()
+    }
     if(code==='KeyR'&&twoLoads?.phase==='hold')twoLoads=null;
     if(code==='Aim'){keySight.drop();forgetSecond()}
     if(code==='Aim'&&finishingPress?.aim)finishingPress=null;
@@ -3265,6 +3308,7 @@ function wardrobe(king,rider){
     pressed.delete(code)
  }
  function resetInput(){
+    skipping?.cancel();
     if(!reload||twoLoads?.phase!=='spare')twoLoads=null;
     forgetSecond();breathZoom=0;
     finishingPress=null;wrapAfter=-1;
@@ -3285,6 +3329,7 @@ function wardrobe(king,rider){
     if(!down){
        if(device==='cancel'){
           switches.drop(code);
+          if(code==='KeyJ')skipping?.cancel();
           if(code==='KeyR'&&twoLoads?.phase!=='spare')twoLoads=null;
           if(code==='Fire'||code==='Aim'){finishingPress=null;forgetSecond()}
        }
@@ -3308,6 +3353,8 @@ function wardrobe(king,rider){
     if(arrived&&task.facingLake!=null)return;
     if(switches.has(code)){switches.drop(code);return}
     if(held(code)||steed.motion)return;
+    if(skipping?.winding&&!['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyJ','KeyC','ControlLeft','ControlRight'].includes(code))
+       skipping.cancel();
     if(panShot.active){if(code==='Space'||code==='Enter')panShot.skip();return}
     if(ferry.active){
       if(options.toggle&&code==='KeyQ')switches.down(code,null,false,false,false);
@@ -3410,6 +3457,12 @@ function wardrobe(king,rider){
     if(code==='KeyE'&&paddock.near&&canAnswerWhistle()){switches.drop('KeyE');loosePin(false);return}
     if(code==='KeyE'){tapped=clock+.22;task.releaseSupport=false}
     if(code==='KeyJ'&&!arrived&&!pickup&&!veil.pose&&clock>=throwAt){
+      if(canSkip()){
+        if(!skipping.flying){
+          interrupt('腾手');skipping.start()
+        }
+        return
+      }
       interrupt('腾手');shard.cast(p,yaw,eye());throwAt=clock+5;return
     }
     if(code==='KeyN'&&!arrived&&horseHears()&&clock>=neighAt){neigh();return}
@@ -4114,7 +4167,7 @@ function wardrobe(king,rider){
     else velocity*=1-.55*ads;
     stamina=clamp(stamina+dt*(sprint&&velocity>walking+.1&&gait<.3?-.05:.095),0,1);
     p.dir=turn(p.dir,heading,1-exp(-dt*10));
-    if(!ride&&!velocity&&mode==='play'&&(held('Aim')||held('KeyF')||held('Fire'))&&abs(norm(p.dir-yaw))>.44)
+    if(!ride&&!velocity&&mode==='play'&&(held('Aim')||held('KeyF')||held('Fire')||skipping?.winding)&&abs(norm(p.dir-yaw))>.44)
        p.dir=turn(p.dir,yaw,1-exp(-dt*7));
     if(leap.active){
       leap.step(p,dt,heading,velocity,ride,lastStand?houseNight.Z-2.26:-Infinity,roadFree);
@@ -5556,6 +5609,9 @@ function wardrobe(king,rider){
       }else if(saddleLine.active&&ride){
         const restore=saddleLine.bend(rider.g,taken);
         try{avatar.pose(bodyPose)}finally{restore()}
+      }else if(skipPose()){
+        gun.root.visible=false;bodyPose.binding=true;
+        skipping.swingArm(avatar,skipPose(),bent,()=>bent?onFoot():avatar.pose(bodyPose))
       }else if(tossPose()){
         dressing.lend(avatar,()=>bent?onFoot():avatar.pose(bodyPose))
       }else if(!ride&&keeper.work?.method==='hands'){
@@ -5923,7 +5979,7 @@ function wardrobe(king,rider){
      remember('咸丰　'+question.text);lastQuestion=question
    }
    const offer=task.watch?.parley&&!cleared;
-   const atDock=!!pier();
+   const atDock=!!pier(),shore=canSkip()&&clock>=throwAt;
    const concealKey=atDock&&crouch?'起身':atDock||ferry.ashore&&!canDive()||ride||arrived||pickup||leap.air||leg&&ready&&!activeCombat||signals.lamp.reach?''
      :offer?'示意':canDive()?'潜水':byBody()?'装死':!index&&crossingWatch.gate?'示弱':
        !cleared&&!ready||foes.some(e=>e.hp>0&&e.approach!=='waiting'&&e.dist<19)?'低头':'';
@@ -5948,7 +6004,8 @@ function wardrobe(king,rider){
      ...(concealKey?[['KeyH',concealKey]]:[]),
      ...(saddleDrop?[['Digit3',pack.improved?'收弹包':'挑枪']]:[]),
      ...(fallenGun||task.obj!=='royal'&&chapter>=12&&canGather()&&!pack.improved&&near&&!activeCombat&&!ready?[['Digit1','拾枪']]:[]),
-     ...(!atDock&&!ferry.ashore&&(!cleared||crossingWatch.waiting)&&!arrived&&!handsFull()?[['KeyJ','投瓷片']]:[]),
+     ...(shore?[['KeyJ','打水漂']]:
+       !atDock&&!ferry.ashore&&(!cleared||crossingWatch.waiting)&&!arrived&&!handsFull()?[['KeyJ','投瓷片']]:[]),
      ...(!atDock&&!ferry.ashore&&index>stable&&!steed.away&&!cleared?[['KeyN','马嘶']]:[])
    ];
    storyUI.update({...details(),ride,crouch,weapon,fps,mountKey,hand,question,watchingLake:arrived&&task.facingLake!=null,
@@ -5957,6 +6014,8 @@ function wardrobe(king,rider){
      onBoard:gunRest.active&&!crouch,raiseHint,muzzleCovered:boreObstructed,aimRange:target&&!boreObstructed?target.dist:0,aimDevice:boreObstructed?'':target?.device==='cord'?'射红结 · 落木障':target?.device==='pin'?'红布闸销':target?.device==='dial'?'报时铜片':target?.object?signals.label:'',
      keySight:keySight.active&&held('Aim'),frontSight,follow:!!mayDrawSecond(),drawingSecond:!!secondPress,surrendered:!!target?.disarmed,
      steadyTarget:!!(target?.unit&&target.hp&&!target.disarmed&&!boreObstructed&&!gunRest.waiting&&(!triggerBlocked()||mayDrawSecond())),sightName:target?.unit&&options.difficulty!==2?(target.idx%3===1?'法军':'英军')+' · '+GardenPatrol.activity(target,clock):'',sightTime:clock,sightShot:firedAt,blocked:triggerBlocked(),sightSpeed:p.speed/speed(),
+     skimming:!!(ramble.active&&!activeCombat&&!held('Aim')&&!held('Fire')&&
+       (shore&&atDock&&!parcel||skipping?.winding||skipping?.flying||shore&&!parcel&&skipping?.showing)),
      binding:!!bandage||crossingWatch.assisting?.job==='shelf',feeding:bond.action==='bean'||bond.action==='drink',catching:ride&&taken&&royal.sliding,guarding:handsFull(),atKeeper:!!keeper.key,helping:!!keeper.work,serving:kettle.busy||ramble.active&&eaves.working&&calmTea(),hauling:saddleLine.active,holstered:kettle.near(p,ride)&&calmTea()||keeper.work?.method==='hands'||saddleLine.active||watchAt>=0&&clock-watchAt<3.16||lowerAtGathering()||!!passage.visit?.pulling||handsFull()||!!bond.action||!!steed.motion||pickup>0||!gliding()&&(arrived||interact>0)||(inspecting()&&!held('Fire')&&!held('Aim'))||(ready&&['rally','royal'].includes(task.obj)),
      quietHands:!ride&&ads<.22&&!held('Fire')&&!reload&&abs(p.speed)<.34&&
        (!!dressingCue||foes.some(e=>e.buddy?.noticed||e.buddy?.accepted)),
@@ -6174,7 +6233,7 @@ function wardrobe(king,rider){
     const receiving=showWatch(taking);
     if(!receiving)watchAt=-10;
     const steady=keeper.work?.method==='hands'&&!held('Aim')&&!held('Fire')&&!reload;
-    const beg=steady?{job:'sleeve',work:keeper.work.progress||0}:gathered?.job==='haul'?gathered:receiving?{job:'watch',age:clock-watchAt}:taking?{job:'iron',age:clock-ironAt}:bandage?{job:'bind',work:bandage/3}:handsFull()?{job:'guard',side:royal.side,strain:royal.strain}:veil.pose==='bow'?{knee:veil.knee,dip:veil.dip,sign:task.watch?.choice,band:task.id===169,age:task.watch?.wait}:ride?gathered:!reload&&!ads&&!held('Fire')&&crossingWatch.assisting;
+    const beg=skipPose()||(steady?{job:'sleeve',work:keeper.work.progress||0}:gathered?.job==='haul'?gathered:receiving?{job:'watch',age:clock-watchAt}:taking?{job:'iron',age:clock-ironAt}:bandage?{job:'bind',work:bandage/3}:handsFull()?{job:'guard',side:royal.side,strain:royal.strain}:veil.pose==='bow'?{knee:veil.knee,dip:veil.dip,sign:task.watch?.choice,band:task.id===169,age:task.watch?.wait}:ride?gathered:!reload&&!ads&&!held('Fire')&&crossingWatch.assisting);
     if(beg?.job==='shelf')beg.camera=cam;
     const holster=!!beg||saddleLine.active||passage.visit?.pulling||signals.lamp.reach>0||atKeg()>.001||unarmed()||inspecting()&&!held('Fire')&&!held('Aim')||arrived&&task.lead&&!gliding()||ready&&['rally','royal'].includes(task.obj);
     const escort=taken&&!kneeling&&veil.pose!=='water'?{...royal.pose(),guard:guarding(),support:supporting(),armSide,corner}:null;
@@ -6240,7 +6299,7 @@ function wardrobe(king,rider){
      const fork=guide.goal&&{name:guide.goal.name,id:guide.goal.id,target:guide.target(step).slice(),waiting:guide.waiting};
      const pin=guide.mark;
      const chart=pin?{name:pin.name,x:pin.x,z:pin.z,site:pin.site,gap:pin.gap,waiting:guide.waiting}:null;
-     return {chart,ramble:ramble.status(),tea:ramble.active?kettle.status(ramble.tea):null,teaAction:meetTea()?.order,dressing:dressing.report(),dressingCue,errand:errand.status(),shoeAction:meetShoe()?.order,sailing:ferry.status(),lampman:mayVisitLight(),lampTaps:lamplighter.taps,umbrella:ramble.active?{...eaves.status(),rain:ramble.oars.rain,choice:reachUmbrella()?.order}:null,pier:pier()?.name||'',treasure:reachWork()?.code,parcel:reachParcel()?.bit||0,keeper:keeper.status(),watchman:pack.watchman,westAnswer:task.knock!=null,homeward:guide.homeward,fork,bridge:west.status(),dial:pack.dial,stagePlay:theatre.status(),theatre:pack.theatre,paddock:paddock.status(),firstRide:pack.firstRide&&{...pack.firstRide},tied:canSeekHorse()&&steed.tied(p),latched:switches.keys,dressingStop:besideChest(),id:task.id,waysideVisit:passage.visit&&{...passage.visit},trailChoice:!!roadside&&!ready&&!arrived&&!threat&&!melee&&navBlock<=.55,
+     return {chart,skips:ramble.active&&skipping?.status(),ramble:ramble.status(),tea:ramble.active?kettle.status(ramble.tea):null,teaAction:meetTea()?.order,dressing:dressing.report(),dressingCue,errand:errand.status(),shoeAction:meetShoe()?.order,sailing:ferry.status(),lampman:mayVisitLight(),lampTaps:lamplighter.taps,umbrella:ramble.active?{...eaves.status(),rain:ramble.oars.rain,choice:reachUmbrella()?.order}:null,pier:pier()?.name||'',treasure:reachWork()?.code,parcel:reachParcel()?.bit||0,keeper:keeper.status(),watchman:pack.watchman,westAnswer:task.knock!=null,homeward:guide.homeward,fork,bridge:west.status(),dial:pack.dial,stagePlay:theatre.status(),theatre:pack.theatre,paddock:paddock.status(),firstRide:pack.firstRide&&{...pack.firstRide},tied:canSeekHorse()&&steed.tied(p),latched:switches.keys,dressingStop:besideChest(),id:task.id,waysideVisit:passage.visit&&{...passage.visit},trailChoice:!!roadside&&!ready&&!arrived&&!threat&&!melee&&navBlock<=.55,
       mayAnswer:!!offered(),
       watch:task.watch&&!cleared&&task.watch.nearby?{reach:task.watch.reach,open:task.watch.open,ask:task.watch.parley,choices:task.watch.site.hands,reply:task.watch.reply}:null,
       pathStart:crossingWatch.status(),holdFor:task.holdFor,opening:moment?.state.kind==='musket',plunder:raiders.workState(),stranger:rout.encounter(),sky:engine.day.id,twilight:dusk.status,haze:panShot.haze,canRest:canRest(),epilogue:mode==='coda'?coda?.status():null,memory:reminders.object,firstBeat,squeezed:!!task.squeezed,moment:moment?{...moment.state}:null,crossing:ford.active?ford.status():null,kit:carry(),escort:{kneeling,progress:royal.mountProgress,question:royal.question,care:royal.care,

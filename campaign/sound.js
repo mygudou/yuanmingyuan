@@ -1896,6 +1896,22 @@ function makeStorySound() {
         case 'tooth':
           tone(t,990,538,.082,.044,x,.001);tone(t+.12,732,423,.054,.032,x,.001);
           hiss(t+.31,1460,.34,.028,x);break;
+        case 'castChip':
+          hiss(t,1130,.093,.051,x-.26);
+          hiss(t+.04,1934,.116,.043,x+.11);break;
+        case 'waterChip': {
+          const g=1/(1+info.d*.026),h=(1+info.hops*.07)*k;
+          if(info.bounce){
+            hiss(t,3160*h,.085,.131*g,x);
+            tone(t,485*h,177*h,.064,.09*g,x,.002);
+            tone(t+.023,619*h,1004*h,.041,.053*g,x,.003);
+          }else{
+            tone(t,382,107,.185,.124*g,x,.006);
+            tone(t+.045,328,630,.106,.075*g,x,.003);
+          }
+          hiss(t+.01,1390,info.bounce?.145:.255,.088*g,x);
+          break;
+        }
         case 'oar':
           hiss(t,730,.66,.114,x,.54,.062);
           hiss(t+.094,1770,.43,.037,x*.82,.62,.035);

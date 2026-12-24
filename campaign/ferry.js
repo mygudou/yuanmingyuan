@@ -430,5 +430,5 @@ function makeGardenFerry(T,engine,nav,streets,sound,options,king,leave){
       lit:sail.lit?.name||'',travel:sail.travel,escort:!!home}:{})}
  }
  return {here,sites,begin,watch,press,row,hud,glance,close,status,survey,heading,mooring,recall,
-   get active(){return active},get ashore(){return away?ashore:null}}
+   get berth(){return berth},get active(){return active},get ashore(){return away?ashore:null}}
 }

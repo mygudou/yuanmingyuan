@@ -679,7 +679,28 @@ function makeEscortFPS(T,field,options={}){
       elbow.set(side*(side>0?.352:.393),-.392+bob,side>0?.065:-.138);
       if(side<0&&pistol)elbow.z=.035;
       if(side<0){elbow.x-=.144*release;elbow.y+=.225*raise*windowed(load,.209,.397,.772,.943);elbow.z+=.091*release;}
-      if(beg?.job==='watch'){
+      if(beg?.job==='skip'){
+        const {wind,lift,snap,curl,fade}=beg;
+        const low=.34*(1-lift)+.31*fade;
+        if(side>0){
+          root.position.set(.19-.078*slim+(.054-.022*slim)*wind-.127*snap,
+             -.166+.026*wind+.07*snap-low+bob,-.446+.061*wind-.153*snap-.028*slim);
+          // Fingers point over the water, the thumb presses the glazed face.
+          const x=axis.set(-.86,.234-.42*curl,.31-.48*snap).normalize();
+          const z=ring.crossVectors(x,contact.set(.147-.63*snap,.031,.89)).normalize();
+          const y=contact.crossVectors(z,x).normalize();
+          root.quaternion.setFromRotationMatrix(watchBasis.makeBasis(x,y,z));
+          root.rotateX(-.164*wind+.23*snap);
+          elbow.set(.368-.126*slim,-.39-.22*low+.05*wind,-.035-.092*snap);
+          hand.morphTargetInfluences[4]=.675-.604*curl
+        }else{
+          root.position.set(-.234+.13*slim-.09*snap,-.234+.03*wind-low-.061*snap,
+              -.518-.053*slim+.064*snap);
+          root.rotation.set(-1.38,PI+.085,1.23,'ZYX');
+          hand.morphTargetInfluences[4]=.332-.211*snap;
+          elbow.set(-.428+.136*slim,-.382-.22*low,-.089)
+        }
+      }else if(beg?.job==='watch'){
         const {age}=beg,rise=range(age,0,.62),close=range(age,.45,1.24);
         const away=range(age,2.44,3.16),low=.291*(1-rise)+.31*away,breath=.009*sin(age*5);
         if(side<0){
@@ -930,6 +951,21 @@ function makeEscortFPS(T,field,options={}){
   }
   const downBarrel=V(0,0,-1);
   const left=arm(-1),right=arm(1),spool=V();
+  let shardInHand;
+  function holdChina(beg){
+    if(beg?.job!=='skip'||!beg.piece){
+      if(shardInHand)shardInHand.visible=false;
+      return
+    }
+    if(!shardInHand){
+      shardInHand=beg.copy();right.root.add(shardInHand);
+      shardInHand.name='青花 · 指间';
+      shardInHand.position.set(.076,-.092,.012);
+      shardInHand.rotation.set(1.072,.062,.18,'ZXY');
+      shardInHand.scale.setScalar(.796)
+    }
+    shardInHand.visible=true
+  }
   let winding,nippers;
   function takeIron(beg,slim,bob){
     if(beg?.job!=='iron'){
@@ -1450,7 +1486,7 @@ function makeEscortFPS(T,field,options={}){
        sleeveStrip??=GardenKnocker.ribbon(T,actor,use);
        sleeveStrip.pull(left.root,right.root,beg.work)
     }else sleeveStrip?.hide();
-    receiveWatch(beg,time);
+    receiveWatch(beg,time);holdChina(beg);
     weaponMount.visible=!holster;
     coin.visible=beg?.sign===1&&!beg.band&&beg.age<1.14;
     const knot=beg?.job==='bell'&&beg.work<.84;

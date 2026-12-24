@@ -1344,6 +1344,18 @@ body[data-rider-type] #storyUI #stPrompt{font-size:calc(clamp(13px,1.32vw,17px) 
 }
 #storyUI.atHorse :is(#stSmoke,#stWalkKeys,#stReticle),#storyUI.atHorse #stTouch>:not(#stMount){display:none!important}
 #storyUI #stPlay #stPrompt.serving[aria-disabled=true]{top:max(15%,calc(45px + env(safe-area-inset-top)));min-height:29px;padding:5px 13px;pointer-events:none}
+/* Leave the water clear while the last landing is still rippling.
+   Boarding, charge, hops and distance take turns in a single caption. */
+@media(orientation:landscape){
+ #storyUI #stPlay:has(#stPrompt.skimming[aria-disabled=true]) #stToast{top:15%;max-width:63vw}
+}
+#storyUI #stPlay #stPrompt.skimming[aria-disabled=true]{top:28%;min-height:28px;padding:5px 13px;pointer-events:none}
+@media(orientation:portrait){
+ #storyUI #stPlay #stPrompt.skimming[aria-disabled=true]{top:34%;font-size:14px}
+}
+@media(orientation:landscape) and (max-height:540px){
+ #storyUI.touch #stPlay #stPrompt.skimming[aria-disabled=true]{top:31%;min-height:22px;font-size:12px;padding:3px 8px}
+}
 #storyUI #stPlay #stPrompt.hauling[aria-disabled=true]{top:26%;padding:6px 14px;min-height:31px;pointer-events:none}
 @media(orientation:portrait){
  #storyUI.atKeeper.touch #stHand{left:auto;right:4%;top:27%;bottom:auto;transform:none}
@@ -3084,7 +3096,9 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     if(d.practice){
       dataText('Rings',d.practice.score);dataText('Targets',15-d.practice.total)
     }
-    const use = !d.hauling&&!d.helping&&!d.serving&&!!(d.use || d.interaction);
+    // The shore caption may share the screen with a horse close
+    // enough to feed. It must never send E to the horse.
+    const use = !d.hauling&&!d.helping&&!d.serving&&!!(d.use&&!d.skimming || d.interaction);
     const looking=d.ads>.63&&!d.melee&&!d.parry&&!d.reload&&!d.holstered&&root.classList.contains('touch');
     const readyShot=looking&&d.steadyTarget&&(d.ammo>0||d.follow);
     root.classList.toggle('sighting',looking);
@@ -3108,6 +3122,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
        prompt=prompt.replace(/左右键|右键|左键/g,k=>k==='右键'?'I 键':k==='左键'?'O 键':k);
     el('Prompt').classList.toggle('hauling',!!(d.hauling||d.helping));
     el('Prompt').classList.toggle('serving',!!d.serving);
+    el('Prompt').classList.toggle('skimming',!!d.skimming);
     root.classList.toggle('atKeeper',!!d.atKeeper);
     if (prompt!==lastPrompt || use!==lastUse) renderPrompt(prompt,use);
     el('Prompt').classList.toggle('binding',!!d.binding&&interactionId===null);

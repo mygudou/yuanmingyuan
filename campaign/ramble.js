@@ -4,7 +4,7 @@ const GardenRamble=(()=>{
  const gates=[
    {key:'bridge',name:'东石桥',land:'御河',kind:'骑马',x:716,z:1163,yaw:Math.PI/2,ride:true,
     line:'河堤长，枣红认得路。',aside:'难得这条河堤没人。枣红，咱俩跑一阵？'},
-   {key:'lake',name:'南岸灯渡',land:'福海',kind:'行船',x:1443,z:831,yaw:0,ride:false,
+   {key:'lake',name:'南岸灯渡',land:'福海',kind:'行船',x:1443,z:831,yaw:.486,ride:false,
     line:'有一盏灯没亮。',aside:'船还搁在岸边。顺着灯，能划到岛上。'},
    {key:'gate',name:'大宫门',land:'前院',kind:'交火',x:669,z:1238,yaw:0,ride:false,
     line:'门里有一股火药味。',aside:'我的枪在手里。走哪扇门，我自己挑。'}
@@ -20,6 +20,8 @@ const GardenRamble=(()=>{
       !between(s.z,-30,2600)||!between(s.yaw,-Math.PI,Math.PI)||typeof s.ride!=='boolean'||
       !['pistol','rifle'].includes(s.weapon)||s.tea!=null&&!GardenTea.valid(s.tea)||
       s.oars!=null&&!GardenOars.valid(s.oars)||
+      s.skip!=null&&(!Array.isArray(s.skip)||s.skip.length!==2||!Number.isInteger(s.skip[0])||
+       !between(s.skip[0],1,12)||!Number.isInteger(s.skip[1])||!between(s.skip[1],1,1600))||
       !gardenInventory(s.pack,s.tea?.rounds||0)||s.pack.supplied!==0)return false;
    const position=(x,z)=>between(x,-30,3600)&&between(z,-30,2600);
    if(s.moor!=null){
@@ -63,7 +65,7 @@ const GardenRamble=(()=>{
      return valid(s)&&s.pack.fallen.every(v=>roster.has(v&~1))&&
        (s.pack.disarmed||[]).every(v=>roster.has(v))
    }
-   let tea=GardenTea.blank(),oars=GardenOars.blank();
+   let tea=GardenTea.blank(),oars=GardenOars.blank(),skip=null;
    let previous=null,record=null,warning='',pending='',from=null,here=null,marks=[],strays=[],storedAt=-1;
    const gap=(p,q)=>hypot(p.x-q.x,p.z-q.z);
    function open(){
@@ -83,7 +85,7 @@ const GardenRamble=(()=>{
      const chosen=station(where),old=read();
      if(!chosen&&!old)return null;
      from=chosen||station(old.start);
-     tea=old?.tea||GardenTea.blank();oars=old?.oars||GardenOars.blank();
+     tea=old?.tea||GardenTea.blank();oars=old?.oars||GardenOars.blank();skip=old?.skip||null;
      marks=old?.marks||[];strays=old?.strays||[];here=null;storedAt=-1;
      let resume=!!old&&!chosen&&clear(old);
      const {ride,x,z,yaw}=resume?old:from;
@@ -99,7 +101,7 @@ const GardenRamble=(()=>{
    function store(p,ride,yaw,elapsed,weapon,pack,drops,moor,horse){
      if(!from)return;
      const value={v:1,start:from.key,x:p.x,z:p.z,ride,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),
-       elapsed,weapon,pack,marks,drops,strays,moor,tea,oars,
+       elapsed,weapon,pack,marks,drops,strays,moor,tea,oars,...(skip?{skip}:{}),
        bank:moor?[horse.x,horse.z,Math.atan2(Math.sin(horse.dir),Math.cos(horse.dir))]:null};
      if(!readable(value)){pending='这里暂时记不下脚步';return}
      const raw=JSON.stringify(value);
@@ -165,14 +167,20 @@ const GardenRamble=(()=>{
      return q?q.name:'三园'
    }
    function status(){
-     return {active:!!from,key:from?.key,place:here?.name,visits:marks.length,
+     return {active:!!from,key:from?.key,place:here?.name,visits:marks.length,skip,
        saved:!!record,at:storedAt,warning:warning||pending}
    }
    function sight(p){
      if(here&&gap(p,here)<26&&!marks.includes(here.id))marks.push(here.id)
    }
    function teaSites(){return from?GardenTea.stands.map(o=>GardenTea.site(o,tea)):[]}
-   return {teaSites,get oars(){return from?oars:null},get tea(){return tea},open,begin,keep,hearsay,nearby,enter,occupied,sight,loc,store,stop,status,capacity:roster.size,
+   function skim(hops,distance){
+     if(!from||!hops)return false;
+     const tenths=Math.round(distance*10);
+     if(skip&&(skip[0]>hops||skip[0]===hops&&skip[1]>=tenths))return false;
+     skip=[hops,tenths];return true
+   }
+   return {teaSites,skim,get skip(){return skip},get oars(){return from?oars:null},get tea(){return tea},open,begin,keep,hearsay,nearby,enter,occupied,sight,loc,store,stop,status,capacity:roster.size,
      get active(){return !!from},get from(){return from},get here(){return here},
      get saved(){return !!record},get warning(){return warning||pending},get when(){return storedAt}}
  }
