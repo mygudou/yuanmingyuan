@@ -2,6 +2,22 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 枪里还有一发
+
+```sh
+DT=.04 TRACK_COAT=1 node pace/offline.cjs rearmcheck
+TOUCH=1 PORTRAIT=1 DT=.064 TRACK_COAT=1 node pace/offline.cjs rearmcheck
+DT=.04 HALL=1 node pace/offline.cjs followcheck
+TOUCH=1 PORTRAIT=1 DT=.064 HALL=1 node pace/offline.cjs followcheck
+for test in fire hold busy cancel reload switch near
+do
+  DT=.04 SWEEP_LOAD=$test node pace/offline.cjs snagcheck
+  TOUCH=1 PORTRAIT=1 DT=.064 SWEEP_LOAD=$test node pace/offline.cjs snagcheck
+done
+```
+
+从宫门口走进去，举枪、放低再举起。停住准星，对照交错的两人和单独的一人。再让一人放下枪，用短铳打另一人，取第一支枪，打空，换回短铳去取第二包。核对短铳装填中、主动装填、按住没松、补射收手和自己换枪。最后追到两三米，试接枪开火、转身、格挡、挥击。正打算换枪的那一瞬再举手挡，短铳膛里仍有子弹。
+
 ## 再扔一片
 
 ```sh
