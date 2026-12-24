@@ -113,6 +113,20 @@ const GardenRamble=(()=>{
    // separate kit for this attempt. Never serialise any part of it, even
    // when taking a boat, switching posts, pausing or having a cup of tea.
    let trial=null,westWord=null,westGift=false,westDrop=null,shades=[];
+   // A detour to Lu's counter carries one address. Never carry an old
+   // inventory, visit ledger or second set of fallen weapons back.
+   let returnPlace=null;
+   const atCounter=p=>hypot(p.x-GardenTea.stands[0].x,p.z-GardenTea.stands[0].z)<8.3;
+   function address(p){
+      const {start,x,z,ride,yaw,moor=null,bank=null,pitch,crouch}=p;
+      return {start,x,z,ride,yaw,moor,bank:moor?bank:null,
+         ...(between(pitch,-1.18,1.28)?{pitch}:{}),...(!ride&&!moor&&crouch===true?{crouch:true}:{})}
+   }
+   function keptPlace(old){
+      if(!old?.returnPlace||old.start!=='bridge'||old.moor||!atCounter(old))return null;
+      const back=address(old.returnPlace);
+      return readable({...old,...back})?back:null
+   }
    let previous=null,record=null,warning='',pending='',from=null,here=null,marks=[],strays=[],storedAt=-1;
    const gap=(p,q)=>hypot(p.x-q.x,p.z-q.z);
    function open(){
@@ -129,8 +143,16 @@ const GardenRamble=(()=>{
    }
    function read(){return record&&JSON.parse(JSON.stringify(record))}
    function begin(where,difficulty,clear){
-     const fresh=where==='again',chosen=station(fresh?'gate':where),old=fresh?null:read();
-     if(!chosen&&!old)return null;
+     const fresh=where==='again',rescue=where==='rest',back=where==='backtrail';
+     const chosen=station(fresh?'gate':rescue?'bridge':where),old=fresh?null:read();
+     if(!chosen&&!old||rescue&&!old)return null;
+     const home=keptPlace(old);
+     if(back){
+        if(!home)return null;
+        delete old.crouch;delete old.pitch;
+        Object.assign(old,home)
+     }
+     returnPlace=rescue?home||address(old):chosen||back?null:home;
      from=chosen||station(old.start);
      trial=fresh?{result:'',shots:0,hits:0,spared:0,elapsed:0}:null;
      tea=old?.tea||GardenTea.blank();oars=old?.oars||GardenOars.blank();skip=old?.skip||null;reprise=old?.reprise||null;
@@ -139,7 +161,12 @@ const GardenRamble=(()=>{
      shades=old?.shades||[];
      marks=old?.marks||[];strays=old?.strays||[];here=null;storedAt=-1;
      let resume=!!old&&!chosen&&clear(old);
-     const {ride,x,z,yaw}=fresh?{...from,z:1206.1,yaw:Math.atan2(-2,26.1)}:resume?old:from;
+     let {ride,x,z,yaw}=fresh?{...from,z:1206.1,yaw:Math.atan2(-2,26.1)}:resume?old:from;
+     if(rescue){
+        const counter=GardenTea.stands[0];
+        x=counter.px;z=counter.py;ride=false;
+        yaw=Math.atan2(counter.x-x,z-counter.z)
+     }
      if(old&&chosen&&tea.visit!=null)GardenTinker.passage(tea,old,chosen);
      const pack=old?.pack||gardenRecord(difficulty);
      if(!old){
@@ -147,6 +174,7 @@ const GardenRamble=(()=>{
         pack.cloth=Math.max(pack.cloth,4)
      }
      if(fresh)pack.reserve=24;
+     if(!resume&&!rescue)returnPlace=null;
      return {ride,x,z,yaw,pack,crouch:!!(resume&&!ride&&!old.moor&&old.crouch===true),pitch:resume&&between(old.pitch,-1.18,1.28)?old.pitch:undefined,
        pool:old?.pool,weapon:old?.weapon||'rifle',elapsed:old?.elapsed||0,
        drops:old?.drops||[],moor:resume&&old.moor,bank:resume&&old.bank,
@@ -154,7 +182,8 @@ const GardenRamble=(()=>{
    }
    function store(p,ride,yaw,elapsed,weapon,pack,drops,moor,horse,pool,pitch,crouch=false){
      if(!from||trial)return;
-     const value={v:1,start:from.key,x:p.x,z:p.z,ride,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),
+     if(returnPlace&&(!atCounter(p)||moor))returnPlace=null;
+     const value={v:1,...(returnPlace?{returnPlace}:{}),start:from.key,x:p.x,z:p.z,ride,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),
        ...(between(pitch,-1.18,1.28)?{pitch}:{}),...(!ride&&!moor&&crouch?{crouch:true}:{}),
        elapsed,weapon,pack,marks,drops,strays,moor,tea,oars,...(pool?{pool}:{}),...(skip?{skip}:{}),...(reprise?{reprise}:{}),
        ...(shades.length?{shades}:{}),...(westWord?{westWord}:{}),...(westGift?{westGift}:{}),...(westDrop?{westDrop}:{}),
@@ -248,7 +277,7 @@ const GardenRamble=(()=>{
      }
      return out
    }
-   function stop(){from=here=trial=null;pending='';storedAt=-1}
+   function stop(){returnPlace=from=here=trial=null;pending='';storedAt=-1}
    function crossing(p,kit,elapsed,shots,hits,clear){
       if(!trial||trial.result||!here||here.id!==0||p.hp<=0)return;
       const crossed=p.z<1178.5&&abs(p.x-669)<48;
@@ -266,8 +295,15 @@ const GardenRamble=(()=>{
      const q=gates.find(q=>gap(p,q)<50);
      return q?q.name:'三园'
    }
+   function restNeed(){
+      // Returning to the same counter already gives access to the cup.
+      if(!record||record.start==='bridge'&&atCounter(record))return '';
+      const kit=record.pack;
+      if(kit.hp<=40||kit.hp<70&&!kit.cloth)return '体力 '+Math.ceil(kit.hp);
+      return kit.reserve<6?'备弹 '+kit.reserve:''
+   }
    function status(){
-     return {active:!!from,westWord:from&&westWord,westGift:!!from&&westGift,westDrop:from&&westDrop?.slice(),sky:air,key:from?.key,place:here?.name,visits:marks.length,skip,reprise,shoulder:from&&shoulder,palm:from&&palm,
+     return {active:!!from,restNeed:restNeed(),atLu:!!keptPlace(record),westWord:from&&westWord,westGift:!!from&&westGift,westDrop:from&&westDrop?.slice(),sky:air,key:from?.key,place:here?.name,visits:marks.length,skip,reprise,shoulder:from&&shoulder,palm:from&&palm,
        gateLeft:record?[0,1,2].filter(i=>occupied(posts[0],record.pack,i)).length:3,
        trial:trial&&{...trial},
        saved:!!record,at:storedAt,warning:warning||pending}
@@ -336,7 +372,8 @@ const GardenRamble=(()=>{
      if(!from||trial||!skyOK(i)||air===i)return false;
      air=i;return true
    }
-   return {snuff,get shade(){return fallenLamp()},waitSky,get sky(){return from?air:1},get light(){return skies[from?air:1][1]},
+   return {restNeed,canGoBack:p=>!!(from&&returnPlace&&!trial&&atCounter(p)),
+     snuff,get shade(){return fallenLamp()},waitSky,get sky(){return from?air:1},get light(){return skies[from?air:1][1]},
      tellWest,tellEast,receive,setDown,get fallen(){return from&&westDrop},get message(){return from&&westWord},get offered(){return !!from&&!trial&&!westGift&&reported(westWord)},
      stoneWord,get palm(){return from&&palm},rememberHorse,inSaddle,get shoulder(){return from&&shoulder},crossing,get trial(){return trial},teaSites,skim,rememberRipple,get reprise(){return from?reprise:null},get skip(){return skip},get oars(){return from?oars:null},get tea(){return tea},open,begin,keep,hearsay,nearby,enter,occupied,sight,loc,store,stop,status,capacity:roster.size,
      get active(){return !!from},get from(){return from},get here(){return here},

@@ -295,6 +295,71 @@ const arms={...sample,pack:{...sample.pack,disarmed:[0,2,4]},drops:[[2,669,1191,
 assert(g.valid(arms));
 const step={...sample,ride:false,x:1443,z:601,moor:[1,1443,601,1443,609.14,Math.PI],bank:[1443,831,0]};
 assert(g.valid(step));
+// Only the address survives the ride back. Even an older save next to
+// a boat keeps the current purse, gun chambers, tracks and tea ledger.
+{
+  const old=drive.get(key);
+  const counter=(value)=>{
+     drive.set(key,JSON.stringify(value));
+     const a=blank(),q=a.begin('rest',1,pass);
+     assert(!q.ride&&!q.moor&&a.canGoBack(q));
+     assert(!a.canGoBack({x:q.x+18,z:q.z}));
+     assert.equal(q.pack.hp,value.pack.hp);
+     assert.equal(q.pack.reserve,value.pack.reserve);
+     assert(save(a,q));
+     return JSON.parse(drive.get(key))
+  };
+  const foot={...arms,start:'gate',ride:false,x:669,z:1227,yaw:-.138,pitch:.37,crouch:true,sky:4};
+  for(const s of [sample,foot,step]){
+     const p={...s,pack:{...s.pack,hp:4,reserve:5,shots:13}};
+     assert(g.valid(p));
+     const v=counter(p);
+     assert(v.returnPlace&&v.returnPlace.start===s.start);
+     for(const k of ['pack','drops','tea','sky','marks','returnPlace'])assert(!(k in v.returnPlace));
+     assert(blank().status().atLu);
+     assert.equal(blank().status().restNeed,'');
+     // More travel in the same area must never nest addresses.
+     const twice=counter(v);assert.deepEqual(twice.returnPlace,v.returnPlace);
+     const help=blank(),cup=help.begin(undefined,1,pass);
+     assert(cup.resume&&help.canGoBack(cup));
+     help.tea.visited|=1;help.tea.rounds+=11;
+     cup.pack.hp=100;cup.pack.reserve+=11;
+     assert(save(help,cup));
+     const full=JSON.parse(drive.get(key));
+     const again=blank(),back=again.begin('backtrail',1,pass);
+     assert(back.resume&&!again.canGoBack(back));
+     for(const k of ['x','z','yaw','ride','pitch'])assert.equal(back[k],s[k],k);
+     assert.equal(back.crouch,!!s.crouch);
+     assert.equal(String(back.moor||''),String(s.moor||''));
+     assert.equal(String(back.bank||''),String(s.bank||''));
+     assert.equal(back.pack.hp,100);assert.equal(back.pack.reserve,16);
+     assert.equal(back.pack.shots,13);assert.equal(again.tea.rounds,11);
+     assert.equal(JSON.stringify(back.drops),JSON.stringify(s.drops));
+     assert.equal(again.sky,s.sky??1);
+     if(!s.moor){
+        assert(save(again,back));
+        assert(!JSON.parse(drive.get(key)).returnPlace);
+        assert(!blank().begin('backtrail',1,pass))
+     }
+     for(const invalid of [false,'',{},null,{...v.returnPlace,x:1e8},{...v.returnPlace,start:'lost'},
+         {...v.returnPlace,moor:[1],bank:[1,2,3]}]){
+        drive.set(key,JSON.stringify({...full,returnPlace:invalid}));
+        const a=blank();assert(!a.begin('backtrail',1,pass));
+        const w=a.begin(undefined,1,pass);assert(w.resume&&!a.canGoBack(w));
+        assert.equal(w.pack.hp,100);assert.equal(w.pack.reserve,16)
+     }
+     drive.set(key,JSON.stringify({...full,returnPlace:{...v.returnPlace,pack:p.pack,tea:p.tea,sky:1}}));
+     const solo=blank(),end=solo.begin('backtrail',1,pass);
+     assert.equal(end.pack.hp,100);assert.equal(solo.tea.rounds,11);assert.equal(solo.sky,s.sky??1);
+     drive.set(key,JSON.stringify(full));
+     const detour=blank(),free=detour.begin('clock',1,pass);
+     assert(!detour.canGoBack(free));assert(save(detour,free));
+     assert(!JSON.parse(drive.get(key)).returnPlace)
+  }
+  drive.set(key,old);
+  assert.equal(drive.get(campaign),'留在原地');
+  console.log('茶担来路，步行、骑乘和泊船，保留蹲姿和天色，重进不多给一次，旧伤不带回来')
+}
 {
    const some={...arms,pack:{...arms.pack,disarmed:[2],improved:true,reserve:2,loadLong:0,partial:[2,0]}};
    // No ride yet, a late return, a partially loaded captured gun, all

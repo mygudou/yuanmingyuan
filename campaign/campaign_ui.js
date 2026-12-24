@@ -49,6 +49,7 @@ function makeStoryUI(actions, config = {}) {
         <div id="stActions">
           <button type="button" id="stMain">${flag}<span></span></button>
           <button type="button" id="stRamble">${horse}散骑</button>
+          <button type="button" id="stLift" hidden>去茶担</button>
           <button type="button" id="stFresh">新战役</button>
           <button type="button" id="stWalk" hidden>游园</button>
           <button type="button" id="stDrill">${aimIcon}演武场</button>
@@ -78,6 +79,7 @@ function makeStoryUI(actions, config = {}) {
           </button>`).join('')}
         </div>
         <footer><button id="stReturnTo" type="button">接着走　→</button><span id="stWaybook"></span>
+          <button type="button" id="stTeaStop" hidden></button>
           <button id="stAgain" type="button"><b>再闯宫门</b><small>满弹练枪 · 不存档</small></button>
         </footer>
       </section>
@@ -1427,6 +1429,15 @@ body[data-rider-type] #storyUI #stPrompt{font-size:calc(clamp(13px,1.32vw,17px) 
 @media(orientation:landscape) and (max-height:540px){
  #storyUI.touch #stPlay #stPrompt.skimming[aria-disabled=true]{top:31%;min-height:22px;font-size:12px;padding:3px 8px}
 }
+#storyUI.atLu:not(.touch) #stPlay #stPrompt[aria-disabled=true]{top:17%;background:#12241dc9}
+#storyUI.atLu.touch #stPlay #stHand{
+   top:max(14%,calc(93px + env(safe-area-inset-top)));bottom:auto;gap:10px;flex-wrap:nowrap
+}
+#storyUI.atLu.touch #stPlay #stHand button{min-width:72px;min-height:44px}
+#storyUI.atLu.touch #stPlay #stHand [data-key="KeyU"]{background:#e7cf9a;color:#332b1d}
+@media(orientation:landscape) and (max-height:560px){
+ #storyUI.atLu.touch #stPlay #stHand{top:calc(9px + env(safe-area-inset-top))}
+}
 #storyUI #stPlay #stPrompt.byPup{top:29%;max-width:63vw;min-height:35px;padding-block:7px}
 @media(orientation:portrait){
   #storyUI.touch #stPlay #stPrompt.byPup{top:34%;min-height:40px}
@@ -1727,6 +1738,9 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
 #stOuting :is(small,footer){font:14px/1.56 var(--f);color:#e7cb98;letter-spacing:.13em}
 #stOuting h2{margin:5px 0 0;font:normal clamp(26px,4vw,40px)/1.34 var(--f);letter-spacing:.12em}
 #stOuting button{color:inherit;background:#182f2c91;border:1px solid #e2c08780;border-radius:2px;font:16px/1.45 var(--f);padding:.64em 1.12em;flex:none;letter-spacing:.1em}
+#stOuting #stTeaStop{color:#ffe7ac;background:#214239eb;border-color:#b59461;letter-spacing:.05em}
+#stOuting footer:has(#stTeaStop:not([hidden])){flex-wrap:wrap}
+#stOuting footer:has(#stTeaStop:not([hidden])) #stWaybook:not([hidden]){order:4;width:100%}
 #stOuting #stReturnTo{background:#993526;color:#fff2c6}
 #stOuting #stAgain{display:flex;align-items:center;gap:15px;border-color:#daae6ba6;background:#36271e94}
 #stOuting #stAgain b{font-weight:600;letter-spacing:.15em}
@@ -1755,6 +1769,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
  #stVistas i{font-size:13px;letter-spacing:0}
  #stOuting footer{flex-wrap:wrap;gap:10px;font-size:14px}
  #stOuting #stReturnTo{width:100%}
+ #stOuting footer:has(#stTeaStop:not([hidden])) :is(#stReturnTo,#stTeaStop){width:auto;flex:1 1 auto;padding:9px 5px;font-size:14px}
  #stOuting #stAgain{flex:1 0 100%;justify-content:space-between;order:3}
  #stOuting #stWaybook{font-size:13px;line-height:1.42}
  #stOuting footer:has(#stReturnTo:not([hidden])){gap:6px}
@@ -2048,6 +2063,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       return;
     }
     el('Brand').hidden = !intro;
+    el('Lift').hidden = !(mode==='lost'&&info.roaming&&info.ramble?.saved&&!info.ramble.trial);
     if(mode==='score'){
       const r=info.practice;
       dataText('Year','大宫门　·　演武场');dataText('Type',r.used?'辅助试射':'自由试射');
@@ -2102,6 +2118,10 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
        dataText('Year','散骑　·　'+info.where);dataText('Type','负伤');
        dataText('Title','枣红还在等你');dataText('Sub','从上回歇脚的地方接着走。');
        setButton('Main','再走一趟');el('Result').hidden=true;
+       if(!el('Lift').hidden){
+          dataText('Sub','再走一趟，回到上次歇脚的地方。');
+          dataText('Synopsis','或者让枣红捎你去东石桥。陆叔的茶担能裹伤、补弹。喝完能回原处，也能从桥边走。')
+       }
        if(info.ramble?.trial){
           dataText('Year','再闯宫门　·　本局不存档');
           dataText('Title',info.ramble.trial.result||'再换一条路？');
@@ -2120,6 +2140,10 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     scene.setAttribute('aria-labelledby','stRiding');
     const has=details.ramble?.saved;
     el('ReturnTo').hidden=!has;
+    const need=details.ramble?.restNeed;
+    el('TeaStop').hidden=!need;
+    el('Waybook').hidden=!!need&&!details.ramble?.warning;
+    if(need)dataText('TeaStop',need+'　去茶担');
     const left=details.ramble?.gateLeft??3;
     const gate=el('Fromgate'),label=gate.querySelector?.('small'),info=gate.querySelector?.('i');
     if(label&&info){
@@ -2127,7 +2151,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
        label.textContent=left?original.kind:'旧地';
        info.textContent=left===3?original.line:left?'院里还剩'+(left===2?'两':'一')+'个人。':'守兵已散。想练枪，选「再闯宫门」。'
     }
-    dataText('Waybook',details.ramble?.warning||(has?'换个起点，随身物品也跟着走。战役进度另存。':'平安时自动记下位置，战役进度另存。'));
+    dataText('Waybook',details.ramble?.warning||(details.ramble?.atLu?'茶还热着。接着走，能从茶担回原处。':has?'换个起点，随身物品也跟着走。战役进度另存。':'平安时自动记下位置，战役进度另存。'));
     el(has?'ReturnTo':'Frombridge').focus({preventScroll:true})
   };
   el('Shelve').onclick=()=>{
@@ -2138,6 +2162,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
   for(const q of GardenRamble.gates)el('From'+q.key).onclick=()=>actions.goOutside(q.key);
   el('ReturnTo').onclick=()=>actions.goOutside();
   el('Again').onclick=()=>actions.goOutside('again');
+  el('TeaStop').onclick=el('Lift').onclick=()=>actions.goOutside('rest');
   el('Walk').onclick=()=>actions.tour();
   el('Drill').onclick = actions.practise;
   el('Fresh').onclick = () => actions.start();
@@ -3708,6 +3733,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     el('Prompt').classList.toggle('serving',!!d.serving);
     el('Prompt').classList.toggle('skimming',!!d.skimming);
     el('Prompt').classList.toggle('byPup',!!d.byPup);
+    root.classList.toggle('atLu',!!d.atLu);
     root.classList.toggle('atKeeper',!!d.atKeeper);
     root.classList.toggle('atShore',!!d.atShore);
     const nearby=root.classList.contains('touch')&&!d.interaction&&!d.catching&&d.thumb?.key;

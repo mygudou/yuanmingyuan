@@ -448,7 +448,13 @@ function createCampaign(T,engine,modelBytes,map){
     yaw=turn(v.yaw,v.heading,w);pitch=v.pitch+(v.to-v.pitch)*w;
     if(f===1)teaLook=null
  }
+ function counterView(o){
+    const d=dist(p,o.x,o.z),offset=fps?0:min(.39,atan2(.71,d));
+    return {heading:bearing(o.x-p.x,o.z-p.z)-offset,
+      to:clamp(atan2(eye()-nav.floor(o.x,o.z)-1.21+(fps?0:.18),max(d,1.62)),-.17,.6)}
+ }
  function taste(){
+    if(held('KeyE')&&canBind())return false;
     const choice=meetTea();
     if(!choice||!kettle.start(p,ride,ramble.tea,crouch))return false;
     takeReins();switches.drop('KeyU');
@@ -456,9 +462,7 @@ function createCampaign(T,engine,modelBytes,map){
     teaLook=null;
     if(choice.act==='drink'&&options.bob&&!manualPan){
        const o=GardenTea.stands.find(s=>s.bit===choice.bit);
-       const d=dist(p,o.x,o.z),offset=fps?0:min(.39,atan2(.71,d));
-       const heading=bearing(o.x-p.x,o.z-p.z)-offset;
-       const to=clamp(atan2(eye()-nav.floor(o.x,o.z)-1.21+(fps?0:.18),max(d,1.62)),-.17,.6);
+       const {heading,to}=counterView(o);
        const angle=abs(norm(heading-yaw));
        if(angle>.205||abs(to-pitch)>.184)
           teaLook={yaw,pitch,heading,to,age:0,span:clamp(.3+.255*angle,.37,.91)}
@@ -960,7 +964,7 @@ function createCampaign(T,engine,modelBytes,map){
     !held('KeyW')&&!held('KeyA')&&!held('KeyS')&&!held('KeyD')&&!held('ArrowUp')&&!held('ArrowDown')&&
     !held('KeyQ')&&!foes.some(e=>e.hp&&e.dist<18&&e.approach!=='waiting');
  const canBind=()=>!(task.watch?.reach&&!cleared)&&!kneeling&&!held('KeyY')&&(!taken||!held('KeyW')&&!held('ArrowUp'))&&!refusal&&!led&&!range.active&&(!ride&&!ready&&!arrived||besideChest()||p.hp<70&&pack.cloth>0&&saddleBind())&&!leap.active&&!steed.motion&&!ford.active&&
-   !pickup&&!bash&&!held('Aim')&&!held('Fire')&&p.hp<70&&pack.cloth>0;
+   !pickup&&!bash&&!kettle.busy&&!held('Aim')&&!held('Fire')&&p.hp<70&&pack.cloth>0;
  // Wounds can be dressed at the player's own risk, but crossing an
  // exposed bridge is a particularly bad time to suggest stopping.
  // A released sight can put the optional bandage button directly
@@ -976,7 +980,7 @@ function createCampaign(T,engine,modelBytes,map){
  function offerBandage(){
    // In this conversation the central button means addressing the man.
    // A separate dressing remains available, including on the saddle.
-   if((keeper.key||keeper.chatting)&&!bandage)return false;
+   if((keeper.key||keeper.chatting||backFromTea())&&!bandage)return false;
    if(!storyUI.touching&&clock<wrapAfter&&!bandage&&!held('KeyE'))return false;
    return canBind()&&(bandage>0||!activeCombat&&!melee&&!threat&&!rounds.length&&
      (!task.rush||cleared||p.speed<.08))
@@ -1355,12 +1359,24 @@ function createCampaign(T,engine,modelBytes,map){
       !nav.clear(p.x,p.z,p.y,.28)||!streets.free(p.x,p.z,.275))return;
    ramble.keep(raiders.left());
    const notice=ramble.warning;
-   ramble.store(p,ride,yaw,elapsed,weapon,carry(),salvage.snapshot(),ferry.mooring(),steed.horse,waterClock.snapshot(),pitch,crouch);
-   if(ramble.warning&&ramble.warning!==notice)storyUI.toast(ramble.warning)
+   const kept=ramble.store(p,ride,yaw,elapsed,weapon,carry(),salvage.snapshot(),ferry.mooring(),steed.horse,waterClock.snapshot(),pitch,crouch);
+   if(ramble.warning&&ramble.warning!==notice)storyUI.toast(ramble.warning);
+   return kept
+ }
+ function backFromTea(){
+    return ramble.active&&ramble.canGoBack(p)&&calmTea()&&!kettle.busy&&!eaves.working&&
+      !draw&&!bond.action&&!keeper.work&&!kneeling&&!veil.pose&&!saddleLine.active&&abs(p.speed)<.6
  }
  function goOutside(key){
-    if(mode!=='intro'&&!(ramble.active&&['pause','lost'].includes(mode)))return;
+    if(key==='rest'){
+       if(mode==='intro'){
+          if(!ramble.restNeed())return
+       }else if(mode!=='lost'||!ramble.active||ramble.trial||!ramble.saved)return
+    }else if(key==='backtrail'){
+       if(!backFromTea()||!quietBank(true))return
+    }else if(mode!=='intro'&&!(ramble.active&&['pause','lost'].includes(mode)))return;
     if(mode==='pause')quietBank(true);
+    const hurtRide=mode==='lost';
     const old=ramble.begin(key,options.difficulty,q=>{
        const ground=nav.floor(q.x,q.z);
        return Number.isFinite(ground)&&nav.clear(q.x,q.z,ground,.28)&&(q.moor?!guide.mainland({...q,y:ground}):guide.mainland({...q,y:ground}))
@@ -1418,7 +1434,24 @@ function createCampaign(T,engine,modelBytes,map){
        if(!ride&&old.crouch)crouch=true;
        camera(0,true)
     }
+    if(key==='rest'){
+       // No health changes on the way here. The player still chooses
+       // whether to take the cup, take the trail back or explore.
+       const {heading,to}=counterView(GardenTea.stands[0]);
+       p.dir=yaw=heading;pitch=to+(fps?.076:.025);
+       camera(0,true);
+       quietBank(true);
+       say(hurtRide?'陆叔|枣红咬着我袖口，领我去找你。':
+          '陆叔|桶里的给枣红。碗里的给你。',3.38,true);
+       storyUI.toast(ramble.warning||'');
+       return
+    }
     quietBank(true);
+    if(key==='backtrail'&&old.resume){
+       say('顺子|是这儿。枣红，认路的是你。',3.37,true);
+       storyUI.toast(ramble.warning||'回到上次歇脚处');
+       return
+    }
     if(!old.resume)say('顺子|'+where.aside,4.2,true);
     storyUI.toast(ramble.warning||(toCounter?'茶桌摆在了脚边，往前让了一步':old.returned?'上回歇脚的地方过不去，回到'+where.name:
        '散骑　·　'+(old.resume?'接着走':where.name)+'　　'+(storyUI.touching?'点舆图选个去处':'M 打开舆图')))
@@ -2148,6 +2181,10 @@ function createCampaign(T,engine,modelBytes,map){
    if(dressingCue==='give')return (mobile?'点「抛布」':'U 抛布')+'　·　用一条，现有 '+pack.cloth+' 条';
    const parcel=reachParcel();
    const treasure=reachWork()||meetShoe()||meetTea()||reachUmbrella();
+   if(backFromTea()){
+      if(!mobile)return (treasure?'U '+treasure.order+'　·　':'')+(canBind()?'按住 E 裹伤　·　':'')+'L 回原处';
+      if(treasure?.act==='drink')return ''
+   }
    if(treasure)return (mobile?'点「'+treasure.order+'」':'U '+treasure.order)+'　·　'+treasure.title;
    if(parcel)return (mobile?'点「'+parcel.order+'」':'U '+parcel.order)+'　·　田叔留的';
    if(ramble.active&&eaves.working&&calmTea())return '';
@@ -4627,6 +4664,7 @@ function wardrobe(king,rider){
     }
     if(saddleLine.active&&(code==='KeyU'||code==='Digit3'))return;
     if(saddleLine.active&&['Fire','Aim','SwapGun','Digit1','Digit2','KeyX','KeyL','KeyR','KeyJ','KeyG','KeyH','KeyC','Space','KeyB','KeyY','KeyQ','KeyE'].includes(code))saddleLine.cancel();
+    if(code==='KeyL'&&backFromTea()){goOutside('backtrail');return}
     if(code==='KeyL'&&handsFull())takeHold();
     // A quick tap can start and end between two frames. The traveller
     // only answers a new signal given while his hand is up.
@@ -8222,6 +8260,7 @@ function wardrobe(king,rider){
      ...(canTakeSidearm()&&offerBandage()?[['CatchPistol','接短铳']]:[]),
      ...(canCallGuard()?[['KeyU','救人']]:task?.palmAt==null&&canShowSign()?[['KeyU','手势']]:askBesideRifle(fallenGun)?[['KeyU','问路']]:[]),
      ...(!disarmable&&parcel?[['KeyU',parcel.order]]:[]),
+     ...(backFromTea()?[['KeyL','回原处']]:[]),
      ...(!parcel&&!ride&&atDock?[['KeyU','登船']]:mayVisitLight()?[['KeyU','问灯']]:[]),
      ...(!disarmable&&!parcel&&canRest()?[['KeyU','歇脚']]:[]),
      ...(!disarmable&&canTakeSilk()?[['KeyU','取绒花']]:[]),
@@ -8233,7 +8272,7 @@ function wardrobe(king,rider){
      ...(!dressingCue&&!keeper.key&&!keeper.work&&!keeper.chatting&&!disarmable&&!parcel&&canAnswerWhistle()?[['KeyU',paddock.near?'拔销':guide.goal&&!guide.mark?'西行':'回哨']]:[]),
      ...(taken&&!ride?[['KeyL','护住']]:[]),
      ...(question&&carrying()?[['KeyE',canBind()?'裹伤':'搀扶']]:
-       canBind()&&!offerBandage()&&p.speed<.08?[['KeyE','裹伤']]:[]),
+       canBind()&&!offerBandage()&&p.speed<.08?[['KeyE',backFromTea()?'长按裹伤':'裹伤']]:[]),
      ...(taken&&!ride?[['KeyY',safe<70&&pack.cloth?'包扎':'喂水']]:[]),
      ...(concealKey?[['KeyH',veil.pose==='fallen'&&switches.has('KeyH')?'起身':concealKey]]:[]),
      ...(saddleDrop?[['Digit3',pack.improved?'收弹包':'挑枪']]:[]),
@@ -8256,7 +8295,7 @@ function wardrobe(king,rider){
    storyUI.update({...details(),ride,crouch,weapon,fps,mountKey,hand,question,clockKey,watchingLake:arrived&&task.facingLake!=null,
      braced,exchange:concentration.answering,concentration:concentration.rate<.999?concentration.left:0,
      peeking:crouch&&gunRest.active,settingStock:gunRest.waiting&&!crouch,canSetStock:canSetStock(),
-     atJar:task.id===92&&!!roadside&&!activeCombat,
+     atLu:backFromTea()||!!bandage&&ramble.canGoBack(p),atJar:task.id===92&&!!roadside&&!activeCombat,
      onBoard:gunRest.active&&!crouch,raiseHint,sleeveHint,boardRead,muzzleCovered:boreObstructed,aimRange:target&&!boreObstructed?target.dist:0,aimDevice:boreObstructed?'':target?.device==='shade'?'射灭风灯':target?.device==='barrel'?'击落长枪':target?.device==='cord'?'射红结 · 落木障':target?.device==='jar'?'蓝缸':target?.device==='slit'?'木障枪眼':target?.device==='pin'?'红布闸销':target?.device==='dial'?'报时铜片':target?.object?signals.label:'',
      keySight:keySight.active&&held('Aim'),frontSight,follow:!!mayDrawSecond(),drawingSecond:!!secondPress,drawLeft:draw,surrendered:!!target?.disarmed,
      coveredWord:!!occlusionNote,steadyTarget:!!(target?.unit&&target.hp&&!target.disarmed&&!boreObstructed&&!gunRest.waiting&&(!triggerBlocked()||mayDrawSecond())),sightName:target?.unit&&options.difficulty!==2?(target.idx%3===1?'法军':'英军')+' · '+GardenPatrol.activity(target,clock):'',sightTime:clock,sightShot:firedAt,blocked:triggerBlocked(),sightSpeed:p.speed/speed(),

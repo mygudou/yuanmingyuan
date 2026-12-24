@@ -1,6 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 module.exports=async(engine,api)=>{
+ if(process.env.CUP_TRIP)return require('./reststop.cjs')(engine,api);
  const {story,nav}=engine,{localStorage}=api;
  const {play,press,tap,walk,reset,state,select,step,dt,pad,find,look}=require('./roam.cjs').pilot(engine,api);
  const button=k=>find('st'+k).onclick();
