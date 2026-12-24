@@ -83,11 +83,80 @@ module.exports=(engine,api)=>require('./mercy.cjs')(engine,api,({play,press,tap,
  assert(!where());assert.equal(record().pack.watchman,choice);
  assert.equal(state().kit.disarmed.length,1);
  console.log('值更人',choice,state().p.x,state().p.z,record().pack.watchman,record().index)
+ const kind=process.env.NAMES;
+ if(kind){
+    const visitor=state().keeper.id,known=record().pack.heardName;
+    const who=visitor===4?'汤姆':visitor===2?'埃米尔':'威尔';
+    const heard=known===0?'威尔':known===4?'汤姆':'';
+    console.log('宫门那句',visitor,known,heard,record().pack.salute,state().keeper.offer);
+    if(kind!=='quiet')assert(heard&&known!==visitor);
+    assert.equal(state().keeper.called,known);
+    assert(!Object.hasOwn(record().pack,'salute'));
+    const face=()=>{for(let i=0;i<22;i++){point(sx,sz);step()}};
+    face();play(8,q=>q.keeper.offer);show('相识');
+    assert.equal(state().keeper.offer,heard?'喊'+heard:'道谢');
+    const savedBefore=record();
+    const opening=()=>{
+       tap('KeyU');play(.51);
+       const q=state();
+       assert.equal(q.keeper.beat,heard?'wrong':'hello');
+       assert(!q.keeper.offer&&!q.keeper.work&&!q.keeper.dead);
+       assert(!Object.hasOwn(record().pack,'salute'))
+    };
+    opening();
+    if(kind==='aim'||kind==='walk'){
+       play(1.93);assert.equal(state().keeper.beat,'chest');
+       if(kind==='aim'){press('Aim',true);play(.72);press('Aim',false)}
+       else{
+          if(pad)pad.steer(0,1);else press('KeyS',true);
+          play(1.76);
+          if(pad)pad.steer(0,0);else press('KeyS',false);
+       }
+       show('没说完');
+       assert(!state().keeper.beat&&!state().keeper.offer);
+       assert(!Object.hasOwn(record().pack,'salute'));
+       if(kind==='walk'){
+          play(.46);face();press('KeyW',true);play(4,q=>d(q)<3.41);press('KeyW',false);play(.44);face()
+       }
+       play(7,q=>q.keeper.offer);assert(state().keeper.offer);
+       opening()
+    }
+    tap('Escape');const snapshot=state().keeper;
+    play(2.13);assert.deepEqual(state().keeper,snapshot);
+    story.actions.resume();
+    const beats=new Set();let shake=0,hand=0;
+    play(21,q=>{
+       const {beat,thank,shake:side}=q.keeper;
+       if(beat)beats.add(beat);
+       shake=Math.max(shake,Math.abs(side));hand=Math.max(hand,thank);
+       if(beat&&beat!=='feng')assert(!Object.hasOwn(record().pack,'salute'));
+       return q.keeper.learned===visitor&&!beat
+    });
+    show('记下');tap('Escape');assert.equal(story.mode,'pause');
+    const words=story.actions.recentWords();
+    story.actions.resume();step();
+    console.log('回话',words.slice(-10),hand,shake,[...beats]);
+    assert(hand>.9&&(!heard||shake>.21)&&beats.has('yes')&&beats.has('feng'));
+    assert.equal(record().pack.salute,visitor);assert.equal(state().kit.salute,visitor);
+    assert(!state().keeper.offer);
+    assert.equal(record().pack.heardName,known);
+    const edited=record();delete edited.pack.salute;
+    assert.deepEqual(edited,savedBefore,'名字不记录这一程损耗、位置、推进或击杀');
+    const said=words.join(' ');
+    assert(said.includes('笋')&&said.includes(who)&&said.includes('顺着走')&&said.includes('劳你'));
+    if(heard)assert(said.includes(heard+'？'));
+    console.log('互报姓名',choice,pad?'触屏':'键鼠',heard||'初见',who,state().stock,state().p.hp)
+ }
  const score=[state().stock,state().kills,state().shotCount];
  // Reload the actual post at the bridge. The record has to stand alone.
  tap('Escape');reset();story.actions.quit();story.actions.continue();story.actions.next();
  play(1.24);assert.equal(state().id,5);assert.equal(state().watchman,choice);
  assert(!where()&&!state().keeper.nearby);
+ if(kind){
+    assert.equal(state().keeper.learned,state().keeper.id);
+    assert.equal(state().kit.salute,state().keeper.id);
+    assert(!state().keeper.offer&&!state().keeper.beat)
+ }
  assert.deepEqual([state().stock,state().kills,state().shotCount],score);
  const q0=state();
  console.log('读档',q0.id,q0.ride,q0.watchman,q0.p.x,q0.p.z);

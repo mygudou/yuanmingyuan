@@ -4,7 +4,7 @@
 const fs=require('node:fs'),assert=require('node:assert/strict');
 module.exports=engine=>{
  const src=['streets','combatfx','comrade','mercy'].map(n=>fs.readFileSync(__dirname+'/../campaign/'+n+'.js','utf8')).join('\n');
- const {streets,smoke,aid,mercy}=new Function(src+'\nreturn {streets:makeStreets,smoke:makeGardenSmoke,aid:makeGardenComrade,mercy:GardenMercy}')();
+ const {streets,smoke,aid,mercy,wait}=new Function(src+'\nreturn {streets:makeStreets,smoke:makeGardenSmoke,aid:makeGardenComrade,mercy:GardenMercy,wait:makeGardenIntercession}')();
  const {PI,sin,cos}=Math,T={Group:engine.Group,Vector3:engine.Vector3};
  let cases=0;
  for(const dt of [1/60,.04,.095,.123])for(let j=0;j<8;j++){
@@ -23,6 +23,39 @@ module.exports=engine=>{
          wood.place({...site(4,h),w:1.54,h,d:.29,s,c})
       }
       if(kind==='fog'){cloud.cast(site(4));cloud.tick(.58)}
+
+      // The first call comes before the soldier has handed over his
+      // gun. Reuse the same board, smoke and sight line as the later
+      // two-handed signal. Test the raised off hand alone.
+      {
+         const a={...loc,unit:caller.unit,alarm:true,hp:100,dir:r,number:4,
+            clear:true,fired:11,reload:6.42,cover:.14,side:1,knee:.2};
+         const b={...listener,number:0,dist:7.29},crew=[a,b],voices=[];
+         const point=(...coords)=>new T.Vector3(...coords);
+         const signal=wait(point,(eye,tip)=>!cloud.blocked(eye,tip)&&wood.reach(eye,tip)>=eye.distanceTo(tip)-.038,
+             (o,reply)=>voices.push(o.number));
+         for(let n=0;n*dt<1.58;n++){
+            const now=12+n*dt;
+            a.doubt=.52+n*dt;
+            if(kind==='gone'&&n*dt>.13)a.hp=0;
+            if(kind==='interrupted'&&n*dt>.13)b.stun=.21;
+            signal.tick(crew,a,1,now,dt,0,true);
+            if(a.hp){
+               const job=mercy.gesture(a,now);
+               if(n===0)assert.equal(typeof job.contact,'function');
+               if(job.contact&&kind!=='hidden'){
+                  const joint=new T.Vector3(0,1.12,.2);
+                  job.hands(1,joint);
+                  job.contact(1,joint)
+               }
+            }
+         }
+         const stopped=['open','partial','calling'].includes(kind);
+         assert.equal(!!b.checkFire,stopped,'一次抬手 '+kind+' '+j+' '+dt);
+         assert.equal(voices.length,stopped?2:['locked','far','silent'].includes(kind)?0:1);
+         if(stopped)assert.deepEqual(voices,[4,0]);
+         signal.clear(crew)
+      }
       let heard=0,sight=0,received=null;
       const role=aid(T,engine.nav,wood,(eye,palm)=>{
          sight++;
@@ -50,6 +83,5 @@ module.exports=engine=>{
       cases++
    }
  }
- console.log('缴械 · 同伴回望',cases,'组，已瞄定、烟雾、高低木板、背向、距离、空手是否可见')
+ console.log('缴械 · 空掌与双手依次抬起，同伴回望',cases,'组，已瞄定、烟雾、高低木板、背向、距离、空手是否可见')
 };
-

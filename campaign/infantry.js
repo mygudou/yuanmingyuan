@@ -485,13 +485,22 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
             orient(roll,dir.set(side*.108,.975,.18).normalize(),hint.set(-side*.963,.074,.19)).multiply(origHand[i]);
             h.quaternion.slerp(roll,job.palms);
             if(job.relax)h.quaternion.slerp(roll.identity(),job.relax)
+            if(!i&&job.identify){
+              // The wrist is a palm's width to the outside of the top
+              // coat buttons. Aim the fingertips across the breast.
+              const press=job.identify;
+              palm.set(.141,1.322,.184).sub(R[2]).applyQuaternion(chest.quaternion).add(chest.position);
+              wrist.lerp(palm,press);bend.set(.85,-.86,-.31);
+              orient(roll,dir.set(-.971,.224,-.08).normalize(),hint.set(.04,-.35,-.95)).multiply(origHand[i]);
+              h.quaternion.slerp(roll,press)
+            }
           }else{
             h.quaternion.copy(origHand[i]);
             h.rotateX(.33);h.rotateZ(-side*.93)
           }
         }
         solve(n,wrist,bend);
-        unfold(i,h,job?.offer?(job.palms??(i?0:job.point)):0);
+        unfold(i,h,!i&&job?.identify?job.identify*.89:job?.offer?(job.palms??(i?0:job.point)):0);
         if(job?.contact){
           // Test the palm after skinning the wrist. A valid wrist alone
           // does not tell us whether the fingers made it to the other hand.

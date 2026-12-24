@@ -41,11 +41,53 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
    if(pad)assert(find('stHand').children.some(b=>!b.hidden&&b.dataset.key==='KeyU'&&b.textContent==='缴械'));
    assert.equal(front().drops.length,0)
  }
+ function thumb(btn,type,id=919,dx=0){
+    btn.fire({type,pointerType:'touch',pointerId:id,button:0,clientX:184+dx,clientY:450,
+       target:btn,currentTarget:btn,preventDefault(){},stopPropagation(){}})
+ }
+ function tryCancel(node){
+    assert(!node.hidden&&node.getAttribute('aria-disabled')!=='true');
+    thumb(node,'pointerdown');thumb(node,'pointercancel');thumb(node,'pointerup');
+    thumb(node,'pointerdown');thumb(node,'lostpointercapture');thumb(node,'pointerup');
+    thumb(node,'pointerdown');thumb(node,'pointermove',919,44);thumb(node,'pointerup',919,0);
+    thumb(node,'pointerdown');thumb(node,'pointerup',919,32)
+ }
+ function touchNear(node){
+    thumb(node,'pointerdown');thumb(node,'pointerdown',946);
+    thumb(node,'pointerup',946);
+    assert(!state().kit.improved&&front().drops.length<=1);
+    thumb(node,'pointerup',919,4);thumb(node,'lostpointercapture')
+ }
  function take(){
    const id=approach();level(id);
-   if(!onAcquire&&!onGround){
+   const atOffer=state().p.hp;
+   if(!onAcquire&&!onGround||onAcquire&&process.env.NAMES&&process.env.NAMES!=='quiet'){
      const stance=by(id).knee,dir=state().yaw;
-     play(1.86);
+     if(!process.env.READ_GRIP)play(1.86);
+     else{
+        let first=0,heard=0,answered=0,saw=0;
+        const before=state().p.hp;
+        play(1.86,q=>{
+           const t=front(),w=t.waitCall;
+           if(!w)return false;
+           assert.equal(w.speaker,id);
+           if(!first&&t.fileCall&&!t.fileCall.reply){
+              assert.match(t.fileCall.say,/先别打/);first=q.elapsed
+           }
+           if(!heard&&w.looking.length)heard=q.elapsed;
+           if(!saw&&w.waiting.length===2)saw=q.elapsed;
+           if(!answered&&w.reply!=null&&t.fileCall?.reply){
+              assert.equal(w.called,w.reply);
+              assert(w.waiting.includes(w.reply));assert.match(t.fileCall.say,/退回来/);
+              answered=q.elapsed
+           }
+           return false
+        });
+        assert(first&&heard>first&&saw>heard&&answered>saw,JSON.stringify({first,heard,saw,answered}));
+        assert.equal(state().p.hp,before);
+        assert.equal(team().filter(e=>e.checking).length,2);
+        console.log(tag,'先别打，转头、看清、应声、体力',first,heard,saw,answered,before)
+     }
      assert.equal(by(id).knee,stance,'等玩家读完决定时保持膝盖高度');
      assert.equal(state().yaw,dir,'不跟着士兵转动镜头');
      assert(state().mayDisarm&&!by(id).disarmed,'出现提示后容许停下来读字');
@@ -53,7 +95,20 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
    }
    const here=state().p,span=o=>Math.hypot(here.x-o.x,here.z-o.z);
    const beforePass=span(by(id));
-   tap('KeyU');step();
+   const testThumb=pad&&process.env.READ_GRIP,cloth=state().kit.cloth;
+   if(testThumb){
+      const node=find('stPrompt');
+      assert.match(node.textContent,/这里缴械/);
+      tryCancel(node);
+      assert(state().mayDisarm&&!state().kit.disarmed&&!state().shotCount&&!state().wordFor);
+      if(process.env.READ_GRIP==='cancel'){
+         thumb(node,'pointerdown');press('Aim',false);play(.34);
+         thumb(node,'pointerup');play(.14);assert(!state().mayDisarm&&!state().shotCount&&!state().kit.disarmed);
+         console.log('失去目标，指尖没有放行他人，也没有开枪');return
+      }
+      touchNear(node)
+   }else tap('KeyU');
+   step();
    assert.equal(by(id).activity,'举手');assert(by(id).disarmed&&by(id).leaving);
    assert(!state().mayDisarm);
    assert.doesNotMatch(find('stPrompt').textContent,/左键开火|点「射击」/);
@@ -76,7 +131,7 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
       team().map(o=>[o.id,o.activity,o.replying,Math.round(o.room*100)/100,o.received]),find('stPrompt').textContent);
    const hp=state().p.hp;
    if(read){
-     audit('同伴看见');play(2.83);audit('慢走前');
+     assert.equal(hp,atOffer);audit('同伴看见');play(2.83);audit('慢走前');
      assert.equal(state().p.hp,hp);assert.equal(team().filter(e=>e.room>2.3).length,2);
      if(read==='aim'){
         const id=team().find(e=>e.room).id;press('Aim',true);
@@ -96,7 +151,7 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
    for(let i=0;i<90&&front().withinReach!==id;i++){face(gun);step()}
    move(false);assert.equal(front().withinReach,id,'落枪可以走近');
    if(read){
-      audit('走近了');play(2.2);audit('读完提示');
+      audit('走近了');play(read==='wrap'?.19:2.2);audit('读完提示');
       assert.equal(state().p.hp,hp);assert.equal(team().filter(e=>e.room>0).length,2)
    }
    if(onGround)return onGround({step,play,state,press,tap,find,look,pad,reset,walk,gun,face,by});
@@ -107,7 +162,73 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
      else assert.match(message,/拾线膛枪/);
      console.log('接枪',tag,state().p.hp,message,team().filter(o=>o.replying).length,'人压枪')
    }
-   tap('Digit1');play(.4);
+   if(testThumb){
+      const twin=find('stPickNear'),node=twin.hidden?find('stPrompt'):twin;
+      if(hp<70&&state().kit.cloth){
+         assert(!twin.hidden&&state().canBind);
+         assert.match(find('stPrompt').textContent,/包扎/);
+         // The headless button tree only copies tag names and ids from
+         // innerHTML. Check the static caption and operate that real node.
+         assert.equal(node,twin);assert.equal(node.tagName,'BUTTON');
+         const markup=require('node:fs').readFileSync(__dirname+'/../campaign/campaign_ui.js','utf8');
+         assert.equal(markup.match(/<button id="stPickNear"[^>]*>([^<]+)/)?.[1],'拾枪')
+      }
+      tryCancel(node);
+      assert(!state().kit.improved&&!state().bandage&&!state().shotCount);
+      if(read==='wrap'||read==='turn'){
+         const waiting=read==='turn';
+         if(waiting){
+            // Reach the end of the watch without moving the guard.
+            // He approaches a stationary player during the long press.
+            move(true);play(.12);move(false);play(6,q=>q.cleared);
+            assert(!state().near&&state().cleared&&front().withinReach===id)
+         }
+         const spare=state().kit.cloth;
+         thumb(find('stPrompt'),'pointerdown');
+         play(.29);assert(state().bandage>0);assert(!state().kit.improved);
+         let greeted=false;
+         play(3.34,q=>{
+            if(waiting&&q.near&&q.bandage){
+               assert(!q.ready&&!q.arrived);
+               if(!greeted)console.log('侍卫走到身边，包扎',q.bandage.toFixed(2),'秒');
+               greeted=true
+            }
+            return q.kit.cloth<spare
+         });
+         if(waiting)assert(greeted,'问路的侍卫确实到了身边');
+         thumb(find('stPrompt'),'pointerup');
+         assert.equal(state().kit.cloth,spare-1);assert.equal(state().p.hp,100);
+         assert(!state().kit.improved&&!state().shotCount&&front().drops.length===1);
+         console.log('身边有枪，包扎只消耗一块布，生命',hp,'→',state().p.hp,'枪仍在原地');
+         if(waiting){
+            play(1.18);
+            const local=state();
+            console.log('扎好后',local.id,local.ready,local.arrived,local.near,local.elapsed.toFixed(3),front().withinReach,find('stPrompt').textContent);
+            assert(!local.arrived&&local.near&&local.id===0)
+         }
+         step();const now=find('stPrompt');
+         assert.match(now.textContent,/这里拾枪/);
+         touchNear(now);step();
+         assert.equal(front().drops.length,0);assert.equal(state().shotCount,0);
+         assert.deepEqual([state().kit.cloth,state().kit.improved,state().ammo,state().stock],[spare-1,true,1,15]);
+         console.log('包扎后接起同一把枪，未多花布，膛内一发，备弹',state().stock);
+         if(waiting){
+            play(4,q=>q.id===1);assert.equal(state().id,1);
+            assert(state().kit.improved&&!state().shotCount&&state().p.hp===100);
+            console.log('听完回话，去找马夫')
+         }
+         return
+      }
+      if(read==='exit'){
+         thumb(node,'pointerdown');pad.steer(0,1);play(.76);pad.steer(0,0);
+         assert.equal(front().withinReach,null);
+         thumb(node,'pointerup');step();
+         assert(!state().kit.improved&&!state().shotCount&&front().drops.length===1);
+         console.log('临时退开，抬指不拾远处的枪');return
+      }
+      touchNear(node)
+   }else tap('Digit1');
+   play(.4);
    const q=state();
    assert.deepEqual([q.kit.improved,q.ammo,q.stock,q.kit.salvaged,q.kit.loadShort,q.kills,q.shotCount],[true,1,15,5,1,0,0]);
    assert.equal(front().drops.length,0);
@@ -115,6 +236,7 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
    console.log('缴械',tag,'守兵',id,'放枪、举手、离开，捡到线膛枪，备弹',q.stock,'未开枪，未击倒');
    if(read){
       play(.91);audit('拾枪后');
+      assert.equal(state().kit.cloth,cloth);
       assert.equal(state().p.hp,hp);assert.equal(team().filter(e=>e.room>0&&e.received).length,2);
       play(4,()=>!team().some(e=>e.replying));audit('退路已过');
       assert(!team().some(e=>e.replying));assert.equal(state().shotCount,0);
@@ -266,6 +388,81 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
  }
  if(process.env.READ_GRIP)return take();
  if(process.env.HIDE_LANE)return watch();
+ if(process.env.PICK_AT_GATE){
+   onGround=({gun})=>{
+      const when=process.env.PICK_AT_GATE;
+      const buttons=()=>find('stHand').children.filter(b=>!b.hidden).map(b=>b.dataset.key+':'+b.textContent);
+      const report=(step,s)=>console.log(step,tag,when,JSON.stringify([s.id,s.p.x,s.p.z,s.p.hp,s.ready,s.arrived,
+        s.interact,s.gunBusy,s.shotCount,s.stock,s.ammo,!!s.kit.improved,front().withinReach,front().drops.length,find('stPrompt').textContent,pad&&buttons()]));
+      if(when==='last')tap('KeyV');
+      let s=play(25,q=>q.interact>0||q.arrived||q.id||q.mode!=='play');
+      report('刚听见',s);
+      assert(s.id===0&&s.interact>0&&!s.gunBusy&&front().drops.length===1);
+      if(when==='last'){
+        s=play(2,q=>q.arrived);
+        for(let i=1;i*dt<.68-1e-5;i++)s=step();
+        report('收尾',s);assert(s.arrived&&s.id===0&&!s.gunBusy)
+      }
+      assert(!s.kit.improved);const cloth=s.kit.cloth;
+      if(pad)assert(buttons().includes('Digit1:拾枪'));
+      else assert.match(find('stPrompt').textContent,/1 拾线膛枪/);
+      tap('Digit1');s=step();report('接枪',s);
+      assert(s.kit.improved&&front().drops.length===0);
+      assert.deepEqual([s.stock,s.ammo,s.kit.salvaged,s.shotCount,s.kills,s.kit.cloth],[15,1,5,0,0,cloth]);
+      s=play(7,q=>q.id===1);assert.equal(s.id,1);
+      tap('Digit1');s=play(.45);assert.deepEqual([s.stock,s.ammo,s.kit.salvaged,s.shotCount],[15,1,5,0]);
+      console.log('PASS',tag,when,'听话和说完的当下都能取枪，没走火，没有多领一份弹药')
+   };
+   return take()
+ }
+ if(process.env.ROAD_SHOT){
+   // Get a real surrender and a loaded rifle. The gate greets the
+   // player after the other two coats move off. The first press must
+   // break the shot even if a whole click falls between frames.
+   onAcquire=()=>{
+     const which=process.env.ROAD_SHOT;
+     if(which!=='early'&&which!=='sight')tap('KeyV');
+     const describe=q=>JSON.stringify([q.id,q.p.x,q.p.z,q.mode,q.p.hp,
+       q.ready,q.arrived,q.interact,q.gunBusy,q.shotCount,q.weapon,q.ammo,find('stPrompt').textContent]);
+     // Stand in the open by the rifle. Chasing the guard back to
+     // the injured man would open the independent rescue interaction.
+     const court={x:668.44,z:1188.16};
+     for(let i=0;i<65;i++){
+        const s=state();
+        if(s.arrived||s.interact||Math.hypot(s.p.x-court.x,s.p.z-court.z)<.24)break;
+        const straight=Math.abs(turn(court.x,court.z))<.21;
+        face(court);
+        if(pad)pad.steer(0,straight?-.63:0);else press('KeyW',straight);
+        step()
+     }
+     move(false);
+     let q=play(26,s=>s.interact>0||s.arrived||s.id||s.mode!=='play');
+     if(!q.interact)console.log('访客',q.speaker,q.near,q.cleared,q.id,q.p);
+     console.log(tag,which,'答话中',describe(q));
+     assert(q.id===0&&q.interact>0&&!q.gunBusy,describe(q));
+     if(which!=='early'){
+       q=play(2,s=>s.arrived);
+       console.log('回话',describe(q));assert(q.arrived&&!q.gunBusy);
+       if(which==='sight'||which==='shoulder'){
+          press('Aim',true);
+          const start=q;
+          for(let i=1;i*dt<.68-1e-5;i++)q=step();
+          const drift=Math.hypot(q.pitch-start.pitch,Math.atan2(Math.sin(q.yaw-start.yaw),Math.cos(q.yaw-start.yaw)));
+          console.log(tag,which,'举枪',start.yaw,start.pitch,'出枪前',q.yaw,q.pitch,'视角偏转',drift*180/Math.PI,'度',q.ads);
+          assert(q.ads>.92&&drift<.001,'自动交谈不能把枪口从目标身上转开')
+       }else if(which==='last')for(let i=1;i*dt<.68-1e-5;i++)q=step();
+       assert(q.id===0&&q.arrived,describe(q))
+     }
+     assert(!q.shotCount&&q.ammo===1,describe(q));tap('Fire');q=step();
+     console.log('开火',describe(q));
+     assert.deepEqual([q.id,q.shotCount,q.ammo,q.stock],[0,1,0,15],describe(q));
+     press('Aim',false);const after=play(8,s=>s.id===1);assert.equal(after.id,1,describe(after));
+     assert.equal(after.shotCount,1);assert(!after.ammo&&after.stock===15);
+     play(.56);assert.equal(state().shotCount,1);
+     console.log('PASS',tag,which,'答话时能开枪，过路标不重复开火，没扣备弹')
+   };
+   return take()
+ }
  if(onAcquire||onGround)return take();
  require('./palms.cjs')(engine);
  take();reset();leave();reset();close();reset();returnFire();reset();

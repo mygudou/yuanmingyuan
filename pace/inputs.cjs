@@ -61,6 +61,18 @@ module.exports=function inputs(api,html) {
      counters.pans++;
      dispatch('pointermove',{movementX:dx,movementY:dy,pointerType:'mouse',target})
    }
+   function mousePacket(dx,dy,buttons=0){
+     return dispatch('pointermove',{movementX:dx,movementY:dy,pointerType:'mouse',
+       clientX:api.innerWidth/2,clientY:api.innerHeight/2,target,buttons})
+   }
+   // In particular, the capture-phase listener switches the HUD back
+   // to touch after a mouse shot. The display-free DOM has no ancestors.
+   function touchButton(button,pointerId,phase,clientX,clientY){
+     const ev={pointerId,pointerType:'touch',button:0,clientX,clientY,target:button,currentTarget:button};
+     dispatch('pointer'+phase,ev);
+     button.fire({...ev,type:'pointer'+phase,preventDefault(){},stopPropagation(){}})
+   }
+   function mouseOutside(){dispatch('pointerout',{pointerType:'mouse',target,relatedTarget:null})}
    function release(){for(const key of held)keyEvent(key,false);for(const k of requested)press(k,false)}
    let layout,mode;
    function context(s){
@@ -107,6 +119,6 @@ module.exports=function inputs(api,html) {
    }
    // Driver is for the pilot only. The game continues to use its original
    // actions for UI buttons, key events and pointer capture.
-   return {...story.actions,press,look,pause,release,context,stats:()=>({...counters,...(latchTaps?{latchTaps,offTaps}:{})})}
+   return {...story.actions,press,look,mousePacket,mouseOutside,touchButton,pause,release,context,stats:()=>({...counters,...(latchTaps?{latchTaps,offTaps}:{})})}
  }
 };

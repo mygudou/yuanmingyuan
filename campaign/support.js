@@ -11,6 +11,12 @@ function makeGardenSupport(){
     sight.help=id!==null&&(abs(sight.x)+abs(sight.y)>.001);
     return sight
  }
+ // Hold an already chosen direction through a change of focal length.
+ // Present it on the gun and the HUD. Only a fresh aim can seek a coat.
+ function present(x,y,lens){
+    id=null;age=burn=0;
+    dx=x/lens[0];dy=y/lens[5];output(lens[0],lens[5])
+ }
  function reset(){
     dx=dy=age=wait=burn=0;id=null;output(1,1)
  }
@@ -50,6 +56,6 @@ function makeGardenSupport(){
     if(!x&&!y&&hypot(dx,dy)<.00011)dx=dy=0;
     return output(h,v)
  }
- return {sight,reset,manual,shot,step}
+ return {sight,reset,manual,shot,step,present}
 }
 

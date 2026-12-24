@@ -318,7 +318,13 @@ const GardenMercy=(()=>{
    if(pause&&t>.068){
       const open=lifted(e);
       job.offer=true;job.point=open;job.sweep=.035;
-      job.hands=(s,w)=>{if(s>0)offerHand(w,e,open)}
+      job.hands=(s,w)=>{if(s>0)offerHand(w,e,open)};
+      if(open>.82&&e.unit?.worldContact)job.contact=(side,w,centre)=>{
+         if(side<0)return;
+         const joint=centre||w;
+         const hand=e.askingHand||(e.askingHand={tip:joint.clone()});
+         e.unit.worldContact(hand.tip.copy(joint));hand.at=now;hand.shot=e.fired
+      }
    }
    return job
  }
@@ -333,3 +339,103 @@ const GardenMercy=(()=>{
  }
  return {waitForGrip,withinReach,broughtAway,grace,cover,glance,ready,willing,lifted,answering,exposed,corner,reload,finish,cancel,tick,gesture,page}
 })();
+
+// A guard under the sight can ask his own side to wait before giving
+// up his weapon. Sound attracts a glance. Sight of actual raised fingers
+// earns the pause. The final, committed part of a shot cannot be recalled.
+function makeGardenIntercession(point,line,voice){
+ const {hypot,atan2,cos,sin,max,min}=Math;
+ const ramp=t=>{t=max(0,min(1,t));return t*t*(3-2*t)};
+ const turn=(observer,speaker)=>{
+    const a=atan2(speaker.x-observer.x,speaker.z-observer.z)-observer.dir;
+    return atan2(sin(a),cos(a))
+ };
+ const hearing=(o,e)=>o!==e&&o.hp&&o.alarm&&!o.duck&&!o.stun&&o.departure==null&&
+    !o.bash&&!o.holdFire&&!o.gateSign&&!o.muster&&!o.buddy&&!o.tarry&&!o.doubt&&
+    !o.signal&&!o.bound&&!o.reload&&!o.trace&&!o.inquiry&&!o.retreat&&!o.relief&&
+    !o.sighted&&!o.fire&&o.approach!=='waiting'&&o.dist>2.72&&
+    (!o.warning||o.trigger>.23);
+ const offered=e=>e?.hp&&e.departure==null&&e.doubt>0&&e.reload&&
+    !e.duck&&!e.stun&&!e.bash&&!e.tarry&&!e.buddy&&e.clear;
+ let pact=null,after=0,fading=false;
+ function clear(team){
+    pact=null;after=0;fading=false;
+    if(team)for(const e of team)e.peerYaw=e.peerNod=e.peerJaw=e.checkFire=0
+ }
+ function start(team,e,now){
+    if(!offered(e)||!team.includes(e)||e.askedOnce===e.fired||!GardenMercy.ready(e)||e.doubt<.47)return;
+    const crew=[];
+    for(const o of team){
+       if(!hearing(o,e))continue;
+       const d=hypot(e.x-o.x,e.z-o.z);
+       if(d<.81||d>10.27)continue;
+       crew.push({o,d,at:now+.08+.012*d+.024*Math.abs(turn(o,e))})
+    }
+    if(!crew.length)return;
+    e.askedOnce=e.fired;after=now+5.4;
+    const mate=crew.filter(({o})=>!!o.unit?.french===!!e.unit?.french).sort((a,b)=>a.d-b.d)[0]?.o;
+    pact={e,shot:e.fired,from:now,crew,mate};
+    voice(e,false,mate)
+ }
+ const jaw=t=>ramp(t/.07)*(1-ramp((t-.116)/.064))+.86*ramp((t-.205)/.08)*(1-ramp((t-.37)/.154));
+ function tick(team,who,level,now,dt,firedAt,allow){
+    if(!pact&&who&&allow&&level!==2&&now>=after&&now-firedAt>1.15)start(team,who,now);
+    if(!pact&&!fading)return;
+    fading=false;
+    let hero=null,spoke=0;
+    if(pact){
+       const {e,shot,from}=pact;
+       const handover=e.disarmed&&e.departure!=null&&now-e.departure<.91;
+       const until=level===0?3.62:2.82;
+       if(!allow||level===2||firedAt>=from||!team.includes(e)||e.fired!==shot||
+          !handover&&(who!==e||!offered(e)||now-from>until||!GardenMercy.answering(e,level)))pact=null;
+       else if(!handover){hero=e;spoke=jaw(now-from)}
+    }
+    for(const o of team){
+       let look=0,nod=0,words=o===hero?spoke:0;
+       o.checkFire=0;
+       if(pact){
+          const {e,crew,from}=pact;
+          const member=crew.find(w=>w.o===o);
+          if(member&&!member.over){
+             const t=now-member.at;
+             if(!hearing(o,e))member.over=true;
+             else if(t>=0){
+                const a=turn(o,e);
+                if(!e.disarmed){
+                   const angle=o.peerYaw||0,hand=e.askingHand;
+                   look=max(-.97,min(.97,a))*(1-ramp((t-.61)/.47));
+                   if(member.read==null&&t<.88&&t>=.106&&cos(a-angle)>.25&&
+                      hand&&hand.shot===pact.shot&&now-hand.at>=0&&now-hand.at<.19&&hand.tip.y>e.y+1.28&&
+                      line(point(o.x,o.y+1.63-.2*(o.cover||0),o.z),hand.tip))member.read=now;
+                   if(member.read==null&&t>=.89)member.over=true
+                }
+                if(member.read!=null&&!member.over){
+                   o.checkFire=1;
+                   const age=now-member.read;
+                   nod=.235*ramp(age/.18)*(1-ramp((age-.33)/.32));
+                   if(!e.disarmed&&pact.reply==null&&now-from>.935&&
+                      (!pact.mate||pact.mate===o||now-from>1.21)){
+                      pact.reply=now;pact.answer=o;
+                      voice(o,true,e)
+                   }
+                   if(pact.answer===o)words=jaw(now-pact.reply)
+                }
+             }
+          }
+       }
+       const ease=(u,w,rate)=>max(u-rate*dt,min(u+rate*dt,w));
+       o.peerYaw=ease(o.peerYaw||0,look,4.72);
+       o.peerNod=ease(o.peerNod||0,nod-.096*words,2.37);
+       o.peerJaw=ease(o.peerJaw||0,words,14);
+       if(o.peerJaw||o.peerYaw||o.peerNod||o.checkFire)fading=true
+    }
+ }
+ function report(){
+    if(!pact)return null;
+    return {speaker:pact.e.number,called:pact.mate?.number,reply:pact.answer?.number,
+       looking:pact.crew.filter(a=>!a.over&&Math.abs(a.o.peerYaw)>.18).map(a=>a.o.number),
+       waiting:pact.crew.filter(a=>!!a.o.checkFire).map(a=>a.o.number)}
+ }
+ return {tick,clear,report}
+}

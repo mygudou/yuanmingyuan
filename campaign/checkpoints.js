@@ -122,13 +122,19 @@ function gardenInventory(r,extraRounds){
   }
   const ninth=Object.hasOwn(r,'ninth');
   if(ninth&&!['hand','hush','road','word'].includes(r.ninth))return false;
+  const heard=Object.hasOwn(r,'heardName'),met=Object.hasOwn(r,'salute');
+  const visitor=r.disarmed?.find(n=>n<=4);
+  // Both red coats at the gate can call the other by name. Zero is a
+  // valid record. Neither field is required on older saves.
+  if(heard&&!(visitor===0&&r.heardName===4||visitor===4&&r.heardName===0))return false;
+  if(met&&(!r.watchman||visitor==null||r.salute!==visitor))return false;
   const answered=Object.hasOwn(r,'watchman');
   if(answered&&(!['road','hands'].includes(r.watchman)||!r.disarmed?.some(n=>n<=4)))return false;
   const show=Object.hasOwn(r,'theatre');
   if(show&&(typeof r.theatre!=='string'||!/^(ride|(skiff|fly)(\/ride)?)(\/silk)?$/.test(r.theatre)))return false;
   const dial=Object.hasOwn(r,'dial');
   if(dial&&(typeof r.dial!=='string'||!/^(luo|cheng)(\/(word|hand|shot)(\/kept)?)?$/.test(r.dial)))return false;
-  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(partial)+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(show)+Number(answered)+Number(bank)+Number(willow)+Number(porch)+Number(ninth)+Number(hasParcel)+Number(album)+Number(wick)+Number(shoe)+Number(Object.hasOwn(r,'reached'));
+  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(partial)+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(show)+Number(answered)+Number(heard)+Number(met)+Number(bank)+Number(willow)+Number(porch)+Number(ninth)+Number(hasParcel)+Number(album)+Number(wick)+Number(shoe)+Number(Object.hasOwn(r,'reached'));
 }
 // The same offline file may be open in two windows. Compare against
 // the exact bytes this page last read or wrote before replacing a slot.

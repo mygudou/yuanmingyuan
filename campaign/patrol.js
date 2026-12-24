@@ -651,6 +651,7 @@ const GardenPatrol=(()=>{
        }
        return '放低枪口'
     }
+    if(e.checkFire)return '等同伴放枪';
     if(e.echo&&!e.alarm&&!e.stun&&!e.duck&&(!e.street?.moving||e.street.opened))
        return ({hear:'侧耳',walk:'循声探路',search:'循声张望',warn:'鸣哨示警',watch:'看住来人',lost:'找人影'})[e.echo.state];
     if(e.palm)return e.palm.halt?'示意慢行':'让行';

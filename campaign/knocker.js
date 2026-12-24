@@ -6,6 +6,9 @@ const GardenKnocker=(()=>{
  const x=681.47,z=1174.73,azimuth=.989;
  const c=cos(azimuth),s=sin(azimuth),u=x+.883*c+.417*s,w=z-.883*s+.417*c;
  const home=-1.85+azimuth;
+ // The name the man at the gate shouts belongs to his neighbour.
+ // The two red coats keep their identities even if their order changes.
+ const given=id=>id===0?'威尔':id===2?'埃米尔':id===4?'汤姆':'';
  const source={x:653.8,z:1139.1};
  // Place the pin on a full paving slab south of both actors. Grid
  // rounding must not point the final stride through the helper's boot.
@@ -22,8 +25,15 @@ const GardenKnocker=(()=>{
  function page(kit){
    if(!kit?.watchman)return null;
    const kept=kit.watchman==='road';
-   const dead=kit.disarmed.some(n=>n<=4&&gone(kit,n));
+   const helper=kit.disarmed.find(n=>n<=4);
+   const dead=gone(kit,helper);
+   const friend=given(kit.heardName),name=given(kit.salute);
    const a=kept?'我替他们看着路口，梆子从他手里滚出去。':'我替他把撕下来的袖口抻平。他一使劲，疼得直吸气。';
+   if(name)return {place:'西配房 · '+name,company:kept?'守路':'搭手',words:a+
+      (friend?'我喊了声“'+friend+'”。他摇头，手往自己胸前一拍。“'+name+'。”':
+         '我告诉他我叫顺子。他往自己胸前拍了拍，说他叫'+name+'。')+
+      (dead?'后来我还是开了枪。冯六说，我这一道口子，是他给摁住的。':
+         '我以为他要问路。他跟着念了两遍我的名字。头一遍，念成了笋子。')};
    return {place:'西配房 · 门班还在',company:kept?'守路':'搭手',words:
      '值更的冯六教过我，三下梆子，是自己人。'+a+
      (dead?'冯六叫我收枪。那人撕下的那条袖子，还是缠在他胳膊上。':'我认出布边上那条线。宫门口，我叫他举起手来。到这儿，轮到我给他搭把手。')}
@@ -69,7 +79,20 @@ const GardenKnocker=(()=>{
    }
    return {hide(){cloth.visible=false},pull}
  }
- function create(T,layer,nav,streets,actors,field,ear,sound,remember){
+ function greetings(visitor,known){
+    const name=given(visitor),other=given(known);
+    const from=visitor===2?'法兵':'英兵';
+    return [
+      [other?'顺子|'+other+'？':'顺子|我叫顺子。',1.69,other?'wrong':'hello'],
+      [from+'|'+name+'。',1.68,'chest'],
+      [other?'顺子|噢，'+name+'。我叫顺子。':'顺子|'+name+'。',other?2.27:1.42,'hello'],
+      [name+'|笋……子？',1.43,'try'],
+      ['顺子|顺。顺着走的顺。',1.87,'hello'],
+      [name+'|顺子。',1.43,'yes'],
+      ['冯六|'+name+'。劳你了。',2.22,'feng']
+    ]
+ }
+ function create(T,layer,nav,streets,actors,field,ear,sound,remember,rememberName){
    const root=new T.Group(),suede=new T.Group();
    root.name='西配房 · 门班还在';root.visible=false;layer.add(root);
    const y=nav.floor(x,z),V=(...a)=>new T.Vector3(...a);
@@ -77,6 +100,8 @@ const GardenKnocker=(()=>{
    let dist=Infinity,nearby=false,atRisk=false,work=null;
    let seen=false,due=0,elapsed=0,shock=0,stop=0,raised=0,stretch=0;
    let rolling=0,talk=0,fear=0,settled=0,once=false,after=false;
+   let called,learned,offer='',phrase=null,canAsk=0;
+   let answer=0,shake=0,thank=0,pitch=0;
    let roller,mallet,thread,band,cloth,shades,buckle,strip;
    const both=new Map(),sleeve=V(),free=V(),palm=V(),fist=V(),wrist=V(),p0=V(),p1=V();
    const where=p=>hypot(p.x-spot.x,p.z-spot.z);
@@ -193,6 +218,8 @@ const GardenKnocker=(()=>{
      const allow=(task?.id===5||task?.id===6)&&id!=null;
      if(!fresh&&allow&&active&&current?.number===id)return;
      hide();response=kit?.watchman||null;active=allow;current=null;
+     called=kit?.heardName;learned=kit?.salute;
+     canAsk=answer=shake=thank=pitch=0;phrase=null;offer='';
      work=null;nearby=atRisk=ready=seen=after=once=false;
      elapsed=due=shock=stop=raised=talk=fear=rolling=0;
      stretch=settled=response?1:0;dist=Infinity;
@@ -208,6 +235,12 @@ const GardenKnocker=(()=>{
    }
    const site=()=>active&&!response&&current&&!current.away?[desk]:[];
    function help(){
+     if(offer&&response&&learned==null&&!current.away&&!phrase){
+       phrase={lines:greetings(current.number,called),i:-1,age:0,beat:''};
+       sound.play('rustle',.14);offer='';
+       return true
+     }
+     if(phrase)return true;
      if(!nearby||response||work||current.away)return false;
      work={method:nearby===2?'road':'hands',age:0};
      sound.play('rustle',-.22);
@@ -215,7 +248,7 @@ const GardenKnocker=(()=>{
    }
    function attacked(){
      work=null;nearby=false;atRisk=false;current.away=true;
-     after=true;shock=2.2;talk=2.4;
+     after=true;shock=2.2;talk=2.4;offer='';phrase=null;
      return '冯六|我这一道口子，是他给摁住的。'
    }
    function gesture(t){
@@ -225,12 +258,16 @@ const GardenKnocker=(()=>{
      job.yaw=.18*(1-lift)-.08*sin(elapsed*2.21)*tie;
      job.yaw+=.31*turn*(1-lift);
      job.gaze=.48*(1-turn)-.06*lift;
+     job.yaw=job.yaw*(1-answer)+shake;
+     job.gaze=job.gaze*(1-answer)+pitch;
+     job.identify=thank;
      job.palms=lift;job.relax=0;
      job.hands=(s,w)=>{
        const reach=s>0?.41:.389;
        w.set(s>0?.119:-.084,1.118+stretch*.04+(s>0?.083:0)+.018*sin(3.68*elapsed+s),
            reach-.061*tie-.11*stretch);
        w.lerp(p0.set(s*.301,.904,.117),stretch);
+       if(s>0&&thank)w.lerp(p0.set(.134,1.29,.198),thank);
        w.lerp(p0.set(s*.372,1.46+.081*lift,.372),lift)
      };
      job.contact=(s,w)=>{if(s>0)palm.copy(w);else fist.copy(w)};
@@ -299,7 +336,7 @@ const GardenKnocker=(()=>{
      current.dist=hypot(current.x-p.x,current.z-p.z);
      dist=where(p);
      root.visible=dist<79;
-     if(!root.visible){current.unit.root.visible=false;nearby=atRisk=false;work=null;return}
+     if(!root.visible){current.unit.root.visible=false;nearby=atRisk=false;work=phrase=null;offer='';return}
      elapsed+=dt;talk=max(0,talk-dt);shock=max(0,shock-dt);
      const blocked=dist>21||!nav.line(p.x,p.z,spot.x,spot.z,.13,p.y);
      const angle=diff(atan2(spot.x-p.x,p.z-spot.z)-yaw);
@@ -321,7 +358,7 @@ const GardenKnocker=(()=>{
      raised+=((trained&&!blocked||shock>.6?1:0)-raised)*(1-exp(-dt*6.9));
      if(!current.away){
        const toward=atan2(p.x-current.x,p.z-current.z);
-       const released=max(raised,stretch*.68);
+       const released=max(raised,stretch*.68,answer);
        const target=home+diff(toward-home)*released;
        const angle=diff(target-current.dir),limit=dt*4.96;
        current.dir+=max(-limit,min(limit,angle));
@@ -347,6 +384,7 @@ const GardenKnocker=(()=>{
           work.progress=min(1,work.age/(near?1.79:2.63));
           if(work.progress>=1){
             response=work.method;work=null;nearby=false;settled=1;
+            canAsk=elapsed+2.12;
             remember(response);
             sound.play('wrap',.23);
             speak(near?'冯六|昨儿还嘱咐你别拿袖子裹伤。瞧，今儿先撕了他的。':
@@ -359,25 +397,74 @@ const GardenKnocker=(()=>{
      if(soft&&!work&&!response&&seen&&!alert&&lane){
         work={method:'road',age:0,progress:0,sight:true}
      }
-     if(response&&!after&&elapsed>due&&!action.talking&&!action.busy&&canSee&&!current.away){
+     const together=response&&attentive&&!current.away&&!alert&&!action.aim&&!action.shot&&
+        action.speed<2.36&&dist<(action.ride?5.94:4.58)&&(dist<2.67||abs(angle)<1.49);
+     if(phrase){
+       if(!together){
+          phrase=null;canAsk=elapsed+1.26
+       }else{
+          const line=phrase;
+          line.age+=dt;
+          if(line.i<0||line.age>=line.until&&!action.talking){
+             line.i++;
+             if(line.i>=line.lines.length)phrase=null;
+             else{
+                const [words,seconds,beat]=line.lines[line.i];
+                line.age=0;line.until=seconds+.126;line.beat=beat;
+                talk=0;
+                if(beat==='feng'){
+                  speak(words,seconds);
+                  learned=current.number;rememberName(learned)
+                }else{
+                  say(words,seconds);
+                  if(beat==='chest')sound.play('linen',-.1,{tuck:true})
+                }
+             }
+          }
+       }
+     }
+     // Feng can still be explaining the clapper while a finger is
+     // down. Don't withdraw the very same invitation mid-press.
+     offer=together&&!phrase&&learned==null&&elapsed>=canAsk?
+       (given(called)?'喊'+given(called):'道谢'):'';
+     if(response&&!phrase&&!after&&elapsed>due&&!action.talking&&!action.busy&&canSee&&!current.away){
         after=true;speak('冯六|过御桥，听三下梆子。你走东边，西墙那头交给我。',4.9)
      }
+     const beat=phrase?.beat,t=phrase?.age||0;
+     answer+=((phrase&&!alert?1:0)-answer)*(1-exp(-dt*5.6));
+     const across=range((t-.29)/.25)*(1-range((t-1.06)/.43));
+     shake=beat==='wrong'?.32*sin((t-.34)*8.1)*across:0;
+     const chest=beat==='chest'?range(t/.42)*(1-range((t-.98)/.62)):0;
+     thank+=((alert?0:chest)-thank)*(1-exp(-dt*14));
+     pitch=(beat==='yes'?.17:beat==='try'?-.129:beat==='chest'?.097:0)*across;
+     current.peerJaw=beat==='chest'||beat==='try'||beat==='yes'?
+        range(t/.115)*(1-range((t-.79)/.24))*(.5-.47*cos((beat==='try'?10.7:13.48)*t)):0;
      stretch+=((work?range(work.progress||0):settled)-stretch)*(1-exp(-dt*6.8))
    }
    function hint(touch){
      if(atRisk)return '他已经放下枪了　·　放低枪口';
+     if(offer)return touch?(given(called)?'叫他一声“'+given(called)+'”':'替冯六道谢'):'U '+offer+
+       (given(called)?'　·　宫门口听到的名字':'　·　替冯六说声谢');
      if(!nearby)return '';
      const title=nearby===2?'守路':'帮忙';
-     return (touch?'点「'+title+'」':('U '+title))+(nearby===2?'　·　停一停，让他扎紧':'　·　也可以转身瞄住路口')
+     if(touch)return nearby===2?'替冯六守住路口':'帮冯六抻平布头';
+     return 'U '+title+(nearby===2?'　·　停一停，让他扎紧':'　·　也可以转身瞄住路口')
    }
    return {reset,place,site,tick,draw,lend,help,hint,attacked,hide,
      fire(){if(active&&ready)shock=1.68},
      get target(){return active&&ready&&!current.away&&root.visible?current:null},
-     get key(){return nearby?(nearby===2?'守路':'帮忙'):null},
+     get key(){return offer||(nearby?(nearby===2?'守路':'帮忙'):null)},
+     get chatting(){return !!phrase},
+     get beside(){return !!(response&&dist<6.9&&!current?.away&&root.visible)},
+     get word(){
+       const act=this.key;
+       return act?'lantern-'+current.number+'-'+act:''
+     },
      get work(){return work},
      status(){return active&&ready?{x:desk.px,z:desk.py,id:current.number,visible:root.visible,nearby,seen,raised,stretch,
-       helper:[current.x,current.z],work:work?.method||'',response,dead:current.away}:null}
+       helper:[current.x,current.z],work:work?.method||'',response,dead:current.away,
+       called,learned,offer,beat:phrase?.beat,age:phrase?.age,answer,shake,thank}:null}
    }
  }
- return {number,page,create,source,desk,ribbon}
+ return {number,page,create,source,desk,ribbon,given}
 })();

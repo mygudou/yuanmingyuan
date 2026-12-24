@@ -10,6 +10,23 @@ module.exports=function sight({story,cam,scene,inputDevice:keys},{document}){
  const results=[];
  for(const gun of ['Digit1','Digit2']){
    story.actions.practise();tap(gun);step(18);
+   // Move from a menu, then make a fine adjustment and a deliberate turn.
+   const {mousePacket:move,mouseOutside:outside}=keys;
+   function checkMouse(dx,dy,buttons,expect){
+     const a=story.status();
+     move(dx,dy,buttons);
+     const b=story.status();
+     const err=Math.hypot(b.yaw-a.yaw-(expect?dx*.00255:0),b.pitch-a.pitch-(expect?dy*.00226:0));
+     assert(err<.000001,JSON.stringify([dx,dy,buttons,expect,err]))
+   }
+   checkMouse(529,-139,0,false);
+   checkMouse(19,-8,0,true);checkMouse(-19,8,0,true);
+   checkMouse(-100,60,0,true);checkMouse(100,-60,0,true);
+   outside();checkMouse(-16,-5,0,true);checkMouse(16,5,0,true);
+   outside();checkMouse(-112,46,0,false);checkMouse(112,-46,0,true);checkMouse(-112,46,0,true);
+   outside();checkMouse(90,35,2,true);checkMouse(-90,-35,2,true);
+   outside();checkMouse(90,-30,1,true);checkMouse(-90,30,1,true);
+   console.log('回到画面、跟手、窗口边缘、两键拖动',gun,'通过');
    const pt=scene.getObjectByName('大宫门 · 演武场').children[1].position.clone();
    pt.y+=1.574;
    const offset=()=>{
@@ -65,5 +82,41 @@ module.exports=function sight({story,cam,scene,inputDevice:keys},{document}){
    results.push([gun,Math.round(drift*1000)+' mm']);
    tap('Escape');story.actions.quit();
  }
- console.log('15 米靶，鼠标不动，举枪全程最大偏移',results,'两枪十环、空膛补装、装填不走火、落空反馈通过')
+ console.log('15 米靶，鼠标不动，举枪全程最大偏移',results,'两枪十环、空膛补装、装填不走火、落空反馈通过');
+ if(!process.env.TOUCH)return;
+ const el=k=>document.getElementById('st'+k);
+ function point(name,id,b,x=249,y=606){
+    keys.touchButton(el(name),id,b,x,y)
+ }
+ story.actions.practise();step(22);
+ assert(el('LeftFire').hidden);
+ point('Aim',21,'down');const start=step(34);
+ console.log('练靶换手',start.ads,el('Auto').hidden,el('LeftFire').hidden,el('Aim').dataset.finger,document.getElementById('storyUI').classList.contains('touch'));
+ assert(start.ads>.97&&!el('LeftFire').hidden);
+ point('Aim',21,'move',251,608);
+ point('Aim',22,'move',144,624);
+ const still=step();
+ assert.deepEqual([still.yaw,still.pitch],[start.yaw,start.pitch]);
+ point('Aim',21,'move',313,614);
+ const pan=step();
+ assert(pan.yaw-start.yaw>.09&&pan.pitch-start.pitch>.007);
+ point('Aim',21,'move',249,606);
+ const back=step();
+ assert(Math.abs(back.yaw-start.yaw)<.001);
+ point('Aim',21,'cancel');point('Aim',21,'move',110,432);
+ const off=step(27);
+ assert(!off.practice.shots&&off.ads<.05&&el('LeftFire').hidden);
+ assert.equal(off.yaw,back.yaw);
+ point('LeftFire',23,'down');point('LeftFire',23,'up');
+ assert.equal(step().practice.shots,0);
+ point('Aim',24,'down');step(35);
+ point('LeftFire',25,'down');point('Shoot',26,'down');point('Shoot',26,'up');
+ const one=step(8);
+ assert.equal(one.practice.shots,1);
+ point('Aim',24,'up');step(3);point('LeftFire',25,'up');
+ assert(el('LeftFire').hidden);
+ assert.equal(step(22).practice.shots,1);
+ assert.equal(el('LeftFire').dataset.finger,undefined);
+ tap('Escape');story.actions.quit();
+ console.log('瞄准键上滑动、忽略指颤、取消、幽灵点击、双键只打一枪，松手顺序互换通过')
 };

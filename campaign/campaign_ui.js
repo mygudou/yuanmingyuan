@@ -193,6 +193,7 @@ function makeStoryUI(actions, config = {}) {
       <div id="stCallout" role="status"></div>
       <div id="stTrack" aria-live="polite"></div>
       <button id="stPrompt" type="button" data-story-control hidden></button>
+      <button id="stPickNear" type="button" data-story-control hidden>拾枪</button>
       <div id="stMeters">
         <div id="stHealth">
           <div id="stPose">${horse}${step}</div>
@@ -217,7 +218,7 @@ function makeStoryUI(actions, config = {}) {
         </div>
         ${gamepad('Auto',flag,'松缰')}${gamepad('Mount',horse+skiff,'下马')}
         ${gamepad('Leap',svg('24 24',path('M4 20h16M12 16V3m-6 6 6-6 6 6')),'跳跃')}${gamepad('Dodge',dodge,'闪避')}${gamepad('Duck',crouch,'蹲伏')}
-        ${gamepad('Shoot',aimIcon,'射击')}${gamepad('Reload',refill,'装填')}
+        ${gamepad('Shoot',aimIcon,'射击')}<button id="stLeftFire" hidden type="button" aria-label="左手射击">${aimIcon}<span>射击</span></button>${gamepad('Reload',refill,'装填')}
         <button id="stButt" type="button" hidden>枪托</button>
         ${gamepad('Focus',focusIcon,'屏息')}${gamepad('Aim',sights,'瞄准')}
         ${gamepad('Switch',switchIcon,'换枪')}
@@ -1370,14 +1371,39 @@ body[data-rider-type] #storyUI #stPrompt{font-size:calc(clamp(13px,1.32vw,17px) 
  #storyUI.atKeeper.touch #stHand{left:auto;right:4%;top:27%;bottom:auto;transform:none}
  #storyUI.atKeeper.touch #stHand button{background:#f4d593;color:#2f301e;min-height:46px;padding:7px 12px}
 }
+/* Keep the names out of the watchman's subtitles. On short screens
+   there is space above the men, between the compass and camera. */
+@media(orientation:landscape) and (max-height:620px){
+ #storyUI.atKeeper.touch #stHand{
+   top:calc(7px + env(safe-area-inset-top));bottom:auto;max-width:min(45vw,364px);
+   left:50%;right:auto;transform:translateX(-50%);justify-content:center
+ }
+ #storyUI.atKeeper.touch #stPlay #stToast{top:max(26vh,calc(69px + env(safe-area-inset-top)))}
+}
+@media(orientation:portrait){
+ #storyUI.atKeeper.touch #stPlay #stToast{
+   top:max(18vh,calc(109px + env(safe-area-inset-top)));font-size:15px;max-width:88vw
+ }
+}
 #storyUI.atHorse #stPlay #stPrompt{top:87%;padding-block:7px}
 #storyUI.atHorse #stTouch #stMount{left:var(--l);bottom:var(--base)}
 @media(orientation:portrait){
  #storyUI.atHorse.touch #stPlay #stPrompt{top:78%;min-height:50px;max-width:71vw}
 }
 @media(max-height:500px){#storyUI.atHorse:not(.touch) #stAssist{display:none!important}}
+/* Give a thumb on the sight room to move both ways. Wide landscape
+   already has the sight inboard. Both layouts keep the trigger still. */
+@media (orientation:portrait),(min-height:521px),(max-width:590px){
+ #stTouch #stAim{right:calc(var(--r) + (var(--tap) + var(--gap)) * 2)}
+ #stTouch #stButt{right:var(--r)}
+}
+#stTouch #stLeftFire{left:var(--l);bottom:calc(var(--base) + var(--padSize) + var(--gap));background:#923623dd}
+#stTouch #stLeftFire.pressed{background:var(--gold);color:#102820}
+@media(max-height:520px) and (orientation:landscape) and (min-width:591px){
+ #stTouch #stLeftFire{left:calc(var(--l) + var(--padSize) + var(--tap) + var(--gap) * 2);bottom:var(--base)}
+}
 /* The view of the coat stays open, even if both thumbs are down. */
-#storyUI.touch.sighting #stTouch #stShoot.inRange:not(.pressed){
+#storyUI.touch.sighting #stTouch :is(#stShoot,#stLeftFire).inRange:not(.pressed){
   border-color:#ffe3a0;color:#fff8db;background:#9d411ee6;
   box-shadow:0 0 0 2px #2c1711b0,inset 0 0 0 3px #ffdc83,0 1px 8px #0008
 }
@@ -1397,6 +1423,72 @@ body[data-rider-type] #storyUI #stPrompt{font-size:calc(clamp(13px,1.32vw,17px) 
 @media(orientation:portrait) and (max-height:715px){
  #storyUI.touch.sighting #stPlay #stPrompt[aria-disabled=true]:not(.hauling){top:60.5%;font-size:12px;padding:3px 7px;max-width:86vw}
  #storyUI.touch.sighting #stTrack:not(.loading){font-size:11px;padding:3px 10px}
+}
+/* Thumb controls stay below the line of sight. A long press for the
+   dressing and a tap for the gun never share the same button. */
+#storyUI.touch #stPlay :is(#stPrompt.tapChoice,#stPrompt.withPick,#stPickNear){
+ position:absolute;top:64%;left:50%;transform:translate(-50%,-50%);z-index:4;
+ min-height:46px;width:max-content;max-width:min(66vw,320px);padding:7px 16px;
+ font:600 15px/1.28 var(--ui);letter-spacing:.04em;text-align:center;
+ color:#fff0ca;background:linear-gradient(180deg,#244b42f5,#102c28fa);
+ border:1px solid #eed29b;border-radius:6px;pointer-events:auto;touch-action:none;
+ box-shadow:0 3px 10px #081a1980,inset 0 0 0 2px #1b3434;text-shadow:0 1px 2px #021b1c
+}
+#storyUI.touch #stPlay #stPrompt.withPick{left:calc(50% - 50px);width:108px;padding-inline:4px}
+#storyUI.touch #stPlay #stPickNear:not([hidden]){left:calc(50% + 58px);width:90px}
+#storyUI.touch #stPlay :is(#stPrompt.tapChoice,#stPickNear).accepting{
+ color:#162f27;border-color:#fff4d6;background:#f8d994;text-shadow:none
+}
+@media(orientation:landscape){
+ #storyUI.touch #stPlay :is(#stPrompt.tapChoice,#stPrompt.withPick,#stPickNear){
+   top:70%;font-size:14px;min-height:44px;padding-block:5px
+ }
+}
+@media(orientation:landscape) and (max-width:690px){
+ #storyUI.touch #stPlay :is(#stPrompt.tapChoice,#stPrompt.withPick,#stPickNear){
+   font-size:13px;top:71%;letter-spacing:.01em;padding-inline:5px;max-width:36vw
+ }
+ #storyUI.touch #stPlay #stPrompt.withPick{left:calc(50% - 38px);width:82px}
+ #storyUI.touch #stPlay #stPickNear:not([hidden]){left:calc(50% + 45px);width:66px}
+}
+
+@media(orientation:portrait) and (max-height:815px){
+ /* Make room for a second line when the caller's name wraps. Keep the
+    controls stationary as the answer replaces the call. */
+ #storyUI.touch.sighting:not(.atKeeper) #stHand{
+   top:max(calc(134px + env(safe-area-inset-top)),15.5%)
+ }
+ #storyUI.touch #stPlay #stFileCall{max-width:min(24em,calc(100vw - 82px));text-wrap:balance}
+ #storyUI.touch #stPlay :is(#stPrompt.tapChoice,#stPrompt.withPick,#stPickNear){
+   top:min(64%,calc(100% - 232px - env(safe-area-inset-bottom)))
+ }
+}
+/* A retreat can put the next man's words on screen before the
+   fallen gun has been collected. Keep both visible and reachable. */
+@media(orientation:portrait){
+ body:has(#storyUI.touch #stPlay) #gate-indicators #rideSub.bySalvage:not(.across){
+   bottom:max(36% + 36px,calc(268px + env(safe-area-inset-bottom)));text-wrap:balance
+ }
+}
+@media(orientation:landscape) and (max-height:620px){
+ body:has(#storyUI.touch #stPlay) #gate-indicators #rideSub.bySalvage:not(.across){
+   top:auto;bottom:max(5.6%,calc(6px + env(safe-area-inset-bottom)));
+   max-width:max(154px,min(55vw,calc(100vw - 346px)));line-height:1.32;text-wrap:balance
+ }
+}
+/* In wide phones the hand controls sit at the bottom. After a wrap
+   ends, leave the sentry's words between the pickup and the lower row. */
+@media(orientation:landscape) and (min-width:661px) and (max-height:620px){
+ body:has(#storyUI.touch #stHand button:not([hidden],.retiring)) #gate-indicators #rideSub.bySalvage:not(.across){
+   bottom:calc(49px + 2.1vh + env(safe-area-inset-bottom));
+   max-width:min(63vw,calc(100% - 321px));line-height:1.21;padding:3px 7px
+ }
+ #storyUI.touch #stPlay :is(#stPrompt.tapChoice,#stPrompt.withPick,#stPickNear){
+   top:min(70%,calc(100% - 112px - env(safe-area-inset-bottom)))
+ }
+ body[data-rider-type] #storyUI.touch #stPlay :is(#stPrompt.tapChoice,#stPrompt.withPick,#stPickNear){
+   top:min(66%,calc(100% - 138px - env(safe-area-inset-bottom)))
+ }
 }
 #stCrosslake,#stHeartwood{position:absolute;left:50%;transform:translate(-50%,-50%);pointer-events:none;
  width:max-content;max-width:min(74vw,608px);color:#fff8dd;font:clamp(17px,1.62vw,24px)/1.55 var(--kai);
@@ -1584,11 +1676,14 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       .replace(/^松手，/,'再点松手，').replace(/别松手/g,'保持住')
   }
   const pad = el('Stick');
-  const pressButtons = {Auto:'KeyQ', Shoot:'Fire', Reload:'KeyR', Aim:'Aim', Focus:'KeyF', Leap:'Space', Guard:'KeyL', Dodge:'KeyZ', Mount:'KeyX', Duck:'ControlLeft', Butt:'KeyB'};
+  const pressButtons = {Auto:'KeyQ', Shoot:'Fire', LeftFire:'Fire', Reload:'KeyR', Aim:'Aim', Focus:'KeyF', Leap:'Space', Guard:'KeyL', Dodge:'KeyZ', Mount:'KeyX', Duck:'ControlLeft', Butt:'KeyB'};
   let stickId = null, lookId = null, lastX, lastY;
-  let palmId=null;
+  let palmId=null,sightFinger=null,canTrace=false;
   function resetPointers() {
+    sightFinger=null;
+    el('LeftFire').hidden=true;
     palmId=null;
+    clearChoice();
     stickId = lookId = interactionId = roadFinger = null;
     pad.lastElementChild.style.transform = '';
     pad.classList.remove('pressed');
@@ -1835,26 +1930,63 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
   el('ReadRoad').title='轻按看风向，长按转头一次';
   el('View').onclick = () => pulse('KeyV');
   el('Switch').onclick = () => pulse('SwapGun');
-  let interactionId=null,roadFinger=null;
+  let interactionId=null,roadFinger=null,claimKey='',pairedPick=false,choiceFinger=null;
+  const claimButton=()=>el(pairedPick?'PickNear':'Prompt');
+  function clearChoice(){
+     if(!choiceFinger)return;
+     choiceFinger.node.classList.remove('accepting');
+     choiceFinger=null
+  }
+  function pressChoice(e,node){
+     if(!claimKey||choiceFinger||interactionId!==null||claimButton()!==node)return false;
+     choiceFinger={key:claimKey,id:e.pointerId,x:e.clientX,y:e.clientY,node};
+     node.classList.add('accepting')
+  }
+  function driftChoice(e){
+     const a=choiceFinger;
+     if(!a||e.pointerId!==a.id)return;
+     if(Math.hypot(e.clientX-a.x,e.clientY-a.y)>17)clearChoice()
+  }
+  function takeChoice(e){
+     const a=choiceFinger;
+     if(!a||a.id!==e.pointerId)return;
+     clearChoice();
+     if(e.type==='pointerup'&&claimKey===a.key&&claimButton()===a.node&&
+          Math.hypot(e.clientX-a.x,e.clientY-a.y)<=17)actions.takeWord(a.key)
+  }
+  trackPointer(el('PickNear'),e=>pressChoice(e,el('PickNear')),driftChoice,takeChoice);
+  el('PickNear').onclick=e=>{if(!e.detail&&pairedPick&&claimKey)actions.takeWord(claimKey)};
   trackPointer(el('Prompt'),e=>{
-    if (!lastUse||interactionId!==null) return false;
+    if(claimKey&&!pairedPick)return pressChoice(e,el('Prompt'));
+    if(!lastUse||interactionId!==null||choiceFinger)return false;
     interactionId=e.pointerId;
-    hold('KeyE',true);
-  },null,e=>{
-    if(interactionId!==e.pointerId) return;
+    hold('KeyE',true)
+  },driftChoice,e=>{
+    if(choiceFinger?.id===e.pointerId)return takeChoice(e);
+    if(interactionId!==e.pointerId)return;
     interactionId=null;
-    hold('KeyE',false,e.type==='pointerup'?'':'cancel');
+    hold('KeyE',false,e.type==='pointerup'?'':'cancel')
   });
-  el('Prompt').onclick = event => {if(lastUse&&!event.detail) pulse('KeyE')};
-  function renderPrompt(prompt,use) {
-    if(!use && interactionId!==null) {interactionId=null;hold('KeyE',false)}
-    lastPrompt = prompt || '';
-    lastUse = !!use;
-    el('Prompt').hidden = !lastPrompt && !lastUse;
-    el('Prompt').setAttribute('aria-disabled',String(!lastUse));
-    el('Prompt').tabIndex = lastUse?0:-1;
-    const text = lastPrompt || (lastUse?'按 E 交互':'');
-    dataText('Prompt',promptText(text));
+  el('Prompt').onclick = e=>{
+     if(e.detail)return;
+     if(claimKey&&!pairedPick)actions.takeWord(claimKey);
+     else if(lastUse)pulse('KeyE')
+  };
+  function renderPrompt(prompt,use,key='',dual=false){
+    if(!use&&interactionId!==null){interactionId=null;hold('KeyE',false)}
+    if(key!==claimKey||dual!==pairedPick)clearChoice();
+    claimKey=key;pairedPick=dual;
+    lastPrompt=prompt||'';
+    lastUse=!!use;
+    const active=!!(lastUse||claimKey);
+    el('PickNear').hidden=!dual;
+    const node=el('Prompt');
+    node.hidden=!lastPrompt&&!active;
+    node.classList.toggle('tapChoice',!!claimKey&&!dual);
+    node.classList.toggle('withPick',dual);
+    node.setAttribute('aria-disabled',String(!active));
+    node.tabIndex=active?0:-1;
+    dataText('Prompt',promptText(lastPrompt||(lastUse?'按 E 交互':'')));
   }
   function touchText(text) {
     if(text.startsWith('按住右键格挡'))return '长按「格挡」 · 等「反击」亮起';
@@ -2390,7 +2522,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const touch=root.classList.contains('touch');
     const groups=touch ? [
       ['移动',[['行进','拖动左侧摇杆'],['转向','在右侧空白处滑动'],['老马识途','骑马在熟路长按松缰，松手停'],['越障','点按「跳跃」'],['唤马与骑乘','解缰后点唤马，靠近再点上马，骑乘中点下马'],['切换视角','点按右上角「视角」']]],
-      ['战斗',[['开火','点按「射击」'],['四步装填','点「装填」开始，再点中断'],['举枪瞄准','按住「瞄准」'],['屏息稳手','按住「屏息」'],['近身格挡','按住「格挡」'],['挡后回击','金线消失前点「反击」'],['施放烟幕','点按「烟幕」'],['枪托近战','点按「枪托」'],['鸟枪与短铳','点按「换枪」'],['闪避与蹲伏','点按相应按键']]],
+      ['战斗',[['开火','点按「射击」'],['四步装填','点「装填」开始，再点中断'],['举枪瞄准','按住「瞄准」滑动微调，步行时可用左手点射击'],['屏息稳手','按住「屏息」'],['近身格挡','按住「格挡」'],['挡后回击','金线消失前点「反击」'],['施放烟幕','点按「烟幕」'],['枪托近战','点按「枪托」'],['鸟枪与短铳','点按「换枪」'],['闪避与蹲伏','点按相应按键']]],
       ['查探',[['拾物与问话','靠近即可'],['检查线索','面向物件或轻触提示'],['处理机关','按提示长按'],['查看舆图','点按暂停']]]
     ]:[
       ['移动',[['前后左右','W A S D'],['转身','移动鼠标或按 ← →，按住转得更快'],['加速','Shift'],['老马识途','骑马在熟路按住 Q，松手停'],['手动接管','W A S D'],['跳跃越障','空格'],['唤马与骑乘','解缰后按 X 唤马，靠近再按 X 上马，骑乘中按 X 下马'],['蹲伏与起身','C / Ctrl'],['闪避','Z']]],
@@ -3138,6 +3270,11 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       d.hand.every(([key])=>key==='KeyH'||key==='KeyN'||key==='KeyJ');
     root.classList.toggle('sideline',!!sideline);
     el('Shoot').classList.toggle('inRange',!!readyShot);
+    canTrace=!d.melee&&!d.parry&&!d.guarding&&!d.boating&&!d.holstered;
+    // This space belongs to the reins on horseback. Do not change
+    // the meaning of a button that is already under a player's thumb.
+    visibility('LeftFire',!!(sightFinger&&looking&&el('Auto').hidden&&!d.ride&&!d.boating));
+    el('LeftFire').classList.toggle('inRange',!!readyShot);
     // Keep objects, calls for help and the actual interaction controls.
     // The lit shoot button can carry the repeated firing suggestion.
     let prompt=d.catching?d.prompt:d.interaction || d.prompt || '';
@@ -3154,7 +3291,11 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     el('Prompt').classList.toggle('serving',!!d.serving);
     el('Prompt').classList.toggle('skimming',!!d.skimming);
     root.classList.toggle('atKeeper',!!d.atKeeper);
-    if (prompt!==lastPrompt || use!==lastUse) renderPrompt(prompt,use);
+    const nearby=root.classList.contains('touch')&&!d.interaction&&!d.catching&&d.thumb?.key;
+    const dual=!!(nearby&&d.thumb.pair&&use);
+    const which=nearby&&(!use||dual)?nearby:'';
+    if(prompt!==lastPrompt||use!==lastUse||which!==claimKey||dual!==pairedPick)
+       renderPrompt(prompt,use,which,dual);
     el('Prompt').classList.toggle('binding',!!d.binding&&interactionId===null);
     const progress = Math.round(bound(d.interactionProgress||0,0,1)*100)+'%';
     if(el('Prompt').style.getPropertyValue('--done')!==progress) el('Prompt').style.setProperty('--done',progress);
@@ -3501,15 +3642,41 @@ function drawBoreSight(ctx, d) {
     pad.lastElementChild.style.transform='';
     for (const key of ['KeyW','KeyS','KeyA','KeyD','ShiftLeft']) hold(key,false);
   });
+  // On a narrow phone the thumb may have only 90 CSS pixels left
+  // between a soldier and the bezel. Keep the first 24 linear and
+  // recover the extra travel on the return stroke, even at low FPS.
+  function sightTravel(x,start){
+    const d=x-start,room=d>0?innerWidth-start:start;
+    const extra=Math.max(0,Math.abs(d)-24);
+    const gain=Math.min(1.62,Math.max(0,(213-room)*.018));
+    return d+Math.sign(d)*gain*extra*extra/(extra+21)
+  }
+  function slideSight(e){
+    const f=sightFinger;
+    if(!f||f.id!==e.pointerId)return;
+    const dx=e.clientX-f.x,dy=e.clientY-f.y;
+    if(!canTrace||!holdKeys.has('Aim')||lookId!==null){
+      f.start=f.x=e.clientX;f.y=e.clientY;f.moved=false;return
+    }
+    if(!f.moved&&Math.hypot(dx,dy)<5)return;
+    const turn=sightTravel(e.clientX,f.start)-sightTravel(f.x,f.start);
+    f.x=e.clientX;f.y=e.clientY;f.moved=true;
+    const n=Math.max(1,Math.ceil(Math.abs(turn)/175));
+    for(let i=0;i<n;i++)actions.look(turn/n,dy/n,'touch')
+  }
   for (const [id,code] of Object.entries(pressButtons)) {
     const node = el(id);
     trackPointer(node,e=>{
-      if ('finger' in node.dataset) return false;
+      if ('finger' in node.dataset||code==='Fire'&&holdKeys.has('Fire')) return false;
+      if(id==='LeftFire'&&(!sightFinger||node.hidden||!holdKeys.has('Aim')))return false;
+      if(id==='Aim'&&canTrace&&e.pointerType==='touch')
+        sightFinger={id:e.pointerId,start:e.clientX,x:e.clientX,y:e.clientY,moved:false};
       node.dataset.finger = String(e.pointerId);
       node.classList.add('pressed');
       hold(code,true);
-    },null,e=>{
+    },id==='Aim'?slideSight:null,e=>{
       if (node.dataset.finger!==String(e.pointerId)) return;
+      if(id==='Aim'){sightFinger=null;el('LeftFire').hidden=true}
       delete node.dataset.finger;
       node.classList.remove('pressed');
       hold(code,false,e.type==='pointerup'?'':'cancel');

@@ -138,6 +138,23 @@ module.exports=async function imports(story,api){
  for(const watchman of [null,{},42,'','hands/road','road ','help','手','hands\\n']){
    assert(!await select(file(undefined,current.index,{disarmed:[2],watchman})),JSON.stringify(watchman))
  }
+ // Preview each visiting man's name without committing the imported
+ // file. Neither the caller nor the person called must be truth-tested.
+ for(const extra of [
+    {disarmed:[4],heardName:0},{disarmed:[4],watchman:'hands'},
+    {disarmed:[4,0],heardName:0,watchman:'road',salute:4},
+    {disarmed:[0],heardName:4,watchman:'hands',salute:0},
+    {disarmed:[2],watchman:'road',salute:2}
+ ]){
+    assert(await select(file(undefined,current.index,extra)),JSON.stringify(extra));
+    op('CancelSave');assert.deepEqual(saved(),kept)
+ }
+ for(const extra of [
+    {heardName:0},{disarmed:[0],heardName:0},{disarmed:[2],heardName:4},
+    {disarmed:[4],heardName:'0'},{disarmed:[4],heardName:null},{disarmed:[4],salute:4},
+    {disarmed:[4],watchman:'road',salute:0},{disarmed:[4,0],watchman:'hands',salute:0},
+    {disarmed:[0],watchman:'hands',salute:'威尔'},{watchman:'hands',salute:2}
+ ])assert(!await select(file(undefined,current.index,extra)),JSON.stringify(extra));
  assert(!await select(file(undefined,current.index,{watchman:'hands'})));
  assert(!await select(file(undefined,current.index,{disarmed:[256],watchman:'road'})));
  assert(!await select(file(undefined,4,{disarmed:[2],watchman:'hands'})));
