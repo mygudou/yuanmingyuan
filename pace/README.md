@@ -2,6 +2,17 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 接了就走
+
+```sh
+node pace/morale.cjs
+DT=.04 READ_GRIP=slow node pace/offline.cjs mercycheck
+DT=.04 TOUCH=1 READ_GRIP=slow node pace/offline.cjs mercycheck
+DT=.04 READ_GRIP=aim node pace/offline.cjs mercycheck
+```
+
+守兵看到同伴放枪，等 2.83 秒再走，走近再等 2.2 秒。核对从落枪到拾起后退开的一小段时间里，这两名士兵没有开火，枪弹和体力对得上。再测重新瞄准、视线中断、换一把枪、绕回原位和险境强度。
+
 ## 看他的手
 
 ```sh
