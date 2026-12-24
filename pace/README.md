@@ -2,6 +2,19 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 不惊钟
+
+```sh
+node pace/offline.cjs northcheck
+TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs northcheck
+ALARM=1 node pace/offline.cjs northcheck
+ATLAS=desk node pace/offline.cjs northcheck
+ATLAS=south DT=.052 node pace/offline.cjs northcheck
+ATLAS=west TOUCH=1 PORTRAIT=1 DT=.064 MOUNT=0 node pace/offline.cjs northcheck
+```
+
+从大宫门实际走到桥头，先选再撤回。沿北岸通过东夹道，存读后蹲行到御案，摸到湿帖过章。核对枪膛、备弹、体力、未响的钟和未断的旗。另开一局，在转角开枪查两名守兵的听觉记忆。自己选舆图上的位置，南门和殿西在同一时刻复查岗哨，不能随菜单镜头改位。已到御案边的进度单独验证。
+
 ## 门口我盯着
 
 ```sh
