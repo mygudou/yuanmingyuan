@@ -2,6 +2,18 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 枣红认得茶担
+
+```sh
+for test in hurt load stay lost decline
+do
+  DT=.05 CUP_TRIP=$test node pace/offline.cjs ramblecheck
+  TOUCH=1 PORTRAIT=1 DT=.064 CUP_TRIP=$test node pace/offline.cjs ramblecheck
+done
+```
+
+从宫门撤回，试裹伤、松手、喝茶、留在摊前、离开后再回、倒地求助和放下茶碗直接回原处。在海晏堂把备弹用到五发，再去添一碗。比较两次续玩的位置、坐骑、视角、体力和弹药。
+
 ## 枪里还有一发
 
 ```sh
