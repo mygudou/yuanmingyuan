@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 木板边的袖口
+
+```sh
+node pace/woodshot.cjs
+DT=.04 node pace/offline.cjs clothcheck
+TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs clothcheck
+```
+
+从宫门前起步，斜向观察时直接瞄准，中路观察时按左右提示微调，停住一会儿再扣扳机。两枪都要对上，短铳只扣膛内一发。再把准星分别留在木板上和移到红结上，前者红结不掉、后者木障落下，两者都不伤及后方的装填手。另核肩后视角和没有红结的木箱。把木障整体抬高、转动和翻转，检查从正反面经过各层横板的枪路以及掉落期间的角点。
+
 ## 谁没回头
 
 ```sh
