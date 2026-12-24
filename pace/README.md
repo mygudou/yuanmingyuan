@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 一片青花
+
+```sh
+node pace/skipcurve.cjs
+DT=.04 node pace/offline.cjs skipcheck
+TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs skipcheck
+```
+
+从出手到下沉，按每段落水时刻复核速度、位置和次数。检查六处泊位的避船线路与木障截断。键鼠和触屏实走南岸、蓬岛，来回暂停、登船、续档，检查战役记录和弹药。
+
 ## 手上有准
 
 ```sh
