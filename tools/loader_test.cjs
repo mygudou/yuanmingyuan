@@ -36,13 +36,13 @@ class Reader{
     this.result='data:;base64,'+Buffer.from(await blob.arrayBuffer()).toString('base64');this.onload()
   }
 }
-async function visit(cache,build,{fault=()=>'',failure=false,origin=site,connection,traffic,timers,expire,noGzip=false}={}){
+async function visit(cache,build,{fault=()=>'',failure=false,origin=site,connection,traffic,timers,expire,noGzip=false,decode=TextDecoder}={}){
   const {files,html,plan}=build,calls=[],errors=[],nodes={};
   let written;
   const get=id=>nodes[id]??={};
   const api={
     DecompressionStream:noGzip?undefined:globalThis.DecompressionStream,
-    navigator:{connection},Blob,TextDecoder,TextEncoder,Response,FileReader:Reader,AbortController,URL,performance,crypto:webcrypto,
+    navigator:{connection},Blob,TextDecoder:decode,TextEncoder,Response,FileReader:Reader,AbortController,URL,performance,crypto:webcrypto,
     setTimeout(callback,ms){
       timers?.push(ms);
       if(expire?.(ms)){queueMicrotask(callback);return}
@@ -231,6 +231,29 @@ async function entireGame() {
   assert.equal((await visit(null,a)).length,4);
   const fork=await visit(memory(),b,{origin:'https://example.invalid/archive/'});
   assert(fork.every(c=>!c.url.includes('://')));
+  // A single corrupted conversion after per-file verification can be
+  // repaired from cache, without downloading the game twice.
+  let slipped=0;
+  class Once extends TextDecoder{
+    decode(data){return super.decode(data)+(slipped++?'':'!')}
+  }
+  const rescue=memory();
+  assert.equal((await visit(rescue,a,{decode:Once})).length,4);
+  assert.equal(slipped,4);
+  slipped=0;
+  assert.equal((await visit(rescue,a,{decode:Once})).length,0);
+  assert.equal(slipped,4);
+  slipped=0;
+  const lost=memory();
+  lost.put=async()=>{throw Error('quota')};
+  assert.equal((await visit(lost,a,{decode:Once,failure:true})).length,4);
+  assert.equal(slipped,2);
+  class Stuck extends TextDecoder{
+    decode(data){return super.decode(data)+'!'}
+  }
+  assert.equal((await visit(rescue,a,{decode:Stuck,failure:true})).length,0);
+  assert.equal((await visit(rescue,a)).length,0);
+  console.log('单次转换异常用本机原件恢复。缓存缺失和持续异常仍拦截，未重复下载。');
   const wrong=sample('原路');wrong.plan.sha256='a'.repeat(64);
   await visit(disk,wrong,{failure:true});assert(disk.rows.has(hash));
   // Dummy files go through the same streaming, checksum and cache paths

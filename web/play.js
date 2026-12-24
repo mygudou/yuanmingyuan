@@ -20,9 +20,9 @@
     el('get').textContent = '下载离线版';
   }
 
-  function encode(buffer) {
+  function encode(buffer, restore = false) {
     const bytes = new Uint8Array(buffer);
-    if (bytes.toBase64) return bytes.toBase64();
+    if (!restore && bytes.toBase64) return bytes.toBase64();
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result.split(',')[1]);
@@ -198,9 +198,9 @@
       const cached = reused > 1000000 ? '　·　已复用 ' + Math.floor(reused / 1e6) + ' MB' : '';
       tell('载入三园　' + (read / 1e6).toFixed(1) + ' / ' + Math.ceil(total / 1e6) + ' MB' + cached);
     }
-    async function keep(path, data) {
+    async function keep(path, data, restore = false) {
       const text = path === plan.template || path.endsWith('.js');
-      files.set(path, text ? new TextDecoder().decode(data) : await encode(data.buffer));
+      files.set(path, text ? new TextDecoder().decode(data) : await encode(data.buffer, restore));
     }
     async function accept(path, data) {
       if (signal.aborted) throw signal.reason;
@@ -298,15 +298,38 @@
     });
     meter.value = 100;
     tell('展开舆图，正在核对游戏文件…');
-    const expand = str => str.replace(/@@FILE:([\w./-]+)@@/g, (_, path) => files.get(path));
-    const script = plan.sources.map(path => files.get(path)).join('\n');
-    const episode = expand(plan.episode).replace('@@SOURCES@@', () => script);
-    const html = files.get(plan.template)
-      .replace('</head>', () => expand(plan.head))
-      .replace(/@@ASSET:([\w.-]+)@@/g, (_, asset) => files.get('garden/assets/' + asset))
-      .replace('@@CAMPAIGN@@', () => episode);
-    files.clear();
-    if (await digest(new TextEncoder().encode(html)) !== plan.sha256) throw Error('Game checksum mismatch');
+    async function assemble() {
+      if (files.size !== Object.keys(plan.sizes).length) return null;
+      const expand = str => str.replace(/@@FILE:([\w./-]+)@@/g, (_, path) => files.get(path));
+      const script = plan.sources.map(path => files.get(path)).join('\n');
+      const episode = expand(plan.episode).replace('@@SOURCES@@', () => script);
+      const html = files.get(plan.template)
+        .replace('</head>', () => expand(plan.head))
+        .replace(/@@ASSET:([\w.-]+)@@/g, (_, asset) => files.get('garden/assets/' + asset))
+        .replace('@@CAMPAIGN@@', () => episode);
+      files.clear();
+      return await digest(new TextEncoder().encode(html)) === plan.sha256 ? html : null;
+    }
+    let html = await assemble();
+    if (!html && disk) {
+      // All downloads passed their own checks. Try one fresh conversion
+      // from the verified raw bytes before asking the rider to reload.
+      // A bad manifest, lost file or second mismatch must still stop here.
+      files.clear();
+      const present = await disk.list();
+      const paths = Object.keys(plan.sizes);
+      if (paths.every(path => present?.has(path))) {
+        tell('正在用本机文件重新展开舆图…');
+        for (let i = 0; i < paths.length; i += 4) {
+          const batch = paths.slice(i, i + 4);
+          const parts = await Promise.all(batch.map(path => disk.get(path)));
+          if (!parts.every(Boolean) || signal.aborted) break;
+          await Promise.all(parts.map((data, j) => keep(batch[j], data, true)));
+        }
+        html = await assemble();
+      }
+    }
+    if (!html) throw Error('Game checksum mismatch');
     await disk?.prune();
     return html;
   }
