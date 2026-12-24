@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
   <a href="https://mygudou.github.io/yuanmingyuan/"><strong>▶ 在线试玩</strong></a>　／　<a href="https://github.com/mygudou/yuanmingyuan/releases/latest/download/Yuanmingyuan-1860.zip"><strong>下载离线版</strong></a>　／　<a href="docs/PLAY.md">操作指南</a>　／　<a href="campaign/README.md">分章攻略（含剧透）</a>
 </p>
 
-> 在线试玩和离线包均为 [v7.4.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v7.4.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
+> 在线试玩和离线包均为 [v8.3.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v8.3.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
 
 咸丰十年，英法联军入园。你是御马厩当差的小太监顺子，十九岁。
 
@@ -53,6 +53,78 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 <img src="docs/images/atlas.png" width="100%" alt="舆图上选中圆明园的四宜书屋，虚线穿过水岸到达院前，沿路约 1500 米">
 
 三园里有两座四宜书屋。地名相同，去的路不同。到一处僻静的地方，不妨停一停。在狮子林，顺子独自来时会想起田叔补鞋的样子。牵着枣红来，惹他分神的是马鼻子。
+
+## 再闯宫门
+
+<img src="docs/images/again.jpg" alt="马停在檐下。顺子站在石阶前，看着两道木障和中间的守兵。" width="100%">
+
+“三个。先打哪一个？……要不，贴着墙过？”
+
+进「散骑」，选「再闯宫门」。第一枪已经装好。要是换条路，再来一回就行。自己的那趟散骑，仍在原来的地方等着。
+
+## 桥边的米粒
+
+<img src="docs/images/mili.jpg" alt="东石桥的柳树下，顺子蹲在岸上。黄狗走上前来，鼻尖凑向他的手。" width="100%">
+
+“我手里没吃的。……嚯，鼻尖儿真凉。”
+
+它跑了两步又回头。红项圈上的小扣子，一起一落。柳树底下，传来个老人喊它吃饭的声音。
+
+## 长枪脱手
+
+<img src="docs/images/emptyhands.jpg" alt="前院的阳光下，守兵空手往回跑。掉下的长枪还在石板上，另外两人还在装填。" width="100%">
+
+“枪掉了。走，快走！”
+
+那人丢下了枪。顺子听得见自己的耳鸣，过了一会儿，才听见那两只靴子往远处跑。
+
+## 走近才见
+
+<img src="docs/images/windpaper.jpg" alt="夜色里，一张纸从廊下飞到马头前，掌心已经伸了出去。" width="100%">
+
+“是书页。朕还当下雪了。”
+
+“藏书的夹道，画在这张纸背上。”
+
+## 这一发偏高
+
+<img src="docs/images/targetpaper.jpg" alt="大宫门前，短铳打高，右上角的靶纸在靶心正上方留下弹孔。" width="100%">
+
+“田叔，没打中。”
+
+“看那张纸。手腕再往下压一点儿。”
+
+## 手到腰间
+
+<img src="docs/images/quickdraw.jpg" alt="长枪开过火，顺子以腰间短铳补射。" width="100%">
+
+白烟还没散，右手已经摸到短铳。第二个人正往木箱后跑。
+
+能不能赶在他之前？
+
+## 举起空手
+
+<img src="docs/images/emptyhand.jpg" alt="顺子抬起空着的那只手。宫门前，持枪的哨兵望向他和石板上躺着的两个人。" width="100%">
+
+他听不懂顺子在说什么。
+
+先看那只手，又看地上躺着的人。他点了一下头。
+
+## 托住门环
+
+<img src="docs/images/rings.jpg" alt="顺子蹲在朱门下，东边一扇已推开。门洞对面是前院木障。" width="100%">
+
+小时候顺子进这道门，两只手得使足了劲。
+
+今儿只用了一只。另一只还得拿枪。
+
+## 一枪托
+
+<img src="docs/images/knot.jpg" alt="一对红绳压在木障上，左边的兵已经举起了枪。" width="100%">
+
+朝绳结打，费一颗子弹。
+
+顺子瞥了一眼左边那杆枪，倒过手，抡起了枪托。
 
 ## 两只拇指
 

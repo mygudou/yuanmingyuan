@@ -2,6 +2,101 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 再闯宫门
+
+```sh
+node pace/ramblebook.cjs
+DT=.04 node pace/offline.cjs againcheck
+TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs againcheck
+node pace/offline.cjs firelanecheck
+```
+
+在已有两个存档的情况下开启前院，切换视角 13 次，比较远处石墙上一点与准星的距离。首发、暂停重来、不还击穿院、击退三人、捡枪、负伤点满弹重来和回到旧存档分开检查。隔板测试从第一人称切到肩后，低处实弹仍会被挡住。
+
+## 桥边的米粒
+
+```sh
+node pace/hound.cjs
+DT=.05 node pace/offline.cjs dogcheck
+COME=1 TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs dogcheck
+```
+
+在平地改变来人的站位、骑乘状态、是否携碗与刷新间隔，共走 216 次。另从东石桥出发，跟到柳荫茶担。一次迎上去蹲下，一次原地等它过来。逐帧核对落脚、步距、闻手和转身。检查喝茶、离开后重返、枪声和散骑与战役的存档隔离。
+
+## 长枪脱手
+
+```sh
+for IRON in meet still away word
+do
+  IRON="$IRON" DT=.05 node pace/offline.cjs barrelcheck
+done
+for IRON in fire word still
+do
+  TOUCH=1 PORTRAIT=1 IRON="$IRON" DT=.064 node pace/offline.cjs barrelcheck
+done
+```
+
+追踪实际枪管的位置，依次测试击落后拾取、在准星上停留、移开再打与不开枪缴械。核对拾取数、弹药、回到存档点及跨章再相认。另走一遍物件和红结，遮挡时拦住子弹。
+
+## 走近才见
+
+```sh
+node pace/offline.cjs detailcheck
+```
+
+逐栋检查近景，核对碰撞、树位、台基与阴影。检查从远处去、原地停、回头再来和同帧出现多栋的情况，细部只建一遍。修改建筑后将重建的数据输出到临时文件（`node pace/offline.cjs detailcheck /tmp/garden-detail.zlib`），对比确认后替换 garden/assets/detail.zlib 并重新打包。
+
+## 这一发偏高
+
+```sh
+node pace/offline.cjs targetcheck
+TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs targetcheck
+node pace/offline.cjs inputcheck
+```
+
+实景十个落点核对靶心、斜面、上下左右、靶边落空与远离靶面的空枪。核对纸上弹孔、方向、分数、暂停、续装、两枪补射。另打完十五靶检查计分、重开和存档隔离。
+
+## 手到腰间
+
+```sh
+node pace/musket.cjs
+DT=.04 node pace/offline.cjs followcheck
+TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs followcheck
+```
+
+长枪余烟中举起短铳，核对手到腰间之前、之后的出枪时间。键鼠、触屏各 28 组，含马上换手、换枪、取消和装填。松手、转身都不额外扣弹。
+
+## 举起空手
+
+```sh
+node pace/patrol.cjs
+DT=.04 node pace/offline.cjs replycheck
+TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs replycheck
+```
+
+108 组答话核对等手势、失去视线、转身、烟幕和临时还击。键鼠和触屏分别从宫门外动身，停步、行进中举手到石板旁。另测转开、举枪和开火，核对枪数、生命、姿势与撤退时机。
+
+## 托住门环
+
+```sh
+node pace/hinges.cjs
+DT=.04 node pace/offline.cjs doorcheck
+TOUCH=1 PORTRAIT=1 DT=.04 node pace/offline.cjs doorcheck
+```
+
+从大宫门口实走，四扇分别测普通推门、轻推、回头推。推开后立刻避到墙后，核对木障前哨兵听到的声响与查找目标。最后一趟从已开朱门穿过、见到伤兵、续档和导入旧档。独立测试另查门后有人的停转与角度恢复。
+
+## 一枪托
+
+```sh
+node pace/stealth.cjs
+TOGGLE_PIN=stock,away,third,sky,low DT=.04 node pace/offline.cjs cordcheck
+TOUCH=1 PORTRAIT=1 TOGGLE_PIN=stock,away,third,sky,low DT=.04 node pace/offline.cjs cordcheck
+node pace/offline.cjs cordcheck
+```
+
+从大宫门外走到红结跟前，检查远处挥空、转身、仰头、肩后视角、蹲行。核对实际落板、枪弹计数、守兵生命和查找声响的位置。最后一组仍然使用长枪打断红结。
+
 ## 两只拇指
 
 ```sh
