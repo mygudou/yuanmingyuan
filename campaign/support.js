@@ -78,7 +78,7 @@ function makeGardenSupport(){
        // portrait mode must not pull in somebody from off screen.
        const top=easy?2.31:2.05,r=hypot(pick.x,pick.y);
        if(age>.083&&r>0&&r<=tan((easy?3.18:2.82)*radians)){
-          const travel=min(tan(top*radians),max(0,r-.156/max(pick.range,5)));
+          const travel=min(pick.limit??Infinity,tan(top*radians),max(0,r-.156/max(pick.range,5)));
           const amount=min(travel/r,.182/max(.001,abs(pick.x*h)),.205/max(.001,abs(pick.y*v)));
           const ramp=min(1,(age-.083)/.092);
           x=pick.x*amount*ramp;y=pick.y*amount*ramp

@@ -4,6 +4,7 @@
 // clicking, even if the intended man runs or slips behind a parapet.
 const assert=require('node:assert/strict');
 module.exports=(engine,api)=>{
+ if(process.env.LONG_AIM)return require('./far.cjs')(engine,api);
  if(process.env.CARRY_SIGHT)return require('./linger.cjs')(engine,api);
  const {story,cam}=engine;
  const {pad,start,play,look,state,press,tap,find,step,reset}=require('./roam.cjs').pilot(engine,api);

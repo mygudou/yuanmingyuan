@@ -1302,7 +1302,7 @@ function createCampaign(T,engine,modelBytes,map){
       !nav.clear(p.x,p.z,p.y,.28)||!streets.free(p.x,p.z,.275))return;
    ramble.keep(raiders.left());
    const notice=ramble.warning;
-   ramble.store(p,ride,yaw,elapsed,weapon,carry(),salvage.snapshot(),ferry.mooring(),steed.horse,waterClock.snapshot());
+   ramble.store(p,ride,yaw,elapsed,weapon,carry(),salvage.snapshot(),ferry.mooring(),steed.horse,waterClock.snapshot(),pitch);
    if(ramble.warning&&ramble.warning!==notice)storyUI.toast(ramble.warning)
  }
  function goOutside(key){
@@ -1339,7 +1339,7 @@ function createCampaign(T,engine,modelBytes,map){
     childhood=null;rememberSeat=false;
     if(ramble.trial)waterClock.leave();
     else waterClock.begin(p,!old.resume&&where.key==='clock',old.resume&&old.pool);
-    setMode('play');quietBank(true);
+    setMode('play');
     if(ramble.trial){
        // Face the same stone in both views, even on a tall phone.
        camera(0,true);
@@ -1349,10 +1349,22 @@ function createCampaign(T,engine,modelBytes,map){
        storyUI.toast('再闯宫门　·　随时重来，本局不存档');
        return
     }
+    if(!old.resume&&where.key==='gate'){
+       // Face the archway, regardless of patrol positions and screen
+       // shape. Returning on foot keeps the saved view.
+       camera(0,true);
+       keepSightOn(pt(669,nav.floor(669,1183)+1.22,1183));
+       p.dir=yaw
+    }
     if(!old.resume&&where.key==='clock'){
        pitch=-atan2(3.65,2024-p.x);
        camera(0,true)
     }
+    if(old.resume&&old.pitch!==undefined){
+       pitch=old.pitch;
+       camera(0,true)
+    }
+    quietBank(true);
     if(!old.resume)say('顺子|'+where.aside,4.2,true);
     storyUI.toast(ramble.warning||(toCounter?'茶桌摆在了脚边，往前让了一步':old.returned?'上回歇脚的地方过不去，回到'+where.name:
        '散骑　·　'+(old.resume?'接着走':where.name)+'　　'+(storyUI.touching?'点舆图选个去处':'M 打开舆图')))
@@ -1391,7 +1403,25 @@ function createCampaign(T,engine,modelBytes,map){
    if(dock)return dock.name;
    const where=ramble.loc(p);
    if(where==='东石桥'&&!pack.shoe?.where)return '桥西南有人摆鞋摊';
-   if(task.id===0&&foes.some(e=>e.hp))return '两侧角门也通';
+   if(task.id===0&&foes.some(e=>e.hp)){
+      // Use the route line only while looking through the main arch.
+      // A call, a hand offered in truce and a selected route take priority.
+      if(mode==='play'&&options.gunHints&&!shotCount&&!ride&&ads>.8&&held('Aim')&&
+         p.z>1224&&abs(p.x-669)<13&&abs(norm(yaw-bearing(669-p.x,1183-p.z)))<.26&&
+         !task.gateCall?.pass&&!target?.object&&!target?.disarmed&&!target?.tarry&&
+         weapon==='rifle'&&!triggerBlocked()){
+         if(boreObstructed)return '枪口被挡 · 挪开一步';
+         if(target?.unit)return storyUI.touching?'准星亮了 · 点「射击」':'准星亮了 · 左键开火';
+         if(abs(p.speed)>.58)return '停步 · 瞄住衣襟';
+         if(options.difficulty!==2&&options.steadyAim&&
+            !GardenMusket.slowAim(options.steadyAim,options.difficulty,storyUI.touching,held('KeyF')))
+           return storyUI.touching?'按住「屏息」稳枪':'按住 F 稳枪 · 等准星亮';
+         if(storyUI.touching&&cam.aspect<.69&&options.wideSight&&!held('KeyF'))
+           return '瞄住衣襟 · 按「屏息」放大';
+         return '瞄住衣襟 · 等准星亮'
+      }
+      return '两侧角门也通'
+   }
    return '随处走走'
  }
  function practise(){
@@ -6427,17 +6457,29 @@ function wardrobe(king,rider){
        // A step backwards ends the guard's view of the rider. His coat
        // can still be visible. Use the player's own eye and muzzle below.
        if(!e.hp||e.disarmed||e.departure!=null||!standing(e)||!e.unit.root.visible||
-          e.dist<5.1||e.dist>(weapon==='pistol'?26:32)||e.masked>clock)continue;
+          e.dist<5.1||e.dist>(weapon==='pistol'?26:60)||e.masked>clock)continue;
        const end=supportPoint.set(e.x,chest(e),e.z);
        end.project(cam);
        if(end.z<=-1||end.z>=1||abs(end.x)>.945||abs(end.y)>.94)continue;
        const x=end.x/h,y=(end.y-.1)/v;
        if(x*x+y*y>.0031)continue;
        end.set(e.x,chest(e),e.z);
+       const span=cam.position.distanceTo(end);
+       // Past the near court, a fixed angular cone would reach several
+       // men. Close it to a single shoulder either side of the bead. A
+       // distant hand offered in truce must never draw the player's gun.
+       let limit=Infinity;
+       if(e.dist>32){
+          if(ride||e.tarry)continue;
+          const near=clamp((41-e.dist)/9,0,1);
+          const a=x*span/(.93+.89*near),b=y*span/(.66+1.16*near);
+          if(a*a+b*b>1)continue;
+          limit=(.55+.78*near)/span
+       }
        if(!clearShot(cam.position,end)||!clearShot(eyePoint,end)||!clearShot(tip,end)||
           vfx.blocked(cam.position,end)||vfx.blocked(tip,end))continue;
        if(candidate)return null;
-       candidate={actor:e,id:e.number,x,y,range:cam.position.distanceTo(end)}
+       candidate={actor:e,id:e.number,x,y,range:span,limit}
     }
     return candidate
  }

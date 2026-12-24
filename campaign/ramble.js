@@ -119,13 +119,15 @@ const GardenRamble=(()=>{
         pack.cloth=Math.max(pack.cloth,4)
      }
      if(fresh)pack.reserve=24;
-     return {ride,x,z,yaw,pack,pool:old?.pool,weapon:old?.weapon||'rifle',elapsed:old?.elapsed||0,
+     return {ride,x,z,yaw,pack,pitch:resume&&between(old.pitch,-1.18,1.28)?old.pitch:undefined,
+       pool:old?.pool,weapon:old?.weapon||'rifle',elapsed:old?.elapsed||0,
        drops:old?.drops||[],moor:resume&&old.moor,bank:resume&&old.bank,
        kills:pack.fallen.length,resume,returned:!!old&&!chosen&&!resume}
    }
-   function store(p,ride,yaw,elapsed,weapon,pack,drops,moor,horse,pool){
+   function store(p,ride,yaw,elapsed,weapon,pack,drops,moor,horse,pool,pitch){
      if(!from||trial)return;
      const value={v:1,start:from.key,x:p.x,z:p.z,ride,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),
+       ...(between(pitch,-1.18,1.28)?{pitch}:{}),
        elapsed,weapon,pack,marks,drops,strays,moor,tea,oars,...(pool?{pool}:{}),...(skip?{skip}:{}),...(reprise?{reprise}:{}),
        ...(shoulder?{shoulder}:{}),...(air===1?{}:{sky:air}),
        bank:moor?[horse.x,horse.z,Math.atan2(Math.sin(horse.dir),Math.cos(horse.dir))]:null};

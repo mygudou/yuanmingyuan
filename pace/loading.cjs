@@ -90,7 +90,11 @@ module.exports=function inspect(engine,{document}){
       assert(tip>(weapon==='pistol'?.78:1.14),type+' 缺口未露出准星柱 '+tip);
       for(const side of [-1,1]){
         const leaf=depth(side*.018,.014);
-        assert(leaf>0&&leaf<tip,type+' 照门与准星柱错位 '+leaf)
+        assert(leaf>0&&leaf<tip,type+' 照门与准星柱错位 '+leaf);
+        if(weapon==='rifle'){
+          const coat=depth(side*.008,.017);
+          assert.equal(coat,undefined,type+' 照门盖住了衣襟 '+coat)
+        }
       }
       for(const [x,y] of [[.02,.04],[-.03,.085],[.13,-.092],[-.17,-.145],[.179,.189],[0,0]]){
         gun.render(renderer,{...props,aim:1,elapsedShot:5,frontSight:{x,y}});

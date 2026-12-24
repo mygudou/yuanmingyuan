@@ -54,6 +54,23 @@ assert(save(a,walk));
 const raw=drive.get(key),sample=JSON.parse(raw);
 assert(g.valid(sample));
 {
+  // A glance may be absent in an older record. Discard a malformed
+  // angle alone. Choosing a new starting place always faces its landmark.
+  assert.equal(blank().begin(undefined,1,pass).pitch,undefined);
+  const r=blank(),now=r.begin(undefined,1,pass);
+  for(const pitch of [-1.18,-.124,0,.418,1.28]){
+    assert(r.store(now,now.ride,now.yaw,9,now.weapon,now.pack,now.drops,null,now,null,pitch));
+    assert.equal(blank().begin(undefined,1,pass).pitch,pitch);
+    assert.equal(blank().begin('gate',1,pass).pitch,undefined)
+  }
+  for(const pitch of [null,'0',-2,1.29,{}]){
+    drive.set(key,JSON.stringify({...sample,pitch}));
+    const resume=blank().begin(undefined,1,pass);
+    assert(resume.resume);assert.equal(resume.pitch,undefined)
+  }
+  drive.set(key,raw)
+}
+{
   const prior={...sample};delete prior.oars;
   assert(g.valid(prior));drive.set(key,JSON.stringify(prior));
   const legacy=blank(),s=legacy.begin(undefined,1,pass);

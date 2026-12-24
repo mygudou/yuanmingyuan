@@ -373,7 +373,10 @@ function makeEscortFPS(T,field,options={}){
        woodcut.visible=stamp.visible=true
     }
   }
-  const sightHeight=.011;
+  // Bring a slim bead up to the old sight line. The stock and lock sit
+  // lower, leaving the lower edge of a distant coat in view. The rear
+  // notch rises by the same amount, so the eye still looks through it.
+  const sightHeight=pistol=>pistol?.011:.022;
   function weapon(pistol,captured=false){
     let stock;
     const p=group(weaponMount,pistol?"短火铳":captured?"线膛枪":"长火枪"),front=pistol?.691:1.154,
@@ -388,11 +391,18 @@ function makeEscortFPS(T,field,options={}){
       mesh(p,new T.ExtrudeGeometry(s,{depth,bevelSize:.00048,bevelThickness:.00064,bevelSegments:2}),m,0,0,-z-depth/2);
     }
     box(p,iron,0,-.014,-rear,.036,.009,.028);
-    leaf(blued,rear,.006,[
+    const h=sightHeight(pistol);
+    // The longer sight has two short ears. The open middle lets the eye
+    // see the tunic on either side of the bead as a man walks past.
+    leaf(blued,rear,.006,pistol?[
       [-.019,-.013],[-.018,-.0055],[-.013,.003],[-.009,.005],[-.003,-.005],
       [.003,-.005],[.009,.005],[.013,.003],[.018,-.0055],[.019,-.013]
+    ]:[
+      [-.017,-.013],[-.015,.006],[-.0135,.014],[-.0108,.015],[-.0089,.013],
+      [-.0076,-.002],[-.006,-.004],[.006,-.004],[.0076,-.002],[.0089,.013],
+      [.0108,.015],[.0135,.014],[.015,.006],[.017,-.013]
     ]);
-    const tip=sightHeight-(pistol?.0045:.0066),blade=pistol?.0036:.005;
+    const tip=h-(pistol?.0045:.008),blade=pistol?.0036:.003;
     box(p,iron,0,-.018,-front,.018,.01,.023);
     leaf(black,front,.011,[
       [-.009,-.014],[-blade,tip],[blade,tip],[.009,-.014]
@@ -1519,7 +1529,7 @@ function makeEscortFPS(T,field,options={}){
     const slide=free*(gun.pistol?-.136:-.132)+.064*load-.007*raise*windowed(reload,.376,.45,.543,.738);
     const offset=.066*slim+.064+(gun.pistol?.181:.264)*S;
     weaponMount.position.set(drift+sway+.021*load+.014*carry+.009*reseat-.019*swingIn-.009*lift+.012*kick+.057*S*stroke-.009*rebound+.007*capping,
-      slide+bob+S*(offset*Math.tan(sightLine)-sightHeight/Math.cos(sightLine))-.285*rise-.107*dodge+.008*kick-.047*S*stroke-landing-.004*recock-.008*capping-.022*free*min(.8,abs(pitch)),
+      slide+bob+S*(offset*Math.tan(sightLine)-sightHeight(gun.pistol)/Math.cos(sightLine))-.285*rise-.107*dodge+.008*kick-.047*S*stroke-landing-.004*recock-.008*capping-.022*free*min(.8,abs(pitch)),
       -offset+(gun.pistol?.052:.046)*kick+.004*snap-.009*rebound-.163*load+.039*reseat-.092*free-.025*S*stroke);
     weaponMount.rotation.set(
       mix(.086,sightLine,S)+.007*free*walk*k+(gun.pistol?.157:.093)*kick-.011*rebound+.062*load+.043*carry+.022*reseat-.027*swingIn-.27*rise-(gun.pistol?.044:.105)*stroke+.004*reset,
