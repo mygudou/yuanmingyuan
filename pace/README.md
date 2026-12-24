@@ -2,6 +2,18 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 再扔一片
+
+```sh
+for test in 1 shade stay still step lane alone fire flee sun
+do
+  DT=.04 LAMP_RUN=$test node pace/offline.cjs skycheck
+  DT=.064 TOUCH=1 PORTRAIT=1 LAMP_RUN=$test node pace/offline.cjs skycheck
+done
+```
+
+核对地上真正照亮的范围、枪口和扔出时的灯位、失手后的响动。沿同一侧走进前院，两片碎瓷能引开巡兵，少扔第二片会惊动。单查枪声、后撤和换天色。进场前后对比战役旧档。
+
 ## 第二下扳机
 
 ```sh
