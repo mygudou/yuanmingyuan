@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 回你两声
+
+```sh
+node pace/offline.cjs willowcheck
+DT=.048 RIFLE=1 node pace/offline.cjs willowcheck
+TOUCH=1 PORTRAIT=1 DT=.064 WALK_BY=1 node pace/offline.cjs willowcheck
+```
+
+从宫门经东石桥，骑行去东路拔销，回桥北，绕进夹道。过茶盏和西岸远枪，听一声后暂停，等两声后续玩。另测装好长枪再打断第一声、重新吹哨，以及直接去柳下遇见墨子。核对重逢前后存档、随行簿、船票去向、换姿和手上弹药。
+
 ## 不惊钟
 
 ```sh

@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
   <a href="https://mygudou.github.io/yuanmingyuan/"><strong>▶ 在线试玩</strong></a>　／　<a href="https://github.com/mygudou/yuanmingyuan/releases/latest/download/Yuanmingyuan-1860.zip"><strong>下载离线版</strong></a>　／　<a href="docs/PLAY.md">操作指南</a>　／　<a href="campaign/README.md">分章攻略（含剧透）</a>
 </p>
 
-> 在线试玩和离线包均为 [v6.5.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v6.5.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
+> 在线试玩和离线包均为 [v6.6.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v6.6.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
 
 咸丰十年，英法联军入园。你是御马厩当差的小太监顺子，十九岁。
 
@@ -53,6 +53,18 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 <img src="docs/images/atlas.png" width="100%" alt="舆图上选中圆明园的四宜书屋，虚线穿过水岸到达院前，沿路约 1500 米">
 
 三园里有两座四宜书屋。地名相同，去的路不同。到一处僻静的地方，不妨停一停。在狮子林，顺子独自来时会想起田叔补鞋的样子。牵着枣红来，惹他分神的是马鼻子。
+
+## 回你两声
+
+<img src="docs/images/willow.jpg" alt="柳下的田叔和驮马墨子，笼头上多了一条红绦。" width="100%">
+
+顺子吹了声口哨。风把尾音吹散了。
+
+水面静了一会儿。
+
+两声。一高，一低。
+
+“还漏风。一听就是你。”
 
 ## 不惊钟
 
