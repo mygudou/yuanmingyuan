@@ -419,14 +419,15 @@ function makeDistraction(T,layer,nav,streets){
    pieces.push({chip,scale:.57-i*.078,spin:i%2?1:-1,speed:new T.Vector3()})
  }
  const from=new T.Vector3(),to=new T.Vector3(),last=new T.Vector3(),hit=new T.Vector3();
- let time=0,flight=.96,heading=0;
+ let time=0,flight=.96,heading=0,toss=null;
+ const span=d=>.28+.041*d;
  function reset(){
-   shard.visible=false;
+   toss=null;shard.visible=false;
    for(const part of pieces)part.chip.visible=false;
    time=0
  }
  function scatter(){
-   time=0;shard.visible=false;
+   time=0;shard.visible=false;toss=null;
    for(let i=0;i<pieces.length;i++){
      const {chip,speed,scale}=pieces[i],a=heading+2.41*i;
      chip.visible=true;pieces[i].still=false;chip.position.copy(shard.position);
@@ -459,10 +460,20 @@ function makeDistraction(T,layer,nav,streets){
    }
  }
  return {
-   get flying(){return shard.visible},
+   get flying(){return shard.visible},get lobbed(){return !!toss},span,
    piece(){
      const chip=new T.Mesh(surface,glaze);
      chip.name='杨九 · 掌心的碎瓷';chip.visible=false;return chip
+   },
+   // A lob to the position seen at release. Continue on the original
+   // parabola when the bearer walks away, until stone or wood stops it.
+   lob(p,yaw,eye,mark,reach,touch){
+     reset();heading=yaw;
+     from.set(p.x,eye-.209,p.z);
+     to.copy(mark);flight=span(Math.hypot(mark.x-p.x,mark.z-p.z));
+     shard.position.copy(from);shard.rotation.set(0,-yaw,0);
+     shard.visible=true;shard.scale.setScalar(1);
+     toss={reach,touch}
    },
    cast(p,yaw,eye,water,chip=null){
      const low=!!chip;
@@ -489,16 +500,17 @@ function makeDistraction(T,layer,nav,streets){
    tick(dt){
      time+=dt;
      if(!shard.visible){if(time<5)settle(dt);return}
-     const f=Math.min(1,time/flight),p=shard.position;
+     const f=toss?time/flight:Math.min(1,time/flight),p=shard.position;
      last.copy(p);
      p.lerpVectors(from,to,f);p.y+=4.905*flight*flight*f*(1-f);
      shard.rotation.x+=dt*12.4;shard.rotation.z+=dt*5.1;
-     const len=last.distanceTo(p),travel=streets.reach(last,p,len);
+     const len=last.distanceTo(p),travel=toss?toss.reach(last,p):streets.reach(last,p,len);
+     if(toss&&toss.touch(last,p,travel))return scatter();
      if(travel<len){
        p.lerp(last,1-Math.max(0,travel-.024)/len);
        return scatter()
      }
-     if(f>=1)return scatter()
+     if(toss?time>flight+1.35:f>=1)return scatter()
    }
  }
 }
@@ -884,7 +896,15 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow,makePistol){
      }
    }
  }
- return {set,near,lie,route,wave,cover,canReach,
+ function sawPane(spot,visible){
+    if(!scatter||!pile.visible||!men[1]?.man.head)return false;
+    // The prone man's view of a swinging lantern is well below the
+    // player's. The stones and the wooden screens matter at this height.
+    const eye=men[1].man.head.getWorldPosition(from);
+    eye.y+=.045;
+    return eye.distanceToSquared(spot)<21*21&&visible(eye,spot)
+ }
+ return {set,near,lie,route,wave,cover,canReach,sawPane,
    get offer(){return offeredGun?.visible&&pile.visible?{x:butt.x,y:butt.y,z:butt.z,lift:hand.lend}:null},
    get called(){return hand.called},
    signal(plan){hand.called=plan},

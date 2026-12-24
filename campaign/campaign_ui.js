@@ -3670,7 +3670,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     // actual button confirm a clear line without moving the other keys.
     const quick=d.hipTarget&&root.classList.contains('touch')&&!d.melee&&!d.parry&&
        !d.reload&&!d.holstered&&!d.drawingSecond;
-    const readyShot=(looking||quick)&&d.steadyTarget&&(d.ammo>0||d.follow);
+    const readyShot=(looking||quick)&&(d.steadyTarget||d.lampTarget)&&(d.ammo>0||d.follow);
     root.classList.toggle('sighting',looking);
     // The fingers already have dedicated attack, block and dodge
     // buttons. Keep optional distractions off the other man's face.
@@ -3823,7 +3823,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       d.loadStop&&!(resume&&d.loadStop==='换枪')?d.loadStop+' · 装填中断':d.ammo===0?[d.swap,reloadHint,pair==='offer'&&!d.swap?'长按装两把':''].filter(Boolean).join('　')||'无药子':'';
     const name=d.aimDevice||d.sightName;
     const distance=(d.ads>.63&&d.aimRange>0&&d.sightTime-d.sightShot>.24)?
-      (d.hiddenShot?d.sightName||'':(name?name+'　':'')+Math.ceil(d.aimRange)+' 米'):'';
+      (d.hiddenShot?d.aimDevice==='射灭风灯'?'风灯':d.sightName||'':(name?name+'　':'')+Math.ceil(d.aimRange)+' 米'):'';
     const focus=d.frontSight?.help?(d.concentration>0?'凝神稳枪':'稳枪'):d.concentration>0?'凝神':'';
     const counter=!d.onPalm&&d.counter>0;
     el('Track').classList.toggle('riposte',counter&&!use&&!prompt);
@@ -3842,15 +3842,15 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const barrier=edge||d.boardRead||(d.coveredWord?'他躲进掩体了':'');
     // The player can draw the other gun on an exposed barrel or
     // cord. Keep this option legible even with range labels disabled.
-    const purpose=d.aimDevice==='射红结 · 落木障'?'射红结':d.aimDevice==='击落长枪'?'打落长枪':'';
-    const followTarget=d.follow&&!d.slingNext&&d.aim&&d.ads>.63&&purpose?
+    const purpose=d.aimDevice==='射灭风灯'?'射灭风灯':d.aimDevice==='射红结 · 落木障'?'射红结':d.aimDevice==='击落长枪'?'打落长枪':'';
+    const followTarget=d.follow&&!d.slingNext&&d.aim&&(d.ads>.63||d.lampTarget)&&purpose?
       (root.classList.contains('touch')?'再点射击':'再扣扳机')+' · '+purpose:'';
     const track=d.onPalm||d.thumb?.key==='sidearm'||byPot&&d.ads<.24?'':counter?answer:d.parry&&!d.loadStop?'格挡中':
       d.follow&&timber?timber:barrier||followTarget||waiting||timber||(focus&&distance?focus+'　'+distance:focus||distance);
     const kit=!!(actions.gunHints&&waiting&&track===waiting);
     // Show the time on the existing invitation. A warning about a
     // covered muzzle or an approaching bayonet always takes priority.
-    const grace=d.drawGrace>0&&track===waiting&&!counter&&!!d.swap&&waiting===d.swap;
+    const grace=d.drawGrace>0&&track===waiting&&!counter&&!!d.swap&&waiting.startsWith(d.swap);
     el('Track').classList.toggle('drawGrace',grace);
     if(grace)el('Track').style.setProperty('--draw-left',d.drawGrace.toFixed(3));
     el('Track').classList.toggle('kit',kit);
@@ -3887,7 +3887,8 @@ function drawBoreSight(ctx, d) {
   // sight on the same ray; cover always has priority over the offer.
   const drawing=d.drawingSecond&&d.ammo>0&&!load;
   const closed = !d.follow&&!drawing&&(d.blocked||d.ammo===0), onTarget = d.aim && !d.aimDevice && !d.surrendered;
-  const metal = d.aim && d.aimDevice==='击落长枪';
+  const lamp = d.aim && d.aimDevice==='射灭风灯';
+  const metal = lamp||d.aim && d.aimDevice==='击落长枪';
   const irons = d.fps && lift>.82;
   const gap = (10.8-(d.crouch?1.6:0))*(1-lift)+8.7*lift+
               run*(d.ride?9.1:7.5)*(1-.88*lift)+(pistol?10.6:14)*recoil;
@@ -3911,7 +3912,7 @@ function drawBoreSight(ctx, d) {
   ctx.lineCap='round';ctx.lineJoin='round';
   // A dark keyline survives the sky and powder smoke. Leave the foot of
   // the cross open over the physical blade, and keep the centre on the ray.
-  const ink=onTarget?'#ffb967':metal?'#abf6de':light;
+  const ink=onTarget?'#ffb967':lamp?'#ffe280':metal?'#abf6de':light;
   function mark(w,colour){
     ctx.strokeStyle=colour;ctx.lineWidth=w;ctx.stroke();
   }

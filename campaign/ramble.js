@@ -57,6 +57,15 @@ const GardenRamble=(()=>{
        !between(s.skip[0],1,12)||!Number.isInteger(s.skip[1])||!between(s.skip[1],1,1600))||
       !token(s)||!gardenInventory(s.pack,(s.tea?.rounds||0)+(s.westGift?6:0))||s.pack.supplied!==0)return false;
    const position=(x,z)=>between(x,-30,3600)&&between(z,-30,2600);
+   if(s.shades!=null){
+     const seen=new Set();
+     if(!Array.isArray(s.shades)||s.shades.length>spots.length)return false;
+     for(const q of s.shades){
+       if(!q||Array.isArray(q)||!spots.includes(q.id)||seen.has(q.id)||
+          !position(q.x,q.z)||!between(q.yaw,-Math.PI,Math.PI))return false;
+       seen.add(q.id)
+     }
+   }
    if(s.moor!=null){
      if(!Array.isArray(s.moor)||s.moor.length!==6||s.ride||![-1,1].includes(s.moor[0])||
         !Array.isArray(s.bank)||s.bank.length!==3||!position(...s.bank)||!between(s.bank[2],-Math.PI,Math.PI))return false;
@@ -95,14 +104,15 @@ const GardenRamble=(()=>{
    const roster=new Set();
    for(const q of posts)for(let i=0;i<Math.min(q.count,3,q.enemies.length);i++)roster.add(q.seq*256+2*i);
    function readable(s){
-     return valid(s)&&s.pack.fallen.every(v=>roster.has(v&~1))&&
+     return valid(s)&&(!s.shades||s.shades.every(w=>posts.some(q=>w.id===q.id&&gap(w,q)<112)))&&
+       s.pack.fallen.every(v=>roster.has(v&~1))&&
        (s.pack.disarmed||[]).every(v=>roster.has(v))
    }
    let tea=GardenTea.blank(),oars=GardenOars.blank(),skip=null,reprise=null,shoulder=null,palm=null,air=1;
    // A second entrance into the same courtyard. The player carries a
    // separate kit for this attempt. Never serialise any part of it, even
    // when taking a boat, switching posts, pausing or having a cup of tea.
-   let trial=null,westWord=null,westGift=false,westDrop=null;
+   let trial=null,westWord=null,westGift=false,westDrop=null,shades=[];
    let previous=null,record=null,warning='',pending='',from=null,here=null,marks=[],strays=[],storedAt=-1;
    const gap=(p,q)=>hypot(p.x-q.x,p.z-q.z);
    function open(){
@@ -126,6 +136,7 @@ const GardenRamble=(()=>{
      tea=old?.tea||GardenTea.blank();oars=old?.oars||GardenOars.blank();skip=old?.skip||null;reprise=old?.reprise||null;
      westWord=old?.westWord||null;westGift=!!old?.westGift;westDrop=old?.westDrop||null;
      shoulder=old?.shoulder||null;palm=old?.palm||null;air=old?.sky??1;
+     shades=old?.shades||[];
      marks=old?.marks||[];strays=old?.strays||[];here=null;storedAt=-1;
      let resume=!!old&&!chosen&&clear(old);
      const {ride,x,z,yaw}=fresh?{...from,z:1206.1,yaw:Math.atan2(-2,26.1)}:resume?old:from;
@@ -146,7 +157,7 @@ const GardenRamble=(()=>{
      const value={v:1,start:from.key,x:p.x,z:p.z,ride,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),
        ...(between(pitch,-1.18,1.28)?{pitch}:{}),...(!ride&&!moor&&crouch?{crouch:true}:{}),
        elapsed,weapon,pack,marks,drops,strays,moor,tea,oars,...(pool?{pool}:{}),...(skip?{skip}:{}),...(reprise?{reprise}:{}),
-       ...(westWord?{westWord}:{}),...(westGift?{westGift}:{}),...(westDrop?{westDrop}:{}),
+       ...(shades.length?{shades}:{}),...(westWord?{westWord}:{}),...(westGift?{westGift}:{}),...(westDrop?{westDrop}:{}),
        ...(shoulder?{shoulder}:{}),...(palm?{palm}:{}),...(air===1?{}:{sky:air}),
        bank:moor?[horse.x,horse.z,Math.atan2(Math.sin(horse.dir),Math.cos(horse.dir))]:null};
      if(!readable(value)){pending='这里暂时记不下脚步';return}
@@ -187,6 +198,15 @@ const GardenRamble=(()=>{
      const index=strays.findIndex(s=>s.id===here.id);
      if(!q){if(index>=0)strays.splice(index,1);return}
      if(q.id===here.id&&index<0)strays.push(q)
+   }
+   // A physical lantern belongs to this post. Waiting for daylight
+   // never repairs it. The isolated gate trial borrows no lamps.
+   const fallenLamp=()=>from&&!trial&&here?shades.find(q=>q.id===here.id):null;
+   function snuff(x,z,yaw){
+      if(!from||trial||air!==4||!here||fallenLamp()||!Number.isFinite(yaw)||
+         !between(x,-30,3600)||!between(z,-30,2600)||gap(here,{x,z})>=112)return;
+      const q={id:here.id,x,z,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw))};
+      shades.push(q);return q
    }
    function occupied(q,pack,i){
      const number=q.seq*256+2*i;
@@ -316,7 +336,7 @@ const GardenRamble=(()=>{
      if(!from||trial||!skyOK(i)||air===i)return false;
      air=i;return true
    }
-   return {waitSky,get sky(){return from?air:1},get light(){return skies[from?air:1][1]},
+   return {snuff,get shade(){return fallenLamp()},waitSky,get sky(){return from?air:1},get light(){return skies[from?air:1][1]},
      tellWest,tellEast,receive,setDown,get fallen(){return from&&westDrop},get message(){return from&&westWord},get offered(){return !!from&&!trial&&!westGift&&reported(westWord)},
      stoneWord,get palm(){return from&&palm},rememberHorse,inSaddle,get shoulder(){return from&&shoulder},crossing,get trial(){return trial},teaSites,skim,rememberRipple,get reprise(){return from?reprise:null},get skip(){return skip},get oars(){return from?oars:null},get tea(){return tea},open,begin,keep,hearsay,nearby,enter,occupied,sight,loc,store,stop,status,capacity:roster.size,
      get active(){return !!from},get from(){return from},get here(){return here},
@@ -810,6 +830,35 @@ const GardenRamble=(()=>{
     if(!e.clear||known||e.alarm||e.dist<2.9)return light;
     return .112+(.735-.112)*Math.max(0,Math.min(1,lit/.26))
  }
+ // The coat's generous aim margin must not cover glass hanging
+ // outside the belt. Test the actual waist between eye and glass.
+ function outsideCoat(e,from,pane){
+    const s=Math.sin(e.dir),c=Math.cos(e.dir);
+    const x=pane.x-e.x,z=pane.z-e.z,u=from.x-pane.x,v=from.z-pane.z;
+    const a=(x*c-z*s)/.189,b=(z*c+x*s)/.151;
+    const h=(u*c-v*s)/.189,k=(v*c+u*s)/.151;
+    const t=Math.min(1,Math.max(0,-(a*h+b*k)/Math.max(.00001,h*h+k*k)));
+    return (a+t*h)**2+(b+t*k)**2>1
+ }
+ // The lamp has just left his belt. Cover the eyes briefly, then
+ // turn the head down towards the stones before resuming the search.
+ function blink(e,now){
+    if(e.lampAt==null||!e.hp||!e.stun||e.departure!=null||e.disarmed)return;
+    const t=now-e.lampAt;
+    if(t<0||t>=1.31)return;
+    const lift=(start,span)=>{
+       const u=Math.min(1,Math.max(0,(t-start)/span));return u*u*(3-2*u)
+    };
+    const cover=lift(0,.173)*(1-lift(.41,.36));
+    const inspect=lift(.32,.37)*(1-lift(.94,.37));
+    const job=gun=>{
+       gun.rotation.x+=.23*cover+.16*inspect;
+       gun.rotation.y-=.19*cover;gun.position.z-=.043*cover
+    };
+    job.shade=cover;job.call=0;
+    job.gaze=.145*cover+.376*inspect;job.yaw=-.21*cover+.38*inspect;
+    return job
+ }
  function carried(e,body,now,distance){
     const yaw=e.dir,walk=Math.min(1,e.gait||0),beat=e.unit?.gaitPhase??(now*9.15);
     const turn=e.onBeat&&!e.alarm&&!e.stun&&!e.street?(e.beatYaw||0):0;
@@ -824,5 +873,5 @@ const GardenRamble=(()=>{
     return {dx,dy,dz,turn,swing,hand,lift,span:lampSpan+2.16*lift,arc:lampArc,dir:yaw+turn,distance,floor:e.y,
        x:e.x+dx*c+dz*s,y:e.y+dy-.247,z:e.z+dz*c-dx*s}
  }
- return {gates,station,valid,create,oldSoldier,bank,view,passage,palm,waterMemory,skies,bearer,nightSight,carried}
+ return {gates,station,valid,create,oldSoldier,bank,view,passage,palm,waterMemory,skies,bearer,nightSight,outsideCoat,carried,blink}
 })();

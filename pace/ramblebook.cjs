@@ -74,6 +74,49 @@ assert.equal(a.capacity,21);
 assert(save(a,walk));
 const raw=drive.get(key),sample=JSON.parse(raw);
 assert(g.valid(sample));
+// A broken lamp stays with one post when the rider stops for the
+// night, goes back by another gate or tries a separate practice run.
+{
+  assert(!Object.hasOwn(sample,'shades'));
+  const one=blank(),q=one.begin('gate',1,pass);
+  const post=one.nearby(q);assert.equal(post.id,0);
+  one.enter(post);assert(!one.shade&&!one.snuff(667,1180,.48));
+  one.waitSky(4);
+  for(const [x,z,yaw] of [[NaN,2,0],[1,1,1],[667,1180,Infinity],[667,'1180',0]])
+     assert(!one.snuff(x,z,yaw));
+  const mark=one.snuff(667,1180,3.8859);
+  assert(mark&&mark.yaw<0&&one.shade===mark&&!one.snuff(668,1180,0));
+  one.waitSky(2);one.enter(null);assert(!one.shade);
+  assert(save(one,q));
+  const broken=drive.get(key),d=JSON.parse(broken);
+  assert.equal(d.shades.length,1);assert.equal(d.shades[0].x,667);
+  const test=blank();test.begin('again',1,pass);test.enter(post);
+  assert(!test.shade&&!test.snuff(668,1180,0));assert.equal(drive.get(key),broken);
+  const back=blank();back.begin(null,1,pass);back.enter(post);
+  assert.equal(back.shade.z,1180);assert.equal(back.sky,2);back.waitSky(4);
+  assert.equal(back.shade.yaw,mark.yaw);
+  const alt=events.find(v=>v.id===31);back.enter(alt);assert(!back.shade);
+  assert(back.snuff(alt.x,alt.z,-2.64));
+  assert(save(back,q));assert.equal(JSON.parse(drive.get(key)).shades.length,2);
+  const bad=[{},'0',[[0,1,2]],[false],[{}],[null],[mark,mark],[{...mark,id:1122}],
+    [{...mark,x:Infinity}],[{...mark,z:'1180'}],[{...mark,yaw:4}]];
+  for(const shades of bad)assert(!g.valid({...sample,shades}));
+  drive.set(key,JSON.stringify({...sample,shades:[{...mark,x:0}]}));
+  assert(!blank().saved);assert.equal(drive.get(campaign),'留在原地');
+  drive.set(key,raw);
+  // Rotate the camera and strap as a pair. Only the body physically
+  // between glass and observer should prevent an otherwise clear shot.
+  for(let n=0;n<72;n++){
+     const dir=n*Math.PI/36,c=Math.cos(dir),s=Math.sin(dir);
+     const e={x:7,z:11,dir},at=(u,v)=>({x:e.x+u*c+v*s,z:e.z+v*c-u*s});
+     const pane=at(.271,.045);
+     assert(g.outsideCoat(e,at(0,20),pane));
+     assert(g.outsideCoat(e,at(10,1),pane));
+     assert(!g.outsideCoat(e,at(-12,0),pane));
+     assert(!g.outsideCoat(e,at(-12,-2),pane))
+  }
+  console.log('风灯两地、入夜、重开、试跑、288 种方位，拦下',bad.length+1,'份错误记录')
+}
 // Carry a spoken answer all the way back or take the shore road first.
 // The same six cartridges cannot be in the grass and in the pouch.
 {

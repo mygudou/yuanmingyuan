@@ -203,7 +203,56 @@ function makeStoryActors(T,scene,glbData,config={}){
     stage.add(light);light.name='巡夜 · 石上灯影';light.frustumCulled=false;
     const origin=V(),end=V(),last=V(0,-99,0);
     let prevYaw=-12,halfArc=1;
-    function update(unit,clock,here,reach,nav,eye){
+    // The glass swings from the ring. Cast against this same pose
+    // that was just painted, not the guard's centre or a point of light
+    // on the ground. The holder can be turning or lifting the lamp.
+    const glassRotation=new T.Quaternion();
+    function windowAt(unit,point){
+       if(cage.parent!==hook||!strap.visible||strap.parent!==unit?.root||!unit.root.visible)return false;
+       glass.getWorldPosition(point);
+       glassRotation.setFromRotationMatrix(cage.matrixWorld);return true
+    }
+    const groundTurn=new T.Quaternion(),groundPose=new T.Euler(),pivot=V();
+    let falling=null,settled=null;
+    function unhook(clock,mark,nav,aim){
+       // If the soldier has just stopped searching, his next pose puts
+       // the lamp back on his belt. Leave it where the ball struck.
+       const from=aim.clone(),q=glassRotation.clone();
+       const h=max(.02,from.y-nav.floor(mark.x,mark.z)-.098);
+       const span=(.24+sqrt(.24*.24+2*9.81*h))/9.81;
+       falling={mark,clock,from,q,span};
+       down(mark,clock,nav)
+    }
+    function down(mark,clock,nav){
+       light.visible=strap.visible=false;prevYaw=-12;
+       if(cage.parent!==stage)stage.add(cage);
+       cage.visible=true;
+       if(settled===mark)return;
+       flare.visible=false;wax.color.setHex(0x43392a);
+       if(falling?.mark!==mark)falling=null;
+       const f=falling,t=f?max(0,clock-f.clock):10;
+       const a=f?min(1,t/f.span):1,b=f?min(1,max(0,(t-f.span)/.147)):1;
+       const bounce=b*(1-b);
+       const floor=nav.floor(mark.x,mark.z)+.098;
+       const end=groundTurn.setFromEuler(groundPose.set(0,mark.yaw,PI*.5-.274*bounce,'YXZ'));
+       if(f&&a<1)cage.quaternion.copy(f.q).slerp(end,a*a);
+       else cage.quaternion.copy(end);
+       // The body rotates about the glass centre after it breaks free.
+       pivot.set(0,.249,0).applyQuaternion(cage.quaternion);
+       cage.position.set(mark.x,floor+.107*bounce,mark.z);
+       if(f&&a<1){
+          cage.position.lerp(f.from,1-a);
+          cage.position.y=max(floor,f.from.y+.24*t-4.905*t*t)
+       }
+       cage.position.add(pivot);
+       if(b>=1){settled=mark;falling=null}
+    }
+    function update(unit,clock,here,reach,nav,eye,mark){
+      if(mark){down(mark,clock,nav);return}
+      if(cage.parent!==hook){
+        hook.add(cage);cage.position.set(0,0,0);
+        flare.visible=true;wax.color.setHex(0xffc662);settled=falling=null
+      }
       if(!unit||!unit.root.visible){
         light.visible=strap.visible=false;
         prevYaw=-12;return
@@ -275,12 +324,14 @@ function makeStoryActors(T,scene,glbData,config={}){
       }
       return 0
     }
-    return {update,atFoot}
+    return {update,atFoot,windowAt,unhook}
   }
   const lightAt=(unit,p)=>sentryLamp?.atFoot(unit,p)||0;
-  function lantern(unit,...args){
-    if(!sentryLamp&&unit)sentryLamp=lampShape();
-    if(sentryLamp)sentryLamp.update(unit,...args)
+  const windowAt=(unit,out)=>sentryLamp?.windowAt(unit,out);
+  const unhook=(clock,mark,nav,aim)=>sentryLamp?.unhook(clock,mark,nav,aim);
+  function lantern(unit,clock,here,reach,nav,eye,mark){
+    if(!sentryLamp&&(unit||mark))sentryLamp=lampShape();
+    if(sentryLamp)sentryLamp.update(unit,clock,here,reach,nav,eye,mark)
   }
   const muzzleOf=gun=>()=>gun.localToWorld(V(0,0,1.366));
   // The sling sits on the off side of the saddle, out of the leg
@@ -935,5 +986,5 @@ function makeStoryActors(T,scene,glbData,config={}){
     for(let object of own)object.dispose();
     own.clear();shapes.clear();
   }
-  return {soldier,emperor,gun,lantern,lightAt,shortArm,fieldArm,saddleArm,shot,passing,hit,tick,effects,dispose,get tripoReady(){return tripoReady}};
+  return {soldier,emperor,gun,lantern,lightAt,windowAt,unhook,shortArm,fieldArm,saddleArm,shot,passing,hit,tick,effects,dispose,get tripoReady(){return tripoReady}};
 }

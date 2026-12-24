@@ -32,6 +32,234 @@ module.exports=async(engine,api)=>{
    assert(choice&&!choice.disabled);choice.click();assert.equal(state().mode,'play');
    play(.15);assert.equal(day.id,id)
  }
+ const status=()=>story.encounter(),id=n=>men().find(e=>e.id===n);
+ const pos=()=>scene.getObjectByName('巡夜 · 纱窗').getWorldPosition(cam.position.clone());
+ const clamp=t=>Math.min(131,Math.max(-131,t));
+ function frame(v=pos()){
+    const p=v.clone().project(cam),m=cam.projectionMatrix.elements;
+    const x=Math.atan(p.x/m[0]),y=-Math.atan((p.y-.1)/m[5]);
+    return {x,y,d:p.z>1?10:Math.hypot(x,y)}
+ }
+ function point(v){
+    const q=state(),{x,y}=frame(v),k=(1-q.ads*(q.fps&&q.weapon==='rifle'?.63:.49))*(q.aimed?.72:1);
+    look(clamp(x/(.00255*k)),clamp(y/(.00226*k)));return step()
+ }
+ const travel=(x,z)=>{if(pad)return pad.steer(x,z);press('KeyA',x<0);press('KeyD',x>0);press('KeyW',z<0)};
+ const f=n=>Number(n.toFixed(3));
+ async function china(which){
+    const stopped=which!=='step';
+    reset();story.actions.quit();story.actions.goOutside('gate');play(.18);
+    if(day.id!==4)sky(4);
+    if(!state().crouch)tap('KeyC');play(.27);assert(state().crouch);
+    travel(0,-1);play(37,q=>q.p.z<1196.5);travel(0,0);play(.42);
+    const h=()=>men().find(e=>e.beacon);
+    const guy=h().id,chip=scene.getObjectByName('引路 · 青花碎瓷');
+    const prompt=()=>find('stPrompt').textContent;
+    const ready=()=>status().chipLamp===guy;
+    for(let i=0;i<8;i++){point(pos());if(ready())break}
+    let found=false;
+    for(let i=0;i*dt<12;i++){
+       const pp=pos();point(pp);
+       const pace=pp.distanceTo(pos())/dt;
+       if(ready()&&(stopped?prompt().includes('灯稳了'):pace>1.26&&h().activity==='巡逻'&&pos().x<670.1)){
+          found=true;break
+       }
+    }
+    const q=state(),start=pos();
+    console.log(pad?'触屏':'键鼠',which,f(q.elapsed),prompt(),start.toArray().map(f));
+    assert(found);assert.match(prompt(),/砸灯/);
+    if(!stopped)assert.match(prompt(),/等灯停住/);
+    const action=()=>find('stHand').children.find(e=>e.dataset.key==='KeyJ'&&!e.hidden);
+    if(pad)assert.match(action().textContent,/砸灯/);
+    tap('KeyJ');
+    if(!['still','step'].includes(which))return across(which);
+    let first=null,velocity=null,peak=0,low=0,frames=0,landing=null,alert=false,still;
+    const actions=new Set(),calls=new Set();
+    for(let i=0;i*dt<4.62;i++){
+       const now=step(),a=status(),m=id(guy);
+       assert(now.p.hp===100&&now.ammo===q.ammo&&now.stock===q.stock&&
+         !now.shotCount&&!now.shotHits&&!now.kills&&men().every(n=>n.hp===100));
+       if(now.combat)alert=true;
+       if(a.fileCall)calls.add(a.fileCall.say);
+       actions.add(m.activity);
+       if(chip.visible){
+          assert(h()&&!a.shade);
+          const here=chip.position.clone();
+          peak=Math.max(peak,here.y);frames++;
+          if(first){
+             const v=here.clone().sub(first).divideScalar(dt);
+             if(velocity)assert(Math.abs((v.y-velocity.y)/dt+9.81)<.016&&
+                Math.hypot(v.x-velocity.x,v.z-velocity.z)<.001,'碎瓷在空中拐弯');
+             velocity=v
+          }
+          first=here;continue
+       }
+       if(!landing){landing=chip.position.clone();still=pos()}
+       if(m.inquiry?.kind==='china'&&Math.hypot(m.inquiry.x-landing.x,m.inquiry.z-landing.z)<.03)low++
+    }
+    assert(peak>1.48&&frames*dt>.61&&landing&&!alert);
+    const a=status();
+    if(stopped){
+       assert(!h()&&a.shade&&still.distanceTo(landing)<.24&&Math.hypot(pos().x-a.shade.x,pos().z-a.shade.z)<.01);
+       assert(actions.has('抬手护眼')&&actions.has('低头找灯'));
+       assert(!scene.getObjectByName('巡夜 · 石上灯影').visible);
+    }else{
+       assert(!a.shade&&h()&&still.distanceTo(landing)>.35&&low*dt>1);
+       assert(scene.getObjectByName('巡夜 · 石上灯影').visible);
+    }
+    assert.equal(api.localStorage.getItem(key),old);reset();
+    console.log('落点',landing.toArray().map(f),f(peak),f(low*dt),[...actions],[...calls],q.ammo,q.stock)
+ }
+ // One opening, two routes. Throw the second piece by hand, using
+ // the space the man on the ground saw. Read the positions anew.
+ function across(which){
+    play(1.6,()=>status().shade);assert(status().shade);
+    const side=status().shade.x>669?1:-1;
+    const heard=new Set(),tips=new Set();
+    let alarm=false,close=100,watched=0;
+    function next(){
+       const q=step(),line=find('rideSub'),tip=find('stPrompt').textContent;
+       if(!line.hidden)heard.add(line.lastChild.textContent);
+       if(tip)tips.add(tip);
+       if(q.combat)alarm=true;
+       for(const e of men()){
+          close=Math.min(close,e.dist);
+          if(tip.includes('他过去看了')&&e.inquiry?.role==='probe'&&
+            ['approach','inspect'].includes(e.inquiry.phase))watched++
+       }
+       return q
+    }
+    const pause=t=>{for(let j=0;j*dt<t;j++)next()};
+    const answers=()=>[...heard].filter(v=>v.includes('再扔一片'));
+    if(['fire','flee','sun'].includes(which)){
+       if(which==='fire'){look(0,-131);next();tap('Fire');next()}
+       if(which==='flee'){if(pad)pad.steer(0,1);else press('KeyS',true)}
+       if(which==='sun')sky(1);
+       pause(6.38);
+       assert(!answers().length&&![...tips].some(v=>/边空地|他过去看了/.test(v)));
+       assert.equal(state().shotCount,which==='fire'?1:0);
+       if(which==='flee')assert(state().p.z>1203);
+       if(which==='sun')assert.equal(day.id,1);
+       console.log(which,'退开、换天色或交火时没有隔空指路');reset();return
+    }
+    const yaw=()=>Math.atan2(669-side*1.35-state().p.x,state().p.z-1177);
+    const turn=angle=>{
+       for(let i=0;i<12;i++){
+          const d=angle-state().yaw;
+          if(Math.abs(d)<.015)break;
+          look(clamp(d/.00255),0);next()
+       }
+    };
+    turn(yaw());pause(.84);travel(0,-1);
+    let again=false;
+    for(let i=0;i*dt<20;i++){
+       const q=next();
+       if(!again&&which==='lane'&&q.p.z<1190.2){
+          travel(0,0);turn(side*.84);
+          assert.match(find('stPrompt').textContent,side===1?/右边空地/:/左边空地/);
+          tap('KeyJ');next();play(.18);turn(yaw());travel(0,-1);again=true
+       }
+       if(q.mode!=='play'||q.p.z<1171.4||q.p.hp<54)break
+    }
+    travel(0,0);
+    const q=state();
+    assert.deepEqual(answers(),[side===1?'再扔一片。往右扔，你走左边。':'再扔一片。往左扔，你走右边。']);
+    assert(q.p.z<1172&&q.shotCount===0&&q.kills===0&&q.stock===18&&q.ammo===1);
+    if(which==='lane')assert(again&&!alarm&&watched>0&&close>1.6&&q.p.hp===100);
+    else assert(alarm&&!watched);
+    assert.equal(api.localStorage.getItem(key),old);reset();
+    console.log(which,...answers(),[...tips],f(close),f(q.p.z),q.p.hp,alarm?'惊动':'没惊动')
+ }
+ if(['still','step','lane','alone','fire','flee','sun'].includes(process.env.LAMP_RUN))return china(process.env.LAMP_RUN);
+ async function probe(which){
+    reset();story.actions.quit();story.actions.goOutside('gate');play(.18);
+    if(day.id!==4)sky(4);
+    if(!state().crouch)tap('KeyC');play(.27);
+    const third=which==='shoulder';if(state().fps===third)tap('KeyV');
+    travel(0,-1);play(29,q=>q.p.z<1203);travel(0,0);play(.34);
+    if(which==='west'||which==='east'){
+       const side=which==='west'?-1:1;
+       travel(side,0);play(5,s=>Math.abs(s.p.x-669)>3.6);travel(0,0);play(.34)
+    }
+    const h=()=>men().find(e=>e.beacon);
+    assert(h());const guard=h().id;
+    play(.19);
+    if(which==='sweep'||which==='other'){
+       look((which==='sweep'?.16:-.18)/.00255,0);play(.14);tap('KeyJ');play(.15);
+       play(7,q=>h()?.beacon.lift>.87||!!q.combat)
+    }
+    const duo=which==='sweep'||which==='other';
+    const raise=!duo&&which!=='front';
+    const center=()=>which==='coat'?cam.position.clone().set(h().x,h().chest,h().z):pos();
+    // Patrol positions vary between visits. Lay smoke across the line
+    // of fire so this check always has a real occluder.
+    if(which==='east'){tap('KeyG');play(.79)}
+    if(raise){press('Aim',true);play(.52)}
+    for(let i=0;i<14;i++){
+       point(center());if(frame(center()).d*h().dist<.034&&(!raise||state().ads>.92))break
+    }
+    const dark=which==='east',body=which==='coat',solo=which==='stay';
+    const before=state(),c=h().beacon,start=pos();
+    const ask=status().fileCall;
+    console.log(pad?'竖屏':'键鼠',which,guard,f(c.lift),f(start.y),status().sight,f(before.ads),ask?.say);
+    if(duo)assert(c.lift>.8&&ask?.say==='借个亮，照照脚底。');
+    if(dark||body)assert.notEqual(status().sight,'shade');
+    else{
+       assert.equal(status().sight,'shade');
+       assert.match(find('stTrack').textContent+find('stPrompt').textContent,/风灯/)
+    }
+    tap('Fire');let q=step();
+    assert.equal(q.shotCount,1);press('Aim',false);
+    const pin=status().shade;
+    if(body){
+       assert(q.shotHits===1&&id(guard).hp<100&&!pin);reset();return
+    }
+    assert(men().every(v=>v.hp===100),'射落风灯伤了人');
+    if(dark){
+       assert(h()&&!pin&&q.shotHits===0);reset();return
+    }
+    assert(pin&&!h()&&q.shotHits===1&&q.kills===0);
+    assert(!scene.getObjectByName('巡夜 · 石上灯影').visible);
+    assert(start.distanceTo(pos())<.021,'风灯跳回腰间');
+    assert.equal(find('stCallout').textContent,'风灯灭了');
+    const beats=new Set(),calls=new Map();
+    for(let i=0;i*dt<(solo?1.78:3.41);i++){
+       step();const a=status().fileCall,m=id(guard);
+       beats.add(m.activity);if(a)calls.set(a.say,a);
+       if(i*dt>.72)assert(Math.hypot(pos().x-pin.x,pos().z-pin.z)<.01)
+    }
+    const end=pos(),question=calls.get('打着你了？'),answer=calls.get('是灯！我没事！');
+    assert(beats.has('抬手护眼')&&beats.has('低头找灯'));
+    assert(start.y-end.y>.45&&Math.hypot(end.x-pin.x,end.z-pin.z)<.01);
+    console.log('灯落',f(end.y),f(end.x),f(end.z),question?.kind,answer?.kind);
+    if(duo)assert(question&&answer&&!question.reply&&answer.reply&&question.kind===ask.kind);
+    else assert(!question&&!answer);
+    if(!solo){reset();return}
+    // Leave the post, take the old trail back. Never write the campaign.
+    const saved=()=>JSON.parse(api.localStorage.getItem(key+'.ramble')||'null');
+    tap('KeyG');play(.2);
+    if(state().crouch)tap('KeyC');play(.1);
+    const norm=t=>Math.atan2(Math.sin(t),Math.cos(t));
+    for(let i=0;i<13;i++){const delta=norm(Math.PI-state().yaw);if(Math.abs(delta)<.03)break;look(clamp(delta/.00255),0);step()}
+    travel(0,-1);if(!pad)press('ShiftLeft',true);
+    q=play(26,v=>v.p.z>1271||v.mode!=='play');travel(0,0);if(!pad)press('ShiftLeft',false);
+    assert(q.mode==='play'&&q.p.z>1271);
+    play(10,v=>!v.combat&&saved()?.shades);play(.7);reset();story.actions.quit();
+    const r=saved();
+    assert(r.shades.length===1&&r.shades[0].id===pin.id&&r.sky===4&&r.pack.reserve===before.stock);
+    story.actions.goOutside();q=play(.48);
+    assert(Math.abs(q.p.z-r.z)<.18&&q.stock===r.pack.reserve&&!q.ammo);
+    reset();story.actions.quit();story.actions.goOutside('gate');q=play(.64);
+    assert(status().shade&&pos().distanceTo(end)<.02&&!h());
+    sky(1);sky(4);assert(!h()&&pos().distanceTo(end)<.02);
+    console.log('再回宫门',f(q.p.z),q.stock,q.p.hp);
+    reset()
+ }
+ if(['shade','stay'].includes(process.env.LAMP_RUN)){
+    for(const which of process.env.LAMP_RUN==='stay'?['stay']:['sweep','other','front','shoulder','coat','east'])await probe(which);
+    assert.equal(api.localStorage.getItem(key),old);
+    console.log(pad?'竖屏':'键鼠',process.env.LAMP_RUN,'灯影、枪口与按下时的位置通过');return
+ }
  let total=0,clean=0;
  for(const offset of [.16,-.18]){
    reset();story.actions.quit();story.actions.goOutside('gate');play(.18);
