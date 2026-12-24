@@ -717,10 +717,19 @@ function makeStorySound() {
         tone(t,128,71,.28,.022,x,.06);break;
       case 'neigh':
         whinny(t,x,info.across,k,info.fright?.72/(1+.059*info.distance):1);break;
-      case 'whistle':
-        tone(t,1050,1620,.18,.034,x,.018,true);
-        tone(t+.145,1620,1190,.31,.031,x,.022,true);
-        hiss(t,1710,.32,.009,x,2.4);break;
+      case 'whistle':{
+        if(info.rider){
+           // Air leaks out at the end of Shunzi's single call.
+           tone(t,906,1446,.16,.029,x,.031,true);
+           tone(t+.132,1446,958,.205,.024,x,.021,true);
+           hiss(t+.031,1640,.392,.017,x,1.63);break
+        }
+        const f=info.bank===2?.87:1;
+        const vol=info.bank?1/(1+.009*info.distance):1;
+        tone(t,1050*f,1620*f,.18,.034*vol,x,.018,true);
+        tone(t+.145,1620*f,1190*f,.31,.031*vol,x,.022,true);
+        hiss(t,1710*f,.32,.009*vol,x,2.4);break
+      }
       case 'signal':
         ended = false;
         drum(t,.124);

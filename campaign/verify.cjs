@@ -85,6 +85,20 @@ for(const [id,e] of events.entries()){
       else assert.throws(()=>check.decode(JSON.stringify(raw)));
     }
   }
+  if([12,18,19,20,24].includes(e.id)){
+    for(const [code,helped,north,valid] of [
+      ['call',true,'hoof',true],['near',true,'foot/desk',true],
+      ['near',false,'hoof'],['call',true],['near',null,'foot'],['!',true,'foot'],
+      [0,true,'hoof'],['',true,'hoof'],['call/near',true,'hoof'],[['call'],true,'hoof']
+    ]){
+      const raw=JSON.parse(check.encode()),k=raw.slot.pack;
+      if(north)k.north=north;
+      if(helped!=null)k.firstRide=helped?{from:0,helped,method:'hand'}:{from:0,helped};
+      k.willow=code;
+      if(valid&&e.id>=19)assert.equal(check.decode(JSON.stringify(raw)).slot.pack.willow,code);
+      else assert.throws(()=>check.decode(JSON.stringify(raw)))
+    }
+  }
   if(e.id===12){
     for(const [north,porch,valid] of [
       ['hoof',[66980,114812],true],['foot/desk',[66932,113250],true],

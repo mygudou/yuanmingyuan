@@ -99,14 +99,19 @@ function makeGardenRemembrance(T,layer,nav,path,cam){
     lines.forEach((a,i)=>{for(let k=0;k<2;k++)ctx.fillText(a,640,166+i*65)});
     texture.needsUpdate=true
  }
- function plant(task,arc,leg){
+ let opposite=false;
+ const post=new T.Vector3();
+ function plant(task,arc,leg,across=false){
+   opposite=across;
    root.visible=mist.visible=available=started=false;t=0;
    const [id,label,kind,,specific]=GARDEN_REMINDERS[arc];
    if(specific||leg||task.id!==id)return;
    const [u,v]=path[task.i-1],d=hypot(u-task.x,v-task.z)||1;
    const dx=(u-task.x)/d,dz=(v-task.z)/d,y=nav.floor(task.x,task.z);
    // Prefer a shoulder off the incoming route. Avoid putting a memory behind a wall.
-   for(const along of [4.8,2.7,1,0])for(const side of [1.55,-1.55,1,-1,.52]){
+   // Leave the other shoulder for the man and his horse.
+   const sides=opposite?[-2.17,-1.55,-1,1,.52]:[1.55,-1.55,1,-1,.52];
+   for(const along of [4.8,2.7,1,0])for(const side of sides){
       const x=task.x+along*dx+side*dz,z=task.z+along*dz-side*dx;
       if(along+side!==.52&&(!nav.line(task.x,task.z,x,z,.25,y)||!nav.clear(x,z,y,.35)))continue;
       root.position.set(x,nav.floor(x,z)+.025,z);
@@ -117,6 +122,14 @@ function makeGardenRemembrance(T,layer,nav,path,cam){
  function walk(p,dt,onContact,text){
     if(!available)return;
     const a=root.position,d=hypot(p.x-a.x,p.z-a.z);
+    if(opposite){
+       // Looking back at the mooring post, even after a conversation,
+       // brings up the same recollection. Keep it off Tian's face.
+       post.copy(a);post.y+=1.36;post.project(cam);
+       if(d>8.6||post.z>1||Math.abs(post.x)>.325||Math.abs(post.y)>.89){
+          mist.visible=false;return
+       }
+    }
     if(!started&&d<10.6&&nav.line(p.x,p.z,a.x,a.z,.1,p.y)){
        started=true;onContact();letter(text,chapter)
     }

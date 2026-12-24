@@ -58,6 +58,8 @@ if(replay){
  console.log(run(process.execPath,['pace/offline.cjs','callcheck'],{DT:'.04'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','callcheck'],{TOUCH:'1',PORTRAIT:'1',DT:'.064'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','northcheck'],{DT:'.04'}).trim());
+ for(const flags of [{DT:'.04'},{DT:'.048',RIFLE:'1'},{TOUCH:'1',PORTRAIT:'1',DT:'.064',WALK_BY:'1'}])
+   console.log(run(process.execPath,['pace/offline.cjs','willowcheck'],flags).trim());
  console.log(run(process.execPath,['pace/offline.cjs','northcheck'],{TOUCH:'1',PORTRAIT:'1',DT:'.064'}).trim());
  for(const flags of [{ALARM:'1',DT:'.04'},{ATLAS:'desk',DT:'.04'},{ATLAS:'south',DT:'.052'},
     {ATLAS:'west',DT:'.064',TOUCH:'1',PORTRAIT:'1',MOUNT:'0'}])

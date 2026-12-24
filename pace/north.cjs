@@ -2,9 +2,10 @@
 // From the gate to the actual chapter break. No resets of position,
 // equipment, alarm, health or story flags. Walk the fork both ways.
 const assert=require('node:assert/strict');
-module.exports=function north(engine,api){
+module.exports=function north(engine,api,atBridge){
  const {story}=engine;
- const {start,walk,play,press,tap,state,step,select,pad,find}=require('./roam.cjs').pilot(engine,api);
+ const pilot=require('./roam.cjs').pilot(engine,api);
+ const {start,walk,play,press,tap,state,step,select,pad,find}=pilot;
  const saved=()=>JSON.parse(api.localStorage.getItem('threeGardens.rider.1860.solo')).slot;
  const fingers=pad&&require('./tap.cjs')(find,api.innerWidth,api.innerHeight,story);
  const doorstep=process.env.ATLAS==='south'?[669,1146.48]:process.env.ATLAS==='west'?[665,1142.8]:null;
@@ -20,7 +21,8 @@ module.exports=function north(engine,api){
  function take(){
    start();tap('KeyX');play(.5);walk(q=>q.tied);tap('KeyX');play(1.14);
    assert(state().horse.owned&&state().id===5);
-   if(mounted){tap('KeyX');play(2.6);assert(state().ride)}
+   if(atBridge)atBridge({...pilot,note,mounted});
+   else if(mounted){tap('KeyX');play(2.6);assert(state().ride)}
    note('桥北');
    const before=saved();
    assert.match(label(),/走北岸/);
@@ -119,5 +121,6 @@ module.exports=function north(engine,api){
    assert.deepEqual([end.shotCount,end.kills,end.p.hp],[0,0,100]);
    assert.doesNotMatch(story.actions.recentWords().join(' '),/田叔跑出去了|还在！他叫我往东走|我撞了一声钟/)
  }
- take()
+ take();
+ return {...pilot,story,note,saved,resume,label}
 }

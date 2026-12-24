@@ -280,6 +280,8 @@ const GardenMemory=(()=>{
  }
  function trace(kit,chapter){
    if(!kit)return '';
+   if(chapter===2&&kit.willow)return kit.willow==='call'?
+     '我吹了一声。水上飘过来两声。一高一低，没错儿。':'我还没开口，墨子先打了个响鼻。';
    if(chapter===1&&kit.north){
       if(kit.firstRide?.helped)return '我没去敲那口钟。走了好远，还听见田叔叫我。';
       if(kit.watchman)return '我走送草料的夹道。西边静着，冯六也没敲梆子。';
@@ -319,7 +321,9 @@ const GardenMemory=(()=>{
      const broken=kit.fallen.some(n=>(n&~1)===kit.disarmed[0]);
      rows.push(['掌心',broken?'他把枪放下了。我那一枪却没收住。':'那人举着两只空手。我也把手张开看了看。'])
    }
-   if(kit.north&&kit.firstRide?.helped)rows.push(['一声钟','顺子把手拢在嘴边。往东，学着田叔的口哨，吹了两声。']);
+   if(kit.willow==='call')rows.push(['前湖的口哨','顺子吹了一声。停了停，自己又吹了两声。']);
+   else if(kit.willow==='near')rows.push(['东柳底下','前头有匹马打了个响鼻。顺子踮了踮脚，想瞧瞧是不是墨子。']);
+   else if(kit.north&&kit.firstRide?.helped)rows.push(['一声钟','顺子把手拢在嘴边。往东，学着田叔的口哨，吹了两声。']);
    else if(kit.firstRide?.helped)rows.push(['官道东边','有人打了两声短哨。枣红和顺子一齐回过头去。']);
    if(kit.dial?.endsWith('/kept'))rows.push(['点卯','顺子把表贴在耳边。明早，谁去替成安拨回那一刻呢。']);
    else if(kit.dial?.includes('/'))rows.push(['御河西桥',kit.dial.endsWith('/word')?'隔着一条河，师徒俩请了个最忙的人来传话。':'一高一低两声。对岸那盏小灯升起来了。']);
@@ -365,6 +369,8 @@ const GardenMemory=(()=>{
    }
    const met=GardenEncounters.leaves(kit.roadBook).filter(m=>events.find(e=>e.id===m.id)?.arc===i);
    if(i===0&&groom(kit))met.unshift(groom(kit));
+   if(i===1&&kit.willow)met.unshift({id:19,code:kit.willow,who:'马夫田叔',
+     line:kit.willow==='call'?'我吹一声，隔着前湖，田叔还我两声。':'跟前一匹马打了个响鼻。是墨子。田叔也在。'})
    return {carried,traceText,footnote,relics,met,count:people.length,wounded:witnesses.length}
  }
  return {recalled,record,validWitness,joined,validPairs,heading,names,gravestone,trace,passage,echo,leaf,groom,bridgeBrief}

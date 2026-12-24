@@ -156,7 +156,21 @@ for(const north of ['hoof','foot'])for(const method of ['hand','shot','unheard',
  assert.match(mem.bridgeBrief({id:12},kit)[1],/东夹道/);
  assert.doesNotMatch(mem.bridgeBrief({id:12},kit).join(' '),/回了两声/);
  assert.match(mem.trace(kit,1),kit.firstRide?.helped?/没去敲/:north==='hoof'?/轻/:/石板/);
- assert.doesNotMatch(mem.trace(kit,1),/回了两声/)
+ assert.doesNotMatch(mem.trace(kit,1),/回了两声/);
+ for(const willow of ['near','call']){
+    const linked={...kit,willow};
+    assert.equal(valid(linked),!!kit.firstRide?.helped);
+    if(!valid(linked))continue;
+    assert(!valid({...linked,north:undefined}));
+    assert.equal(mem.leaf(linked,events,1),null);
+    linked.moments='11'+linked.moments.slice(2);
+    const leaf=mem.leaf(linked,events,1);
+    assert.equal(leaf.met[0].who,'马夫田叔');
+    assert.match(leaf.met[0].line,willow==='call'?/两声/:/墨子/);
+    assert.match(leaf.traceText,willow==='call'?/一高一低/:/响鼻/);
+    const reply=mem.echo(linked).filter(p=>['前湖的口哨','东柳底下','一声钟','官道东边'].includes(p[0]));
+    assert.equal(reply.length,1);assert.equal(reply[0][0],willow==='call'?'前湖的口哨':'东柳底下')
+ }
 }
 for(const method of ['hand','shot','west']){
  const helped=method!=='west';
