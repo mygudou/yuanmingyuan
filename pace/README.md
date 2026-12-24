@@ -2,6 +2,18 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 看他的手
+
+```sh
+node pace/morale.cjs
+node pace/behindboard.cjs
+node pace/offline.cjs mercycheck
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs mercycheck
+DT=.04 HIDE_LANE=1 node pace/offline.cjs mercycheck
+```
+
+瞄住大宫门装填的守兵，先开口、松开瞄准、暂停、转开和开枪。确认玩家没下令前不掉枪，命令只能给当时的人和当前这发装填。等守兵往木障后跑再瞄他，核对视线、指示和缴械资格一起消失。
+
 ## 接缆
 
 ```sh
