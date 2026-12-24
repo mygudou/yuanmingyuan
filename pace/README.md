@@ -2,6 +2,15 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 马背上的第三枪
+
+```sh
+SADDLE_LONG=trio DT=.04 node pace/offline.cjs snagcheck
+SADDLE_LONG=lower TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs snagcheck
+```
+
+从宫门进，实际缴获、装填、挂枪。按住扳机不连发。核对松开瞄准后膛内弹还在以及换枪前后的弹数。
+
 ## 鞍边还挂着一支
 
 ```sh
