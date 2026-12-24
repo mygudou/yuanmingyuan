@@ -2,6 +2,19 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 田叔的肩膀
+
+```sh
+node pace/ramblebook.cjs
+DT=.04 node pace/offline.cjs poolcheck
+DT=.04 OLD_DAY=2 OVER_SHOULDER=1 CUT_SHORT=1 node pace/offline.cjs poolcheck
+TOUCH=1 PORTRAIT=1 DT=.064 REDUCE=1 OLD_DAY=2 node pace/offline.cjs poolcheck
+DT=.04 node pace/offline.cjs skycheck
+TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs skycheck
+```
+
+两种视角分别看十二路和齐喷，检查歇水、转头、举枪和上马。减弱动态效果时保留对话和手记。读回天色和午马，对照换天色前后的弹药、时间、哨兵状态和战役存档。
+
 ## 隔着朱门
 
 ```sh
