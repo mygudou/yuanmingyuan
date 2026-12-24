@@ -26,6 +26,73 @@ for(const dt of [1/15,1/25,1/60,1/120])for(let k=0;k<16;k++)for(const side of [-
   const p={x:d*sin(dir),z:d*cos(dir)};
   const man=()=>({hp:100,alarm:true,clear:true,dir,dist:d,side,x:0,y:0,z:0,
     fired:4,reload:5,fire:0,blocked:0,trigger:1.4,cover:0});
+  for(const level of [0,1,2]){
+    const prior=[4.6,3.57,1.26][level];
+    const ground={id:0,number:14,landed:true,x:p.x+.81*side*cos(dir),z:p.z-.81*side*sin(dir)};
+    const witness=(extra={})=>({...man(),tarry:{from:5,yielded:0,wait:prior,signalman:true,side},...extra});
+    const observe=(e,drop=ground,who=p,quiet=true)=>{
+       for(let i=1;i<=Math.floor(2/dt);i++)m.waitForGrip(e,who,drop,dt,5+i*dt,level,quiet);
+       return e
+    };
+    const respond=observe(witness()),t=respond.tarry;
+    if(level===2){
+       assert.equal(t.wait,prior);assert.equal(m.grace(t,7),0);continue
+    }
+    assert.equal(t.weapon,ground.number);
+    assert(m.grace(t,7)>5);assert(t.granted>=6.32&&t.granted<=6.32+dt+1e-7);
+    const when=t.granted+.74;
+    assert.equal(patrol.activity(respond,when),'示意快走');
+    const pose=m.gesture(respond,when),left={x:.11,y:1,z:.33},right={x:-.11,y:1,z:.42};
+    assert(pose.stay&&pose.point>.96);
+    pose.hands(1,left);pose.hands(-1,right);
+    assert(left.x>.23&&left.y<1.25&&left.z>.44);
+    assert.deepEqual(right,{x:-.11,y:1,z:.42});
+    const until=t.from+t.wait;
+    assert.equal(patrol.activity({...respond,reload:0},until-1.1),'准备抬枪');
+    assert.equal(m.grace(t,until),0);
+    for(const extra of [{clear:false},{dir:dir+PI},{tarry:{from:5,wait:prior}},
+          {tarry:{from:5,wait:prior,yielded:6}},{tarry:null}]){
+       const w=observe(witness(extra));assert.equal(m.grace(w.tarry,7),0)
+    }
+    for(const drop of [{...ground,id:9},{...ground,landed:false},{...ground,z:p.z+11},null]){
+       assert.equal(m.grace(observe(witness(),drop).tarry,7),0)
+    }
+    assert.equal(m.grace(observe(witness(),ground,p,false).tarry,7),0);
+    m.broughtAway([respond],{...ground,number:12},until-.2);
+    assert.equal(t.received,undefined);assert.equal(t.from+t.wait,until);
+    m.broughtAway([respond],ground,until-.2);
+    assert.equal(t.received,until-.2);
+    assert(Math.abs(m.grace(t,until-.2)-2.18)<1e-7);
+    m.broughtAway([respond],ground,until+.9);
+    assert.equal(t.received,until-.2);
+    m.waitForGrip(respond,p,null,dt,until+.99,level,false);
+    assert(t.ended);assert.equal(m.grace(t,until+.99),0);
+    m.waitForGrip(respond,p,ground,dt,until+1,level,true);
+    assert.equal(t.wait,prior);
+    const next=observe(witness());next.tarry.signalman=false;next.tarry.second=true;
+    const spot=until-.52;
+    m.withinReach(next,p,{...ground,number:0},spot,level);
+    assert.equal(next.tarry.readAt,undefined);
+    m.withinReach(next,p,ground,spot,level);
+    assert(m.grace(next.tarry,spot)>4.74);
+    assert.equal(next.tarry.readAt,spot);assert(next.tarry.stillUp>.65);
+    m.withinReach(next,p,ground,spot+1,level);
+    assert.equal(next.tarry.readAt,spot);
+    assert(m.gesture(next,spot+.61).stay);
+    assert.equal(patrol.activity(next,spot+.51),'示意快走');
+    const gone=next.tarry.from+next.tarry.wait;
+    m.broughtAway([next],ground,gone+.01);
+    assert.equal(next.tarry.received,undefined);
+    const unseen=observe(witness());
+    unseen.dir+=PI;
+    m.withinReach(unseen,p,ground,spot,level);
+    assert.equal(unseen.tarry.readAt,undefined);
+    m.waitForGrip(unseen,p,ground,dt,spot,level,false);
+    assert(!unseen.tarry.ended);
+    const other=observe(witness());other.clear=false;
+    m.broughtAway([other],ground,until-.2);
+    assert.equal(other.tarry.received,undefined)
+  }
   const o={...man(),reload:0,x:1.44*cos(dir),z:-1.44*sin(dir)};
   const q=man();
   assert(m.exposed(q));assert(!m.exposed({...q,clear:false}));

@@ -71,6 +71,22 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
      assert(by(id).answered>0&&team().some(o=>o.replying&&!o.shot),'同伴看见手势，收住枪口');
    }
    const gun=front().drops[0];assert.equal(front().withinReach,null);
+   const read=process.env.READ_GRIP;
+   const audit=label=>console.log(label,state().elapsed.toFixed(3),state().p.hp,state().stock,
+      team().map(o=>[o.id,o.activity,o.replying,Math.round(o.room*100)/100,o.received]),find('stPrompt').textContent);
+   const hp=state().p.hp;
+   if(read){
+     audit('同伴看见');play(2.83);audit('慢走前');
+     assert.equal(state().p.hp,hp);assert.equal(team().filter(e=>e.room>2.3).length,2);
+     if(read==='aim'){
+        const id=team().find(e=>e.room).id;press('Aim',true);
+        for(let i=0;i<34&&by(id).replying;i++){face(by(id),true);step()}
+        audit('翻脸');
+        assert(!by(id).replying&&!team().some(e=>e.room>0));
+        assert.equal(state().shotCount,0);assert.equal(front().drops.length,1);
+        press('Aim',false);return
+     }
+   }
    for(let i=0;i<18;i++){
      const x=turn(gun.x,gun.z);
      if(Math.abs(x)<.04)break;
@@ -79,6 +95,10 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
    move(true);
    for(let i=0;i<90&&front().withinReach!==id;i++){face(gun);step()}
    move(false);assert.equal(front().withinReach,id,'落枪可以走近');
+   if(read){
+      audit('走近了');play(2.2);audit('读完提示');
+      assert.equal(state().p.hp,hp);assert.equal(team().filter(e=>e.room>0).length,2)
+   }
    if(onGround)return onGround({step,play,state,press,tap,find,look,pad,reset,walk,gun,face,by});
    if(!onAcquire){
      step();
@@ -93,6 +113,13 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
    assert.equal(front().drops.length,0);
    if(!pad)tap('Digit1');step();assert.equal(state().stock,15);
    console.log('缴械',tag,'守兵',id,'放枪、举手、离开，捡到线膛枪，备弹',q.stock,'未开枪，未击倒');
+   if(read){
+      play(.91);audit('拾枪后');
+      assert.equal(state().p.hp,hp);assert.equal(team().filter(e=>e.room>0&&e.received).length,2);
+      play(4,()=>!team().some(e=>e.replying));audit('退路已过');
+      assert(!team().some(e=>e.replying));assert.equal(state().shotCount,0);
+      return
+   }
    if(onAcquire)return onAcquire({step,play,state,press,tap,find,look,pad,reset,walk});
    if(pad)return;
    if(!state().crouch)tap('KeyC');
@@ -237,6 +264,7 @@ module.exports=function mercy(engine,api,onAcquire,onGround){
     }
     console.log('退路',tag,blocked,markers);assert(markers>0)
  }
+ if(process.env.READ_GRIP)return take();
  if(process.env.HIDE_LANE)return watch();
  if(onAcquire||onGround)return take();
  require('./palms.cjs')(engine);

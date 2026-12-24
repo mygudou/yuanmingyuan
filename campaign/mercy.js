@@ -161,6 +161,69 @@ const GardenMercy=(()=>{
     w.y+=(1.575-.054*(e.knee||0)-.064*(e.cover||0)-w.y)*k;
     w.z+=(.314-w.z)*k
  }
+ // A man who has actually seen his companion lift both hands can
+ // give the rider time to take that particular weapon and step away.
+ // The gesture runs once per witness. It never puts other men on hold.
+ function waitForGrip(e,p,drop,dt,now,level,quiet){
+   const q=e.tarry;
+   if(level===2||q?.yielded==null||q.ended)return;
+   const t=now-q.from;
+   const sees=e.clear&&cos(atan2(p.x-e.x,p.z-e.z)-e.dir)>.18;
+   if(!quiet){
+      q.noticed=0;
+      if(q.granted!=null&&sees){
+         q.wait=q.original;q.ended=true
+      }
+      return
+   }
+   if(!sees){q.noticed=0;return}
+   if(q.granted!=null)return;
+   // A friendly wave is a response to a lowered muzzle, not an extra
+   // reward for chasing a man who is already retreating.
+   if(!drop?.landed||drop.id!==q.yielded||hypot(p.x-drop.x,p.z-drop.z)>10.5){q.noticed=0;return}
+   q.noticed=(q.noticed||0)+dt;
+   if(t<1.32||q.noticed<.43||t>=q.wait)return;
+   q.granted=now;q.original=q.wait;
+   q.wait+=level===0?4.43:3.67;
+   q.weapon=drop.number;
+   const turn=atan2(drop.x-e.x,drop.z-e.z)-e.dir;
+   q.lowSide=sin(turn)<0?-1:1;
+   q.seeDown=min(.63,max(-.63,atan2(sin(turn),cos(turn))))
+ }
+ // Start this beat at the first actual pickup prompt. Running back
+ // and forth over the same gun never starts it twice.
+ function withinReach(e,p,drop,now,level){
+   const q=e.tarry;
+   if(level===2||!grace(q,now)||q.readAt!=null||q.received!=null||!e.hp||!e.clear||
+      q.yielded!==drop?.id||q.weapon!==drop.number||
+      cos(atan2(p.x-e.x,p.z-e.z)-e.dir)<.18)return;
+   q.readAt=now;
+   makeRoom(q,now,level===0?5.31:4.76)
+ }
+ function makeRoom(q,now,seconds){
+    const left=grace(q,now);
+    if(left>=seconds)return;
+    q.stillUp=barrelLift(q,now,left);q.breath=now;
+    q.wait=now-q.from+seconds
+ }
+ function barrelLift(q,now,left){
+    const before=q.stillUp?(1-ramp((now-q.breath)/.37))*q.stillUp:0;
+    return max(before,ramp((1.43-left)/1.06))
+ }
+ function broughtAway(team,drop,now){
+   for(const e of team){
+      const q=e.tarry;
+      if(!q||q.weapon!==drop.number||q.yielded!==drop.id||q.ended||q.received!=null||
+       !e.hp||e.departure!=null||!e.clear||now>=q.from+q.wait)continue;
+      q.received=now;
+      // If he was just about to raise his rifle, leave two paces for
+      // backing out. Another pouch cannot renew this peace.
+      makeRoom(q,now,2.18)
+   }
+ }
+ function grace(q,now){
+   return q&&q.granted!=null&&!q.ended?max(0,q.from+q.wait-now):0
+ }
  function gesture(e,now){
    if(e.disarmed&&e.departure!=null){
      const t=max(0,now-e.departure),up=ramp(t/.33),raise=up*(1-ramp((t-1.04)/.63));
@@ -185,9 +248,9 @@ const GardenMercy=(()=>{
      job.offer=true;job.palms=raise;job.relax=ramp((t-1.04)/.63);return job
    }
    const q=e.tarry;
-   if(q?.yielded!=null&&!e.bash&&!e.stun&&e.hp&&!e.reload){
+   if(q?.yielded!=null&&!e.bash&&!e.stun&&e.hp&&(!e.reload||grace(q,now))){
      const age=now-q.from;
-     const lower=ramp(age/.31)*(1-ramp((age-q.wait+.45)/.45));
+     const lower=(e.reload?ramp((now-q.granted)/.31):ramp(age/.31))*(1-ramp((age-q.wait+.45)/.45));
      const call=q.lift?ramp((age-.18)/.28)*(1-ramp((age-.93)/.35)):0;
      const sweep=ramp((age-.5)/.41);
      const job=barrel=>{
@@ -205,6 +268,36 @@ const GardenMercy=(()=>{
            wrist.x+=(.426-.068*sweep-wrist.x)*call;
            wrist.y+=(1.53-.32*sweep-.17*e.cover-wrist.y)*call;
            wrist.z+=(.31+.087*sweep-wrist.z)*call
+        }
+     }
+     const room=grace(q,now);
+     if(room){
+        // A second witness waits until the rider reaches the gun.
+        // Their hands answer one another, never in a mirrored row.
+        const follow=q.second&&q.readAt!=null;
+        const t=follow?now-q.readAt:now-q.granted;
+        // Look down the length of the fallen gun. The man who called
+        // the halt turns an open palm toward the ground, then watches
+        // the rider. His other hand stays on his gun.
+        const nod=ramp(t/.29)*(1-ramp((t-.87)/.45));
+        job.yaw+=q.seeDown*nod;
+        job.gaze+=.295*nod;
+        if((q.signalman||follow)&&nod>0){
+           const sweep=ramp((t-.187)/.625);
+           job.point=nod;job.sweep=.89;job.offer=true;job.stay=true;
+           job.hands=(side,wrist)=>{
+              if(side<0)return;
+              wrist.x+=(.357+(follow?.18:.081)*q.lowSide*sweep-wrist.x)*nod;
+              wrist.y+=(1.354-(follow?.156:.24)*sweep-.17*e.cover-.11*(e.knee||0)-wrist.y)*nod;
+              wrist.z+=(.364+.135*sweep-wrist.z)*nod
+           }
+        }
+        const lift=barrelLift(q,now,room);
+        if(lift&&!e.reload){
+           const low=job;
+           const warn=barrel=>{low(barrel);barrel.rotation.x-=.31*lift;barrel.position.y+=.04*lift};
+           Object.assign(warn,job);warn.gaze-=.17*lift;
+           return warn
         }
      }
      return job
@@ -238,5 +331,5 @@ const GardenMercy=(()=>{
        '他把枪一松，双手举过肩，掌心跟我的一个颜色。都是黑的。都是刚抹过火药的。';
    return {place:'放下枪的人',company:blue?'蓝衣':'红衣',words}
  }
- return {cover,glance,ready,willing,lifted,answering,exposed,corner,reload,finish,cancel,tick,gesture,page}
+ return {waitForGrip,withinReach,broughtAway,grace,cover,glance,ready,willing,lifted,answering,exposed,corner,reload,finish,cancel,tick,gesture,page}
 })();

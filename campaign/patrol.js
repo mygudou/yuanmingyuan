@@ -643,7 +643,14 @@ const GardenPatrol=(()=>{
     if(e.departure!=null&&e.muster&&time-e.muster.start<e.muster.leave)return e.muster.call?'招手收队':'回看同伴';
     if(e.departure!=null)return e.quiet?'警戒':'撤走';
     if(!e.hp)return e.wounded&&e.fellow?.buddy?.clasp>.65?'有人照看':e.wounded&&e.die>1&&e.die<3.82&&e.restSince==null?'招手':'倒地';
-    if(e.tarry)return '放低枪口';
+    if(e.tarry){
+       const q=e.tarry;
+       if(q.granted!=null&&!q.ended){
+          if(!e.reload&&q.from+q.wait-time<1.43)return '准备抬枪';
+          if(q.signalman&&time-q.granted<1.32||q.second&&time-q.readAt<1.32)return '示意快走'
+       }
+       return '放低枪口'
+    }
     if(e.echo&&!e.alarm&&!e.stun&&!e.duck&&(!e.street?.moving||e.street.opened))
        return ({hear:'侧耳',walk:'循声探路',search:'循声张望',warn:'鸣哨示警',watch:'看住来人',lost:'找人影'})[e.echo.state];
     if(e.palm)return e.palm.halt?'示意慢行':'让行';

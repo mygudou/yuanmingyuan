@@ -10,7 +10,7 @@ assert(process.argv.length===(replay?3:2),'node pace/acceptance.cjs [--replay]')
 const directory=replay?fs.mkdtempSync(path.join(os.tmpdir(),'yuanmingyuan-replay-')):path.join(__dirname,'redesign');
 console.log(replay?'本次复测写到':'核对目录',directory);
 const base={...process.env};
-for(const name of ['HIDE_LANE','NO_GROOM','RETURN','CUT','RIFLE','WALK_BY','MOUNT','ALARM','ATLAS','BANK_ROUTE','HUSH','FROM_SITE','MOUNTED','GATE_RUNS','VISIT_ALL','BREATH','BRIDGE','SOUND_TEXT','ARCHIVE_CASE','TIMING_GC','LOW','TOGGLE','QUIET_VIEW','HANDSET','COMPANY','THIRD','STAND','SADDLE','STARTS','LEVEL','RESTORE_ALL','PROFILE','PORTRAIT','HORSE_SKIN','DT','INPUTS','REDUCE','EXPOSED','BANK_SECONDS','NO_INNER','SEED','REHEARSAL','TOUCH','UNTIL','LENS_DIR','LENS_DELAY','LENS_MATCH','MARK','NOTE','ROAM_LIMIT','SADDLE','LONGRIDE','STOP_AT','FROM_SITE','INTERRUPT','SURVEY_ERRORS','LANDINGS','BOOT_TEST','DUMP_BOOTS','BOOT_IMAGES','WEST_CASES','AIM_CONTROLS','AIM_BASELINE','BRIEF_AIM'])delete base[name];
+for(const name of ['READ_GRIP','HIDE_LANE','NO_GROOM','RETURN','CUT','RIFLE','WALK_BY','MOUNT','ALARM','ATLAS','BANK_ROUTE','HUSH','FROM_SITE','MOUNTED','GATE_RUNS','VISIT_ALL','BREATH','BRIDGE','SOUND_TEXT','ARCHIVE_CASE','TIMING_GC','LOW','TOGGLE','QUIET_VIEW','HANDSET','COMPANY','THIRD','STAND','SADDLE','STARTS','LEVEL','RESTORE_ALL','PROFILE','PORTRAIT','HORSE_SKIN','DT','INPUTS','REDUCE','EXPOSED','BANK_SECONDS','NO_INNER','SEED','REHEARSAL','TOUCH','UNTIL','LENS_DIR','LENS_DELAY','LENS_MATCH','MARK','NOTE','ROAM_LIMIT','SADDLE','LONGRIDE','STOP_AT','FROM_SITE','INTERRUPT','SURVEY_ERRORS','LANDINGS','BOOT_TEST','DUMP_BOOTS','BOOT_IMAGES','WEST_CASES','AIM_CONTROLS','AIM_BASELINE','BRIEF_AIM'])delete base[name];
 function run(file,args,flags={}){
  try{
    return execFileSync(file,args,{cwd:root,env:{...base,...flags},encoding:'utf8',stdio:['ignore','pipe','pipe']})
@@ -44,6 +44,7 @@ if(replay){
  console.log(run(process.execPath,['pace/offline.cjs','courtcheck'],{EXPOSED:'1'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','countercheck'],{DT:'.052'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','mercycheck'],{DT:'.04',HIDE_LANE:'1'}).trim());
+ for(const READ_GRIP of ['slow','aim'])console.log(run(process.execPath,['pace/offline.cjs','mercycheck'],{DT:'.04',READ_GRIP}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','countercheck'],{TOUCH:'1',PORTRAIT:'1',DT:'.052'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','echocheck'],{DT:'.064'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','echocheck'],{TOUCH:'1',PORTRAIT:'1',DT:'.043'}).trim());

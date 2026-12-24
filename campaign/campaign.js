@@ -1467,7 +1467,8 @@ function createCampaign(T,engine,modelBytes,map){
    if(!threat&&!melee&&target?.device==='cord'&&ads>.43&&!reload&&clip[weapon])
      return boreObstructed?'枪口被挡　·　挪一步':mobile?'点「射击」打断红结，木障会落下':'红结拴着木障　·　左键打断';
    if(!threat&&!melee&&!pickGun&&!ready&&!held('Fire')&&!bandage){
-      const recent=foes.find(e=>e.disarmed&&e.appeal&&clock-e.departure<4.7&&firedAt<e.departure&&salvage.droppedBy(e.number)?.landed);
+      const recent=foes.find(e=>e.disarmed&&e.appeal&&(clock-e.departure<4.7||
+         foes.some(o=>o.hp&&o.tarry?.yielded===e.number&&GardenMercy.grace(o.tarry,clock)))&&firedAt<e.departure&&salvage.droppedBy(e.number)?.landed);
       if(recent&&(!target||target===recent)&&abs(norm(bearing(recent.x-p.x,recent.z-p.z)-yaw))<1.18){
          const aimed=foes.filter(e=>e.hp&&e.warning&&e.clear&&!e.stun).sort((a,b)=>a.warning-b.warning)[0];
          if(aimed){
@@ -1477,10 +1478,24 @@ function createCampaign(T,engine,modelBytes,map){
          }
          if(rounds.some(r=>!r.stopped))return '还有来枪　·　先避开';
          if(recent.appeal.seen>0){
-            const waiting=foes.some(e=>e.hp&&e.tarry?.yielded===recent.number);
-            if(waiting)return foes.some(e=>e.hp&&e.alarm&&e.clear&&!e.tarry&&!e.reload)?
-               '还有人端着枪':'枪口压下了　·　走近拾枪'
+            const waiting=foes.filter(e=>e.hp&&e.tarry?.yielded===recent.number);
+            if(waiting.length){
+               if(foes.some(e=>e.hp&&e.alarm&&e.clear&&!e.tarry&&!e.reload))return '还有人端着枪';
+               const motion=waiting.find(e=>e.clear&&e.tarry.signalman&&GardenMercy.grace(e.tarry,clock)>1.43);
+               if(motion){
+                  const spot=pt(motion.x,chest(motion),motion.z).project(cam);
+                  const nod=abs(spot.x)<.88&&abs(spot.y)<1&&abs(spot.z)<1&&clock-motion.tarry.granted<1.36;
+                  return (nod?'他摆手示意':'枪口压下了')+(pack.improved?'　·　取弹包':'　·　走近拾枪')
+               }
+               return '枪口压下了　·　走近拾枪'
+            }
          }
+      }
+      if(!held('Aim')&&foes.some(e=>e.hp&&e.clear&&e.tarry?.received!=null&&GardenMercy.grace(e.tarry,clock))&&
+         !rounds.some(r=>!r.stopped)&&!foes.some(e=>e.hp&&e.alarm&&e.clear&&!e.tarry&&!e.reload)){
+         if(foes.some(e=>e.hp&&e.clear&&e.tarry?.received!=null&&GardenMercy.grace(e.tarry,clock)<1.43&&!e.reload))
+            return '他要抬枪了　·　快走';
+         return '拿到了　·　趁现在退开'
       }
       if(target?.disarmed)return '他已经举手了'
    }
@@ -2190,7 +2205,7 @@ function createCampaign(T,engine,modelBytes,map){
        const mate=(o.idx%3===1)===(e.idx%3===1);
        o.tarry={x:e.x,z:e.z,from:clock,yielded:e.number,
           wait:[4.6,3.57,1.26][options.difficulty]+(mate?.32:0),
-          lift:!o.reload&&!call.seen,side:Math.sign(sin(atan2(e.x-o.x,e.z-o.z)-o.dir))||1};
+          signalman:!call.seen,second:call.seen===1,lift:!o.reload&&!call.seen,side:Math.sign(sin(atan2(e.x-o.x,e.z-o.z)-o.dir))||1};
        lowerGun(o);GardenPatrol.stop(o);o.trigger=max(1.76,o.trigger);
        o.bound=null;
        call.seen++;
@@ -2209,6 +2224,13 @@ function createCampaign(T,engine,modelBytes,map){
     e.dist=dist(p,e.x,e.z);e.clear=canSee(e);e.check=0;
     const b=atan2(p.x-e.x,p.z-e.z);
     const threatens=e.clear&&cos(b-e.dir)>.13&&(e.dist<(q.yielded!=null?1.46:q.helped?1.66:3.52)||held('Aim')&&ads>.52&&target===e&&!boreObstructed||bash);
+    if(q.yielded!=null){
+       const gun=salvage.droppedBy(q.yielded);
+       const quiet=!ride&&!held('Aim')&&!held('Fire')&&ads<.24&&queued<clock&&!bash&&!leap.air&&!evade;
+       GardenMercy.waitForGrip(e,p,gun,dt,clock,options.difficulty,quiet);
+       if(q.granted!=null&&q.readAt==null&&quiet&&!pack.improved&&gun&&availableGun()===gun)
+         GardenMercy.withinReach(e,p,gun,clock,options.difficulty)
+    }
     if(t>=(q.wait??(q.helped?12:4.22))||firedAt>q.from||e.stun||e.bash||e.departure!=null||threatens){
        e.tarry=null;e.trigger=max(1.26,e.trigger);return false
     }
@@ -3404,6 +3426,7 @@ function wardrobe(king,rider){
     const give=GardenMusket.salvage({improved:pack.improved,rifle:clip.rifle,
       reserve:stock,reloading:!!reload,difficulty:options.difficulty});
     if(!give.gain||!salvage.remove(drop))return false;
+    GardenMercy.broughtAway(foes,drop,clock);
     if(guide.mark?.drop===drop.number)guide.cancel(p,step);
     stock=give.reserve;clip.rifle=give.rifle;pack.salvaged+=give.gain;
     if(clip.rifle)stored.rifle=0;
@@ -6655,7 +6678,7 @@ function wardrobe(king,rider){
      const sentry=e=>({id:e.number,activity:GardenPatrol.activity(e,clock),x:e.x,y:e.y,z:e.z,dir:e.dir,raised:e.watchAim,
        hp:e.hp,aiming:e.warning,dist:e.dist,seen:e.clear,halt:e.gateSign&&{...e.gateSign},shot:e.fire,reload:e.reload,visible:e.unit.root.visible,
        hunt:e.trace?{stage:e.trace.stage,x:e.trace.mark.x,z:e.trace.mark.z,side:e.trace.side,to:e.trace.target.slice(),heard:e.trace.cue!=null}:null,
-       wounded:!!e.wounded,aid:comrade.report(e),holding:!!e.tarry,glance:e.hailYaw||0,shelter:relief.report(e),regroup:e.muster&&e.die<1?{call:e.muster.call,delay:e.muster.leave,age:clock-e.muster.start}:null,
+       wounded:!!e.wounded,aid:comrade.report(e),holding:!!e.tarry,room:GardenMercy.grace(e.tarry,clock),received:e.tarry?.received!=null,glance:e.hailYaw||0,shelter:relief.report(e),regroup:e.muster&&e.die<1?{call:e.muster.call,delay:e.muster.leave,age:clock-e.muster.start}:null,
        disarmed:!!e.disarmed,report:e.echo?.state,bearing:e.echo&&e.echo.mark.slice(),whistled:!!e.echo?.sounded,replying:e.tarry?.yielded!=null,answered:e.appeal?.seen||0,hesitation:e.doubt||0,looksTo:e.doubt&&!GardenMercy.ready(e)?e.helpLook?.id:null,retreat:e.retreat?.to||null,
        stoop:e.stoop||0,knee:e.knee||0,chest:chest(e),inquiry:e.inquiry?{role:e.inquiry.lead?'probe':'hold',phase:e.inquiry.phase,
          x:e.inquiry.x,z:e.inquiry.z,close:!!e.inquiry.close,kind:e.inquiry.kind}:null,

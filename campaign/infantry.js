@@ -460,7 +460,9 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
           if(!i){
             job.hands(1,wrist);
             bend.set(.85,-.61,-.46);
-            if(job.indicate)
+            if(job.stay)
+              orient(roll,dir.set(.075,-.34,.92).normalize(),hint.set(-.96,.16,.15)).multiply(origHand[i]);
+            else if(job.indicate)
               orient(roll,dir.set(.843*job.indicate,-.212,.453).normalize(),hint.set(0,1,.24)).multiply(origHand[i]);
             else orient(roll,dir.set(.17,.96-job.sweep,job.sweep+.13).normalize(),hint.set(.64,.46,-.59)).multiply(origHand[i]);
             h.quaternion.slerp(roll,job.point)
