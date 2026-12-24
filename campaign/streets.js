@@ -119,7 +119,45 @@ function makeStreets(T,layer,nav,path,veranda){
   }
   function report(){
     return screens.map(({seal,frame,mesh,o,t})=>({x:seal.x,y:seal.y,z:seal.z,idx:frame.idx,cut:!!frame.fell,
+      strikes:chips.filter(m=>m.parent?.parent===mesh).map(m=>{
+        const place=m.localToWorld(new T.Vector3());
+        return {slat:mesh.children.indexOf(m.parent),x:place.x,y:place.y,z:place.z}
+      }),
       height:o.y+o.h-frame.y,age:t,boards:mesh.children.slice(1,5).map(m=>m.position.y)}))
+  }
+  // A ball stopped by an upright board leaves a chip in that board's
+  // own coordinates. The chip then turns and falls with the plank.
+  // No timers, random draws or extra objects in the collision list.
+  const chips=[],carves=[];
+  let grain,oldest=0;
+  function gouge(at,from){
+    const q=screens.find(r=>!r.frame.fell&&r.frame===frameAt(at));
+    if(!q)return;
+    const {frame:f,mesh}=q;
+    const a=at.x-f.x,b=at.z-f.z;
+    if(abs(a*f.s+b*f.c-.317)>.012||(from.x-f.x)*f.s+(from.z-f.z)*f.c<.322)return;
+    const x=(a*f.c-b*f.s)*f.side,h=at.y-f.y;
+    const i=Math.round((h-.856)/.21),y=h-(.856+i*.21);
+    if(i<0||i>3||abs(x)>.552||abs(y)>.103)return;
+    const plank=mesh.children[1+i];
+    // A second strike in the same splinter doesn't create coplanar faces.
+    if(chips.some(m=>m.parent===plank&&hypot(m.position.x-x,m.position.y-y)<.043))return;
+    const metal=abs(abs(x)-.448)<.032,j=+metal;
+    if(!carves[j])carves[j]=plankScar(T,metal);
+    if(!grain)grain=new T.MeshBasicMaterial({vertexColors:true,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+    let part;
+    if(chips.length<8){
+       part=new T.Mesh(carves[j],grain);part.name='铅子落点';
+       chips.push(part)
+    }else{
+       part=chips[oldest];oldest=(oldest+1)%chips.length;
+       part.geometry=carves[j]
+    }
+    const size=min(1,(.553-abs(x))/.074,(.104-abs(y))/.037);
+    part.scale.set(size,size,1);
+    part.rotation.z=.048*sin(105*x+397*y);
+    part.position.set(x,y,metal?.054:.0508);
+    plank.add(part)
   }
   function clear(keepCourt=false){
     // The stone and the east steps share an open courtyard. Keep the
@@ -131,6 +169,8 @@ function makeStreets(T,layer,nav,path,veranda){
       for(const f of frames)obstacles.push(...f.parts);
       return
     }
+    for(const part of chips)part.parent?.remove(part);
+    chips.length=oldest=0;
     seals.length=screens.length=0;
     root.visible=false;root.clear();obstacles.length=frames.length=0;
   }
@@ -495,7 +535,42 @@ function makeStreets(T,layer,nav,path,veranda){
     }
     return false
   }
-  return {set,clear,free,reach,update,root,atBoard,woodAt,frameAt,lashing,rattle,hurdle,seals,tick,cut,report,place:o=>obstacles.push(o),get frames(){return frames}};
+  return {set,clear,free,reach,update,root,atBoard,gouge,woodAt,frameAt,lashing,rattle,hurdle,seals,tick,cut,report,place:o=>obstacles.push(o),get frames(){return frames}};
+}
+
+
+// Splinters run along the timber. The near rim catches the light,
+// the dark indentation stays small even at arm's length.
+function plankScar(T,iron){
+  const p=[],c=[],n=24;
+  const mix=new T.Color();
+  function put(a,b,d,v){
+     p.push(...a,...b,...d);
+     mix.setHex(v);
+     for(let i=0;i<3;i++)c.push(mix.r,mix.g,mix.b)
+  }
+  function rim(i){
+     const phi=2*Math.PI*i/n,x=Math.cos(phi),y=Math.sin(phi);
+     const r=1+.13*Math.sin(i*5.4)+.097*Math.cos(i*2.07);
+     const knot=iron?.022:.032+.032*Math.pow(x,6);
+     return [[.015*x*r,.013*y*r,.0002],[x*knot*r,y*(iron?.018:.028)*r,.002+(.5+.5*Math.sin(i*1.77))*.002]]
+  }
+  const edge=Array.from({length:n},(_,i)=>rim(i));
+  for(let i=0;i<n;i++){
+     const [a,b]=edge[i],[u,v]=edge[(i+1)%n];
+     const tone=iron?[0xa8a195,0x635749,0x38372c,0x918d7f]:[0xffd390,0x6a381c,0xf3b55c,0xd39a58];
+     put([0,0,0],a,u,iron?0x302924:0x281409);
+     put(a,b,u,i<n/2?0x492b1c:0x754a2c);
+     put(u,b,v,tone[(i*5+Math.floor(i/6))%4])
+  }
+  if(!iron)for(const s of [-1,1]){
+     put([0,0,.001],[s*.031,-s*.005,.003],[s*.072,s*.002,.002],0x492317);
+     put([s*.023,s*.008,.001],[s*.065,s*.014,.002],[s*.028,s*.012,.001],0xffcc82)
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(p,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(c,3));
+  return g
 }
 
 // 程序生成、离线可用的三套掩体。使用同一材质与图集，每处只提交一次绘制。

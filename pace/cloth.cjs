@@ -42,8 +42,69 @@ module.exports=(engine,api)=>{
    assert(q.target);tap('Fire');q=step();assert.equal(q.shotHits,1);
    assert(q.follow&&!q.ammo);play(.53)
  }
+ // A fresh run starts on the same approach to the gate. Don't give
+ // this test a direct line to damage, inventory, the AI or the reticle.
+ function volley(action){
+   const panel=api.document.createElement('section');story.actions.options(panel);
+   const findRule=(n,key)=>n.dataset.rule===key?n:n.children.map(k=>findRule(k,key)).find(Boolean);
+   function off(key){
+      const node=findRule(panel,key);
+      for(let i=0;i<4&&!/关/.test(node.textContent);i++)node.click();
+      assert.match(node.textContent,/关/)
+   }
+   off('slowAim');
+   if(action==='manual')off('steadyAim');
+   const third=action!=='iron',gap=action==='air'?1.72:.31;
+   enter(third,1197,-1.5);
+   const next=()=>by(2);
+   let flash;
+   for(let i=0;i*dt<10;i++){
+      const e=next(),q=point({...e,chest:e.chest+gap});
+      if(scene().soldiers.some(s=>s.shot===1)){
+         flash=q;break
+      }
+   }
+   assert(flash&&flash.follow&&flash.ads>.97&&flash.p.hp===100&&flash.shotHits===1);
+   assert.equal(!!flash.target,action!=='air');
+   const v=offset(next()),first=state();
+   if(action==='late'){
+     const bruised=play(.29,s=>s.p.hp<100);
+     assert.equal(bruised.p.hp,68);
+     assert(offset(next()).y-v.y>.015,'先受伤也消掉了抬头')
+   }
+   tap('Fire');assert(state().drawingSecond);
+   if(action==='lower')press('Aim',false);
+   if(action==='turn')look(115,0);
+   if(action==='correct')look(53,0);
+   const stopped=action==='turn'||action==='lower',manual=action==='manual';
+   let r,mark,change=0;
+   for(let i=0;i*dt<.52;i++){
+      r=step();
+      const delta=offset(next()).y-v.y;
+      change=Math.max(change,delta);
+      if(!mark&&r.p.hp===68)mark=r.elapsed;
+      if(r.shotCount===2)break
+   }
+   assert(mark&&r.p.hp===68,[r.p.hp,r.elapsed]);
+   assert.equal(r.shotCount,stopped?1:2);
+   assert.equal(r.stock,first.stock);assert.equal(r.ammo,stopped?1:0);
+   assert.equal(r.weapon,'pistol');assert(!r.drawingSecond&&!r.follow);
+   if(action==='shoulder'||action==='iron'){
+      assert(change<.006,'按下到开火之间的镜头抬升 '+change);
+      assert.equal(r.shotHits,2);assert.equal(next().hp,0)
+   }else if(manual)assert(change>.014,'关掉稳枪后仍推迟了震动');
+   else if(action!=='late'){
+      assert.equal(r.shotHits,1);assert.equal(next().hp,100)
+   }
+   const end=play(.46);assert.equal(end.shotCount,r.shotCount);
+   console.log(pad?'触屏':'键鼠',action,first.elapsed.toFixed(3),mark.toFixed(3),r.elapsed.toFixed(3),
+       first.p.hp,r.p.hp,r.shotCount,r.shotHits,'抬升',change.toFixed(4),'备弹',r.stock);
+   reset()
+ }
+ if(process.env.PRESS_AT_FLASH)return volley(process.env.PRESS_AT_FLASH);
  function second(what){
-   const right=what==='right',third=right||what==='third',plain=what==='cord'||what==='board';
+   const mirrored=what==='mirror',board=mirrored||what==='board';
+   const right=what==='right',third=right||what==='third',plain=what==='cord'||board;
    const direct=what==='open'||what==='third';
    const id=right?0:2,sign=right?1:-1;
    enter(third,direct?1197:1199.2,direct?-1.5:0);
@@ -52,9 +113,9 @@ module.exports=(engine,api)=>{
       const e=by(id);
       assert(e.hp&&e.visible&&!e.disarmed,what);
       const pin=scene().curtains[0];
-      // Deliberately sight the right half of the board, beyond the
+      // Deliberately sight either half of the board, beyond the
       // radius of the knot. Never aim through the hidden chest.
-      q=point(plain?{x:pin.x+.404,y:pin.y,z:pin.z-.19}:e);
+      q=point(plain?{x:pin.x+(mirrored?-.392:.404),y:pin.y,z:pin.z-.19}:e);
       if(direct&&e.activity==='装填'&&e.reload>2.1&&e.reload<6.67&&e.post&&!e.post.back){
         assert(q.target&&!q.sleeveHint&&!q.boardRead&&!q.muzzleCovered&&!scene().sight,
           '薄板后空出来的角度被整只底箱挡住了');
@@ -97,14 +158,48 @@ module.exports=(engine,api)=>{
    tap('Fire');q=play(.73,s=>s.shotCount>=2);
    assert.equal(q.weapon,'pistol');assert(!q.ammo&&!q.drawingSecond&&!q.follow);
    assert.equal(q.shotCount,2);assert.equal(q.stock,stock);
-   assert.equal(q.shotHits,what==='board'?1:2,what);assert.equal(q.kills,plain?1:2);
+   assert.equal(q.shotHits,board?1:2,what);assert.equal(q.kills,plain?1:2);
    assert.equal(by(id).hp,plain?leader.hp:0,what);
    assert.equal(cord().cut,what==='cord');
-   if(what==='board')assert.match(find('stCallout').textContent,/掩体/);
+   const call=find('stCallout'),warning=find('stToast').textContent,advice=find('stPrompt').textContent;
+   if(warning.startsWith('枪声引来追兵'))assert.doesNotMatch(advice,/动静招来了追兵|追兵来了/);
+   if(board){
+      console.log('木板',JSON.stringify(call.textContent),warning,advice);
+      assert.match(call.textContent,/掩体/);
+      assert(call.classList.contains('knot'));
+      const at=cord().strikes;console.log('划痕',at);
+      assert.equal(at.length,1);assert.equal(at[0].slat,3);
+      assert(Math.hypot(at[0].x-cord().x,at[0].z-cord().z)<.58);
+      assert(Math.abs(at[0].y-cord().y)<.056);
+      assert(!/左右移步避枪|稳手|横移避枪|放烟避枪/.test(advice),advice);
+      assert.match(call.textContent,mirrored?/瞄右边的红结/:/瞄左边的红结/);
+   }else{
+     assert(!call.classList.contains('knot'));
+     assert(!cord().strikes.length,'重开宫门时还留着旧划痕')
+   }
    press('Aim',false);q=play(.54);assert(!q.boardRead&&!q.sleeveHint&&q.shotCount===2);
+   if(board){
+      assert.match(call.textContent,/红结/);play(1.56);assert.equal(call.textContent,'')
+   }
+   if(mirrored){
+      const a=cord().strikes[0];
+      tap('KeyR');q=play(6.5,s=>s.ammo||s.mode!=='play');
+      assert.equal(q.ammo,1);assert.equal(q.stock,stock-1);
+      press('Aim',true);play(.44);
+      for(let i=0;i<17&&scene().sight!=='cord';i++)point(cord());
+      assert.equal(scene().sight,'cord');
+      tap('Fire');q=play(.81,s=>s.shotCount>=3);
+      assert.equal(q.shotHits,2);assert.equal(q.kills,1);assert(cord().cut);
+      assert(!call.classList.contains('knot'));
+      press('Aim',false);play(.57);
+      const b=cord().strikes[0];
+      assert.equal(a.slat,b.slat);assert(a.y-b.y>.54);
+      assert(Math.hypot(a.x-b.x,a.z-b.z)<.17);
+      console.log('弹痕随板落下',a.slat,a.y,b.y)
+   }
    if(what==='cord')assert(cord().height<.83&&!by(id).disarmed&&by(id).hp===100);
    console.log(pad?'触屏':'键鼠',what,before.p.x.toFixed(2),before.p.z.toFixed(2),before.boardRead||before.sleeveHint,q.shotHits,by(id).hp);
    reset()
  }
- for(const x of ['open','left','cord','board','right','third'])second(x)
+ for(const x of process.env.MIRROR_ONLY?['mirror']:['open','left','cord','board','right','third','mirror'])second(x)
 };

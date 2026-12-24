@@ -1197,6 +1197,18 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
 #stCallout:not(:empty){padding:2px 12px;border-left:2px solid currentColor;background:linear-gradient(90deg,#130f0ad9,transparent);text-shadow:1px 1px 2px #110b04}
 #stCallout[data-result=miss]{color:#fff6dc}
 #stCallout[data-result=down]{color:#ffbb73}
+#storyUI #stCallout.knot:not(:empty){
+  padding:3px 13px 4px 8px;letter-spacing:.05em;white-space:pre;color:#ffe4a3;
+  font-size:clamp(12px,1.06vw,16px);line-height:1.5;top:41.7%;
+  border-left:3px solid #dd6a44;background:linear-gradient(90deg,#25190de8 68%,#25190d66)
+}
+#storyUI #stCallout.knot::first-line{color:#fff7e3;font-size:.91em;font-weight:500}
+@media(orientation:portrait){
+ #storyUI #stCallout.knot:not(:empty){left:calc(50% + 26px);top:42.5%;padding-inline:6px;letter-spacing:0;line-height:1.38}
+}
+@media(orientation:landscape) and (max-height:520px){
+ #storyUI #stCallout.knot:not(:empty){top:40%;padding:1px 6px;font-size:12px;line-height:1.35}
+}
 #storyUI #stTrack:not(:empty){background:linear-gradient(90deg,transparent,#101918ce 14%,#101918ce 86%,transparent);padding:3px 19px}
 #storyUI #stTrack.loading{top:calc(45% + 46px)}
 #storyUI #stAmmo.low #stPips .ready{background:#ff9b63}
@@ -3673,8 +3685,13 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     }
     // The repeated courtyard tutorial can make room for the second
     // shot. Don't move a bandage, surrender or pickup under a finger.
-    if(actions.gunHints&&!use&&!d.thumb?.key&&!d.interaction&&(d.follow||d.drawingSecond||d.reload>0)&&
+    if(actions.gunHints&&!use&&!d.thumb?.key&&!d.interaction&&!d.catching&&
+       (d.follow||d.drawingSecond||d.reload>0||!d.ammo&&lastCall)&&
        /^(左右移步避枪|G 放烟掩护|横移避枪|G 放烟避枪|点烟幕避枪|持长枪的是联军)/.test(prompt))prompt='';
+    // The instant report of reinforcements and the persistent route
+    // reminder mean the same thing. Never suppress an actual button.
+    if(!use&&!d.interaction&&!d.catching&&!d.thumb?.key&&lastToast.startsWith('枪声引来追兵')&&
+       /^(动静招来了追兵|追兵来了)/.test(prompt))prompt='';
     if(d.keySight&&!root.classList.contains('touch')&&prompt)
        prompt=prompt.replace(/左右键|右键|左键/g,k=>k==='右键'?'I 键':k==='左键'?'O 键':k);
     el('Prompt').classList.toggle('hauling',!!(d.hauling||d.helping));
@@ -3827,8 +3844,9 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     el('Ammo').classList.toggle('low',!reload&&!d.ammo);
     if(Number.isFinite(d.sightTime)){
       const gap=d.sightTime-strikeAt;
-      if(lastCall&&gap>=0&&gap<1.18){
-        lastCall.style.opacity=String(Math.min(1,(1.18-gap)*3.5));
+      const duration=lastCall?.classList.contains('knot')?1.86:1.18;
+      if(lastCall&&gap>=0&&gap<duration){
+        lastCall.style.opacity=String(Math.min(1,(duration-gap)*3.5));
         lastCall.style.transform='translateY('+(-Math.min(10,gap*13)).toFixed(1)+'px)';
       }else if(lastCall){lastCall.style.opacity='0';lastCall.textContent='';lastCall=null}
     }
@@ -3952,15 +3970,16 @@ function drawBoreSight(ctx, d) {
   const sight = el('Reticle'), pen = sight.getContext('2d');
   let lastStroke='', strikeAt=-100, strike=0, lastTime=-100, stride=0;
   let lastCall=null;
-  function report(label,when,result,mark){
+  function report(label,when,result,mark,hint=''){
     lastCall=el('Callout');
     lastCall.dataset.result=result;
-    lastCall.textContent=label;
+    lastCall.classList.toggle('knot',!!hint);
+    lastCall.textContent=hint?label+'\n'+hint:label;
     strikeAt=when;strike=mark
   }
   const objectHit=(label,when,practice=false)=>report(label,when,'object',practice?2:1);
   const impact=(label,when,down)=>report(label,when,down?'down':'hit',down?2:1);
-  const miss=(label,when)=>report(label,when,'miss',0);
+  const miss=(label,when,hint)=>report(label,when,'miss',0,hint);
   let sightX=0,sightY=0;
   function drawSight(d) {
     const dx=d.frontSight?.x||0,dy=d.frontSight?.y||0;

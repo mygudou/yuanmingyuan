@@ -83,7 +83,9 @@ if(replay){
  for(const flags of [{},{TOUCH:'1',PORTRAIT:'1'}])
    console.log(run(process.execPath,['pace/offline.cjs','cordcheck'],{...flags,DT:'.04',TOGGLE_PIN:'stock,away,third,sky,low'}).trim().split('\n').at(-1));
  for(const flags of [{DT:'.04'},{TOUCH:'1',PORTRAIT:'1',DT:'.064'}]){
-   console.log(run(process.execPath,['pace/offline.cjs','clothcheck'],flags).trim().split('\n').slice(-6).join('\n'));
+   console.log(run(process.execPath,['pace/offline.cjs','clothcheck'],{...flags,PRESS_AT_FLASH:'',MIRROR_ONLY:''}).trim().split('\n').filter(v=>/^(触屏|键鼠|木板|弹痕)/.test(v)).join('\n'));
+   for(const PRESS_AT_FLASH of ['shoulder','iron','correct','air','turn','lower','manual','late'])
+      console.log(run(process.execPath,['pace/offline.cjs','clothcheck'],{...flags,PRESS_AT_FLASH}).trim().split('\n').at(-1));
    console.log(run(process.execPath,['pace/offline.cjs','flankcheck'],flags).trim().split('\n').slice(-6).join('\n'));
    console.log(run(process.execPath,['pace/offline.cjs','exchangecheck'],{...flags,EXCHANGE:''}).trim().split('\n').slice(-4).join('\n'));
    console.log(run(process.execPath,['pace/offline.cjs','stonetradecheck'],flags).trim().split('\n').at(-1));

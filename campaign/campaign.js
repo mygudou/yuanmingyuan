@@ -3145,7 +3145,8 @@ function createCampaign(T,engine,modelBytes,map){
      }
      const prior=pursuit;
      pursuit=GardenVigil.shot(prior,weapon,options.difficulty);
-     if(land&&prior<55&&pursuit>=55)storyUI.toast(pack.smokeWait?'枪声引来追兵　·　贴墙绕开':'枪声引来追兵　·　借烟幕脱身')
+     if(land&&prior<55&&pursuit>=55)storyUI.toast(pack.smokeWait?'枪声引来追兵　·　贴墙绕开':
+       storyUI.touching?'枪声引来追兵　·　点烟幕脱身':'枪声引来追兵　·　按 G 放烟')
    }
    const space=water?'water':!land?'lane':
      /湖|溪|海|桥|河|池|岸|湾|水|汀|船|渡/.test(task.name)?'water':
@@ -4377,6 +4378,14 @@ function wardrobe(king,rider){
  function changedSight(){
     return secondPress&&Math.hypot(norm(yaw-secondPress.yaw),pitch-secondPress.pitch)>.093
  }
+ // A round that arrives after a steady trigger takes health now.
+ // Let the camera react just after release, as for a ready musket.
+ // Only a still sight can defer this kick. No man or range is stored.
+ function drawingSteady(){
+    const r=secondPress;
+    return r?.steady&&r.damage===damage&&r.pitch===pitch&&r.yaw===yaw&&
+      ads>.814&&abs(p.speed)<.58&&!ride&&clock<=r.until&&clip[weapon]&&canFollow()
+ }
  function followThrough(){
     if(secondGun&&!mayDrawSecond())secondGun=secondLook=false;
     if(loweredUntil>=0&&!readyAgain())loweredUntil=-1;
@@ -4714,11 +4723,11 @@ function wardrobe(king,rider){
         const duration=drawTime-.113*shortDraw();
         // Hold the direction under the visible dot, even on empty ground.
         // A change of lens or the next idle breath must not acquire a man.
-        const still=fps&&!ride&&ads>.814&&abs(p.speed)<.58&&
+        const steady=!ride&&ads>.814&&abs(p.speed)<.58&&
           (options.steadyAim===1||GardenMusket.slowAim(options.steadyAim,options.difficulty,storyUI.touching,aimed));
-        const ray=still?pt(frontSight.x,.1+frontSight.y,.5).unproject(cam).sub(cam.position).normalize():null;
+        const ray=fps&&steady?pt(frontSight.x,.1+frontSight.y,.5).unproject(cam).sub(cam.position).normalize():null;
         switchGun(weapon==='rifle'?'pistol':'rifle',duration);
-        secondPress={yaw,pitch,ray,damage,until:clock+duration+.095};
+        secondPress={yaw,pitch,ray,damage,steady,kick:false,until:clock+duration+.095};
         return
       }
       if(!reload&&clip[weapon]&&!workInHand()&&!bandage&&!pickup&&!bash&&shield<=0){
@@ -5348,16 +5357,30 @@ function wardrobe(king,rider){
     }
     if(readFrame!==frame){readFrame=frame;boardSince=clock;return ''}
     if(clock-boardSince<.18||sleeveHint)return '';
-    const knot=streets.lashing(frame);
-    if(knot?.hp&&!(knot.masked>clock)&&bore.x*knot.s+bore.z*knot.c<-.31){
-       const point=boardEnd.set(knot.x,knot.y,knot.z),screen=panelPoint.copy(point).project(cam);
-       if(abs(screen.x)<.88&&abs(screen.y)<.82&&screen.z<1&&screen.z>0){
-          const eyeAt=wallEye.set(p.x,eye(),p.z),tip=shotOrigin(boardTip);
-          if(clearShot(eyeAt,tip)&&clearShot(eyeAt,point)&&clearShot(o,point)&&clearShot(tip,point)&&
-             !vfx.blocked(o,point)&&!vfx.blocked(tip,point))return '木障挡弹　·　可瞄红结'
-       }
-    }
-    return '木障挡弹'
+    return visibleKnot(frame,bore)?'木障挡弹　·　可瞄红结':'木障挡弹'
+ }
+ // The same test before and after the shot. A rope behind a screen,
+ // off the edge, in smoke or on another crate cannot be suggested.
+ function visibleKnot(frame,ray){
+    const knot=streets.lashing(frame),o=cam.position;
+    if(!knot?.hp||knot.masked>clock||ray.x*knot.s+ray.z*knot.c>=-.31)return;
+    const point=boardEnd.set(knot.x,knot.y,knot.z),screen=panelPoint.copy(point).project(cam);
+    if(abs(screen.x)>=.88||abs(screen.y)>=.82||screen.z>=1||screen.z<=0)return;
+    const eyeAt=wallEye.set(p.x,eye(),p.z),tip=shotOrigin(boardTip);
+    if(clearShot(eyeAt,tip)&&clearShot(eyeAt,point)&&clearShot(o,point)&&clearShot(tip,point)&&
+       !vfx.blocked(o,point)&&!vfx.blocked(tip,point))return screen
+ }
+ function afterBoard(at,ray){
+    if(!options.gunHints||options.difficulty===2||range.active||ride||!held('Aim')||ads<.8||
+       cam.position.distanceTo(at)>39)return '';
+    const board=streets.frameAt(at);
+    if(!board||board.player||board.fell)return '';
+    const spot=visibleKnot(board,ray);
+    if(!spot)return '';
+    const dx=(spot.x-frontSight.x)*cam.aspect,dy=spot.y-.1-frontSight.y;
+    const where=max(abs(dx),abs(dy))<.029?'':abs(dx)>abs(dy)?
+       dx>0?'右边':'左边':dy>0?'上面':'下面';
+    return where?'瞄'+where+'的红结':'瞄红结'
  }
  function obstructionTip(road){
    const toward=sin(yaw),forward=-cos(yaw);
@@ -5650,6 +5673,10 @@ function wardrobe(king,rider){
       task.covered=true;return
     }
     vfx?.warn(bearing(e.x-p.x,e.z-p.z),true);
+    if(shot&&drawingSteady()){
+      secondPress.kick=true;
+      secondPress.damage=elapsed
+    }
     flinch=1;jolt=sin(bearing(e.x-p.x,e.z-p.z)-yaw);damage=elapsed;
     // In the normal campaign a hit jolts the hands, without erasing
     // several seconds of work. Difficulty 2 retains the original stop.
@@ -6802,7 +6829,8 @@ function wardrobe(king,rider){
     const respond=mode==='play'&&options.bob&&options.fx;
     // The kick starts after this shot. Keep the actual fire path,
     // including any intervening timber, and don't move a miss onto a man.
-    const joltNow=elapsed===damage&&simultaneousShot()?0:flinch;
+    const heldKick=secondPress?.kick&&drawingSteady();
+    const joltNow=heldKick||elapsed===damage&&simultaneousShot()?0:flinch;
     const tiltOnStone=veil.pose==='fallen'&&stoneBeside();
     const roll=(first&&veil.pose==='fallen'?(tiltOnStone?.36:.7):0)+(first&&options.bob?evade*.125:0)+respond*(joltNow*jolt*.047+hands*.038-.017*recoil);
     const baseLens=cam.aspect<1?71:first?57:51;
@@ -7291,6 +7319,7 @@ function wardrobe(king,rider){
     }else if(blocked&&!bullet.mark){
        const {point,wood}=surfaceMark(from,aim);
        if(wood){
+          streets.gouge(point,from);
           streets.rattle(point,foes);
           vfx?.impact(point,.8,from);
           sound.play('splinter',sin(bearing(point.x-p.x,point.z-p.z)-yaw),{distance:from.distanceTo(point)})
@@ -7309,7 +7338,8 @@ function wardrobe(king,rider){
          const place=range.miss(from,aim);
          if(place)label='未中 · '+place
        }
-       storyUI.miss(label,clock)
+       const tip=label==='打中掩体'?afterBoard(aim,dir):'';
+       storyUI.miss(label,clock,tip)
     }
     if(ramble.active)GardenLookout.report(foes,p,from,aim,clock,options.difficulty,canSee);
     pitch=clamp(pitch-(rifle?.009:.014)*(1-.46*braced)*(crouch?.7:1),-1.18,1.28);
@@ -7864,7 +7894,7 @@ function wardrobe(king,rider){
      leg&&signals.aim.hp&&signals.aim.dist<52?(activeCombat?
         (ads?'瞄准'+signals.label:(pack.smokeWait?'横移避枪':storyUI.touching?'横移或放烟':'横移或 G 放烟')+'　·　脱身后再'+signals.byHand):
         '瞄准'+signals.label+'射击　·　也可上前'+signals.byHand):
-     activeCombat&&!aimed?(pack.smokeWait?'横移避枪　·　找掩护':ads?'F 屏息稳手':'G 放烟避枪　·　横移找掩护'):silent&&!cleared&&!activeCombat?(ride?'缓行过哨　·　收起兵器':'C 蹲伏潜行，避开哨兵'):!looseRein&&!activeCombat&&!ads&&elapsed<16?'W 前行　·　看印子，听脚步':'';
+     activeCombat&&!aimed?(pack.smokeWait?'横移避枪　·　找掩护':ads?clip[weapon]&&!reload&&!draw?'F 屏息稳手':'':'G 放烟避枪　·　横移找掩护'):silent&&!cleared&&!activeCombat?(ride?'缓行过哨　·　收起兵器':'C 蹲伏潜行，避开哨兵'):!looseRein&&!activeCombat&&!ads&&elapsed<16?'W 前行　·　看印子，听脚步':'';
    const stage=activeCombat&&task.waves>1?'　'+(wave+1)+'/'+task.waves:'';
    const stakes=task.id===254?'看火星，护住后座过引桥':ROAD_STAKES[chapter];
    const north=bankKey();
@@ -8094,7 +8124,8 @@ function wardrobe(king,rider){
        shoulder:fps?0:clamp((cam.position.x-p.x)*cos(yaw)+(cam.position.z-p.z)*sin(yaw),0,.82),
        busy:kneeling||!!bond.action||held('KeyE')||refusal||arrived||!!pickup
      });
-     flinch*=exp(-dt*12);hands*=exp(-dt*16);
+     if(!secondPress?.kick||!drawingSteady())flinch*=exp(-dt*12);
+     hands*=exp(-dt*16);
      // From a stand, F rests the long gun over a reachable board.
      // Survey only on a held sight. Do not raise a clean shot, or
      // disturb crouch-to-peek when the player is already behind it.
