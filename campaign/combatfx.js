@@ -158,6 +158,11 @@ function makeBattleEffects(T,scene,nav,cam,sound,options={}){
  #rideBearing{position:absolute;width:clamp(102px,21vh,190px);aspect-ratio:1;top:45%;left:50%;will-change:transform;opacity:0}
  #rideBearing i{display:block;position:absolute;inset:-1px 0 0;border-radius:50%;background:conic-gradient(from -42deg,transparent 0deg,#ff331a 31deg,#ffb637 42deg,#ff331a 51deg,transparent 84deg);
  mask-image:radial-gradient(closest-side,transparent 88%,black 91%,black 96%,transparent);filter:drop-shadow(0 0 3px #570901)}
+ #rideBearing.graze{filter:drop-shadow(0 1px 1px #170d04) drop-shadow(0 -1px 1px #391a05)}
+ #rideBearing.graze i{background:conic-gradient(from -39deg,
+    transparent,#ffdf99 15deg,#fff5d8 31deg,transparent 32deg 46deg,#fff5d8 47deg,#ffdf99 63deg,transparent 78deg);
+    mask-image:radial-gradient(closest-side,transparent 87%,black 90%,black 95%,transparent 97%);
+    filter:none}
  #rideFlash,#rideFog{position:absolute;inset:0;opacity:0;will-change:opacity}
  #rideFlash{background:radial-gradient(closest-side,transparent 48%,#38301e22 82%,#080d13a8 180%)}
  #rideFog{background:linear-gradient(#8b939888,#555e62bd);mix-blend-mode:screen}`;
@@ -190,13 +195,13 @@ function makeBattleEffects(T,scene,nav,cam,sound,options={}){
  const bank=makeGardenSmoke(),origin=v();
  const shine=makeBarrelLight(T,group,cam,options);
  let angle=0,shock=0,az=0,where=0;
- function impact(hit,scale=1,woodFrom=null){
+ function impact(hit,scale=1,woodFrom=null,roll=random){
    if(cam.position.distanceTo(hit)>56)return;
    for(let j=0;j<11;j++){
       const a=debris[where++%debris.length];a.m.visible=true;a.m.position.copy(hit);a.base=hit.y-1.8;
-      a.life=(a.i%5?.53:.88)*(.7+random()*.4);
-      const r=random()*2*PI,d=scale*(.8+random()*3.2);
-      a.v.set(cos(r)*d,.65+random()*2.18,sin(r)*d);if(!(a.i%5))a.v.multiplyScalar(.17);
+      a.life=(a.i%5?.53:.88)*(.7+roll()*.4);
+      const r=roll()*2*PI,d=scale*(.8+roll()*3.2);
+      a.v.set(cos(r)*d,.65+roll()*2.18,sin(r)*d);if(!(a.i%5))a.v.multiplyScalar(.17);
       if(a.i%5){
          // Reuse the same pool. Reassign both material and geometry so
          // the following stone impact cannot inherit the wood fragments.
@@ -212,7 +217,8 @@ function makeBattleEffects(T,scene,nav,cam,sound,options={}){
  }
  function warn(bearing,hit){
    if(!hit&&az>.28)return;
-   angle=bearing;az=hit?1:.55;shock=max(shock,hit?1:.51)
+   angle=bearing;az=hit?1:.62;ring.classList.toggle('graze',!hit);
+   if(hit)shock=1
  }
  function deploy(p,yaw){
    origin.set(p.x,p.y+.7,p.z);
@@ -244,5 +250,5 @@ function makeBattleEffects(T,scene,nav,cam,sound,options={}){
    }else if(smoke.visible){smoke.hide();veil.style.opacity=0}
  }
  function reset(){az=shock=0;bank.clear();for(const a of group.children)a.visible=false;screen.hidden=true;veil.style.opacity=0}
- return {impact,warn,deploy,shine:(foes,span,dark,clear)=>shine(foes,span,dark,clear,bank.blocked),blocked:bank.blocked,inside:bank.inside,tick,reset,get smoke(){return bank.age}}
+ return {impact,graze:(hit,source)=>impact(hit,.61,source,seed),warn,deploy,shine:(foes,span,dark,clear)=>shine(foes,span,dark,clear,bank.blocked),blocked:bank.blocked,inside:bank.inside,tick,reset,get smoke(){return bank.age}}
 }

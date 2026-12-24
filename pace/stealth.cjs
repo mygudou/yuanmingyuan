@@ -156,7 +156,15 @@ console.log('近处让路与拒绝条件、跪、叩、松手、走动、举枪�
    ear.moved(f,p,0,which==='late'?4:2.3);
    assert.equal(ear.read(which==='late'?4.01:2.34),'')
  }
- cfg.captions=0;ear.play('enemy',p,p,0,9);
+ for(const where of ['左侧','右侧','头顶','身边']){
+   ear.clear();ear.play('enemy',{x:4,z:-11},p,0,7);
+   ear.graze(where,7.14);
+   assert.equal(ear.read(7.24),'前头　枪响　·　'+where+' 掠过');
+   assert.equal(ear.read(8.21),'');
+   ear.clear();ear.graze(where,8.41);
+   assert.equal(ear.read(8.8),where+'　掠过')
+ }
+ cfg.captions=0;ear.play('enemy',p,p,0,9);ear.graze('身边',9.13);
  assert.equal(ear.read(9.1),'');assert.equal(calls.at(-1)[0],'enemy');
  console.log('声音字幕八向、听距、枪响优先、隐藏、逾时和无动作不响通过')
 }

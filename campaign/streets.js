@@ -305,6 +305,16 @@ function makeStreets(T,layer,nav,path,veranda){
     }
     return rise
   }
+  // Classify only a confirmed collision with one of the cover props.
+  // The slats update o.h and o.y as they drop, so an open lane stays open.
+  function woodAt(hit){
+    for(const f of frames)for(const o of f.parts){
+      if(abs(hit.y-o.y)>o.h+.023)continue;
+      const x=hit.x-o.x,z=hit.z-o.z;
+      if(abs(x*o.c-z*o.s)<=o.w+.023&&abs(x*o.s+z*o.c)<=o.d+.023)return true
+    }
+    return false
+  }
   function atBoard(p,yaw){
     for(const f of frames){
       if(!f.player)continue;
@@ -314,7 +324,7 @@ function makeStreets(T,layer,nav,path,veranda){
     }
     return false
   }
-  return {set,clear,free,reach,update,root,atBoard,hurdle,seals,tick,cut,report,place:o=>obstacles.push(o),get frames(){return frames}};
+  return {set,clear,free,reach,update,root,atBoard,woodAt,hurdle,seals,tick,cut,report,place:o=>obstacles.push(o),get frames(){return frames}};
 }
 
 // 程序生成、离线可用的三套掩体。使用同一材质与图集，每处只提交一次绘制。

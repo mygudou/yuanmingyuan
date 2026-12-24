@@ -90,20 +90,46 @@ module.exports=function courtyard({story,inputDevice,cam},api){
  // different outcomes on the same approach. Count actual discharges
  // and wounds independently. The player never shoots or dodges.
  if(process.env.EXPOSED==='1'){
-   const results=[];
+   const results=[],sides=new Set();
+   const panel=api.document.createElement('section');story.actions.options(panel);
+   const setting=n=>n.dataset.rule==='captions'?n:n.children.map(setting).find(Boolean);
+   const subtitle=setting(panel);assert(subtitle);
+   if(/关/.test(subtitle.textContent))subtitle.click();
+   assert.match(subtitle.textContent,/开/);
+   const ring=api.document.getElementById('rideBearing'),noise=api.document.getElementById('stNoise');
+   let passed=0,marked=0,landed=0,wood=0;
    for(const d of [24,26,22,28,30,19]){
      approach(d);
      const start=state().elapsed;
      let hp=state().p.hp,hits=0,shots=0;
      const active=new Set();
+     let observed=-1,heard=-1;
      assert.equal(hp,100);
      run(24+dt,()=>{
-       const q=state();
-       for(const e of field().soldiers){
+       const q=state(),f=field(),m=f.passingShot;
+       if(m&&m.at!==observed){
+         observed=m.at;
+         if(m.by){
+           assert.equal(q.p.hp,hp,'a passing ball should not hurt');
+           assert(ring.classList.contains('graze')&&ring.style.opacity>.25);
+           assert(!noise.hidden&&noise.textContent.includes(m.by.where)&&noise.textContent.includes('掠过'),noise.textContent);
+           passed++;sides.add(m.by.where)
+         }
+         if(m.point){marked++;if(m.wood)wood++}
+       }
+       if(m?.landed&&heard!==m.at){
+         heard=m.at;landed++;
+         assert(m.point&&Math.abs(m.landed-m.at-m.delay)<dt+.001);
+         assert(m.point.distanceTo(m.atEye)<=25.1)
+       }
+       for(const e of f.soldiers){
          if(e.shot>0){if(!active.has(e.id))shots++;active.add(e.id)}
          else active.delete(e.id)
        }
-       if(q.p.hp<hp){hits++;hp=q.p.hp}
+       if(q.p.hp<hp){
+          assert(!ring.classList.contains('graze')&&ring.style.opacity>.33);
+          hits++;hp=q.p.hp
+       }
        return !play()||hits>=2
      });
      const t=state().elapsed-start;
@@ -112,6 +138,9 @@ module.exports=function courtyard({story,inputDevice,cam},api){
      results.push({d,shots,hits,hp,t:+t.toFixed(2)});
      console.log('站定',d,'米，来弹',shots,'中弹',hits,'余血',hp,'观察',t.toFixed(2))
    }
+   console.log('擦身',passed,[...sides],'次，落点',landed,'其中木障或立柱',wood);
+   assert.equal(landed,marked);
+   assert(passed>3&&sides.has('左侧')&&sides.has('右侧')&&wood>0);
    const repeated=results.filter(v=>v.hits>=2&&v.hp<=36);
    assert(repeated.length>=4,'insufficient pressure '+JSON.stringify(results));
    console.log('六处原地观察',results.reduce((s,v)=>s+v.shots,0),'枪，两次受伤',repeated.length,'处');

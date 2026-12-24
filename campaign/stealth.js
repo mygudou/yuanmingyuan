@@ -275,7 +275,13 @@ function makeGardenEar(sound,options){
    if(cos(e.dir-start.dir)>.949&&hypot(e.x-start.x,e.z-start.z)<.18)return;
    play('scrape',e,p,yaw,now);e.turnSound=null
  }
- return {play,clear,notice,moved,read:now=>options.captions&&now<until?line:''}
+ function graze(where,now){
+   if(!options.captions)return;
+   if(now<until&&last==='enemy')line=line.split('　·　')[0]+'　·　'+where+' 掠过';
+   else line=where+'　掠过';
+   rank=5;until=now+1.03;last='pass';repeat=now+.46
+ }
+ return {play,clear,graze,notice,moved,read:now=>options.captions&&now<until?line:''}
 }
 
 // Rotate around the hips rather than the boot soles. Targets below are

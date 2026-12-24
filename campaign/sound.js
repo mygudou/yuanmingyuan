@@ -1664,8 +1664,10 @@ function makeStorySound() {
         case 'cancelReload':return true;
         case 'empty':case 'ready':playBuffer(cue(name),t,.72,x||.12,k);break;
         case 'pass': {
-          const side=x<0?-1:1;
-          playBuffer(cue(name),t,.99,x*.71,.845+rnd()*.271,0,side*.81);
+          const side=info.above?0:x<0?-1:1;
+          const strength=info.level??1;
+          playBuffer(cue(name),t,.99*strength,x*.71,.845+rnd()*.271,
+            strength<.76?4600:0,side*.81);
           break;
         }
         case 'hit':

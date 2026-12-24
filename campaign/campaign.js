@@ -21,6 +21,16 @@ function createCampaign(T,engine,modelBytes,map){
  const switches=makeGardenHolds(options,lift),keySight=makeGardenKeySight();
  const config={options,map,route:path,events,chapters,enemy:'英法联军',royal:'咸丰',era:'咸丰十年 · 1860',synopsis:PROLOGUE,ending:FINALE};
  const layer=new T.Group(),props=new T.Group();layer.name='最后一骑 · 行军';layer.add(props);scene.add(layer);
+ let passingShot=null;
+ const dustAfter=GardenFlyby.queue((point,from,wood)=>{
+    vfx?.graze(point,wood?from:null);
+    const dx=point.x-p.x,dz=point.z-p.z,d=hypot(dx,dz,point.y-eye());
+    if(d<=19){
+      const a=bearing(dx,dz)-yaw;
+      sound.play(wood?'splinter':'stone',sin(a),{distance:d,back:-cos(a)})
+    }
+    if(passingShot?.point===point)passingShot.landed=clock
+ });
  const rounds=[];let flinch=0,jolt=0,hands=0;
  // Keep the shot on the simulation clock. A slow frame or paused game must
  // not skip the kick, the return to aim, or confirmation of a real hit.
@@ -1059,7 +1069,7 @@ function createCampaign(T,engine,modelBytes,map){
     if(mode!=='intro'&&mode!=='score'&&!(mode==='pause'&&range.active))return;
     if(!range.active)previousView=fps;
     fresh=false;replay=true;audio();range.stop();prepare(0);
-    fps=true;at=0;step=1;ride=false;cleared=false;foes=[];rounds.length=0;
+    fps=true;at=0;step=1;ride=false;cleared=false;foes=[];rounds.length=0;dustAfter.clear();passingShot=null;
     for(const q of crowd)q.root.visible=false;
     task={...task,id:-5,obj:'drill',name:'大宫门',kind:'range',count:0,lead:false,caption:'演武场'};
     steed.restore(p,'absent');
@@ -1594,7 +1604,7 @@ function createCampaign(T,engine,modelBytes,map){
    task.interact=task.gesture||task.interact;
    ear.clear();roadWind.hide();tracks.plant(task,path);reminders.plant(task,chapter,leg);
    led=refusal=earBack=false;careHint='';firstNudge=clock+2;bond.tend('',0,false);
-   rounds.length=0;wave=0;revealing=0;
+   rounds.length=0;dustAfter.clear();passingShot=null;wave=0;revealing=0;
    const turn=index===chapters[chapter].first&&!leg&&options.vis!==0&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
    panShot.begin(task.crossing,turn?chapter:0);storyUI?.transition(panShot.active);
    if(panShot.active){
@@ -4363,9 +4373,34 @@ function wardrobe(king,rider){
       source:{x:e.x,z:e.z},loss:index<2?8:e.rifle?16:11});
     return true
  }
+ function surfaceMark(from,at){
+   const fixed=!!paddock.woodAt(at)||streets.woodAt(at);
+   const point=fixed?at:GardenFlyby.face(nav,at,from);
+   const wood=fixed||GardenFlyby.wooden(nav,point);
+   return {point,wood}
+ }
+ function beyond(b,late){
+   const tail=GardenFlyby.backstop(b,shotReach);
+   const {point,wood}=tail?surfaceMark(b.end,tail.point):{};
+   const delay=tail?.delay;
+   const by=GardenFlyby.pass(b.by,yaw);
+   if(by){
+      vfx?.warn(bearing(b.from.x-p.x,b.from.z-p.z),false);
+      sound.play('pass',by.pan,{level:by.level,above:by.where==='头顶'});
+      ear.graze(by.where,clock)
+   }
+   passingShot={at:clock,from:b.source,atEye:b.end,by,point,wood,delay,landed:0};
+   if(point){
+      actors.passing(b.end,point,delay-late);
+      dustAfter.add(point,b.from,delay-late,wood)
+   }
+ }
  function incoming(dt){
+   dustAfter.tick(dt);
+   if(passingShot&&clock>passingShot.at+1.36)passingShot=null;
    for(let i=rounds.length-1;i>=0;i--){
      const b=rounds[i],lo=b.d*b.age/b.duration;
+     const late=max(0,b.age+dt-b.duration);
      b.age=min(b.duration,b.age+dt);
      const hi=b.d*b.age/b.duration;
      const dx=p.x-b.from.x,dz=p.z-b.from.z;
@@ -4375,14 +4410,17 @@ function wardrobe(king,rider){
      if(impact&&!b.stopped){
        hurt(b.source,b.loss,true);rounds.splice(i,1);continue
      }
+     if(!b.stopped)GardenFlyby.sweep(b,-side,-along,h,eye());
      if(b.age<b.duration)continue;
      rounds.splice(i,1);
-     const a=b.end.x-p.x,c=b.end.z-p.z;
-     if(hypot(a,c)<3.4&&!b.stopped){
-        vfx?.warn(bearing(b.from.x-p.x,b.from.z-p.z),false);
-        sound.play('pass',clamp((a*cos(yaw)+c*sin(yaw))*.85,-.94,.94));
+     if(!b.stopped){beyond(b,late);continue}
+     const {point,wood}=surfaceMark(b.from,b.end);
+     const a=point.x-p.x,c=point.z-p.z;
+     vfx?.impact(point,.65,wood?b.from:null);
+     if(hypot(a,c)<7.2){
+       const side=bearing(a,c)-yaw;
+       sound.play(wood?'splinter':'stone',sin(side),{distance:hypot(a,c),back:-cos(side)})
      }
-     if(b.stopped){vfx?.impact(b.end,.65);if(hypot(a,c)<7.2)sound.play('stone',0,{distance:hypot(a,c)})}
    }
  }
  function infantryStep(e,X,Z,speed,dt,arrival){
@@ -5464,10 +5502,11 @@ function wardrobe(king,rider){
          if(giver)say(keeper.attacked(),4.1)
        }
     }else if(blocked){
-       if(timber){
-          vfx?.impact(aim,.8,from);
-          sound.play('splinter',sin(bearing(aim.x-p.x,aim.z-p.z)-yaw),{distance:from.distanceTo(aim)})
-       }else{vfx?.impact(aim);sound.play('stone',0,{distance:from.distanceTo(aim)})}
+       const {point,wood}=surfaceMark(from,aim);
+       if(wood){
+          vfx?.impact(point,.8,from);
+          sound.play('splinter',sin(bearing(point.x-p.x,point.z-p.z)-yaw),{distance:from.distanceTo(point)})
+       }else{vfx?.impact(point);sound.play('stone',0,{distance:from.distanceTo(point)})}
     }
     if(!confirm){
        if(!range.active)passingBall(from,aim);
@@ -6303,7 +6342,7 @@ function wardrobe(king,rider){
        stoop:e.stoop||0,knee:e.knee||0,chest:chest(e),inquiry:e.inquiry?{role:e.inquiry.lead?'probe':'hold',phase:e.inquiry.phase,
          x:e.inquiry.x,z:e.inquiry.z,close:!!e.inquiry.close,kind:e.inquiry.kind}:null,
        speed:e.stepTime===clock?e.stepPace:0,notice:e.notice||0,signal:!!e.signal,responding:e.signalledAt!=null&&clock-e.signalledAt<3.6,leaving:e.departure!=null});
-     return {soldiers:foes.concat(rearGuard).map(sentry),curtains:streets.report(),sight:target?.device,drops:salvage.report(),saddleReach:ride?saddleLoot()?.id??null:null,line:saddleLine.status(),withinReach:availableGun()?.id??null}
+     return {passingShot:passingShot&&{...passingShot},soldiers:foes.concat(rearGuard).map(sentry),curtains:streets.report(),sight:target?.device,drops:salvage.report(),saddleReach:ride?saddleLoot()?.id??null:null,line:saddleLine.status(),withinReach:availableGun()?.id??null}
    },
    status(){
      if(mode==='tour')return {mode,visit:walk.status(),photo:!!options.photo,foes:[],visibleMen:[],combat:false};

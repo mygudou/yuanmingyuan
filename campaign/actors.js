@@ -658,7 +658,7 @@ function makeStoryActors(T,scene,glbData,config={}){
   let fxSeed=9187;
   const random=(a,b)=>a+((fxSeed=(Math.imul(1664525,fxSeed)+1013904223)>>>0)/4294967296)*(b-a);
   function spawn(type,point,velocity,life,size,col,alpha,length=0,gravity=0){
-    let arr=pool[type],fx=arr.find(a=>!a.obj.visible);
+    let arr=pool[type],fx=arr.find(a=>!a.obj.visible||a.passing);
     if(!fx&&arr.length>=(type==="flare"?14:64))fx=arr.reduce((a,b)=>a.age/a.life>b.age/b.life?a:b);
     if(!fx){
       const opt={transparent:true,depthWrite:false,toneMapped:false,blending:type==="smoke"||type==="fiber"?T.NormalBlending:T.AdditiveBlending};
@@ -667,7 +667,7 @@ function makeStoryActors(T,scene,glbData,config={}){
       effects.add(obj);arr.push(fx={obj});
     }
     let obj=fx.obj;
-    Object.assign(fx,{age:0,velocity,life,size,alpha,length,gravity});
+    Object.assign(fx,{age:0,velocity,life,size,alpha,length,gravity,passing:false});
     obj.position.copy(point);obj.material.color.setHex(col);obj.material.opacity=alpha;
     // Keep the pool identical. Three allocates UUIDs on creation, so
     // skipping an allocation could change later combat random draws.
@@ -675,6 +675,7 @@ function makeStoryActors(T,scene,glbData,config={}){
     obj.visible=true;obj.scale.set(size,size,length||1);
     if(obj.isMesh)obj.quaternion.setFromUnitVectors(forward,velocity.clone().normalize());
     else obj.material.rotation=random(0,TAU);
+    return fx
   }
   function dust(point,axis,n,warm=false){
     for(let i=0;i<n;i++){
@@ -701,6 +702,19 @@ function makeStoryActors(T,scene,glbData,config={}){
     spawn("spark",from.clone().addScaledVector(dir,.5*length),dir.clone().multiplyScalar((range-length)/travel),
       travel,.016,color,.87,length);
     if(!ownCloud)dust(from,dir,friendly?6:4);
+  }
+  // Only the short tail of an already missed shot. No second flash
+  // or muzzle cloud, and never draw the streak through its backstop.
+  function passing(from,to,seconds){
+    if(seconds<.03||config.options?.flash===0)return;
+    // Borrow an idle streak. The next regular muzzle flash can reclaim
+    // it immediately without allocating another Three object.
+    if(!pool.spark.some(a=>!a.obj.visible))return;
+    const dir=to.clone().sub(from),n=dir.length();
+    if(n<.3)return;
+    dir.normalize();const line=min(n*.35,2.1);
+    spawn("spark",from.clone().addScaledVector(dir,line*.5),
+      dir.multiplyScalar((n-line)/seconds),seconds,.011,0xffc777,.69,line).passing=true
   }
   function hit(position,close=false,side=1,high=false){
     // Flecks of lint and the sharp puff of dust knocked out of a uniform.
@@ -746,5 +760,5 @@ function makeStoryActors(T,scene,glbData,config={}){
     for(let object of own)object.dispose();
     own.clear();shapes.clear();
   }
-  return {soldier,emperor,gun,fieldArm,shot,hit,tick,effects,dispose,get tripoReady(){return tripoReady}};
+  return {soldier,emperor,gun,fieldArm,shot,passing,hit,tick,effects,dispose,get tripoReady(){return tripoReady}};
 }
