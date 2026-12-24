@@ -3167,7 +3167,7 @@ function createCampaign(T,engine,modelBytes,map){
    // An unaimed first shot can open the same draw at close quarters.
    // Save only a deadline. A tap in a quiet garden still reloads.
    hipUntil=land&&!held('Aim')&&ads<.24&&!ride&&!range.active&&options.followShot===3&&
-      options.difficulty!==2&&otherLoaded()&&freeToLoad()&&foes.some(e=>
+      options.difficulty!==2&&otherLoaded()&&freeToLoad(true)&&foes.some(e=>
          e.hp>0&&!e.disarmed&&e.departure==null&&e.dist<36&&
          (e===target||target?.device==='shade'&&target.owner===e||
           activeCombat&&e.alarm&&e.clear))?clock+hipSpan:-1;
@@ -4174,12 +4174,15 @@ function wardrobe(king,rider){
  // Holding R commits only to the extra *work*. Starting the second
  // weapon is reversible, and no shot or powder is reserved in advance.
  // The same two chamber bits and one pouch are used by saves and drops.
- function freeToLoad(){
+ // Proximity only offers the stock and guard. A guard behind the
+ // player entering reach cannot cancel a visible hip shot or a draw.
+ // Actual blocks and blows still occupy the hands.
+ function freeToLoad(hip=false){
     return mode==='play'&&!moment&&!cut&&!ford.active&&!ferry.active&&
        !workInHand()&&!pickup&&!bandage&&!bash&&!steed.motion&&!kneeling&&
        !supporting()&&!handsFull()&&!royal.faint&&!evade&&!leap.active&&!shield&&
        !veil.pose&&!saddleLine.active&&!gunRest.active&&!gunRest.preparing&&!gunRest.waiting&&
-       !melee&&!parry
+       (!melee||hip&&!held('Aim'))&&!parry
  }
  function canFillBoth(){
     return !otherLoaded()&&stock>=(clip[weapon]?1:2)&&freeToLoad()
@@ -4302,6 +4305,20 @@ function wardrobe(king,rider){
       !veil.pose&&!steed.motion&&!kneeling&&!leap.air&&!bandage&&!pickup&&!bash&&
       !supporting()&&!royal.faint&&!royal.question
  }
+ // Walking up to a second musket with both chambers empty puts a
+ // fresh ball in the long gun. Keep the empty pistol in the hand.
+ // Only a new press can reach across for the other gun.
+ function dryPistol(){
+    return pack.improved&&!ride&&weapon==='pistol'&&!clip.pistol&&!reload&&!twoLoads&&
+       !deferredLoad&&!secondPress&&!draw&&!held('KeyR')&&options.difficulty!==2&&
+       (held('Aim')?options.followShot>0:options.followShot===3)&&freeToLoad(true)
+ }
+ function pocketShot(){
+    if(!dryPistol()||!otherLoaded())return;
+    loweredUntil=-1;
+    hipUntil=held('Aim')?-1:clock+hipSpan;
+    secondGun=canFollow();secondLook=secondGun&&held('Aim')&&options.followShot>=2
+ }
  function collect(drop,stow=false){
     if(!drop)return false;
     const first=!pack.improved,wasEmpty=!clip.rifle,before=stock;
@@ -4329,6 +4346,7 @@ function wardrobe(king,rider){
       storyUI.toast('缴获线膛枪　·　已装好　·　备弹 +'+(stock-before))
     }else{
       const stocked=wasEmpty&&clip.rifle;
+      if(stocked)pocketShot();
       sound.play(stocked?'ready':'wrap',-.1);
       storyUI.toast((stocked?'长枪已装好':'拾取弹包')+(stock>before?'　·　备弹 +'+(stock-before):''))
     }
@@ -4413,7 +4431,7 @@ function wardrobe(king,rider){
     if(secondPress?.urgent)return !reload&&freeToLoad()&&(!secondPress.aim||held('Aim'));
     if(!held('Aim')){
        return options.followShot===3&&options.difficulty!==2&&!ride&&!range.active&&!reload&&
-         (secondPress?.hip||hipUntil>=clock&&otherLoaded())&&freeToLoad()
+         (secondPress?.hip||hipUntil>=clock&&otherLoaded())&&freeToLoad(true)
     }
     return options.followShot&&options.difficulty!==2&&mode==='play'&&
       !moment&&!workInHand()&&!pickup&&!bandage&&!bash&&!melee&&!steed.motion&&
@@ -5363,6 +5381,45 @@ function wardrobe(king,rider){
  // at this height, could clear the edge. Never change a target or an aim.
  const seamView=pt(),seamRay=pt(),seamCloth=pt(),seamLip=pt();
  let seamOwner=null,seamSince=-1,sleeveHint=0;
+ // Between shots, a coat can slip off the bead while the player
+ // is still holding the first gun. Use the same little notch as
+ // for a sleeve. Never point into cover or remember a hidden man.
+ let crossingCoat=null;
+ function readCrossing(){
+   const was=crossingCoat;
+   crossingCoat=null;
+   if(!mayDrawSecond()||!held('Aim')||held('Fire')||ads<.88||clock-firedAt<.42||
+      !options.steadyAim||options.difficulty===2||abs(p.speed)>.56||leap.active||
+      ride||melee||range.active||gunRest.waiting||boreObstructed||raiseHint||
+      mode!=='play'||evade||queued>=clock||arrived||screenedMan||occlusionNote)return 0;
+   const e=target||missed?.e;
+   if(!e?.unit||!e.hp||e.object||e.disarmed||e.departure!=null||e.tarry||e.giver||
+      e.dist<5.1||e.dist>26||!e.unit.root.visible||e.masked>clock)return 0;
+   const still=was&&yaw===was.yaw&&pitch===was.pitch&&was.shot===firedAt&&
+      clock>=was.seen&&clock-was.seen<.56;
+   if(target){
+      // A man can run between the player and the coat they chose.
+      // Wait for a single clear reading, not the last coat to cross.
+      if(!still||was.e!==e){
+         crossingCoat={e,seen:clock,x:e.x,z:e.z,yaw,pitch,shot:firedAt,quiet:clock+(still?.52:.09)}
+      }else{
+         const lag=1-exp(-4*(clock-was.seen));
+         was.x+=(e.x-was.x)*lag;was.z+=(e.z-was.z)*lag;
+         was.seen=clock;crossingCoat=was
+      }
+      return 0
+   }
+   if(!still||was.e!==e||was.seen<was.quiet||missed.separation>.069||!canSee(e))return 0;
+   const centre=seamCloth.set(e.x,chest(e),e.z),o=cam.position,tip=shotOrigin(wallFrom);
+   const pixel=seamView.copy(centre).project(cam);
+   if(pixel.z<=0||pixel.z>=1||abs(pixel.x)>.42||abs(pixel.y-.1)>.13||
+      !clearShot(o,centre)||!clearShot(tip,centre)||vfx.blocked(o,centre)||vfx.blocked(tip,centre))return 0;
+   const side=pixel.x-frontSight.x;
+   const moved=(e.x-was.x)*cos(yaw)+(e.z-was.z)*sin(yaw);
+   if(side*moved<=0||abs(moved)<.08||abs(side)<.017)return 0;
+   crossingCoat=was;
+   return side<0?-1:1
+ }
  function readSeam(){
    const e=screenedMan,o=cam.position;
    if(!e||target||!e.hp||e.disarmed||e.departure!=null||e.masked>clock||!e.unit?.root.visible||
@@ -6675,6 +6732,7 @@ function wardrobe(king,rider){
     }
     const parrying=held('Aim')&&melee&&!bash&&!handsFull()&&clock>queued;
     parry+=ease(+parrying-parry,18,dt);
+    if(!parrying&&parry<.001)parry=0;
     if(parrying&&reload)interrupt('格挡');
     if(deferredLoad&&!parrying&&parry<.15&&!bash){deferredLoad=false;load()}
     const raising=held('Aim')&&!melee&&!reload&&!bash&&shield<=0&&!handsFull();
@@ -6969,7 +7027,12 @@ function wardrobe(king,rider){
  function swapHint(){
     const name=weapon==='rifle'?'短铳':'长枪';
     if(readyAgain())return '再举枪 · '+name+'补射';
-    if(mayDrawSecond())return (storyUI.touching?'再点射击':'再扣扳机')+' · '+name+'补射';
+    if(mayDrawSecond()){
+       // Carrying another loaded gun does not mean a man is in the
+       // sights. In particular let the trigger offer die with the view.
+       if(!target||target.disarmed||boreObstructed||gunRest.waiting)return '可用'+name+'补射';
+       return (storyUI.touching?'再点射击':'再扣扳机')+' · '+name+'补射'
+    }
     return storyUI.touching?'点「换枪」用'+name:(weapon==='rifle'?'2':'1')+' 换'+name
  }
  // A disengaging sentry no longer holds the objective. He remains
@@ -7402,6 +7465,31 @@ function wardrobe(king,rider){
  }
  function canReachStock(e){
    return !!(e&&e.hp>0&&e.clear&&e.dist<(ride?3.53:2.9)&&abs(norm(bearing(e.x-p.x,e.z-p.z)-yaw))<1.16)
+ }
+ // A man within reach may be just outside a portrait screen, or
+ // already past our shoulder. Offer a blow only in the contact arc.
+ function nearHands(rushing){
+   if(handsFull())return rushing?'策马离开，或松手格挡':'策马离开';
+   if(!rushing&&canAnswerBlow())return storyUI.touching?'点「反击」':'B 反击';
+   if(bash)return '';
+   let front=null,near=null;
+   if(!rushing)for(const e of foes){
+      if(!e.hp||!e.clear||!e.alarm||e.disarmed||e.stun||e.departure!=null||
+         e.dist>=(ride?3.53:2.9))continue;
+      if(!near||e.dist<near.dist)near=e;
+      if(canReachStock(e)&&(!front||e.dist<front.dist))front=e
+   }
+   const e=rushing||front||near;
+   if(!e)return '';
+   const angle=norm(bearing(e.x-p.x,e.z-p.z)-yaw);
+   const side=GardenMusket.direction(angle);
+   if(!canReachStock(e)){
+      if(rushing)return side+(ride?'　·　策马离开':'　·　转身格挡');
+      return side+'　·　'+(e.retreat?.to?'有人退开':e.reload?'有人装弹':'有人在近处')
+   }
+   if(rushing)return '按住右键格挡　·　B 反击';
+   const spot=pt(e.x,chest(e),e.z).project(cam);
+   return (abs(spot.x)>1||spot.z>1?side+'　·　':'')+'B 枪托挥击'
  }
  function canAnswerBlow(){
    return !!(retaliate>0&&!bash&&canReachStock(checkedBlow)&&foes.includes(checkedBlow))
@@ -7962,7 +8050,10 @@ function wardrobe(king,rider){
      if(!ready&&!kneeling&&!carrying()&&!canBind()&&!careHint)switches.drop('KeyE');
      if(ready||arrived||kneeling)for(const k of ['KeyW','ArrowUp','ShiftLeft','ShiftRight'])switches.drop(k)
    }
-   boreObstructed=muzzleCovered();raiseHint=checkLowAim();sleeveHint=readSeam();boardRead=readPanel();
+   boreObstructed=muzzleCovered();raiseHint=checkLowAim();sleeveHint=readSeam();
+   const movingEdge=readCrossing();
+   if(!sleeveHint)sleeveHint=movingEdge;
+   boardRead=readPanel();
    const aimedAt=foes.filter(e=>e.hp&&e.warning&&e.clear&&!e.stun).sort((a,b)=>a.warning-b.warning)[0];
    vfx.shine(aimedAt&&!arrived&&!range.active&&mode==='play'?foes:null,warningTime(),task.dark,clearShot);
    const rushing=threat&&foes.filter(e=>e.hp&&e.bash>0&&e.bash<.74&&e.dist<3.02&&e.clear&&!e.stun)
@@ -8043,12 +8134,13 @@ function wardrobe(king,rider){
    sightStack.length=0;
    signals.tag(cam,!!allowMarks&&!arrived);
    const fallenGun=availableGun(),saddleDrop=ride?saddleLoot():null;
-   if(!arrived&&!veil.pose&&ads<.32&&!fallenGun&&!saddleLine.active&&(!pack.improved||stock<8||ride&&(stock<24||!pack.saddleGun))){
+   const useRound=!clip.rifle&&dryPistol();
+   if(!arrived&&!veil.pose&&ads<.32&&!fallenGun&&!saddleLine.active&&(!pack.improved||stock<8||useRound||ride&&(stock<24||!pack.saddleGun))){
      const d=salvage.nearest(p,pack.improved?12:24,false);
      if(d){
        const at=pt(d.x,d.y+.25,d.z);
        if(clearShot(cam.position,at)&&!vfx.blocked(cam.position,at)){
-         let text=(ride&&pack.improved&&!pack.saddleGun?(stock>=24&&clip.rifle?'可挂枪':'枪和弹包'):pack.improved?'弹包':'线膛枪')+' · '+Math.ceil(dist(p,d.x,d.z))+' 米';
+         let text=(useRound?'走近补一枪':ride&&pack.improved&&!pack.saddleGun?(stock>=24&&clip.rifle?'可挂枪':'枪和弹包'):pack.improved?'弹包':'线膛枪')+' · '+Math.ceil(dist(p,d.x,d.z))+' 米';
          if(ride&&dist(p,d.x,d.z)<5.4){
             if(saddleLoot(true)&&!storyUI.touching)text+=saddleDrop?'　3 收弹包　4 挂枪':'　4 挂枪';
             else if(saddleDrop&&!storyUI.touching)text+=(useThird()?'　3':'　U')+(pack.improved?' 收弹包':' 挑枪');
@@ -8086,7 +8178,7 @@ function wardrobe(king,rider){
        e.mark.classList.toggle('ready',!!e.warning);e.mark.classList.toggle('stab',!!e.bash);e.mark.classList.toggle('locked',e===target)
      }
    }
-   const prompt=arrived?'':threat?(handsFull()?'策马离开，或松手格挡':'按住右键格挡　·　B 反击'):canAnswerBlow()?(storyUI.touching?'点「反击」':'B 反击'):melee?'B 枪托挥击':navBlock>.55?obstructionTip(road):
+   const prompt=arrived?'':threat||melee||canAnswerBlow()?nearHands(rushing):navBlock>.55?obstructionTip(road):
      leg&&task.dark&&!activeCombat?'收枪靠近　·　借暗处潜行':
      leg&&signals.aim.hp&&signals.aim.dist<52?(activeCombat?
         (ads?'瞄准'+signals.label:(pack.smokeWait?'横移避枪':storyUI.touching?'横移或放烟':'横移或 G 放烟')+'　·　脱身后再'+signals.byHand):

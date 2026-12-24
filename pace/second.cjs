@@ -4,6 +4,7 @@
 // have different stocks and do not share a checkpoint.
 const assert=require('node:assert/strict');
 module.exports=function follow(engine,api){
+ if(process.env.HALL)return require('./hall.cjs')(engine,api);
  const {story}=engine;
  const {state,start,play,look,press,tap,pad,reset,find,begin,leave,step,dt}=require('./teapilot.cjs')(engine,api);
  const tag=pad?'触屏':'键鼠';
@@ -66,7 +67,9 @@ module.exports=function follow(engine,api){
       assert.equal(a.follow,!['off','hard'].includes(name),name);
       if(a.follow){
          const note=find('stTrack');
-         assert.match(note.textContent,/再扣|再点/);
+         const spare=two==='pistol'?'短铳':'长枪';
+         const key=pad?'再点射击':'再扣扳机';
+         assert.equal(note.textContent,(a.target?key+' · ':'可用')+spare+'补射',name);
          assert.equal(note.classList.contains('kit'),name!=='hold',tag+' '+name)
       }
       if(name==='before')press('Aim',false);

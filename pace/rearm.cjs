@@ -55,6 +55,57 @@ module.exports=(engine,api)=>{
    if(re)assert.match(b.textContent,re);
    return b.textContent
  };
+ // First shot on the left. Lower, raise and wait at the same
+ // bearing on the right. Another coat can cross the first.
+ if(process.env.TRACK_COAT){
+   const read=()=>pad?/再点射击/:/再扣扳机/;
+   function again(late){
+     enter(true,1197,-1.464);
+     const ammo=state().stock;
+     press('Aim',false);play(.875);press('Aim',true);play(.352);
+     for(let i=0;i<56&&by(2).hp;i++){
+        const q=point(by(2));
+        if(q.ads>.89&&q.target&&!scene().sight&&offset(by(2)).d<.009&&by(2).activity!=='退回掩体')break
+     }
+     if(late){
+        for(let i=0;i*dt<4.6;i++){
+           if(by(2).activity==='瞥见侧面'&&by(2).knee>.91)break;
+           if(by(2).knee>.40)point(by(2));else step()
+        }
+        for(let i=0;i<6;i++){point(by(2));if(offset(by(2)).d<.0025)break}
+     }
+     const before=state(),a=before.yaw,b=before.pitch;
+     assert(before.follow&&before.target&&before.shotCount===1);
+     assert.match(track(),read());
+     let seen=0,turn=0,absent=0,first=0;
+     const until=before.elapsed+6.5;
+     for(let i=0;i*dt<6.5;i++){
+        const q=step(),e=by(2);
+        if(q.p.hp<20||q.elapsed>=until)break;
+        assert.equal(q.shotCount,1);
+        assert.equal(q.stock,ammo);
+        if(!q.follow)continue;
+        if(!q.target){
+           assert.doesNotMatch(track(),read());
+           if(track()==='可用短铳补射')absent++;
+           if(q.sleeveHint){
+              assert.equal(q.sleeveHint,1);
+              assert.equal(track(),'往右一点');
+              assert(e.hp&&e.visible&&offset(e).x>0);
+              assert.equal(q.yaw,a);assert.equal(q.pitch,b);
+              if(!turn)first=q.elapsed;
+              turn++
+           }
+        }else if(read().test(track()))seen++
+     }
+     assert(seen&&absent);
+     if(pad)assert(turn>0&&turn*dt<.65);
+     else assert.equal(turn,0,'交错和掩住时不能指向第二件衣服');
+     console.log(pad?'竖屏':'键鼠',late?'停过再瞄':'举枪',seen,'帧对上',absent,'帧留弹',turn,'帧向右',first.toFixed(3));
+     reset()
+   }
+   again(false);again(true);return
+ }
  function hip(name){
    const easy=name==='easy',hard=name==='hard',quiet=name==='quiet';
    const old=name==='legacy'||name==='off';

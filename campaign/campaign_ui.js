@@ -3668,7 +3668,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const looking=d.ads>.63&&!d.melee&&!d.parry&&!d.reload&&!d.holstered&&root.classList.contains('touch');
     // A ready shot can also be a quick tap. Let the same rim on the
     // actual button confirm a clear line without moving the other keys.
-    const quick=d.hipTarget&&root.classList.contains('touch')&&!d.melee&&!d.parry&&
+    const quick=d.hipTarget&&root.classList.contains('touch')&&!d.parry&&
        !d.reload&&!d.holstered&&!d.drawingSecond;
     const readyShot=(looking||quick)&&(d.steadyTarget||d.lampTarget)&&(d.ammo>0||d.follow);
     root.classList.toggle('sighting',looking);

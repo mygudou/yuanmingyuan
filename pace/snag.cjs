@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');
 // Leave a real weapon on the paving. Ride back from the bridge without
 // reloading the checkpoint, then collect it with the spare line.
-module.exports=(engine,api)=>require('./mercy.cjs')(engine,api,null,({play,state,press,tap,pad,find,step,walk,gun,face,by})=>{
+module.exports=(engine,api)=>require('./mercy.cjs')(engine,api,null,({play,state,press,tap,pad,find,step,walk,gun,face,by,look})=>{
  const {story}=engine;
  require('./saddlegear.cjs')(engine.slingTestKit);
  const {select}=require('./roam.cjs').pilot(engine,api);
@@ -29,6 +29,86 @@ module.exports=(engine,api)=>require('./mercy.cjs')(engine,api,null,({play,state
  let second=battle().drops.find(d=>d.id!==gun.id);
  assert(second?.landed);
  const reserve=state().stock;
+ const route=process.env.SWEEP_LOAD;
+ if(route){
+    const held=route==='hold',busy=route==='busy',back=route==='cancel';
+    const time=+state().elapsed;
+    tap('Digit1');play(.49);
+    assert(state().kit.improved&&state().ammo===1&&state().stock===reserve+5);
+    // Clear the chamber up into the empty sky. Put the empty pistol
+    // in the hand. Neither gun has a shot to offer for the next step.
+    for(let i=0;i<4;i++){look(0,-112);step()}
+    if(held)press('Fire',true);else tap('Fire');
+    play(.55);tap(pad?'SwapGun':'Digit2');play(.51);
+    if(busy){tap('KeyR');play(.52)}
+    assert.equal(state().shotCount,2);
+    assert(!state().ammo&&!state().follow&&state().weapon==='pistol');
+    const go=run=>{
+       if(pad)pad.steer(0,run?-1:0);
+       else{press('KeyW',run);press('ShiftLeft',run)}
+    };
+    for(let i=0;i<11;i++){face(second);step()}
+    go(true);
+    for(let i=0;i<112&&state().kit.salvaged===5;i++){face(second);step()}
+    go(false);step();
+    const full=state(),track=()=>find('stTrack').textContent;
+    console.log(tag,route,'收包',full.p.hp,full.ammo,full.shotCount,full.stock,full.kit.salvaged,full.reload,track());
+    assert.equal(full.kit.salvaged,9);
+    assert.equal(battle().drops.length,0);
+    assert(full.weapon==='pistol'&&!full.ammo&&full.shotCount===2);
+    if(busy){
+       assert(!full.follow&&full.stock===reserve+9&&full.reload>0);
+       const r=play(1);
+       assert(r.reload<full.reload&&r.shotCount===2&&!r.follow);
+       assert.equal(r.stock+r.ammo,reserve+9);
+       console.log('PASS',tag,route,'正在装填，收包不换枪、不重来');return
+    }
+    assert(full.follow&&full.stock===reserve+8&&!full.reload);
+    assert.match(track(),/长枪补射/);
+    if(route==='near'){
+       // Catch up to the last sentry before he gets his load home.
+       const last=battle().soldiers.filter(e=>e.hp&&e.visible&&!e.disarmed&&!e.leaving)
+         .sort((a,b)=>a.dist-b.dist)[0];
+       assert(last);
+       go(true);
+       for(let i=0;i<111&&!state().melee;i++){face(by(last.id),true);step()}
+       go(false);
+       for(let i=0;i<3;i++){face(by(last.id),true);step()}
+       play(.12);
+       const q=state(),dist=by(last.id).dist;
+       assert(q.melee&&dist<2.9&&q.follow&&q.target&&!q.parry&&!q.reload);
+       assert.match(track(),pad?/再点射击 · 长枪补射/:/再扣扳机 · 长枪补射/);
+       tap('Fire');step();
+       assert(state().drawingSecond&&state().ammo&&state().weapon==='rifle');
+       const end=play(.52);
+       assert.equal(end.stock,full.stock);
+       assert.deepEqual([end.shotCount,end.shotHits,end.ammo,!!end.reload],[3,2,0,false]);
+       console.log('PASS',tag,'边走边捡，贴近后补射命中',dist.toFixed(2),'米');return
+    }
+    play(.31);
+    if(held)press('Fire',false);
+    if(back)press('Aim',true);
+    if(route==='switch')tap(pad?'SwapGun':'Digit1');
+    play(.36);
+    assert.equal(state().shotCount,2);
+    if(route==='reload'){
+       tap('KeyR');play(.36);
+       assert(state().reload>0&&!state().follow&&state().weapon==='pistol');
+       assert.equal(state().shotCount,2);assert.equal(state().stock,full.stock);
+       console.log('PASS',tag,route,'主动装短铳');return
+    }
+    if(route!=='switch')assert(state().follow&&!state().ammo);
+    tap('Fire');
+    if(back)press('Aim',false);
+    const end=play(.61);
+    assert.equal(end.weapon,'rifle');
+    assert.equal(end.shotCount,back?2:3);
+    assert.equal(end.ammo,back?1:0);
+    assert.equal(end.stock,full.stock);
+    assert(!end.drawingSecond&&!end.follow&&!end.reload);
+    console.log('PASS',tag,route,(end.elapsed-time).toFixed(2),'枪响',end.shotCount,'手里',end.ammo,'备弹',end.stock);
+    return
+ }
  tap('KeyX');play(.46);assert(state().fork);
  walk(q=>q.tied,43);assert(state().tied);
  tap(pad?'SwapGun':'Digit1');play(.41);
