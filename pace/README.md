@@ -2,6 +2,20 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 等他露出枪管
+
+```sh
+node pace/sideview.cjs
+DT=.04 node pace/offline.cjs flankcheck
+TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs flankcheck
+DT=.04 node pace/offline.cjs rearmcheck
+TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs rearmcheck
+CASES=graze DT=.04 node pace/offline.cjs rearmcheck
+CASES=linger DT=.04 node pace/offline.cjs rearmcheck
+```
+
+移动到木障斜侧，核对装填手收枪、迈步和隐蔽的次序，遮住侧面视线再试一次。等待衣袖完全藏住，打中枪管，检查拾取后的持枪和备弹。再试瞄偏、转到红结、有人横穿瞄线、原枪装填、放下枪又举起、明确撤回和旧设置。垂枪受击的两组从同一开局分别起步，核对三秒内再举枪，以及原来的时限过去后只装原枪。
+
 ## 木板边的袖口
 
 ```sh
