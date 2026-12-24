@@ -263,7 +263,9 @@ const GardenMemory=(()=>{
      case 6:return r?.helped?
        ['我撞了一声钟。风从东边吹过来。','上二宫门南桥，听田叔的回钟。']:
        ['西配房的钟响了。','冲上御桥，从二宫门入园。'];
-     case 12:return r?.helped?
+     case 12:return kit?.north?.endsWith('/desk')?
+       ['我是自个儿找过来的。一路没听见钟响。','看看御案上那只茶盏。']:kit?.north?
+       [r?.helped?'我欠田叔一声钟。':'只有水响。没人往东头看。','从东夹道进正大光明，看御案上压着什么。']:r?.helped?
        ['东边回了两声。追兵循着墨子的蹄声去了。','趁援兵没来，进正大光明看御案。']:
        ['二宫门开着，正殿里静悄悄的。','穿过守兵，去正大光明看御案。'];
      default:return null
@@ -278,6 +280,12 @@ const GardenMemory=(()=>{
  }
  function trace(kit,chapter){
    if(!kit)return '';
+   if(chapter===1&&kit.north){
+      if(kit.firstRide?.helped)return '我没去敲那口钟。走了好远，还听见田叔叫我。';
+      if(kit.watchman)return '我走送草料的夹道。西边静着，冯六也没敲梆子。';
+      if(kit.north.endsWith('/desk'))return '值房没人应。我自己摸到御案边上，竟还有一盏茶。';
+      return kit.north==='hoof'?'过夹道，我趴在枣红耳边说轻点。它真就放轻了。':'我领枣红穿东夹道。石板上，我一声，它两声。'
+   }
    if(chapter===1&&kit.firstRide){
      if(kit.firstRide.helped)return kit.moments[0]==='-'?'跟田叔约好了，我敲一声，他回两声。':'我敲了一声。过了南桥，东头果然回了两声。';
      return '隔着两道门，一听就知道是枣红。它还认得我这截袖子。'
@@ -311,7 +319,8 @@ const GardenMemory=(()=>{
      const broken=kit.fallen.some(n=>(n&~1)===kit.disarmed[0]);
      rows.push(['掌心',broken?'他把枪放下了。我那一枪却没收住。':'那人举着两只空手。我也把手张开看了看。'])
    }
-   if(kit.firstRide?.helped)rows.push(['官道东边','有人打了两声短哨。枣红和顺子一齐回过头去。']);
+   if(kit.north&&kit.firstRide?.helped)rows.push(['一声钟','顺子把手拢在嘴边。往东，学着田叔的口哨，吹了两声。']);
+   else if(kit.firstRide?.helped)rows.push(['官道东边','有人打了两声短哨。枣红和顺子一齐回过头去。']);
    if(kit.dial?.endsWith('/kept'))rows.push(['点卯','顺子把表贴在耳边。明早，谁去替成安拨回那一刻呢。']);
    else if(kit.dial?.includes('/'))rows.push(['御河西桥',kit.dial.endsWith('/word')?'隔着一条河，师徒俩请了个最忙的人来传话。':'一高一低两声。对岸那盏小灯升起来了。']);
    if(kit.tooth===1)rows.push(['衣襟里','有个小硬东西。是福海上捡回来的那颗牙。']);

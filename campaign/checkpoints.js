@@ -109,6 +109,15 @@ function gardenInventory(r,extraRounds){
   if(shoe&&!GardenSole.valid(r.shoe))return false;
   const wick=Object.hasOwn(r,'wick');
   if(wick&&!['Q','L','LQ','QL','QLQ'].includes(r.wick))return false;
+  const bank=Object.hasOwn(r,'north');
+  if(bank&&!['foot','hoof','foot/desk','hoof/desk'].includes(r.north))return false;
+  const porch=Object.hasOwn(r,'porch');
+  if(porch){
+    const a=r.porch;
+    if(!bank||!Array.isArray(a)||a.length!==2||!a.every(Number.isSafeInteger)||
+       a[0]<64900||a[0]>69800||a[1]<112300||a[1]>115800||
+       r.north.endsWith('/desk')&&Math.hypot(a[0]-66900,a[1]-113400)>681)return false
+  }
   const ninth=Object.hasOwn(r,'ninth');
   if(ninth&&!['hand','hush','road','word'].includes(r.ninth))return false;
   const answered=Object.hasOwn(r,'watchman');
@@ -117,7 +126,7 @@ function gardenInventory(r,extraRounds){
   if(show&&(typeof r.theatre!=='string'||!/^(ride|(skiff|fly)(\/ride)?)(\/silk)?$/.test(r.theatre)))return false;
   const dial=Object.hasOwn(r,'dial');
   if(dial&&(typeof r.dial!=='string'||!/^(luo|cheng)(\/(word|hand|shot)(\/kept)?)?$/.test(r.dial)))return false;
-  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(partial)+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(show)+Number(answered)+Number(ninth)+Number(hasParcel)+Number(album)+Number(wick)+Number(shoe)+Number(Object.hasOwn(r,'reached'));
+  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(partial)+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(show)+Number(answered)+Number(bank)+Number(porch)+Number(ninth)+Number(hasParcel)+Number(album)+Number(wick)+Number(shoe)+Number(Object.hasOwn(r,'reached'));
 }
 // The same offline file may be open in two windows. Compare against
 // the exact bytes this page last read or wrote before replacing a slot.
@@ -240,6 +249,7 @@ function makeCampaignTransfer({events,chapters,read,accept}){
       const skipped=s.pack.firstRide?.from<=3;
       if(!s.index||heard===(before||skipped))fail('石板上的人和御河边的口信对不上。')
     }
+    if(s.pack.north&&s.index<events.findIndex(t=>t.id===12))fail('未过御河，尚不能从北岸入门。');
     if(s.pack.watchman&&s.index<5)fail('值更人还在宫门外。');
     if(s.pack.disarmed?.some(n=>(n>>8)>s.index))fail('缴械记录早于相遇。');
     if(s.pack.firstRide&&s.index<=events.findIndex(t=>t.id===4))fail('解缰的记载早于桥头。');

@@ -75,6 +75,88 @@ function createCampaign(T,engine,modelBytes,map){
  let led=false,refusal=false,earBack=false,careHint='',careCooldown=0,callAgain=0,firstNudge=0;
  const chased=()=>activeCombat||pursuit>=55||task.rush||foes.some(e=>e.hp&&e.alarm&&e.dist<38);
  const stable=events.findIndex(t=>t.id===4);
+ // A passage by the north bank. Picking an atlas pin never consents
+ // to leaving the bell behind. The rider has to choose on site.
+ const bankBend={x:696,z:1152,id:12,name:'二宫门东夹道'};
+ const tableSide=[671.15,1135.62],bankPost=[bankBend.x,bankBend.z];
+ const byTable=()=>byHall()&&dist(p,669,1134)<6.8&&nav.line(p.x,p.z,669,1134,.24,p.y);
+ // An unmarked approach can be a courtyard away from the bend.
+ // Admit only a footprint on the garden's connected ground. Round
+ // to centimetres, bounded independently by the portable reader.
+ function bankStart(kit){
+    if(kit.porch){
+       const [x,z]=kit.porch.map(n=>n/100),y=nav.floor(x,z);
+       if(Number.isFinite(y)&&nav.clear(x,z,y,.28)&&guide.mainland({x,y,z}))return [x,z]
+    }
+    return kit.north.endsWith('/desk')?tableSide:bankPost
+ }
+ // After dismounting a stride farther south, the shortest road
+ // leads right back across the guarded opening. Point out the
+ // entrance to the east arcade while it is still ahead. Only the
+ // guide follows it. The rider can also take the front steps.
+ const eastArcade={x:680.16,approach:[
+   [680.34,1152.94],[679.5,1150.46],[679.86,1145.3],[680.4,1142.76]
+ ]};
+ function bankDoor(){
+   return task.bankWatch&&!wave&&!task.exposed&&!activeCombat&&
+     p.x>678.15&&p.x<703&&p.z>1143.2&&p.z<1159&&eastArcade
+ }
+ const atBend=()=>guide.goal?.id===12;
+ const onNorth=()=>p.x>=649&&p.x<=725&&p.z<=1159.6&&p.z>=1123;
+ const byHall=()=>onNorth()&&p.x<=698&&p.z<=1158;
+ function bankKey(){
+    if(ramble.active||!task||task.id!==5||task.rung||leg||arrived||ready||pickup||!onNorth()&&!atBend()||
+       !['play','pause'].includes(mode)||activeCombat||threat||melee||rounds.length||held('Aim')||held('Fire')||
+       veil.pose||steed.motion||saddleLine.active||leap.active||evade||reload||bandage||bash||
+       ferry.active||canMeet(true)||keeper.work||moment||clock-firedAt<.54)return '';
+    return atBend()?'回西路':byHall()?'不敲钟入门':'走北岸'
+ }
+ function takeBank(){
+    const action=bankKey();if(!action)return false;
+    switches.drop('KeyY');takeReins();roadWind.hide();manualPan=0;
+    if(atBend()){
+       guide.select(null);
+       storyUI.toast(pack.firstRide?.helped?'回西配房，给田叔传个信':'回西配房，敲钟唤门班');
+    }else if(byHall()){
+       enterBank()
+    }else{
+       guide.select(bankBend);
+       if(!captionTime)say(pack.firstRide?.helped?'顺子|进了夹道，田叔可就听不见钟了。':'顺子|走背阴的这边。枣红，轻着些。',3.52);
+       storyUI.toast(storyUI.touching?'入夹道前还能点「回西路」':'入夹道前，Y 回西路')
+    }
+    return true
+ }
+ function enterBank(){
+    guide.select(null);chartPreview=null;roadWind.hide();takeReins();
+    // Keep the same p, camera, mounts, partial reloads and inventory.
+    // Neither bell rang. Do not award their actions or the flag reward.
+    // A rider following his own pin can be looking straight at the
+    // desk. Do not create an ambush on top of him or send his save
+    // back a courtyard to a turn he already negotiated.
+    const inside=byTable();
+    pack.north=(ride?'hoof':'foot')+(inside?'/desk':'');
+    if(dist(p,...(inside?tableSide:bankPost))>3)
+       pack.porch=[Math.round(p.x*100),Math.round(p.z*100)];
+    index=events.findIndex(t=>t.id===12);leg=0;at=checkpoint();step=at+1;
+    beginTask();save();
+    say(pack.firstRide?.helped?'顺子|田叔，欠您一声钟。':
+        pack.watchman?'顺子|冯六，别敲梆子了。我走东头。':
+        ride?'顺子|小声点。你这四只蹄子，比我嘴还响。':'顺子|我头一天当差，送草料就走这条路。',3.9);
+    storyUI.toast(inside?'到御案了　·　看茶盏底下':'过了夹道　·　守兵还看着南桥')
+ }
+ function bankOrders(){
+    if(pack.north&&task.id===12){
+       if(pack.north.endsWith('/desk')){
+          task.siegeMode='pass';task.count=0;task.waves=1;task.device=null;cleared=true;silent=false;
+          task.caption='御案上有盏茶，看看底下';task.tip='';
+          return
+       }
+       task.siegeMode='slip';silent=true;
+       task.caption='从夹道入正殿，查茶盏下的湿帖';
+       task.tip=ride?'枣红慢走，尽量别叫守兵回头。':'贴着墙蹲下，绕到御案边。';
+       task.bankWatch=true
+    }
+ }
  let horseHint=0,reinPause=0;
  const wayside=makeWayside(T,props,nav,path,streets);
  const leap=createGardenJump(nav,streets,sound);
@@ -751,12 +833,12 @@ function createCampaign(T,engine,modelBytes,map){
    const entry=menu?slot.leg:mode==='cleared'?0:leg;
    const e=currentEvent(n,entry),waypoint=menu?(!entryAt(n,entry)&&events[n].entry?events[n].entry.i:n?events[n-1].i:0):at;
    const goal=menu&&menu.completed?e.i:waypoint;
-   const [x,z]=menu?path[goal]:[p.x,p.z];
+   const [x,z]=menu?e.id===12&&slot.pack.north?bankStart(slot.pack):path[goal]:[p.x,p.z];
    const trail=mode==='pause'?(guide.mark||guide.goal):null;
    const book=menu?slot.pack:pack;
    const localBrief=e.arc===0?GardenMemory.bridgeBrief(e,book):null;
    const detour=!menu&&['play','pause'].includes(mode)&&(guide.mark||guide.goal);
-   const progress=detour?(detour.id==='pin'?'探路':detour.id===4?'寻马':'回哨'):
+   const progress=detour?(detour.id==='pin'?'探路':detour.id===4?'寻马':detour.id===12?'北岸':'回哨'):
      book?.firstRide&&e.arc===0?(e.id===5?'西行':e.id===6?'入门':'寻驾'):progressText(n,entry);
    const roaming=ramble.active;
    return {unlocked,book,roaming,where:roaming?ramble.loc(p):'',ramble:mode==='play'?null:ramble.status(),tea:roaming?ramble.tea:null,oars:roaming?ramble.oars:null,localBrief,liveRoute:mode==='pause'&&!range.active&&!ford.active&&!ferry.active&&!guide.waiting?guide.points(step,task.i):null,leg:entry,practice:range.active?range.result():null,chapter:menu?e.arc:chapter,best,time:menu?slot.elapsed:elapsed,
@@ -985,7 +1067,7 @@ function createCampaign(T,engine,modelBytes,map){
    resupply();
    at=checkpoint();step=at+1;
    const place=data.roaming;
-   const [x,z]=place?[place.x,place.z]:path[at],b=path[step];
+   const [x,z]=place?[place.x,place.z]:pack.north&&events[index]?.id===12?bankStart(pack):path[at],b=path[step];
    p={x,z,y:nav.floor(x,z),dir:yaw=place?place.yaw:bearing(b[0]-x,b[1]-z),hp:pack.hp,speed:0};
    steed.restore(p,ride?'mounted':index<=stable?'absent':shore?'away':'follow');
    crouch=false;caption.hidden=true;captionTime=0;delay=0;vfx?.reset();fx.reset();sound.chapter?.(chapter);beginTask(true);pose(.016);camera(.016,true);
@@ -1175,7 +1257,7 @@ function createCampaign(T,engine,modelBytes,map){
        '马夫|杨九说你装得还成。御驾往热河去了，东哨还有马叫！':
        '马夫|杨九叫人架出去了，帽子还戴着。御驾往热河去了，东哨还有马叫！'
    }
-   if(task.id===24&&(found&2))task.tip=pack.firstRide?.helped?'东头有人牵着追兵。趁这会儿，把船叫过来。':'岸边还没人举旗，船工能靠过来。';
+   if(task.id===24&&(found&2))task.tip=pack.firstRide?.helped&&!pack.north?'东头有人牵着追兵。趁这会儿，把船叫过来。':'岸边还没人举旗，船工能靠过来。';
    if(!task.gain&&taken&&task.siegeMode==='slip'&&pursuit>=55)task.tip='刚才那几枪把人引过来了，先绕开。';
    if(task.id===12&&(found&1))task.tip='侍卫指的那面旗。打断旗绳，别让援兵过门。';
    if(pack.firstRide?.helped){
@@ -1184,13 +1266,14 @@ function createCampaign(T,engine,modelBytes,map){
        task.caption='上御桥，听东边的回钟';
        task.line='顺子|两下。田叔跑出去了。……追兵也跟着他走了。'
      }
-     if(task.id===12){
+     if(task.id===12&&!pack.north){
        task.waves=1;task.device=null;task.noReinforce=true;
        task.tip='东路的蹄声远了。守门的两个没走。'
      }
    }
 
-   ordersForBell()
+   if(pack.north&&task.id===12)bankOrders();
+   else ordersForBell()
  }
  function ordersForBell(){
    if(!pack.watchman)return;
@@ -1569,6 +1652,8 @@ function createCampaign(T,engine,modelBytes,map){
    }
    if(task.id===0&&activeCombat&&task.holdTime<6)return pack.smokeWait?'避开枪口　·　躲到木障后边':mobile?'左右移步避枪　·　可借烟幕脱身':'G 放烟掩护　·　趁他装填向前走';
    if(pursuit>=55&&!activeCombat)return pack.smokeWait?'追兵来了　·　别停留':'动静招来了追兵　·　快走或放烟';
+   if(task.bankWatch&&!cleared&&!task.exposed&&!activeCombat&&!ready&&!wave&&!held('Aim'))
+     return ride?'沿东墙缓行，绕过南桥的岗哨':'贴东墙蹲下，从守兵背后过去';
    if(task.gateAnswer&&!cleared&&!task.exposed&&!activeCombat&&!ready&&!wave&&clock-firedAt>1.35&&!held('Aim')){
      if(task.knock)return ride?'避开西墙　·　收枪慢骑，别催马':'避开西墙　·　收枪伏低，贴右走';
      return '过御桥　·　听冯六敲三下梆子'
@@ -1593,7 +1678,7 @@ function createCampaign(T,engine,modelBytes,map){
  function beginTask(reset=false){
    paper.reset();
    if(reset||guide.goal?.id===4&&(index>stable||index===stable&&!leg)||
-       guide.goal?.id===3&&index!==stable+1)guide.select(null);
+       (guide.goal?.id===3||atBend())&&index!==stable+1)guide.select(null);
    guide.reset();takeReins();stagecraft.discard();
    task=ramble.active?meadow(ramble.nearby(p)):{...currentEvent(index,leg)};
    task.watch=leg||ramble.active?null:makeGardenPost(task);
@@ -1768,6 +1853,23 @@ function createCampaign(T,engine,modelBytes,map){
    const u=e.x,v=e.z,h=e.y;
    if(reset||lastStand||ford.active){e.approach='posted';return}
    const clearAt=(X,Z)=>!foes.some(o=>o!==e&&dist(o,X,Z)<1.35)&&streets.free(X,Z,.33);
+   // During a restart the camera can still point out of the menu.
+   // Trace back to the same footprint in the doorway in both cases.
+   // Walk a file in from behind masonry, never from the screen edge.
+   const bank=task.bankWatch&&!wave&&pack.porch;
+   const [bx,bz]=bank?[bank[0]/100,bank[1]/100]:[p.x,p.z];
+   const view=bank?pt(bx,nav.floor(bx,bz)+(ride?2.32:1.63),bz):null;
+   const site=(X,Z,H)=>{
+     if(!bank)return underCover(X,Z,H);
+     const d=hypot(X-bx,Z-bz);
+     if(d<9.5)return '';
+     const b=pt(X,H+1.44,Z);
+     if(clearShot(b,view))return d>42?'distant':'';
+     // A low rail is not a place to hide a standing man.
+     b.y=H+1.87;
+     if(nav.cameraReach(view,b)+.38>=view.distanceTo(b))return d>35?'distant':'';
+     return 'screened'
+   };
    const relocate=(X,Z,where,aim)=>{
      e.x=X;e.z=Z;e.y=nav.floor(X,Z,h);e.dir=atan2(aim[0]-X,aim[1]-Z);
      e.pathIn=[aim];e.approach=where;e.dist=dist(p,X,Z);e.reserve=.30+e.idx*.18;
@@ -1777,18 +1879,18 @@ function createCampaign(T,engine,modelBytes,map){
    const d=dist(p,u,v);
    // A sentry behind an existing structure is already in place.
    if(!wave&&d>11){
-     const k=underCover(u,v,h);
+     const k=site(u,v,h);
      if(k){e.approach=k;return}
    }
    // Try lateral lanes, preferably beyond the goal, then the far corners.
    // There is no 'hidden for N frames' flag. A visible man is always hittable.
-   const [x,z]=e.home,y=nav.floor(x,z),away=atan2(x-p.x,z-p.z);
+   const [x,z]=e.home,y=nav.floor(x,z),away=atan2(x-bx,z-bz);
    const candidates=[1.21,1.65,.44,1.94,2.50,2.97,0];
    for(const length of [12+e.idx*1.6,24+e.idx*1.37,7.8,39+e.idx*2,61]){
       for(const t of candidates)for(const side of [e.side,-e.side]){
         const dir=away+t*side+e.sweep*.26,X=x+sin(dir)*length,Z=z+cos(dir)*length;
         if(dist(p,X,Z)<(length<10?10:14)||!clearAt(X,Z)||!nav.clear(X,Z,y,.37))continue;
-        const type=underCover(X,Z,nav.floor(X,Z,y));if(!type)continue;
+        const type=site(X,Z,nav.floor(X,Z,y));if(!type)continue;
         if(!nav.line(x,z,X,Z,.32,y))continue;
         const A=pt(x,y+.31,z),B=pt(X,nav.floor(X,Z,y)+.31,Z);
         if(streets.reach(A,B)<A.distanceTo(B)-.02)continue;
@@ -1805,7 +1907,7 @@ function createCampaign(T,engine,modelBytes,map){
        for(let i=0;i<n;i++){
          X+=dx;Z+=dz;D+=hypot(dx,dz);
          if(D>9&&dist(p,X,Z)>13&&clearAt(X,Z)&&nav.clear(X,Z,nav.floor(X,Z),.33)){
-           const type=underCover(X,Z,nav.floor(X,Z));
+           const type=site(X,Z,nav.floor(X,Z));
            if(type){
              relocate(X,Z,type,hops[0]);e.pathIn=hops;return
            }
@@ -1817,7 +1919,7 @@ function createCampaign(T,engine,modelBytes,map){
    // An improvised cordon can still be approaching from the player's flanks.
    for(const r of [16,12,9])for(let j=0;j<16;j++){
       const a=yaw+e.side*(1.54+.19*j),X=p.x+sin(a)*r,Z=p.z-cos(a)*r;
-      if(underCover(X,Z,nav.floor(X,Z))&&clearAt(X,Z)&&nav.line(p.x,p.z,X,Z,.33,p.y)){
+      if(site(X,Z,nav.floor(X,Z))&&clearAt(X,Z)&&nav.line(p.x,p.z,X,Z,.33,p.y)){
         relocate(X,Z,'side',[p.x,p.z]);return
       }
    }
@@ -2240,6 +2342,14 @@ function createCampaign(T,engine,modelBytes,map){
     lock=target=null;for(const a of platoons[section])a.root.visible=false;for(const a of signs)a.style.display='none';
     foes=[];if(!task.count)return;
     const positions=task.enemies.slice();
+    if(task.bankWatch&&!wave){
+       // No bell. One man searches the table, the other stays at the
+       // south opening. The eastern service lane passes behind him.
+       const x=668.62,z=1146.48,h=nav.floor(x,z);
+       if(dist(p,x,z)>4&&nav.clear(x,z,h,.41)&&streets.free(x,z,.41)&&
+          clearShot(pt(x,h+1.4,z),pt(669,nav.floor(669,1165)+1.17,1165)))
+          positions[1]=[x,z]
+    }
     if(wave>0)positions.sort((a,b)=>dist(p,...b)-dist(p,...a));
     for(let i=0;i<min(task.count,positions.length);i++){
       if(!task.roam||ramble.occupied(task,pack,i))soldier(i,positions[i]);
@@ -2257,7 +2367,15 @@ function createCampaign(T,engine,modelBytes,map){
       // During a cut the layer is hidden. Post the first watch where
       // the checkpoint places it, not behind the landing camera. Later
       // waves and walk-in encounters still need a real approach lane.
-      post(e);entryLine(e,reset||panShot.active);
+      post(e);
+      if(task.bankWatch&&!wave&&e.home[1]>1146){
+        e.watch=atan2(669-e.x,1165-e.z);e.dir=e.watch;e.sweep=0;
+        e.patrol=[e.home];e.direction=0;e.scan=clock+3.84
+      }
+      // A restart at the south doorway is just as close to the
+      // guard as walking in. Keep both men on a real approach.
+      const nearBank=task.bankWatch&&!wave&&pack.porch;
+      entryLine(e,!nearBank&&(reset||panShot.active||task.bankWatch&&!wave));
       if(e.forward){
         e.watch=e.dir=e.lane;e.street=null;e.cover=0;
         if(silent){
@@ -2482,7 +2600,7 @@ function createCampaign(T,engine,modelBytes,map){
      !bash&&!veil.pose&&!passage.visit?.available&&!crossingWatch.action&&!bond.action&&!bandage&&!reload
  }
  function canAnswerWhistle(){
-   return !canMeet()&&!canMeet(true)&&paddock.active&&!arrived&&!ready&&!crossingWatch.gate&&!passage.visit?.available&&
+   return !atBend()&&!canMeet()&&!canMeet(true)&&paddock.active&&!arrived&&!ready&&!crossingWatch.gate&&!passage.visit?.available&&
      (paddock.heard||paddock.near||!!guide.goal)
  }
  function loosePin(shot){
@@ -2677,10 +2795,12 @@ function createCampaign(T,engine,modelBytes,map){
  }
  function forkOrder(){
    if(guide.mark)return (guide.mark.edge?'走到近处 · ':'去往 ')+guide.mark.name;
+   if(atBend())return '沿北岸进东夹道　·　西边的钟不响';
    return guide.goal?.id===4?'循马嘶到东石桥解缰':'沿河往东，找吹哨的马夫'
  }
  function forkStory(){
    if(guide.mark)return '顺着图上这条路，先去看看。撤下标记，还能接着走原来的路。';
+   if(atBend())return '绕过钟楼，从送草料那条夹道进去。过夹道以前，都能回去敲钟。';
    return guide.goal?.id===4?'我养大的马，隔两道门也认得它。先带它走，还是沿路问人？':
      '两声短哨。是赶马的人在叫我。往西去敲钟，或沿御河回去找他。'
  }
@@ -3306,7 +3426,7 @@ function wardrobe(king,rider){
     }
     if(ferry.ashore){seekBoat();return}
     leap.reset();
-    const a=path[at],b=path[step];p.x=a[0];p.z=a[1];p.y=nav.floor(p.x,p.z);yaw=p.dir=bearing(b[0]-a[0],b[1]-a[1]);
+    const a=pack.north&&task.id===12?bankStart(pack):path[at],b=path[step];p.x=a[0];p.z=a[1];p.y=nav.floor(p.x,p.z);yaw=p.dir=bearing(b[0]-a[0],b[1]-a[1]);
     guide.reset();takeReins();pitch=.105;p.speed=0;navBlock=0;storyUI.toast('已回到上一个路标');camera(0,true)
  }
  function leaveRest(){
@@ -3434,6 +3554,7 @@ function wardrobe(king,rider){
        if(west.act(p,yaw,clock,say,code==='KeyY')&&code==='KeyY')callOut('china',source);
        return
     }
+    if(code==='KeyY'&&takeBank())return;
     if(code==='KeyU'&&crossingWatch.gate){
        takeReins();
        if(!leap.active&&!held('Aim')&&!held('Fire')&&!reload)respondToWatch(crossingWatch.answer(say));
@@ -3779,6 +3900,10 @@ function wardrobe(king,rider){
       }
       return
     }
+    if(task.id===5&&atBend()){
+       if(task.rung)guide.select(null);
+       else if(!guide.mark&&byHall()&&bankKey()){enterBank();return}
+    }
     const limit=ramble.active?step:task.i;
     while(step<limit){
       const b=path[step],c=path[step+1],d=dist(p,...b);
@@ -3789,7 +3914,7 @@ function wardrobe(king,rider){
     const carrier=guide.mark?.shoe==='runner'&&pack.shoe?.where>=2?errand.status():null;
     if(carrier)guide.follow(p,step,carrier.x,carrier.z,pack.shoe.where===4);
     const roll=guide.mark?.art&&raiders.groundItem(guide.mark.art);
-    const next=guide.update(p,step,limit,dt,navBlock,leap.active,!index&&gardenSideDoor(p),carrier?.carrying?carrier:null,roll);
+    const next=guide.update(p,step,limit,dt,navBlock,leap.active,index?bankDoor():gardenSideDoor(p),carrier?.carrying?carrier:null,roll);
     const marked=guide.reached();
     if(marked){
       takeReins();roadWind.hide();
@@ -6050,7 +6175,11 @@ function wardrobe(king,rider){
      activeCombat&&!aimed?(pack.smokeWait?'横移避枪　·　找掩护':ads?'F 屏息稳手':'G 放烟避枪　·　横移找掩护'):silent&&!cleared&&!activeCombat?(ride?'缓行过哨　·　收起兵器':'C 蹲伏潜行，避开哨兵'):!looseRein&&!activeCombat&&!ads&&elapsed<16?'W 前行　·　看印子，听脚步':'';
    const stage=activeCombat&&task.waves>1?'　'+(wave+1)+'/'+task.waves:'';
    const stakes=task.id===254?'看火星，护住后座过引桥':ROAD_STAKES[chapter];
-   const goal=ramble.active?walkOn():ferry.ashore&&!destination?(storyUI.touching?'随处看看　·　点找船回岸':'随处看看　·　X 找船回岸'):destination?forkOrder():roadside&&!ready&&!arrived&&!threat&&!melee&&navBlock<=.55?stakes||liveOrder(stage):liveOrder(stage);
+   const north=bankKey();
+   const bankOrder=north&&!guide.mark&&(atBend()||!guide.goal||byHall())?
+     (atBend()?'贴北岸进东夹道':byHall()?'西边的钟还没响':pack.firstRide?.helped?'西去给田叔敲钟':'西配房敲钟')+
+       (storyUI.touching?(atBend()?'':'　·　也能直入东夹道'):'　·　Y '+north):'';
+   const goal=bankOrder|| (ramble.active?walkOn():ferry.ashore&&!destination?(storyUI.touching?'随处看看　·　点找船回岸':'随处看看　·　X 找船回岸'):destination?forkOrder():roadside&&!ready&&!arrived&&!threat&&!melee&&navBlock<=.55?stakes||liveOrder(stage):liveOrder(stage));
    const mountKey=ferry.ashore?'找船':canSeekHorse()?(steed.tied(p)?'解缰':guide.goal&&!guide.mark?'原路':'寻马'):
      index===stable&&ready&&!arrived&&steed.tied(p)?'解缰':index<=stable||steed.away||kneeling&&!taken?'':kneeling?'停下':steed.motion?'候':ride?'下马':steed.near(p)?'上马':steed.phase==='coming'?'赶来':'唤马';
    const question=offered();
@@ -6074,7 +6203,7 @@ function wardrobe(king,rider){
      ...(!disarmable&&!parcel&&canRest()?[['KeyU','歇脚']]:[]),
      ...(!disarmable&&canTakeSilk()?[['KeyU','取绒花']]:[]),
      ...(!disarmable&&canMeet()?[['KeyU',west.order]]:[]),
-     ...(canMeet(true)?[['KeyY','敲铜片']]:[]),
+     ...(canMeet(true)?[['KeyY','敲铜片']]:north?[['KeyY',north]]:[]),
      ...(keeper.key?[['KeyU',keeper.key]]:[]),
      ...(!dressingCue&&!keeper.key&&!keeper.work&&!disarmable&&!parcel&&canAnswerWhistle()?[['KeyU',paddock.near?'拔销':guide.goal&&!guide.mark?'西行':'回哨']]:[]),
      ...(taken&&!ride?[['KeyL','护住']]:[]),

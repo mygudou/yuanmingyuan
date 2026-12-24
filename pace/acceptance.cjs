@@ -10,7 +10,7 @@ assert(process.argv.length===(replay?3:2),'node pace/acceptance.cjs [--replay]')
 const directory=replay?fs.mkdtempSync(path.join(os.tmpdir(),'yuanmingyuan-replay-')):path.join(__dirname,'redesign');
 console.log(replay?'本次复测写到':'核对目录',directory);
 const base={...process.env};
-for(const name of ['BANK_ROUTE','HUSH','FROM_SITE','MOUNTED','GATE_RUNS','VISIT_ALL','BREATH','BRIDGE','SOUND_TEXT','ARCHIVE_CASE','TIMING_GC','LOW','TOGGLE','QUIET_VIEW','HANDSET','COMPANY','THIRD','STAND','SADDLE','STARTS','LEVEL','RESTORE_ALL','PROFILE','PORTRAIT','HORSE_SKIN','DT','INPUTS','REDUCE','EXPOSED','BANK_SECONDS','NO_INNER','SEED','REHEARSAL','TOUCH','UNTIL','LENS_DIR','LENS_DELAY','LENS_MATCH','MARK','NOTE','ROAM_LIMIT','SADDLE','LONGRIDE','STOP_AT','FROM_SITE','INTERRUPT','SURVEY_ERRORS','LANDINGS','BOOT_TEST','DUMP_BOOTS','BOOT_IMAGES','WEST_CASES','AIM_CONTROLS','AIM_BASELINE','BRIEF_AIM'])delete base[name];
+for(const name of ['MOUNT','ALARM','ATLAS','BANK_ROUTE','HUSH','FROM_SITE','MOUNTED','GATE_RUNS','VISIT_ALL','BREATH','BRIDGE','SOUND_TEXT','ARCHIVE_CASE','TIMING_GC','LOW','TOGGLE','QUIET_VIEW','HANDSET','COMPANY','THIRD','STAND','SADDLE','STARTS','LEVEL','RESTORE_ALL','PROFILE','PORTRAIT','HORSE_SKIN','DT','INPUTS','REDUCE','EXPOSED','BANK_SECONDS','NO_INNER','SEED','REHEARSAL','TOUCH','UNTIL','LENS_DIR','LENS_DELAY','LENS_MATCH','MARK','NOTE','ROAM_LIMIT','SADDLE','LONGRIDE','STOP_AT','FROM_SITE','INTERRUPT','SURVEY_ERRORS','LANDINGS','BOOT_TEST','DUMP_BOOTS','BOOT_IMAGES','WEST_CASES','AIM_CONTROLS','AIM_BASELINE','BRIEF_AIM'])delete base[name];
 function run(file,args,flags={}){
  try{
    return execFileSync(file,args,{cwd:root,env:{...base,...flags},encoding:'utf8',stdio:['ignore','pipe','pipe']})
@@ -57,6 +57,11 @@ if(replay){
    console.log(run(process.execPath,['pace/offline.cjs','keyboardcheck'],{DT}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','callcheck'],{DT:'.04'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','callcheck'],{TOUCH:'1',PORTRAIT:'1',DT:'.064'}).trim());
+ console.log(run(process.execPath,['pace/offline.cjs','northcheck'],{DT:'.04'}).trim());
+ console.log(run(process.execPath,['pace/offline.cjs','northcheck'],{TOUCH:'1',PORTRAIT:'1',DT:'.064'}).trim());
+ for(const flags of [{ALARM:'1',DT:'.04'},{ATLAS:'desk',DT:'.04'},{ATLAS:'south',DT:'.052'},
+    {ATLAS:'west',DT:'.064',TOUCH:'1',PORTRAIT:'1',MOUNT:'0'}])
+   console.log(run(process.execPath,['pace/offline.cjs','northcheck'],flags).trim());
  console.log(run(process.execPath,['pace/offline.cjs','watercheck'],{DT:'.04'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','watercheck'],{TOUCH:'1',PORTRAIT:'1',DT:'.064'}).trim());
  console.log(run(process.execPath,['pace/offline.cjs','skipcheck'],{DT:'.04'}).trim());

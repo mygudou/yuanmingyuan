@@ -75,6 +75,30 @@ for(const [id,e] of events.entries()){
   if(e.obj==='fuse')assert.ok(e.afterFuse,'断火后动作 '+id);
   if(e.count)assert.ok(e.waves>0&&e.enemies.length>0&&e.count<=6,'出场点 '+id);
   slot.index=id;best=e.arc;slot.ride=id>royal;
+  if(e.id===0||e.id===4||e.id===5||e.id===6||e.id===12){
+    // Both branches still use their original checkpoint number.
+    for(const north of ['foot','hoof','foot/desk','hoof/desk',0,'yes','foot/desk/hoof',null,[],{x:695}]){
+      const raw=JSON.parse(check.encode());
+      raw.slot.pack.north=north;
+      if(e.id===12&&['foot','hoof','foot/desk','hoof/desk'].includes(north))
+        assert.equal(check.decode(JSON.stringify(raw)).slot.pack.north,north);
+      else assert.throws(()=>check.decode(JSON.stringify(raw)));
+    }
+  }
+  if(e.id===12){
+    for(const [north,porch,valid] of [
+      ['hoof',[66980,114812],true],['foot/desk',[66932,113250],true],
+      ['hoof/desk',[66820,114612]],['foot',[0,113450]],['foot',[66425,115900]],
+      ['foot',[66666.5,114300]],['hoof','abc'],['foot',null],['foot',[66280,113325,0]],
+      [null,[66980,114812]]
+    ]){
+      const raw=JSON.parse(check.encode());
+      raw.slot.pack.porch=porch;
+      if(north)raw.slot.pack.north=north;
+      if(valid)assert.deepEqual([...check.decode(JSON.stringify(raw)).slot.pack.porch],porch);
+      else assert.throws(()=>check.decode(JSON.stringify(raw)))
+    }
+  }
   if(e.entry){
     assert.ok(e.entry.i>events[id-1].i&&e.entry.i<e.i);
     assert.deepEqual([...route[e.entry.i]],[e.entry.x,e.entry.z]);

@@ -2036,7 +2036,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     }
     const memories=[
       '侧门　从门班背后绕了进去。昨儿他们还拦着我。',
-      kit?.firstRide?.helped?'引路　墨子一路往东跑。追兵都循着蹄声去了。':'断旗　旗绳一断，再没人应正殿那一声号。',
+      kit?.firstRide?.helped&&!kit?.north?'引路　墨子一路往东跑。追兵都循着蹄声去了。':'断旗　旗绳一断，再没人应正殿那一声号。',
       '御药　没惊动西汀的哨兵。药签上的字，直指行殿后窗。',
       '候船　枪口挪开一刻，掌船的终于敢把手伸上岸。',
       '伏鞍　皇上死死攥着我的腰带，子弹从冠顶擦了过去。',
@@ -2145,6 +2145,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       if(close){
         const draft=put(notes,'details','','draft');
         put(draft,'summary','翻看原章稿 · '+c.name);
+        if(!i&&kit?.north)put(draft,'p','原稿里的顺子走了西路。你走的北岸，记在上面的随行簿里。','detail');
         for(const text of [c.description,c.orders,c.tactic,c.clue])if(text)put(draft,'p',text);
         const prior=(config.events||[]).filter(e=>e.arc===i&&(e.instruction||e.gesture));
         if(prior.length)put(draft,'h4','原有路条');
@@ -2773,7 +2774,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       ctx.setLineDash([]);
     }
     const branching=details.trail&&activeLeg()&&selected===current;
-    if(!details.roaming&&(current!==0||!details.book?.firstRide))trace(0,nearest,'#9dd9c5df',[]);
+    if(!details.roaming&&(current!==0||!details.book?.firstRide&&!details.book?.north))trace(0,nearest,'#9dd9c5df',[]);
     if(actions.showLine()&&details.liveRoute?.length&&activeLeg()&&selected===current&&goal===details.taskIndex){
       ctx.beginPath();ctx.moveTo(...mapPoint(...player));
       for(const n of details.liveRoute)ctx.lineTo(...mapPoint(...n));

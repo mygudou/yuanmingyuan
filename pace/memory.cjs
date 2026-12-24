@@ -145,6 +145,19 @@ assert.equal(pages.reduce((sum,p)=>sum+p.wounded,0),walked.fallen.filter(n=>n&1)
 assert.equal(pages.flatMap(p=>Array.from(p.relics)).join('|'),book.map(r=>r[1]).join('|'));
 assert.equal(pages.flatMap(p=>Array.from(p.met,m=>m.code)).join(''),walked.roadBook);
 console.log('随行簿 24 页，逐页核对 11 位行人、 211 个任务点的归属、伤者与 17 件失物');
+for(const north of ['hoof','foot'])for(const method of ['hand','shot','unheard','ordinary']){
+ const kit={...clean(),north};
+ if(method!=='ordinary'){
+   const helped=method!=='unheard';
+   kit.firstRide=helped?{from:0,helped,method}:{from:0,helped};
+   if(method==='shot'){kit.hits=kit.shots=1;kit.loadShort=0}
+ }
+ assert(valid(kit));
+ assert.match(mem.bridgeBrief({id:12},kit)[1],/东夹道/);
+ assert.doesNotMatch(mem.bridgeBrief({id:12},kit).join(' '),/回了两声/);
+ assert.match(mem.trace(kit,1),kit.firstRide?.helped?/没去敲/:north==='hoof'?/轻/:/石板/);
+ assert.doesNotMatch(mem.trace(kit,1),/回了两声/)
+}
 for(const method of ['hand','shot','west']){
  const helped=method!=='west';
  const kit={...clean(),firstRide:helped?{from:2,helped,method}:{from:0,helped}};
@@ -188,4 +201,3 @@ assert.equal(visits.length,6);assert.ok(visits.every(a=>a[2].length===5));
 assert.equal(new Set(visits.flatMap(a=>a[2].map(p=>p[0]))).size,30);
 assert.ok(book.length>=10&&book.every(item=>item.length===5&&item.every(Boolean)));
 console.log('简报含标点',sizes.join('/'),'共',sizes.reduce((a,b)=>a+b),'字，最长',Math.max(...sizes),'字。物件 24 件，尾声 24 种组合，失物',book.length,'张，游园 6 段 30 景');
-
