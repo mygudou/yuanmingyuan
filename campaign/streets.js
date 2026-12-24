@@ -325,7 +325,7 @@ function makeStreets(T,layer,nav,path,veranda){
         if(f.opened||f.moving){
           f.opened=f.moving=false;f.returning=f.flushed=true;f.brake=.21;f.hidden=0;
           e.trigger=max(e.trigger,1.28);e.check=0;e.clear=false;
-          GardenPatrol.stop(e)
+          GardenPatrol.stop(e);return e
         }
       }
       return
@@ -476,6 +476,14 @@ function makeStreets(T,layer,nav,path,veranda){
         GardenPatrol.face(e,atan2(q.s,q.c)+q.side*.37,dt,2.3)
       }
       f.moving=false;e.cover=min(1,e.cover+dt*1.9);return true
+    }
+    // A splinter may have cut a signal short. Spend the balance
+    // behind cover. The next aimed volley should not come any sooner.
+    if(f.collect>0){
+      f.collect=max(0,f.collect-dt);GardenPatrol.stop(e);
+      e.cover=min(1,e.cover+dt*2.42);
+      GardenPatrol.face(e,atan2(q.s,q.c)+q.side*.61,dt,2.5);
+      return true
     }
     if(f.chip&&!f.tried&&!f.moving){
       if(!f.lookAcross&&farEdge(e,q,foes))f.lookAcross=clock+.44;

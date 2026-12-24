@@ -22,13 +22,17 @@ module.exports=(engine,api)=>{
     const {x,y}=offset(e),k=unit(state());
     look(clamp(x/(.00255*k)),clamp(y/(.00226*k)));return step()
  }
- function enter(third,z,bias){
+ function approach(third,z,bias){
    start();if(state().fps===third)tap('KeyV');
    assert.equal(state().fps,!third);
    play(.24);steer(0,-1);play(28,s=>s.p.z<=z);steer(0,0);play(.29);
    if(bias){
       steer(Math.sign(bias),0);play(1,s=>Math.abs(s.p.x-669)>=Math.abs(bias));steer(0,0);play(.22)
    }
+   assert(state().p.hp>0)
+ }
+ function enter(third,z,bias){
+   approach(third,z,bias);
    assert.equal(state().p.hp,100);press('Aim',true);play(.69);
    const nearest=scene().soldiers.filter(e=>e.visible&&!e.leaving&&!e.disarmed&&e.hp&&e.seen)
       .sort((a,b)=>offset(a).d-offset(b).d)[0];
@@ -51,6 +55,94 @@ module.exports=(engine,api)=>{
    if(re)assert.match(b.textContent,re);
    return b.textContent
  };
+ function hip(name){
+   const easy=name==='easy',hard=name==='hard',quiet=name==='quiet';
+   const old=name==='legacy'||name==='off';
+   if(old)keytext('followShot',name==='legacy'?/再瞄/:/原枪/);
+   if(hard||easy)keytext('difficulty',hard?/险境/:/低/);
+   if(quiet)start();
+   else{approach(name==='third',hard?1207:1197,hard?0:-1.5);play(.29)}
+   const reverse=name==='reverse',held=name==='hold';
+   if(reverse){tap(pad?'SwapGun':'Digit2');play(.74)}
+   const centre=id=>{
+      for(let i=0;i<14;i++){
+         const q=point(by(id));
+         if(offset(by(id)).d<.009&&q.target)return
+      }
+   };
+   const timer=()=>{
+      const t=find('stTrack');
+      return t.classList.contains('drawGrace')?Number(t.style.getPropertyValue('--draw-left')):0
+   };
+   if(!quiet&&!hard&&name!=='miss')centre(0);
+   else if(!quiet){look(0,-119);step()}
+   const before=state(),firstHit=Number(!quiet&&!hard&&name!=='miss');
+   assert(!before.ads&&before.ammo===1&&before.shotCount===0,name);
+   const rim=()=>find('stShoot').classList.contains('inRange');
+   if(pad)assert.equal(rim(),!!firstHit,name+' 准星对上后');
+   if(held)press('Fire',true);else tap('Fire');
+   const first=step(),allowed=!old&&!hard&&!quiet;
+   assert.equal(first.follow,allowed,name);
+   assert.equal(first.shotHits,firstHit,name);
+   if(allowed){
+      assert.match(track(),/补射/);
+      assert(timer()>.96&&timer()<=1,'第一枪 '+name+' '+timer())
+   }else assert.equal(timer(),0);
+   // During the gate's first shot both the men and the invitation
+   // slow down. Measure the same elapsed field time as the player.
+   if(name==='expire'||name==='end')play(4,q=>q.elapsed-first.elapsed>=(name==='expire'?2.61:2.39));
+   else play(held?1.3:name==='quick'?0:.34);
+   if(held)press('Fire',false);
+   if(name==='raise'){press('Aim',true);play(.59)}
+   if(name==='pause'){tap('Escape');play(.28);story.actions.resume();step()}
+   if(name==='smoke'){tap('KeyG');step()}
+   if(name==='air'){look(0,-119);step()}
+   if(!hard&&!['quiet','quick','pause','smoke','end','expire','reload','air'].includes(name))centre(2);
+   const ready=allowed&&!['pause','smoke','expire'].includes(name),next=state(),left=timer();
+   assert.equal(next.shotCount,1,name+' 长按连发');
+   assert.equal(next.follow,ready,name);
+   if(name==='raise'||!ready)assert.equal(left,0,name);
+   else{
+      assert(left>0&&left<=1,name+' '+left);
+      assert(Math.abs(left-(1-(next.elapsed-first.elapsed)/2.5))<.0006,name+' 补射时间 '+left);
+      if(name==='end')assert(left<.05);
+      if(held)assert(left<.6)
+   }
+   if(pad&&['first','third','air','miss','reverse','easy','legacy','off','quiet'].includes(name))
+      assert.equal(rim(),ready&&name!=='air',name+' 换手前');
+   const pen=find('stReticle').getContext('2d'),lines=[];
+   const move=pen.moveTo;
+   pen.moveTo=(x,y)=>{if(y===-3.7&&x>0)lines.push(x);move.call(pen,x,y)};
+   if(name==='reload')tap('KeyR');else tap('Fire');
+   if(name==='turn')look(119,0);
+   if(name==='many'){tap('Fire');tap('Fire')}
+   const fired=play(.65),load=!ready||name==='reload',cancel=name==='turn';
+   pen.moveTo=move;
+   if(!load&&!cancel){
+      assert(lines.length>0&&lines.every((x,i)=>i===0||x<lines[i-1]),name+' 拔枪 '+lines.join(','))
+   }else assert(!lines.length,name);
+   const hits=firstHit+Number(!load&&!cancel&&!['quick','air','end'].includes(name));
+   assert.equal(fired.shotCount,load||cancel?1:2,name);
+   assert.equal(fired.shotHits,hits,name);
+   assert.equal(fired.reload>0,load,name);
+   assert.equal(fired.stock,before.stock,name);
+   assert.equal(fired.ammo,Number(cancel),name);
+   assert.equal(fired.weapon,load||reverse?'rifle':'pistol',name);
+   assert(!fired.follow&&!fired.drawingSecond&&!timer(),name);
+   console.log(pad?'触屏':'键鼠','没举枪',name,before.p.hp,fired.p.hp,left,fired.weapon,
+      fired.shotCount,fired.shotHits,fired.ammo,fired.stock,fired.reload.toFixed(2));
+   if(name==='raise')press('Aim',false);
+   if(hard||easy)keytext('difficulty',/标准/);
+   if(old)keytext('followShot',/连点/);
+   reset()
+ }
+ if(process.env.FROM_HIP){
+    assert.match(keytext('followShot'),/连点/);
+    const checks=process.env.FROM_HIP==='all'?
+       'first third quick hold turn reload air miss expire end many quiet pause smoke raise reverse legacy off easy hard':process.env.FROM_HIP;
+    for(const name of checks.split(' '))hip(name);
+    return
+ }
  function next(option){
    const legacy=option==='legacy';
    if(legacy)keytext('followShot',/仅按住|持续瞄准|按住补射/);

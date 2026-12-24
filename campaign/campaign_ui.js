@@ -1244,6 +1244,11 @@ body:has(#gardenScene:not([hidden])) :is(#storyUI,#dustLenses,#gate-indicators){
  #storyUI.touch.sideline[data-scene="0"] #stHand button{min-height:43px;min-width:56px}
  #storyUI.touch #stPlay #stTrack.counter.riposte{top:58%;padding:5px 21px 7px;font-size:14px}
 }
+#storyUI #stTrack.drawGrace::after{
+ content:'';position:absolute;inset:auto 11% 0;height:2px;pointer-events:none;
+ background:linear-gradient(90deg,#ca9155,#f6ca79 81%,#fff4c6);box-shadow:0 1px 2px #352815;
+ transform-origin:left;transform:scaleX(var(--draw-left,0))
+}
 #storyUI #stTrack.counter::after{
  content:'';position:absolute;bottom:1px;left:12%;width:76%;height:2px;
  transform-origin:left;transform:scaleX(var(--stockTime,1));
@@ -1463,7 +1468,8 @@ body[data-rider-type] #storyUI #stPrompt{font-size:calc(clamp(13px,1.32vw,17px) 
  #stTouch #stLeftFire{left:calc(var(--l) + var(--padSize) + var(--tap) + var(--gap) * 2);bottom:var(--base)}
 }
 /* The view of the coat stays open, even if both thumbs are down. */
-#storyUI.touch.sighting #stTouch :is(#stShoot,#stLeftFire).inRange:not(.pressed){
+#storyUI.touch #stTouch #stShoot.inRange:not(.pressed),
+#storyUI.touch.sighting #stTouch #stLeftFire.inRange:not(.pressed){
   border-color:#ffe3a0;color:#fff8db;background:#9d411ee6;
   box-shadow:0 0 0 2px #2c1711b0,inset 0 0 0 3px #ffdc83,0 1px 8px #0008
 }
@@ -2931,7 +2937,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
            '步行靠近长枪，点「拾枪」。受伤时，旁边还有「包扎」。')+'换过后路过弹包自动补弹。'],
          ['竖屏瞄准','竖起手机，举枪先看两侧。'+choose('按住 F','按「屏息」')+'再放大看远处。设置里能改回举枪直接放大。'],
          ['装两把',choose('短按 R','点「装填」')+'只装手里这把。两把都空着，'+choose('长按 R','长按「装填」')+'，看到「两把」再松开。装第二把时射击可直接还击。只想换回装好的那把，'+choose('再按 R','点「换回」')+'。手里已经装好了，长按也能装另一把。只有一发，先装手里的枪。'],
-         ['补射','低或标准强度下，第一枪后保持瞄准，'+choose('再扣一次扳机','再点一次「射击」')+'，就用另一把装好弹的枪补射。选「再瞄也补射」，步行交火时还可以松开瞄准，三秒内重新举枪，看到补射提示再开火。在马背上，两把打空了，再扣一下可用鞍边的备枪。拔枪时放下瞄准可以收手。想接着用原枪，'+choose('按 R','点「装填」')+'。'],
+         ['补射','低或标准强度下，第一枪后保持瞄准，'+choose('再扣一次扳机','再点一次「射击」')+'，就用另一把装好弹的枪补射。选「连点也补射」，步行近战，第一枪没举枪，看到提示也能在两秒半内再开一枪。它和「再瞄也补射」都允许步行交火时松开瞄准，三秒内重新举枪补射。在马背上，两把打空了，再扣一下可用鞍边的备枪。拔枪时放下瞄准可以收手。想接着用原枪，'+choose('按 R','点「装填」')+'。'],
          ['换短铳','前院石板边有个伤兵。两把枪都空了，放下瞄具走到他手边。'+choose('按 2','点「接短铳」')+'，把空铳和一发备弹留给他，换一支已经装好的。也可以自己装填。救人和问路照旧。'],
          ['续装','倒药、送弹、压实后换枪或收手，做完的步骤还在。'+choose('按 R 续装','点「续装」')+'。两把枪各记各的，用最后一发时只装一把。'],
          ['装药','标准难度下，鸟枪约 4.6 秒，线膛枪约 3 秒，短铳约 3.3 秒。站定或蹲下会快一些。'],
@@ -3660,7 +3666,11 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     // enough to feed. It must never send E to the horse.
     const use = !d.hauling&&!d.helping&&!d.serving&&!!(d.use&&!d.skimming || d.interaction);
     const looking=d.ads>.63&&!d.melee&&!d.parry&&!d.reload&&!d.holstered&&root.classList.contains('touch');
-    const readyShot=looking&&d.steadyTarget&&(d.ammo>0||d.follow);
+    // A ready shot can also be a quick tap. Let the same rim on the
+    // actual button confirm a clear line without moving the other keys.
+    const quick=d.hipTarget&&root.classList.contains('touch')&&!d.melee&&!d.parry&&
+       !d.reload&&!d.holstered&&!d.drawingSecond;
+    const readyShot=(looking||quick)&&d.steadyTarget&&(d.ammo>0||d.follow);
     root.classList.toggle('sighting',looking);
     // The fingers already have dedicated attack, block and dodge
     // buttons. Keep optional distractions off the other man's face.
@@ -3838,6 +3848,11 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const track=d.onPalm||d.thumb?.key==='sidearm'||byPot&&d.ads<.24?'':counter?answer:d.parry&&!d.loadStop?'格挡中':
       d.follow&&timber?timber:barrier||followTarget||waiting||timber||(focus&&distance?focus+'　'+distance:focus||distance);
     const kit=!!(actions.gunHints&&waiting&&track===waiting);
+    // Show the time on the existing invitation. A warning about a
+    // covered muzzle or an approaching bayonet always takes priority.
+    const grace=d.drawGrace>0&&track===waiting&&!counter&&!!d.swap&&waiting===d.swap;
+    el('Track').classList.toggle('drawGrace',grace);
+    if(grace)el('Track').style.setProperty('--draw-left',d.drawGrace.toFixed(3));
     el('Track').classList.toggle('kit',kit);
     el('Track').classList.toggle('together',kit&&!!(use||prompt||which));
     dataText('Track',track);
@@ -3870,7 +3885,8 @@ function drawBoreSight(ctx, d) {
   const load = d.reload>0;
   // The gun in view can be empty and the trigger still live. Keep the
   // sight on the same ray; cover always has priority over the offer.
-  const closed = !d.follow&&(d.blocked||d.ammo===0), onTarget = d.aim && !d.aimDevice && !d.surrendered;
+  const drawing=d.drawingSecond&&d.ammo>0&&!load;
+  const closed = !d.follow&&!drawing&&(d.blocked||d.ammo===0), onTarget = d.aim && !d.aimDevice && !d.surrendered;
   const metal = d.aim && d.aimDevice==='击落长枪';
   const irons = d.fps && lift>.82;
   const gap = (10.8-(d.crouch?1.6:0))*(1-lift)+8.7*lift+
@@ -3917,6 +3933,17 @@ function drawBoreSight(ctx, d) {
     mark(4.8,dark);mark(1.75,'#a69372');
     ctx.beginPath();ctx.arc(0,0,16,-Math.PI/2,Math.PI*(2*sat(d.reload)-.5));
     mark(3.1,brass);
+  }else if(drawing){
+    // The trigger is already coming through. Keep the centre visible
+    // as the two brass strokes close, even between the two lenses.
+    const span=7.6+9*sat(d.drawLeft/.23);
+    ctx.beginPath();
+    for(const side of [-1,1]){
+      ctx.moveTo(side*(span+5),-3.7);
+      ctx.lineTo(side*span,0);
+      ctx.lineTo(side*(span+5),3.7)
+    }
+    mark(4.9,dark);mark(2.26,brass);
   }else if(closed){
     ctx.beginPath();ctx.arc(0,0,10.2+recoil*5,0,Math.PI*2);
     mark(4.3,dark);mark(1.9,'#f5ddbd');
@@ -4001,7 +4028,7 @@ function drawBoreSight(ctx, d) {
     stride+=(moving-stride)*(1-Math.exp(-Math.max(0,t-lastTime)*(moving>stride?13:9)));
     lastTime=t;
     const shotAge=Math.min(.45,t-d.sightShot), strikeAge=Math.min(.38,t-strikeAt);
-    const sig=[+d.crouch,+d.ride,d.weapon,+d.aim,d.aimDevice||'',+!!d.surrendered,+!!d.raiseHint,d.sleeveHint||0,+d.fps,+d.blocked,+!!d.follow,d.ammo,Math.round(stride*40),
+    const sig=[d.drawingSecond?Math.round(d.drawLeft*400):-1,+d.crouch,+d.ride,d.weapon,+d.aim,d.aimDevice||'',+!!d.surrendered,+!!d.raiseHint,d.sleeveHint||0,+d.fps,+d.blocked,+!!d.follow,d.ammo,Math.round(stride*40),
       Math.round(d.ads*160),Math.round((d.concentration||0)*110),Math.round((d.braced||0)*50),Math.round(shotAge*480),Math.round(d.reload*360),strike,Math.round(strikeAge*480)].join('/');
     if(lastStroke===sig)return;
     lastStroke=sig;

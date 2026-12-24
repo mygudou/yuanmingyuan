@@ -102,6 +102,42 @@ module.exports=(engine,api)=>{
    reset()
  }
  if(process.env.PRESS_AT_FLASH)return volley(process.env.PRESS_AT_FLASH);
+ function duck(){
+    enter(false,1199.2,0);
+    const first=state().elapsed;
+    let shot=false,guard;
+    for(let j=0;j*dt<3;j++){
+       const pin=scene().curtains[0];
+       const q=point({x:pin.x+.404,y:pin.y,z:pin.z-.19});
+       if(!shot&&q.boardRead&&q.elapsed-first>.46){
+          guard=by(2);tap('Fire');shot=true;
+       }
+       if(q.shotCount===2)break
+    }
+    const q=state(),at=q.elapsed,sentry=by(2);
+    assert(shot&&q.shotHits===1&&!scene().curtains[0].cut);
+    assert(guard.lineBreak&&sentry.hp===100&&sentry.post.back&&sentry.post.hit&&sentry.post.recover>.15);
+    tap('KeyR');press('Aim',false);
+    let moved=0,returned=0,across=0,aim=0,fired=0,previous=sentry;
+    for(let i=0;i*dt<8;i++){
+       const w=step(),age=w.elapsed-at,b=by(2);
+       const dx=b.x-previous.x,dz=b.z-previous.z,d=Math.hypot(dx,dz);
+       if(d>.008){
+          assert((dx*Math.sin(b.dir)+dz*Math.cos(b.dir))/d>.96,'逆身挪步');
+          moved||=age
+       }
+       if(!b.post?.back)returned||=age;
+       if(b.post?.checking)across||=age;
+       if(b.aiming>0)aim||=age;
+       if(b.shot===1){fired=age;break}
+       previous=b
+    }
+    console.log(pad?'触屏':'键鼠','缩手、退进木障、探另一边、举枪、再发',...[moved,returned,across,aim,fired].map(n=>n.toFixed(3)));
+    assert(moved>.2&&moved<1.27&&returned>moved&&returned<1.7);
+    assert(across>returned+.3&&aim>across&&fired>aim+1.23&&fired>5.66&&fired<6.35);
+    reset()
+ }
+ if(process.env.LOWER_HAND)return duck();
  function second(what){
    const mirrored=what==='mirror',board=mirrored||what==='board';
    const right=what==='right',third=right||what==='third',plain=what==='cord'||board;

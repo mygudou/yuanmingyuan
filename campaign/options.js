@@ -1,12 +1,12 @@
 function makePreferences(key){
- const defaults={difficulty:1,slowAim:1,steadyAim:1,followShot:2,gunHints:1,wideSight:1,toggle:0,subtitles:0,captions:0,flash:1,narration:0,inner:1,sensitivity:1,bob:1,aid:0,assist:0,line:0,access:0,mini:0,fx:1,sound:1,ring:1,photo:0,pace:1,vis:1};
+ const defaults={difficulty:1,slowAim:1,steadyAim:1,followShot:3,gunHints:1,wideSight:1,toggle:0,subtitles:0,captions:0,flash:1,narration:0,inner:1,sensitivity:1,bob:1,aid:0,assist:0,line:0,access:0,mini:0,fx:1,sound:1,ring:1,photo:0,pace:1,vis:1};
  let values={...defaults};
  const cfg={
    difficulty:['交战强度','低','标准','险境'],
    slowAim:['瞄准时放慢时间','关','推荐','仅屏息时','举枪时'],
    steadyAim:['稳枪微调','关','推荐','仅按屏息时','每次举枪'],
    wideSight:['竖屏举枪','直接放大','屏息再放大'],
-   followShot:['空膛再开火','原枪装填','按住补射','再瞄也补射'],
+   followShot:['空膛再开火','原枪装填','按住补射','再瞄也补射','连点也补射'],
    gunHints:['换枪与装填提示','准星下方','留出视野'],
    toggle:['持续动作','按住','点按切换'],subtitles:['字幕字号','标准','大','特大'],captions:['声音字幕','关','开'],
    flash:['枪火与受伤闪光','关','开'],sensitivity:['转向灵敏度','低','标准','高'],bob:['镜头晃动','关','开'],aid:['敌军标记','关','开'],assist:['无障碍 · 轻微吸附','关','开'],
@@ -88,6 +88,7 @@ function makePreferences(key){
    note('险境里，长枪一响就可能引来追兵。布条少，放过烟得多等一阵。蹲着走，绕开灯下。','source');
    note('瞄准时放慢时间　·　推荐模式会留一口气给你。站稳，瞄住正要开火的守兵，时间会慢下来。放下枪可以缓过来。险境和演武场关闭。','source');
    note('稳枪微调　·　停下脚步，瞄到衣襟旁，松开转向。推荐模式下，键鼠按住 F，触屏或低强度举枪即可。枪会往看得清的衣襟靠一点。演武场与险境关闭。','source');
+   note('连点也补射　·　步行近战时，没举枪也能接着用另一把枪。看见「补射」再点一次开火。按住只打一枪。想留着那发弹，直接装填。','source');
    note('F 屏息稳手。轻微吸附只在三十米、三度以内放宽准星。险境关闭吸附。','source');
    if(!list().length)note('未检测到设备自带的普通话语音，人物对白以字幕呈现。','source')
  }

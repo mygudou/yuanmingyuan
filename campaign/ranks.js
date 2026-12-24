@@ -51,6 +51,19 @@ const GardenRanks=(()=>{
         (distance(o,first)<9.6||distance(o,first)<21&&visible(o,first)));
     q.until=q.start+(q.solo?1.46:1.85)
  }
+ // Only a hit in this man's own board can interrupt the call.
+ // Others keep whatever sight or sound actually reached them.
+ function splinter(e,now){
+    const q=e?.ranks,f=e?.street;
+    if(!q||!f?.returning||!f.chip||!free(e)||q.start>now||q.until<=now+.09||q.dipped!=null)return;
+    q.dipped=now;
+    // His head drops as he brakes. Roll that pause and the fraction
+    // of a turn he has already made into the sheltered part of the wait.
+    const saved=min(.24,q.until-now-.07);
+    f.collect=max(0,q.until-now-.31)+(f.brake||0)+saved;
+    f.brake=0;
+    q.until=min(q.until,now+.31)
+ }
  function signal(team,now,visible,call){
     let speaker=null,point=Infinity;
     for(const e of team){
@@ -58,7 +71,7 @@ const GardenRanks=(()=>{
        // A second hit, smoke on a developing line, or another order
        // may interrupt the signal. No dead men giving instructions.
        if(now>=q.until||!free(e)){e.ranks=null;continue}
-       if(q.lead&&!q.called&&now-q.start>=.42){
+       if(q.dipped==null&&q.lead&&!q.called&&now-q.start>=.42){
           if(abs(norm(toward(e,q)-e.dir))>.98&&now-q.start<.79)continue;
           speaker=e;q.called=now
        }
@@ -66,7 +79,7 @@ const GardenRanks=(()=>{
     if(!speaker)return;
     let back=null,heard=0;
     for(const e of team){
-       if(e===speaker||!free(e))continue;
+       if(e===speaker||!free(e)||e.ranks?.dipped!=null)continue;
        const d=distance(e,speaker);
        const sees=d<21&&cos(toward(e,speaker)-e.dir)>.08&&visible(e,speaker);
        if(!sees&&d>9.6)continue;
@@ -89,6 +102,17 @@ const GardenRanks=(()=>{
     const q=e.ranks;if(!q||!free(e))return false;
     patrol.stop(e);
     if(now<q.start)return true;
+    if(q.dipped!=null){
+       // Head and hand recoil. The turn happens on planted feet.
+       // Don't use the shooter's position or start tracking him here.
+       e.stoop=max(e.stoop||0,.74*curve((q.until-now)/.22));
+       const shade=e.street?.q.hide;
+       if(shade&&now-q.dipped>.07){
+          const a=toward(e,shade);
+          patrol.face(e,a,dt,3.56);q.glance=norm(a-e.dir)
+       }
+       return true
+    }
     const redirect=q.lead?q.called&&now-q.called>.04:q.heard&&now>=q.heard;
     const mark=redirect&&q.to||q,angle=toward(e,mark);
     const rest=q.until-now;
@@ -116,6 +140,7 @@ const GardenRanks=(()=>{
        barrel.position.z-=.048*point
     };
     job.gaze=.34*lower+(q.attend?-.07*amount:.108*amount);
+    if(q.dipped!=null)job.gaze+=.23*curve((now-q.dipped)/.09)*curve(remain/.23);
     if(q.nod){
        const ack=now-q.nod;
        job.nod=curve(ack/.158)*curve((.463-ack)/.268)*amount;
@@ -136,10 +161,11 @@ const GardenRanks=(()=>{
  function label(e,now){
     const q=e.ranks;
     if(!q||now<q.start||now>=q.until||!free(e))return '';
+    if(q.dipped!=null)return '低头收手';
     if(q.noise)return '循声回头';
     if(q.lead&&now-q.start>.23)return q.solo?'俯身呼唤':q.hand?'招手示警':'出声示警';
     if(q.nod&&now-q.nod<.46)return '点头应声';
     return q.attend||!q.saw?'回看同伴':q.command?'看向领队':'看向倒下的人'
  }
- return {broken,signal,turn,gesture,label}
+ return {broken,signal,turn,gesture,label,splinter}
 })();
