@@ -562,12 +562,23 @@ const GardenPatrol=(()=>{
  // Low posture buys time, rather than erasing a plainly moving silhouette.
  // Waiting out of sight, water, a feint or a noise diversion all interrupt
  // recognition. The post's own negotiation takes precedence.
- function notice(e,dt,{visible,frontal,moving,difficulty,lit,known,gate}){
+ function notice(e,dt,{visible,frontal,moving,difficulty,lit,known,gate,shade=0}){
     const distance=(known?23:gate?19:8.8)*(.68+.44*lit)*(difficulty===2?1.2:1);
     const sees=visible&&frontal&&e.dist<distance&&difficulty>0;
     const duration=(known?.64:gate?2.3:2.05)*(difficulty===2?.74:1);
-    const delta=sees?(moving||known?1:e.dist<4?.66:-.25)/duration:-1.45;
+    // With the post's lantern out he can still follow a moving coat.
+    // At arm's length, or once he has recognised it, nothing changes.
+    const pace=shade>0&&difficulty===1&&!known?
+      1-shade*min(.83,max(0,(e.dist-3.5)*.32)):1;
+    const delta=sees?(moving||known?pace:e.dist<4?.66:-.25-.39*shade)/duration:-1.45;
     e.notice=max(0,min(1,(e.notice||0)+dt*delta));
+    e.nearGlance=sees&&e.notice>.12&&e.dist<4.14?.86:
+      e.notice>.085?max(0,(e.nearGlance||0)-dt):0;
+    // Leave time to see him turn back to his patrol. The caller still
+    // has to check where he actually faces, and who else is looking.
+    if(known||!visible||e.notice>=1)e.hadLook=0;
+    else if(e.notice>.19)e.hadLook=2.3;
+    else if(e.hadLook)e.hadLook=max(0,e.hadLook-dt);
     return e.notice>=1
  }
  // The whistle gets attention, the arm gives direction. Only the first

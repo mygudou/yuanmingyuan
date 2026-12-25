@@ -73,6 +73,36 @@ for(const dt of [.016,.04,.078])for(const side of [-1,1]){
 }
 console.log('守兵先转身再前进，六组步长与方向均未横移。没有射界不换位，受阻不越墙，蹲行离开视线后解除戒备。');
 
+// Losing a lantern slows recognition at medium range only. The other
+// guard's proximity matters even when the player isn't moving.
+for(const dt of [1/120,1/60,.033,.04,.064,.078]){
+ const input={visible:true,frontal:true,moving:true,difficulty:1,lit:.265,known:false,gate:false};
+ const watch=(dist,span,changes={})=>{
+    const e={dist};
+    for(let i=0;i*dt<span;i++)drill.notice(e,dt,{...input,...changes});
+    return e
+ };
+ const dim=watch(5.1,2.12,{shade:1});
+ assert.equal(watch(5.1,2.12).notice,1);
+ assert(dim.notice>.4&&dim.notice<.58);
+ assert.equal(watch(5.1,5.16,{shade:1}).notice,1);
+ assert(dim.hadLook>0);
+ for(let i=0;i*dt<1.89;i++)drill.notice(dim,dt,{...input,moving:false,shade:1});
+ assert.equal(dim.notice,0);
+ for(const x of [{known:true},{difficulty:2},{difficulty:0},{visible:false},{frontal:false}]){
+    assert.equal(watch(5.1,.48,{...x,shade:1}).notice,watch(5.1,.48,x).notice)
+ }
+ const close=watch(3.43,1.1,{shade:1,moving:false});
+ assert(close.nearGlance>0&&close.notice>.3);
+ assert.equal(watch(3.43,.84,{shade:1}).notice,watch(3.43,.84).notice);
+ close.dist=4.7;
+ for(let i=0;i*dt<.61;i++)drill.notice(close,dt,{...input,shade:1});
+ assert(close.nearGlance>0);
+ for(let i=0;i*dt<.46;i++)drill.notice(close,dt,{...input,shade:1});
+ assert.equal(close.nearGlance,0)
+}
+console.log('夜岗六种步长，灯下、灯灭后、迎面、背对、停步和让开近身的人。');
+
 // Sight and sound must agree. A report cannot turn a blind corner, or
 // move with the player after the signal. Firing interrupts the gesture.
 for(const dt of [.016,.04,.078])for(const how of ['pass','shot','stunned','away','smoke','wall','distracted','alert']){

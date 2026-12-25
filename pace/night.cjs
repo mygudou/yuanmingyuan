@@ -46,7 +46,9 @@ module.exports=async(engine,api)=>{
  }
  const travel=(x,z)=>{if(pad)return pad.steer(x,z);press('KeyA',x<0);press('KeyD',x>0);press('KeyW',z<0)};
  const f=n=>Number(n.toFixed(3));
- const beat=process.env.ROAD_BEAT;
+ const hesitate=process.env.ROAD_BEAT==='pause',stare=process.env.ROAD_BEAT==='linger';
+ const atBoard=hesitate||stare;
+ const beat=atBoard?'left':process.env.ROAD_BEAT;
  async function china(which){
     const stopped=which!=='step';
     reset();story.actions.quit();story.actions.goOutside('gate');play(.18);
@@ -163,10 +165,23 @@ module.exports=async(engine,api)=>{
     // before moving, just as a player reading the prompt might do.
     const late=beat==='left'||beat==='twiceLeft';
     turn(yaw());pause(late?3.45:beat?1.5:.84);travel(0,-1);
-    let again=false;
+    let again=false,stayed=false;
     for(let i=0;i*dt<20;i++){
        const q=next();
-       if(!again&&which==='lane'&&q.p.z<1190.2){
+       if(again&&hesitate&&!stayed&&find('stPrompt').textContent.includes('先停一步')){
+          stayed=true;
+          // Leave enough time to read and lift the thumb.
+          pause(.28);travel(0,0);pause(.22);
+          const before=state();
+          for(let j=0;j*dt<2.65;j++){
+             next();
+             if(!find('stPrompt').textContent.includes('先别动'))break
+          }
+          pause(.47);
+          console.log('停了一步',f(state().elapsed-before.elapsed),f(state().p.x),f(state().p.z),[...tips].slice(-3));
+          travel(0,-1)
+       }
+       if(!again&&which==='lane'&&q.p.z<(atBoard?(pad?1190.57:1190.51):1190.2)){
           travel(0,0);turn(beat==='middle'?0:beat==='reverse'?-side*.84:side*.84);
           assert.match(find('stPrompt').textContent,side===1?/右边空地/:/左边空地/);
           if(beat)pause(late?1.56:.54);
@@ -185,7 +200,7 @@ module.exports=async(engine,api)=>{
              for(let j=0;j*dt<4;j++){next();if(watched>last)break}
              console.log('再引一次',find('stPrompt').textContent,f(state().elapsed));
              assert(watched>last)
-          }else if(beat==='wait'||late)pause(late?1.93:1.74);
+          }else if(beat==='wait'||late)pause(stare?(pad?4.1:3.61):late?1.93:1.74);
           travel(0,-1);again=true
        }
        if(q.mode!=='play'||q.p.z<1171.4||q.p.hp<54)break
@@ -194,7 +209,18 @@ module.exports=async(engine,api)=>{
     const q=state();
     assert.deepEqual(answers(),[side===1?'再扔一片。往右扔，你走左边。':'再扔一片。往左扔，你走右边。']);
     assert(q.p.z<1172&&q.shotCount===0&&q.kills===0&&q.stock===18&&q.ammo===1);
-    if(beat==='middle'){
+    if(atBoard){
+       console.log('木障',stare?'迟行':'停一步',f(close),alarm,q.p.hp,[...tips].slice(-9));
+       assert(![...tips].some(t=>/持长枪的是联军/.test(t)));
+       if(stare){
+          assert(alarm&&[...tips].some(t=>t.includes('低身拉开')));
+       }else{
+          assert(stayed&&[...tips].some(t=>t.includes('左后方有人看过来')));
+          assert([...tips].some(t=>t.includes('先别动')))
+       }
+    }
+    if(stare)assert(alarm);
+    else if(beat==='middle'){
        assert(again&&!watched&&[...tips].some(t=>t.includes('先别过')));
        assert(alarm);
     }else if(which==='lane'){

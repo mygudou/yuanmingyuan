@@ -1968,6 +1968,37 @@ function createCampaign(T,engine,modelBytes,map){
    say(task.gateCall.atDoor?'顺子|门是我敲的。借过。':'顺子|我……我去瞧瞧地上那俩人！',2.36);
    return true
  }
+ // A traveller who kept his head down gets a chance to read the
+ // man who turned. Never suggest waiting out a committed shot.
+ function eyesAtGate(mobile){
+    if(!ramble.active||ramble.trial||!crouch||!firstFile()||!handsClear()||p.hp<=36||
+       task.gateCall?.done||task.flanked||shard.flying||veil.pose||evade||leap.active||
+       foes.some(e=>e.warning||e.fire||e.fired!=null||e.bash||e.sighted))return '';
+    let guard,near;
+    for(const e of foes){
+       if(!e.hp||!e.clear||e.reload||e.stun||e.disarmed||e.drawnTo>clock)continue;
+       if(activeCombat){
+          if(e.alarm&&e.dist<31&&e.trigger>2.39&&(!guard||e.raisedAt<guard.raisedAt))guard=e
+       }else if(!e.alarm){
+          // Don't tell the traveller to stop while a second man can
+          // recognise him even at rest. Let him get clear first.
+          if(e.nearGlance>0&&e.dist<5.62&&e.notice>.085&&(!near||e.notice>near.notice))near=e;
+          if(e.notice>(p.speed>.42?.19:.082)&&(!guard||e.notice>guard.notice))guard=e
+       }
+    }
+    if(near)guard=near;
+    if(!guard){
+       if(!activeCombat&&p.speed<=.42&&foes.some(e=>e.hadLook>0&&e.notice<.081&&e.hp&&e.clear&&
+          !e.alarm&&!e.stun&&!e.reload&&!e.disarmed&&abs(norm(atan2(p.x-e.x,p.z-e.z)-e.dir))>.92))
+          return '他转开了';
+       return ''
+    }
+    const a=norm(bearing(guard.x-p.x,guard.z-p.z)-yaw);
+    const side=abs(a)>2.68?'身后':abs(a)<.42?'前面':(a>0?'右':'左')+(abs(a)>1.56?'后方':'边');
+    if(activeCombat)return side+'有人发现你　·　低身拉开些';
+    if(near)return side+'太近了　·　'+(clock<throwAt?'先离远些':mobile?'投瓷片引开':'按 J 引开');
+    return side+'有人看过来　·　'+(p.speed>.42?'先停一步':'先别动')
+ }
  function gateHint(mobile,thumb){
     const e=givingGuard();
     if(!e)return '';
@@ -2475,7 +2506,9 @@ function createCampaign(T,engine,modelBytes,map){
    // ride. Once he waves you by, do not teach shooting at his coat.
    if(task.id===0&&!cleared&&!shotCount&&!ride&&!held('Aim')&&!held('Fire')&&ads<.2&&!reload){
       const words=gateHint(mobile,thumb);
-      if(words||task.gateCall?.pass&&!task.gateCall.done&&!activeCombat&&!melee&&!threat)return words
+      if(words||task.gateCall?.pass&&!task.gateCall.done&&!activeCombat&&!melee&&!threat)return words;
+      const wary=eyesAtGate(mobile);
+      if(wary)return wary
    }
    if(ramble.active&&!activeCombat&&!melee&&!threat&&!guide.mark)
      return ride&&elapsed<8?(mobile?'点下马就能走小路':'X 下马　·　Shift 策马'):'';
@@ -2561,6 +2594,8 @@ function createCampaign(T,engine,modelBytes,map){
        if(shard.flying||clock<throwAt)return '压低身子　·　留意守兵的动静';
        return mobile?'朝路旁投瓷片　·　趁他转身绕过':'按 J 往路旁掷碎瓷　·　趁他转身绕过'
      }
+     if(ramble.active&&!ramble.trial&&crouch&&activeCombat&&!shotCount&&!held('Aim')&&!held('Fire')&&
+        foes.some(e=>e.hp&&e.alarm&&e.fired!=null))return '他们开火了　·　先找遮挡';
      return mobile?'持长枪的是联军　·　瞄准或蹲伏绕过':'持长枪的是联军　·　右键瞄准，左键开火'
    }
    if(!task.id&&!ride&&!pack.improved&&!ready&&!threat&&!melee&&!reload&&ads<.24&&
@@ -6857,11 +6892,13 @@ function wardrobe(king,rider){
        const reveal=!cautious||watching;
        // A clink is no cover for physically brushing past the listener.
        const turning=e.drawnTo>clock&&cautious&&(!ramble.active||ramble.trial||e.dist>1.33);
+       const pane=cautious&&!watching&&nightRound()&&ramble.shade;
+       const shade=pane&&e.dist<10?clamp((11-dist(p,pane.x,pane.z))/3.5,0,1):0;
        const suspicious=GardenPatrol.notice(e,dt,{
          visible:!pass&&cautious&&!ride&&e.clear&&!veil.pose&&!turning&&!task.watch&&e.role!=='looting'&&!task.dark&&
            !e.reload&&!e.stun,
          frontal:abs(facing)<(watching?.87:.59),moving:p.speed>.42,
-         difficulty:options.difficulty,lit:light,known:watching,gate:!index&&abs(p.x-669)<3.15
+         difficulty:options.difficulty,lit:light,known:watching,shade,gate:!index&&abs(p.x-669)<3.15
        });
        const recognised=e.alarm&&e.clear&&e.identifyUntil>clock&&abs(facing)<1.47&&!veil.pose&&!turning;
        const sees=GardenVigil.sees({role:e.role,d:e.dist,angle:facing,clear:e.clear,light,
