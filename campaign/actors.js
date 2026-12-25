@@ -39,6 +39,55 @@ function gardenGuardStance(imported){
     }
     return {kneePhase,drill,chest,torsoShift}
 }
+function makeGardenCoats(T,keep,reach=1.826){
+  const {min,max}=Math;
+  // A man who walked past the player can step inside the chase camera.
+  // Cut away just the cloth between that lens and the player's back.
+  // Use the same screen sample for all surfaces to stop the back of
+  // a tunic or a second soldier filling in a hole in the first one.
+  const coatEye={value:new T.Vector4()},wardrobe=new WeakMap();
+  coatEye.value.w=0;
+  function clearCoat(cam,p,head){
+    const q=coatEye.value;
+    q.w=0;
+    if(!cam||!cam.isPerspectiveCamera)return;
+    const {x,y,z}=cam.position,e=cam.matrixWorld.elements;
+    const depth=(x-p.x)*e[8]+(y-head)*e[9]+(z-p.z)*e[10];
+    q.set(x,y,z,min(reach,max(0,depth-.676)))
+  }
+  function giveSpace(src){
+    if(!src?.isMeshStandardMaterial||src.transparent)return src;
+    if(wardrobe.has(src))return wardrobe.get(src);
+    // Some uniforms use the same base material as the rider's gun.
+    // Keep facial expressions and per-soldier uniforms intact.
+    const cloth=keep(src.clone());
+    const key=src.customProgramCacheKey();
+    cloth.customProgramCacheKey=()=>key+'+overcoat2';
+    cloth.onBeforeCompile=(shader,renderer)=>{
+      src.onBeforeCompile(shader,renderer);
+      shader.uniforms.coatEye=coatEye;
+      shader.fragmentShader='uniform vec4 coatEye;\n'+shader.fragmentShader.replace(
+        '#include <clipping_planes_fragment>',`
+        #include <clipping_planes_fragment>
+        if(coatEye.w>0.0 && distance(coatEye.xyz,cameraPosition)<0.002){
+           float along=1.0/max(0.000001,gl_FragCoord.w);
+           if(along<coatEye.w){
+              float coverage=smoothstep(0.41,1.0,along/coatEye.w);
+              float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+              if(coverage<=grain)discard;
+           }
+        }`)
+    };
+    wardrobe.set(src,cloth);
+    return cloth
+  }
+  function fitCoat(child){
+    if(!child.isMesh)return;
+    child.material=Array.isArray(child.material)?child.material.map(giveSpace):giveSpace(child.material)
+  }
+  return {fitCoat,clearCoat}
+}
+
 function makeStoryActors(T,scene,glbData,config={}){
   const {sin,cos,PI,abs,min,max,sqrt}=Math,TAU=2*PI;
   const V=(...a)=>new T.Vector3(...a),up=V(0,1,0),forward=V(0,0,1);
@@ -350,6 +399,7 @@ function makeStoryActors(T,scene,glbData,config={}){
       }
     });
     root.rotation.x=.38;root.visible=false;
+    root.traverse(bay.fitCoat);
     return root
   }
   function shortArm(root){
@@ -630,6 +680,15 @@ function makeStoryActors(T,scene,glbData,config={}){
     };
   }
   const ease=x=>x*x*(3-2*x);
+  const {fitCoat,clearCoat}=makeGardenCoats(T,keep);
+  // A loose horse can stand between the player and the camera.
+  // Keep the coat and tack together and switch the whole effect
+  // off in the saddle, during mount/dismount and in a cutscene.
+  const bay=makeGardenCoats(T,keep,2.37);
+  function placeCamera(cam,p,head,onFoot){
+     clearCoat(cam,p,head);
+     bay.clearCoat(onFoot?cam:null,p,head)
+  }
   function soldier(index=0){
     const french=index%3===1,sign=index%2?1:-1;
     const root=group(stage,(french?"法军":"英军")+" · "+(index+1)),pivot=group(root,"倒地"),body=group(pivot,"步态");
@@ -732,6 +791,7 @@ function makeStoryActors(T,scene,glbData,config={}){
       left(phase,run,barrel,fall,kneel,cover,step,load,reaction);
       right(phase,run,barrel,fall,kneel,cover,step,load,reaction);
     }
+    root.traverse(fitCoat);
     pose();
     return {root,pose,chest,drill,french,sleeves:imported?.sleeves,fallScale:pivot.scale.y,
             localContact:q=>body.worldToLocal(q),worldContact:q=>body.localToWorld(q),
@@ -1024,5 +1084,5 @@ function makeStoryActors(T,scene,glbData,config={}){
     for(let object of own)object.dispose();
     own.clear();shapes.clear();
   }
-  return {soldier,emperor,gun,lantern,lightAt,windowAt,unhook,shortArm,fieldArm,saddleArm,shot,passing,hit,tick,effects,dispose,get tripoReady(){return tripoReady}};
+  return {clearCoat:placeCamera,fitBay:bay.fitCoat,soldier,emperor,gun,lantern,lightAt,windowAt,unhook,shortArm,fieldArm,saddleArm,shot,passing,hit,tick,effects,dispose,get tripoReady(){return tripoReady}};
 }

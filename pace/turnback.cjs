@@ -1,78 +1,84 @@
 'use strict';
-const assert=require('node:assert/strict');
-module.exports=async(engine,api)=>{
-  const {story}=engine;
-  const {play,press,tap,walk,reset,state,select,step,dt,pad,look}=require('./roam.cjs').pilot(engine,api);
-  const {events}=require('./route.cjs').journey(),picker=require('./migration.cjs').filePicker(story,api);
-  async function visit(id){
-    reset();story.actions.quit();
-    const index=events.findIndex(e=>e.id===id),{arc}=events[index];
-    const slot={index,leg:0,found:1,elapsed:272,chapterTime:25,kills:0,saved:0,loot:0,safe:81,marks:0,ride:false,weapon:'rifle',streak:0,completed:false};
-    const data={game:'圆明三园·最后一骑',version:4,chapter:arc+1,best:arc,slot};
-    assert.ok(await picker.select(data));picker.op('ApplySave');
-    story.actions.continue();story.actions.next();
-    let s=play(28,s=>s.mode==='play');assert.equal(s.id,id);
-    return s
-  }
-
-  const n=v=>+v.toFixed(3);
-  for(const method of ['low','stand','stop','move']){
-    const id=69;
-    await visit(id);
-    const q=play(11,s=>s.plunder?.working&&!s.transit),w=q.plunder;
-    assert.equal(w.kind,'bell');
-    const who=()=>story.encounter().soldiers.find(e=>e.id%16===w.idx*2);
-    const a=who();assert(a);
-    if(q.ride){tap('KeyX');play(2.78)}
-    if(!state().ride)tap('KeyC');
-    play(.5);
-    select(a.x,a.z,q.task);
-    walk(p=>!p.chart||who().dist<9.85||p.combat,65);
-    console.log('靠近',method,n(who().dist),state().p.hp,state().combat,state().crouch,who().seen,state().plunder.kind);
-    const idle=play(8.4,q=>q.plunder?.looking<-1.22);
-    if(method!=='low')tap('KeyC');
-    let t0=idle.elapsed,count=0,seen=0,stopped=0,max=0,bare=0;
-    for(let f=0;f*dt<2.13;f++){
-       const last=state();
-       const go=(method==='stop'&&!stopped||method==='move'||method==='low')&&last.elapsed-t0<.78;
-       if(pad)pad.steer(0,go?-1:0);else press('KeyW',go);
-       const s=step(),e=who(),g=s.plunder?.looking||0;
-       const a=Math.atan2(s.p.x-e.x,s.p.z-e.z)-e.dir-g;
-       if(Math.abs(g)>max)max=Math.abs(g);
-       if(Math.abs(a)<.52)bare++;
-       if(g)count++;
-       if(e.activity==='瞥见动静'){seen++;if(method==='stop')stopped++}
-       if(e.aiming||e.shot)break
+// No waiting file can infer what a scout behind a wall has done.
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const code=['patrol','inquiry','guide'].map(s=>fs.readFileSync(__dirname+'/../campaign/'+s+'.js','utf8')).join('\n');
+const [make,drill]=vm.runInNewContext(code+'\n;[makeGardenInquiry,GardenPatrol]',{performance});
+const {sin,cos,atan2,abs,hypot,min,max}=Math;
+let runs=0,late=0,first=0,turn=0,back=0;
+for(const hz of [15,30,60,90])for(const side of [-1,1])for(const narrow of [true,false])
+for(const cut of ['none','new','wide','blind','muted','gun','sight','signal','break']){
+ const dx=cut==='wide'?13:2.27,nav={clear:()=>true,floor:()=>0},p={x:30,z:24};
+ const man=(i,x,z)=>({x,z,hp:100,y:0,dir:0,idx:i,order:'scout',side:i?-1:1,pattern:i*.7,
+    move:0,search:[0,14],cover:0,blocked:0,drawnTo:8,whinny:{x:0,z:13.8,at:cut==='new'?-25:-11}});
+ const lane={free:(x,z)=>!narrow||abs(x)<dx+.18};
+ const men=[man(0,0,.33),man(1,side*dx,0)], [scout,post]=men;
+ let canSee=cut!=='blind';
+ const inquiry=make(nav,lane),walk=(e,x,z,v,dt,a)=>drill.walk(e,x,z,v,dt,nav,lane,men,p,a);
+ if(cut==='muted')post.whinny=null;
+ if(cut==='signal')post.signal={};
+ inquiry.issue(men,'horse',{x:.1,z:14},0,null,()=>canSee);
+ const expected=!['wide','blind','new','muted','signal'].includes(cut);
+ assert.equal(!!post.inquiry?.rear,expected);
+ let departed=false,returning=false,last={...post},faced=false;
+ for(let i=0;i<21*hz;i++){
+    const t=(i+1)/hz;
+    if(t>4.1&&!departed){
+       if(cut==='gun')scout.alarm=true;
+       if(cut==='sight')canSee=false;
+       if(cut==='break')post.search=[7,8];
+       departed=true
     }
-    reset();assert.equal(state().p.hp,100);
-    assert.equal(state().combat,method==='move');
-    assert.equal(state().plunder.working,method!=='move');
-    assert(!state().kills&&!state().shotCount&&count>0&&bare>0&&max>=2);
-    if(method==='stop'||method==='move')assert(seen>0);
-    else assert.equal(seen,0);
-    console.log('离开',method,n(max),count,bare,seen,state().combat,state().p.hp,n(who().dist),state().plunder?.working);
-  }
-  // Deliberately walk close enough to draw him away from his bell.
-  await visit(69);
-  const at=play(15,s=>s.plunder?.working&&!s.transit);
-  const bellman=()=>story.encounter().soldiers.find(e=>e.id%16===at.plunder.idx*2);
-  if(at.ride){tap('KeyX');play(2.78)}
-  if(!state().ride)tap('KeyC');
-  play(.5);const home=bellman();select(home.x,home.z,at.task);
-  walk(p=>!p.chart||bellman().dist<3.12||p.combat,65);
-  const before=state().plunder.hits;
-  let turns=0,away=0,back=0,done=false;
-  for(let t=0;t<17;t+=dt){
-     const q=step(),a=bellman();
-     const d=Math.hypot(a.x-home.x,a.z-home.z);
-     if(a.activity==='返回原处')back++;
-     away=Math.max(away,d);
-     if(q.plunder.working&&q.plunder.hits>before&&Math.abs(q.plunder.looking)>1.9){
-        assert(d<=.215);turns++
-     }
-     assert(!q.shotCount&&!q.kills&&!q.combat&&q.p.hp===100);
-     if(turns>=3){done=true;break}
-  }
-  assert(done);if(away>.23)assert(back);
-  console.log('查完动静再敲钟',pad?'触屏':'键鼠',n(away),back,turns);
+    for(const e of men)if(e.inquiry)inquiry.tick(e,t,1/hz,walk);
+    const step=hypot(last.x-post.x,last.z-post.z);
+    assert(step<1.84/hz+.001,'一步位移过长 '+step);
+    assert(lane.free(post.x,post.z)&&Number.isFinite(post.dir));
+    if(step>.0002){
+       const a=atan2(post.x-last.x,post.z-last.z)-post.dir;
+       const degrees=abs(atan2(sin(a),cos(a)))*180/Math.PI;
+       if(post.inquiry?.rear)turn=max(turn,degrees)
+    }
+    last={...post};
+    const paying=inquiry.returning(post,t);
+    if(!expected||cut!=='none'&&departed)assert(!paying,cut);
+    if(paying){
+       assert(scout.inquiry?.lead&&cos(post.dir)<-.46);
+       // A close sentry recognises approaching boots only if he
+       // was looking the other way when the man first approached.
+       const before=post.dist;
+       post.dist=1.56;assert(!inquiry.behind(post,t,.21,true));
+       assert(inquiry.behind(post,t,2.63,true));
+       post.dist=.75;assert(inquiry.behind(post,t,.81,true));
+       post.dist=.734;assert(!inquiry.behind(post,t,2.21,true));
+       post.dist=.95;assert(!inquiry.behind(post,t,2.27,false));
+       assert(!inquiry.behind(post,t,.43,true));
+       assert(inquiry.behind(post,t,2.33,true));
+       const nose={x:post.x,z:post.z-.91,y:0};
+       const grazing={x:post.x+.71,z:post.z-.548,y:0};
+       // A direct push, another wall and all frame rates. A curved
+       // footstep can never travel farther than the one it replaced.
+       const move=(x,z)=>{
+          const length=hypot(x-grazing.x,z-grazing.z);
+          assert(abs(length-.081)<1e-7);
+          assert(hypot(x-post.x,z-post.z)>.8619);
+          return true
+       };
+       assert(!inquiry.edge(nose,nose.x,nose.z+.08,[post],t,()=>true));
+       assert(!inquiry.edge(grazing,grazing.x,grazing.z+.081,[post],t,()=>false));
+       assert(inquiry.edge(grazing,grazing.x,grazing.z+.081,[post],t,move));
+       assert(!inquiry.behind(post,t,1,false));
+       post.dist=before;returning=true;late++
+    }
+    if((post.inquiry?.rear?.bearing!=null)&&cos(post.dir)<-.68)faced=true;
+    if(!post.inquiry&&!scout.inquiry)break
+ }
+ if(!expected||narrow){assert.equal(post.x,side*dx);assert.equal(post.z,0)}
+ if(cut==='none'){
+    assert(faced&&returning,'应该看另一边 '+[hz,side,narrow,cut]);
+    assert(!post.inquiry&&hypot(post.x-side*dx,post.z)<.25);
+    back++
+ }
+ first+=+!expected;
+ runs++
 }
+assert(turn<15,'守路时横移');
+console.log('PASS 分头照看',runs,'回到原岗',back,'不能协同',first,'回身中',late,'步向最大偏角',turn.toFixed(2))

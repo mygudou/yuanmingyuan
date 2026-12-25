@@ -13,8 +13,12 @@ module.exports=async function lowCall(engine,api){
  const n=x=>Math.round(x*1000)/1000;
  const pile=engine.scene.getObjectByName('弃刀的守门人');
  const tip=()=>api.document.getElementById('stPrompt').textContent;
- let witnesses=0;
- for(const [call,stay] of [[6,.22],[6,.65],[9,.22],[9,.65],[0,.23],[0,.63],[6,1.1],[6,1.6]]){
+ const waiting=!!process.env.WAIT_AT_POST;
+ const delayed=waiting&&!!process.env.BREATHING;
+ const timings=delayed?[0,2,4].flatMap(delay=>[9.7,12,14,8.4,6.1].map(t=>[6,t,delay])):waiting?[8.4,9.7,12,14,18,7.7,10.1,6.1,5.2,11.4].map(t=>[6,t]):[[6,.22],[6,.65],[9,.22],[9,.65],[0,.23],[0,.63],[6,1.1],[6,1.6]];
+ let witnesses=0,pairs=0;
+ let falls=0;
+ for(const [call,stay,delay=0] of timings){
    reset();story.actions.quit();
    assert(await picker.select({game:'圆明三园·最后一骑',version:4,chapter:arc+1,best:arc,slot}));picker.op('ApplySave');
    story.actions.continue();story.actions.next();
@@ -43,7 +47,7 @@ module.exports=async function lowCall(engine,api){
          console.log('到石阶前',call,stay,n(q.p.x),n(q.p.z),q.p.hp,men().map(e=>e.activity+n(e.dist)).join('/'));
          press('KeyH',true);
          let arm,release,ping;
-         for(let age=0;age<17;age+=dt){
+         for(let age=0;age<(waiting?stay+12:17);age+=dt){
             q=step();
             assert.equal(q.concealed,'fallen');
             if(q.p.hp!==atRest)console.log('伏地',n(age),q.p.hp,men().map(e=>e.activity+n(e.dist)).join('/'));
@@ -54,27 +58,41 @@ module.exports=async function lowCall(engine,api){
                assert.equal(men().filter(e=>e.activity==='俯身察看').length,1);
                seen=true
             }
-            if(arm==null&&/按 N|马嘶/.test(msg))arm=age;
+            if(waiting&&men().some(e=>e.activity==='回身守路'))pairs++;
+            if((!waiting||age>=stay)&&arm==null&&/按 N|马嘶/.test(msg))arm=age;
             if(arm!=null&&ping==null&&age>arm+.44){
                tap('KeyN');ping=age
             }
             if(ping!=null&&release==null&&/脚步停了|脚步远了|他在听马嘶/.test(msg)){
-               release=age+stay;signal=msg
+               release=age+(waiting?.32:stay);signal=msg
             }
             if(release!=null&&age>=release)break;
-            if(arm!=null&&age-arm>6)break
+            if(arm!=null&&age-arm>(waiting?10:6))break
          }
          assert(release&&ping,'起身时机 '+tip());
-         press('KeyH',false);q=play(.27);hid=passed=true;course=null;
+         press('KeyH',false);q=play(.27);
+         if(delayed){
+             const hints=new Set();
+             for(let wait=0;wait<delay;wait+=dt){
+                q=step();hints.add(tip())
+             }
+             console.log('停了',delay,[...hints],men().map(e=>e.activity+n(e.dist)).join('/'))
+         }
+         hid=passed=true;course=null;
          continue
       }
       q=step();
    }
    reset();
    console.log(pad?'触屏':'键鼠','伏地',call,stay,seen?'凑近':'没凑近',signal,q.p.hp,n(q.p.x),n(q.p.z));
-   assert(hid&&q.cleared&&q.p.hp===atRest&&!q.shotCount);
+   if(delayed){
+      const ok=hid&&q.cleared&&q.p.hp===atRest&&!q.shotCount;
+      console.log('缓行',call,stay,delay,q.p.hp,q.mode,q.cleared,ok?'过':'伤');
+      if(!ok)falls++
+   }else assert(hid&&q.cleared&&q.p.hp===atRest&&!q.shotCount);
    if(call)assert.equal(atRest,100);
    if(seen)witnesses++
  }
- assert(witnesses>0)
+ if(delayed)assert.equal(falls,0);else assert(witnesses>0);
+ if(waiting)console.log('PASS 石阶慢走',pad?'触屏':'键鼠',timings.length,'次，留守回身',pairs,'帧')
 }

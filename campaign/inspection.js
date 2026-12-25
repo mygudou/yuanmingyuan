@@ -202,7 +202,7 @@ const GardenInspection=(()=>{
           const engaged=e.drawnTo==null?at<5.39:e.drawnTo-now>1.44;
           if(at>1.13&&engaged&&(e.clear||heard)){
              if(q.phase==='approach'&&away&&e.pace>.31&&(e.clear||now-e.bootAt<.68))return '走';
-             if(q.phase==='inspect'&&toward&&now-q.time>.24){
+             if(q.phase==='inspect'&&(toward||q.border&&q.trail&&e.clear)&&now-q.time>.24){
                 if(away&&d>3.2)return '走';
                 if(e.clear)return '偏';
                 if(heard&&now-e.bootAt>.27)return '停'
@@ -215,6 +215,25 @@ const GardenInspection=(()=>{
     }
     if(available&&age>1.67)return '唤';
     return close?'等':''
+ }
+ // Rising from the stones is only the first half of slipping past.
+ // Use the same line of sight as recognition. Never point out the
+ // movements of a guard behind a wall.
+ function onRising(foes,p,now,last,crouch){
+    for(const e of foes){
+       const q=e.inquiry;
+       if(!q||q.start!==last||!q.lead||q.kind!=='horse'||!e.hp||!e.clear||
+          e.alarm||e.exam||e.stun||hypot(p.x-e.x,p.z-e.z)>13)continue;
+       if(q.phase==='return'||q.phase==='inspect'&&q.trail&&now-q.time>q.trail-1.26)
+          return '他要回头了　·　当心';
+       if(q.phase!=='inspect'&&q.phase!=='approach')return '';
+       if(!crouch)return '蹲低些　·　看他的肩';
+       const back=(p.x-e.x)*sin(e.dir)+(p.z-e.z)*cos(e.dir);
+       if(back>.57*hypot(e.x-p.x,e.z-p.z))return q.phase==='approach'?'他还在走　·　看准空当':'他面朝这边　·　往旁边绕';
+       if(q.trail&&q.phase==='inspect'&&e.stoop>.45)return '他低头查蹄印　·　从背后走';
+       return '看他的肩　·　蹲着从背后走'
+    }
+    return ''
  }
  // The windup has already picked a direction. Test the upper edge
  // of the falling rider against the butt at contact, independently of
@@ -229,5 +248,5 @@ const GardenInspection=(()=>{
     const head=p.y+((lie?.h??p.y)-p.y)*f+hip+.715*max(0,cos(tilt))+.12;
     return head<e.y+1.045
  }
- return {begin,check,gesture,ground,footprint,skirt,atFeet,underStock,fallRate}
+ return {begin,check,gesture,ground,footprint,skirt,atFeet,onRising,underStock,fallRate}
 })();
