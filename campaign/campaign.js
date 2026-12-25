@@ -2275,7 +2275,13 @@ function createCampaign(T,engine,modelBytes,map){
       }
       return rise
    }
-   if(veil.pose==='fallen')return taken?'一起伏下了　·　别动':'装死　·　挨了踢也别动';
+   if(veil.pose==='fallen'){
+      if(veil.age<1.6||foes.some(e=>e.hp&&e.clear&&e.dist<3.28)){
+         return taken?'一起伏下了　·　别动':'装死　·　别动'
+      }
+      const rise=switches.has('KeyH')?(mobile?'点「起身」':'再按 H 起身'):mobile?'松手起身':'松开 H 起身';
+      return '留意脚步　·　'+rise
+   }
    if(bandage)return '扎紧伤口　·　'+Math.ceil(3-bandage)+' 秒';
    if(bySling()&&!threat&&!melee&&!ready&&!held('Aim'))
       return mobile?'点「抽枪」取鞍边的线膛枪':'4 抽枪　·　鞍边还挂着一支';
@@ -2436,6 +2442,16 @@ function createCampaign(T,engine,modelBytes,map){
      }
      return GardenVigil.rush({inside:vfx.inside(p),casting:vfx.smoke>8.55,wait:pack.smokeWait,
        bridge:task.id===20,far:passage.remaining>29,active:activeCombat,mobile})
+   }
+   // Let a player who stops beside the men discover the same
+   // option as the touch button. A warning, an actual outstretched
+   // hand or the choice to aim still has precedence.
+   if(task.id&&!ride&&!cleared&&!veil.pose&&p.speed<.39&&!reload&&!held('Fire')&&
+      !held('Aim')&&ads<.18&&!bash&&!pickup&&!leap.active&&shelter.near(p)&&canFeign()){
+      const risk=incomingWarning();
+      if(risk)return risk;
+      if(options.toggle)return mobile?'靠着他们　·　点「装死」':'靠着他们　·　按 H 装死';
+      return mobile?'靠着他们　·　长按「装死」':'靠着他们　·　按住 H 装死'
    }
    if(!task.slipRead&&!activeCombat&&!ads){
      const sign=wayside.clue(cam);
@@ -3200,6 +3216,7 @@ function createCampaign(T,engine,modelBytes,map){
  }
 
  const inquiry=makeGardenInquiry(nav,streets,gateLeaves.answer);
+ const horsePass=makeGardenHorsePass(shelter.footRoom);
  const relief=makeGardenRelief(nav,streets,(m,x,y,z)=>clearShot(pt(m.x,m.y,m.z),pt(x,y,z)));
  const cornerWatch=makeCornerWatch(nav,streets,(x,y,z,a,b,c)=>clearShot(pt(x,y,z),pt(a,b,c)));
  function callOut(kind,source){
@@ -5880,9 +5897,9 @@ function wardrobe(king,rider){
     const desired=roadWind.checkStride(clock,dt,p,heading,wanted,fwd>0,
        right||fwd<0||sprint||activeCombat||rounds.length||evade||looseRein||leap.active||!!reload||guarding());
     const actual=paddock.settle(p,heading,desired,dt,ride,clock);
-    const onFoot=!ride&&ramble.active&&!ramble.trial&&foes.length>0;
+    const clearance=foes.length?(ride?.89:.734):0;
     const move=(x,z)=>{
-      if(onFoot&&GardenPatrol.shoulderAt(p,x,z,foes))return false;
+      if(clearance&&GardenPatrol.shoulderAt(p,x,z,foes,clearance))return false;
       if(shelter.called?.journey&&!shelter.called.journey.admits(p,x,z,ride))return false;
       if(!roadFree(x,z,p.y,ride,ride?shield>0:crouch,guarding())||!nav.clear(x,z,p.y,.4)||!streets.free(x,z,.38,p)||(lastStand&&z<houseNight.Z-2.26))return false;
       p.x=x;p.z=z;p.y=nav.floor(x,z,p.y);return true
@@ -5892,9 +5909,16 @@ function wardrobe(king,rider){
        let X=p.x+length/n*sin(heading),Z=p.z-length/n*cos(heading);
        if(!right&&!crossingWatch.free(X,Z,p.y,ride,ride?shield>0:crouch,guarding()))break;
        if(!move(X,Z)){
-         if(onFoot){
-            const post=GardenPatrol.shoulderAt(p,X,Z,foes);
-            if(post&&GardenPatrol.brushPast(p,post,X-p.x,Z-p.z,move))continue
+         if(clearance){
+            const post=GardenPatrol.shoulderAt(p,X,Z,foes,clearance);
+            // Read only the masonry and the file, never trip a gate
+            // or advance the crossing until the real step.
+            const room=(x,z)=>nav.clear(x,z,p.y,.4)&&streets.free(x,z,.38)&&
+              !GardenPatrol.shoulderAt(p,x,z,foes,clearance);
+            if(post&&GardenPatrol.brushPast(p,post,X-p.x,Z-p.z,move,room,clearance)){
+              if(!ride)GardenPatrol.sleeve(post,p,clock);
+              continue
+            }
          }
          if(!right&&fwd>0&&!ride&&!evade&&!looseRein&&gateLeaves.slide(p,heading,length/n,move))continue;
          if(!right&&fwd>0&&passage.slide&&!passage.free(X,Z,ride)&&passage.slide(p,heading,length/n,move))continue;
@@ -5902,6 +5926,7 @@ function wardrobe(king,rider){
        }
     }
     const v=hypot(p.x-a,p.z-b)/dt;p.speed=min(max(travel,speed()),v);
+    if(ride)horsePass.track(p,a,b,clock,dt);
     // Sliding a few centimetres along the side of a chest can keep
     // speed nonzero while making no progress in the intended direction.
     const advance=((p.x-a)*sin(heading)-(p.z-b)*cos(heading))/dt;
@@ -6130,7 +6155,7 @@ function wardrobe(king,rider){
  }
  function infantryStep(e,X,Z,speed,dt,arrival){
    const around=e.backRoad&&rearGuard.includes(e)?rearGuard:foes;
-   return GardenPatrol.walk(e,X,Z,speed,dt,nav,streets,around,p,arrival,clock)
+   return GardenPatrol.walk(e,X,Z,speed,dt,nav,streets,around,p,arrival,clock,shelter.footRoom)
  }
  function yieldAtDoor(e,dt){
    let out=e.doorStep;
@@ -6767,6 +6792,9 @@ function wardrobe(king,rider){
        }
        if(e.trace&&cornerWatch.tick(e,clock,dt,infantryStep))continue;
        if(e.inspectBody&&ramble.active&&!ramble.trial&&clock>=e.searchTime)e.inspectBody=false;
+       if((ride||e.passing)&&horsePass.tick(e,p,foes,clock,dt,infantryStep,nav,streets,
+          ride&&!lastStand&&!arrived&&!task.watch&&!steed.motion&&!leap.active))continue;
+       if(GardenPatrol.feel(e,clock,dt))continue;
        if(e.inquiry&&inquiry.tick(e,clock,dt,infantryStep)){
           if(e.inquiry?.lamp)mindLight(e);
           if(e.turnSound)ear.moved(e,p,yaw,clock);
@@ -8136,7 +8164,7 @@ function wardrobe(king,rider){
          a.root.rotation.y+=e.backStep
       }
       if(warden===e)carrying=GardenRamble.carried(e,chest(e),clock,e.dist);
-      a.pose({time:clock,ground:nav,who:e,stoop:e.stoop,work:GardenRamble.blink(e,clock)||comrade.gesture(e,clock)||GardenRanks.gesture(e,clock)||GardenMercy.gesture(e,clock)||relief.gesture(e,clock)||GardenPatrol.gesture(e,clock)||GardenLookout.gesture(e,clock)||GardenRamble.palm(e)||inquiry.gesture(e,clock,warden===e?carrying:null)||cornerWatch.gesture(e,clock)||work||GardenPatrol.look(e,rest?nearScreen:null),fire:e.fire,move:e.gait,down:min(1,e.die/(e.close?.67:e.high?.69:.78)),
+      a.pose({time:clock,ground:nav,who:e,stoop:e.stoop,work:GardenRamble.blink(e,clock)||comrade.gesture(e,clock)||GardenRanks.gesture(e,clock)||GardenMercy.gesture(e,clock)||relief.gesture(e,clock)||horsePass.gesture(e,clock)||GardenPatrol.gesture(e,clock)||GardenLookout.gesture(e,clock)||GardenRamble.palm(e)||inquiry.gesture(e,clock,warden===e?carrying:null)||cornerWatch.gesture(e,clock)||work||GardenPatrol.look(e,rest?nearScreen:null),fire:e.fire,move:e.gait,down:min(1,e.die/(e.close?.67:e.high?.69:.78)),
         wounded:e.wounded,trauma:clock-(e.traumaAt??-10),handed:e.handed,high:e.high,close:e.close,
         pitch:atan2((e.sighted?.y??eye())-e.y-1.41,max(2,e.dist))*e.watchAim-(1-e.watchAim)*(.38+.036*sin(clock*1.74+e.pattern)),
         bash:e.bash,stun:min(1,e.stun*2.5),cover:e.cover,strafe:e.slide,reload:progressOf(e)});

@@ -10,28 +10,63 @@ const GardenPatrol=(()=>{
     e.dir+=max(-rate*dt,min(rate*dt,d*(1-exp(-dt*15))));
     return abs(angle(toward-e.dir))
  }
- // On foot, going straight into a sentry should brush his sleeve
+ // Going straight into a sentry should brush his sleeve
  // instead of passing through the centre of his body. A man coming
  // the other way already checks the rider in walk(). On a narrow
  // stair always allow an overlapping player to step back out.
- function shoulderAt(p,x,z,people){
+ function shoulderAt(p,x,z,people,radius=.734){
     for(const e of people){
        if(!(e.hp>0)||e.object||e.approach==='waiting'||e.retired||
-          abs(e.y-p.y)>1.44||abs(e.x-x)>.734||abs(e.z-z)>.734)continue;
+          abs(e.y-p.y)>1.44||abs(e.x-x)>radius||abs(e.z-z)>radius)continue;
        const d=hypot(x-e.x,z-e.z);
-       if(d<.734&&d<hypot(p.x-e.x,p.z-e.z)-1e-8)return e
+       if(d<radius&&d<hypot(p.x-e.x,p.z-e.z)-1e-12)return e
     }
     return null
  }
  // Reuse the ordinary step with a different heading. It still checks
  // the walls, other people and the floor. Never snap the player across.
- function brushPast(p,e,dx,dz,step){
+ function brushPast(p,e,dx,dz,step,room,radius=.734){
     const d=hypot(dx,dz),u=p.x-e.x,v=p.z-e.z,r=hypot(u,v);
     if(d<1e-6||r<.01)return false;
-    const side=(v*dx-u*dz<0?-1:1)*d/r;
-    if(step(p.x+side*v,p.z-side*u))return true;
-    if(abs(v*dx-u*dz)>r*d*.22)return false;
-    return step(p.x-side*v,p.z+side*u)
+    const gap=radius+1e-7,off=(v*dx-u*dz)/d;
+    let side=off<0?-1:1;
+    if(room&&abs(off)<.28){
+       const beside=k=>room(e.x-k*gap*dz/d,e.z+k*gap*dx/d);
+       if(!beside(side)&&beside(-side))side*=-1
+    }
+    // Land on the arc. A tangent at every footfall adds enough extra
+    // width at low frame rates to wedge both sleeves against a post.
+    const pull=r>=gap?min(d,max(0,(r*r+d*d-gap*gap)/(2*r))):0;
+    const along=Math.sqrt(max(0,d*d-pull*pull));
+    const trySide=k=>step(p.x+(k*along*v-u*pull)/r,p.z-(k*along*u+v*pull)/r);
+    if(trySide(side))return true;
+    return abs(off)<=r*.22&&trySide(-side)
+ }
+ // The bump gives away one shoulder, not where the intruder went.
+ // The guard checks the point once. A repeated push cannot keep him
+ // from seeing, reloading, signalling or completing a swing.
+ function freeElbow(e){
+    const q=e.inquiry;
+    if(q&&(!['horse','china'].includes(q.kind)||!['approach','watch','return'].includes(q.phase)||
+           q.door||q.coverPair||q.carrying||q.lamp||q.tap||q.echoCheck))return false;
+    return e.hp>0&&!e.alarm&&!e.fire&&!e.bash&&!e.warning&&!e.stun&&!e.reload&&
+      !e.buddy&&!e.signal&&!e.duck&&!e.trace&&!e.relief&&!e.bound&&!e.gateSign&&
+      !e.tarry&&!e.ranks&&!e.echo&&!e.attention&&!e.street&&!e.disarmed&&!e.giver&&
+      !e.pathIn?.length&&!e.atLoot&&!e.doorStep&&!e.sighted&&!e.inspectBody
+ }
+ function sleeve(e,p,now){
+    if(!freeElbow(e)||now-e.elbow?.at<3.5)return;
+    const turn=angle(atan2(p.x-e.x,p.z-e.z)-e.dir);
+    e.elbow={at:now,side:turn<0?-1:1,look:e.dir+clamp(turn,.89)};
+ }
+ function feel(e,now,dt){
+    const q=e.elbow;
+    if(!q||q.over)return false;
+    const age=now-q.at;
+    if(age>=.74||!freeElbow(e)){q.over=true;return false}
+    stop(e);e.blocked=0;
+    if(age>.14)face(e,q.look,dt,3.9);
+    return true
  }
  function stop(e){
     e.move=e.strafe=e.pace=0;e.waitStep=false
@@ -182,7 +217,7 @@ const GardenPatrol=(()=>{
    if(before!==e.trail)e.probe=null;
    return pace
  }
- function walk(e,x,z,speed,dt,nav,streets,others,p,arrival=.13,now=0){
+ function walk(e,x,z,speed,dt,nav,streets,others,p,arrival=.13,now=0,footRoom){
     const d=hypot(x-e.x,z-e.z),desired=atan2(x-e.x,z-e.z);
     if(now-(e.lastStride??now)>.14){
        e.bypass=e.probe=e.front=e.trail=null;
@@ -193,6 +228,7 @@ const GardenPatrol=(()=>{
     if(d<arrival){stop(e);e.march=e.bypass=null;e.twistRate=0;return true}
     const towardPlayer=hypot(p.x-e.x,p.z-e.z);
     const free=(X,Z,pad=0,ground=e.y)=>{
+       if(footRoom&&!footRoom(e,X,Z,pad))return false;
        if(!nav.clear(X,Z,ground,.31+pad)||!streets.free(X,Z,.305+pad))return false;
        if(towardPlayer<4.1&&hypot(p.x-X,p.z-Z)<min(1.12+pad,towardPlayer))return false;
        for(const o of others){
@@ -653,6 +689,19 @@ const GardenPatrol=(()=>{
        job.yaw=.57*away;job.gaze=.22*k;
        return job
     }
+    if(e.elbow&&!e.elbow.over&&freeElbow(e)){
+       const age=now-e.elbow.at;
+       if(age<.74){
+          const q=e.elbow,k=min(1,age/.13,(.74-age)/.35);
+          const tuck=barrel=>{
+            barrel.position.z-=.1*k;
+            barrel.position.x-=.064*q.side*k;
+            barrel.rotation.x+=.51*k;barrel.rotation.y-=.21*q.side*k
+          };
+          tuck.yaw=q.side*.68*k;tuck.gaze=.14*k;
+          return tuck
+       }
+    }
     if(!e.signal||!e.hp||e.stun)return null;
     const u=now-e.signal.start;
     const ease=t=>{t=max(0,min(1,t));return t*t*(3-2*t)};
@@ -718,6 +767,8 @@ const GardenPatrol=(()=>{
     if(e.buddy)return ({look:'回头看',go:'赶去救人',turn:'俯身',kneel:'俯身',hand:'握住同伴',up:'起身'})[e.buddy.phase];
     if(e.approach==='waiting')return '待命';
     if(e.duck)return '低头避弹';
+    if(e.passing&&!e.alarm&&!e.stun)return e.passing.stop?'让马先过':'避开马头';
+    if(e.elbow&&!e.elbow.over&&time-e.elbow.at<.74&&freeElbow(e))return '收枪让肩';
     if(e.stun||e.pinUntil>time)return '躲避';
     if(e.retreat)return e.retreat.to?'找退路':'护住枪';
     if(e.doubt>0){
@@ -759,5 +810,5 @@ const GardenPatrol=(()=>{
     if(e.street||!e.move)return '警戒';
     return '巡逻'
  }
- return {shoulderAt,brushPast,shared,across,watchEnd,lastLook,hail,fileLift,walk,face,stop,nearMiss,duck,commit,connects,recover,circuit,look,position,order,notice,point,attend,relay,gesture,activity}
+ return {shoulderAt,brushPast,sleeve,feel,shared,across,watchEnd,lastLook,hail,fileLift,walk,face,stop,nearMiss,duck,commit,connects,recover,circuit,look,position,order,notice,point,attend,relay,gesture,activity}
 })();

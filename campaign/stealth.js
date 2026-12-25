@@ -662,6 +662,23 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow,makePistol){
      }
    }
  }
+ // The men on the ground are a hiding place for Shunzi. A search
+ // party has to pass their shoulders or round their boots. Use the
+ // actual pose in the lane, including the skew at each landing.
+ function footRoom(e,X,Z,pad=0){
+    if(!pile.visible)return true;
+    const {x,y,z}=pile.position;
+    if(abs(X-x)>2.2+pad||abs(Z-z)>2.2+pad||abs(y-e.y)>1.28)return true;
+    const c=cos(pile.rotation.y),s=sin(pile.rotation.y);
+    function gap(a,b){
+       const u=abs(c*(a-x)-s*(b-z))-.428,v=abs(s*(a-x)+c*(b-z))-.745;
+       return u>0&&v>0?hypot(u,v):Math.max(u,v)
+    }
+    // An order can change while a man is right against the edge.
+    // Let him step back out even when his turn needs extra room.
+    const edge=gap(X,Z);
+    return edge>=.564+pad||edge>=gap(e.x,e.z)
+ }
  // Only a body the player can actually reach affords cover.
  function near(p,radius=2.3){
    if(!pile.visible)return false;
@@ -939,7 +956,7 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow,makePistol){
     eye.y+=.045;
     return eye.distanceToSquared(spot)<21*21&&visible(eye,spot)
  }
- return {set,near,lie,route,wave,cover,canReach,sawPane,
+ return {set,near,lie,route,wave,cover,canReach,sawPane,footRoom,
    get offer(){return offeredGun?.visible&&pile.visible?{x:butt.x,y:butt.y,z:butt.z,lift:hand.lend}:null},
    get called(){return hand.called},
    signal(plan){hand.called=plan},
