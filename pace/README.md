@@ -2,6 +2,17 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 灯架下的画
+
+```sh
+node pace/search.cjs
+node pace/postlane.cjs
+DT=.04 node pace/offline.cjs sheetcheck
+DT=.064 TOUCH=1 PORTRAIT=1 node pace/offline.cjs sheetcheck
+```
+
+先查墙角可见处、死路、原路返回和被打断之后重新出发。第四章从旧进度过桥，在不同位置投掷瓷片、等待、沿岸过去。查验画轴落地、收画和留在原地两种选择，读下一章的进度，与体力、备弹和开枪次数一起核对。
+
 ## 再叫一声，枣红
 
 ```sh
