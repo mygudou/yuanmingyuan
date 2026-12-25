@@ -312,18 +312,19 @@ function makeGardenEar(sound,options){
    if(d>reach&&(info?.reply||kind==='halt'||kind==='palmCall'||kind==='hailLow'||kind==='grasp'||kind==='fallIn'||kind==='rammer'||kind==='scrape'||kind==='cock'||kind==='boot'||kind==='closingBoot'||kind==='rally'||kind==='caution'))return;
    if(kind==='scrape'){
      if(now<scraped)return;
-     scraped=now+.48;
+     scraped=now+.48;source.bootAt=now;
      if(source.clear&&source.turnSound)source.remembered??=source.turnSound?.kind==='horse'?'neigh':source.turnSound?.kind==='watchBlock'?'watchBlock':'china'
    }
    const a=atan2(x,-z)-yaw,s=sin(a),front=cos(a);
    sound.play(kind,(kind==='enemy'?.85:kind==='boot'?.88:1)*s,{...info,back:-front,distance:d});
    const audible=kind==='neigh'&&info?.distant?116:reach;
-   if(!options.captions||d>audible||now<until&&priority<=rank||now<repeat&&kind===last)return;
+   if(!options.captions||d>audible||now<until&&priority<=rank||now<repeat&&kind===last)return true;
    const where=d<.68?'近处':GardenMusket.direction(a);
    line=now<until&&last==='stone'&&kind==='scrape'?
      line.replace('碎瓷落地','瓷响')+'　·　'+where+' 靴底一转':where+'　'+words;
    rank=priority;until=now+span;
-   last=kind;repeat=now+(kind==='boot'?3.1:span)
+   last=kind;repeat=now+(kind==='boot'?3.1:span);
+   return true
  }
  // A shard can land silently behind a wall. Wait for the sentry's body
  // to turn or start moving toward the sound before playing the scuff.
@@ -690,7 +691,8 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow,makePistol){
  // Find a place for shoulders, boots and (after the reunion) a second
  // person. Only the visual pose shifts. The player's position, movement
  // and any shot already fired stay in the original line of travel.
- function lie(p,arm,horse){
+ function lie(p,arm,horse,company){
+   const close=company?.filter(e=>e.hp&&e.approach!=='waiting'&&abs(e.y-p.y)<1.13&&hypot(e.x-p.x,e.z-p.z)<4);
    const start=PI-p.dir,co=cos(pile.rotation.y),si=sin(pile.rotation.y);
    let best=null;
    function check(x,z,yaw,weight){
@@ -710,17 +712,29 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow,makePistol){
          if(u<1.048&&v<1.217)weight+=5*(1.28-Math.max(u,v*.84))
        }
        if(horse&&hypot(ax-horse.x,az-horse.z)<.91)weight+=2;
+       // Roll to the clear shoulder. Avoid planting a knee, a cap
+       // or a sleeve between the sentry's boots as he turns to look.
+       if(close)for(const e of close){
+          const gap=hypot(ax-e.x,az-e.z);
+          if(gap<.76)weight+=(.76-gap)*17
+       }
        const rise=nav.floor(ax,az,h)-h+t*tilt;
        weight+=abs(rise);
        raise=Math.max(raise,rise)
      }
      return {x,z,h:h+Math.min(raise,.145),yaw,tilt,weight:weight+abs(tilt)*1.8}
    }
-   for(const a of [0,-.54,.54,-1.28,1.28,PI,-2.31,2.31]){
+   const turns=[0,-.54,.54,-1.28,1.28,PI,-2.31,2.31];
+   if(close?.length){
+      const u=pile.rotation.y-start;
+      turns.push(atan2(sin(u),cos(u)),atan2(-sin(u),-cos(u)))
+   }
+   for(const a of turns){
      const yaw=start+a,dx=sin(yaw),dz=cos(yaw);
      for(const d of [.48,.02,.87,-.42,-.88]){
        for(const off of [0,.49,-.49,.93,-.93]){
-         const base=.132*abs(a)+abs(d-.43)*.49+abs(off)*.73;
+         const along=close?.length?1.18*abs(sin(yaw-pile.rotation.y)):0;
+         const base=.132*abs(a)+abs(d-.43)*.49+abs(off)*.73+along;
          if(best&&base>=best.score)continue;
          const x=p.x+dx*d+dz*off,z=p.z+dz*d-dx*off;
          const first=check(x,z,yaw,base);
@@ -737,6 +751,7 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow,makePistol){
      }
      if(best&&best.score<.15)break
    }
+   if(best&&company)GardenInspection.footprint(p,best,pile.rotation.y);
    return best
  }
  // The living man is on the right, with his head toward the mouth

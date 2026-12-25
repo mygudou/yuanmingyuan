@@ -93,7 +93,7 @@ const GardenPatrol=(()=>{
  // Probe the next few steps, not a single boot-length. A half pace
  // either way can clear a post; a plank needs a second waypoint past
  // its far edge. Both legs have to fit before the guard commits.
- function shoulder(e,x,z,d,heading,free,nav){
+ function shoulder(e,x,z,d,heading,free,nav,lying){
     const s=sin(heading),c=cos(heading);
     // Carry each footfall's ground height into the next. The rise
     // over an entire bank can exceed a single step by several times.
@@ -149,7 +149,7 @@ const GardenPatrol=(()=>{
        }
        if(best)return best
     }
-    return null
+    return lying?GardenInspection.skirt(e,lying,x,z,d,heading,free,nav):null
  }
  // Moving men are not posts. Match a slower file; ease off before
  // crossing a comrade's line. When two files meet, each keeps to his
@@ -217,7 +217,7 @@ const GardenPatrol=(()=>{
    if(before!==e.trail)e.probe=null;
    return pace
  }
- function walk(e,x,z,speed,dt,nav,streets,others,p,arrival=.13,now=0,footRoom){
+ function walk(e,x,z,speed,dt,nav,streets,others,p,arrival=.13,now=0,footRoom,lying){
     const d=hypot(x-e.x,z-e.z),desired=atan2(x-e.x,z-e.z);
     if(now-(e.lastStride??now)>.14){
        e.bypass=e.probe=e.front=e.trail=null;
@@ -230,7 +230,12 @@ const GardenPatrol=(()=>{
     const free=(X,Z,pad=0,ground=e.y)=>{
        if(footRoom&&!footRoom(e,X,Z,pad))return false;
        if(!nav.clear(X,Z,ground,.31+pad)||!streets.free(X,Z,.305+pad))return false;
-       if(towardPlayer<4.1&&hypot(p.x-X,p.z-Z)<min(1.12+pad,towardPlayer))return false;
+       if(lying){
+          // The waist on the ground is narrower than the pair of
+          // shoulders about to come up. Keep the rising point free.
+          if(towardPlayer<5.4&&(hypot(p.x-X,p.z-Z)<min(.734+pad,towardPlayer)||
+             !GardenInspection.ground(e,lying,X,Z,pad)))return false
+       }else if(towardPlayer<4.1&&hypot(p.x-X,p.z-Z)<min(1.12+pad,towardPlayer))return false;
        for(const o of others){
           if(o===e||!(o.hp||o.die<1&&(e.muster&&o.muster||e.backRoad&&o.backRoad))||o.approach==='waiting')continue;
           if(pad&&(o===e.trail||moving(o)))continue;
@@ -248,7 +253,7 @@ const GardenPatrol=(()=>{
        const look=e.probe;
        if(!look||hypot(e.x-look.x,e.z-look.z)>.38||abs(angle(desired-look.dir))>.18){
           e.probe={x:e.x,z:e.z,dir:desired};
-          path=e.bypass=shoulder(e,x,z,d,desired,free,nav);
+          path=e.bypass=shoulder(e,x,z,d,desired,free,nav,lying);
           if(path)e.detour=path.side
        }
     }
@@ -767,6 +772,7 @@ const GardenPatrol=(()=>{
     if(e.buddy)return ({look:'回头看',go:'赶去救人',turn:'俯身',kneel:'俯身',hand:'握住同伴',up:'起身'})[e.buddy.phase];
     if(e.approach==='waiting')return '待命';
     if(e.duck)return '低头避弹';
+    if(e.exam&&e.hp&&!e.alarm&&!e.stun)return e.exam.phase==='near'?'走近查看':e.exam.phase==='look'?'俯身察看':'收枪转身';
     if(e.passing&&!e.alarm&&!e.stun)return e.passing.stop?'让马先过':'避开马头';
     if(e.elbow&&!e.elbow.over&&time-e.elbow.at<.74&&freeElbow(e))return '收枪让肩';
     if(e.stun||e.pinUntil>time)return '躲避';
@@ -810,5 +816,5 @@ const GardenPatrol=(()=>{
     if(e.street||!e.move)return '警戒';
     return '巡逻'
  }
- return {shoulderAt,brushPast,sleeve,feel,shared,across,watchEnd,lastLook,hail,fileLift,walk,face,stop,nearMiss,duck,commit,connects,recover,circuit,look,position,order,notice,point,attend,relay,gesture,activity}
+ return {shoulderAt,brushPast,sleeve,feel,freeElbow,shared,across,watchEnd,lastLook,hail,fileLift,walk,face,stop,nearMiss,duck,commit,connects,recover,circuit,look,position,order,notice,point,attend,relay,gesture,activity}
 })();

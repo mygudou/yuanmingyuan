@@ -407,7 +407,8 @@ body #hud,body #map,body #panel,body #paused,body #converse,body #mount118-tip,b
 body:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stPlay{position:absolute;inset:0;background:linear-gradient(180deg,#081918a3,#0b181938 11%,transparent 22%,transparent 75%,#05111099);text-shadow:0 1px 3px #031914,0 2px 8px #031310b3}
 #storyUI[data-cover=water] #stPlay::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse,#274d513a,#183e45ac 83%);box-shadow:inset 0 0 17vh #152928;pointer-events:none}
-#storyUI[data-cover=water] :is(#stReticle,#stTrack){visibility:hidden}
+#storyUI[data-cover=water] :is(#stReticle,#stTrack),
+#storyUI[data-cover=fallen] #stReticle{visibility:hidden}
 #storyUI[data-cover=water] #stPrompt{white-space:nowrap;max-width:92vw;letter-spacing:.03em}
 #storyUI[data-cover=water] #stPrompt::after{position:absolute;content:'';left:5%;width:90%;height:3px;bottom:-6px;border-radius:3px;
  background:linear-gradient(90deg,#437863,#c4f1d9,#437863);transform:scaleX(var(--air,1));box-shadow:0 1px 2px #041b21}
@@ -3879,7 +3880,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const purpose=d.aimDevice==='射灭风灯'?'射灭风灯':d.aimDevice==='射红结 · 落木障'?'射红结':d.aimDevice==='击落长枪'?'打落长枪':'';
     const followTarget=d.follow&&!d.slingNext&&d.aim&&(d.ads>.63||d.lampTarget)&&purpose?
       (root.classList.contains('touch')?'再点射击':'再扣扳机')+' · '+purpose:'';
-    const track=d.onPalm||d.thumb?.key==='sidearm'||byPot&&d.ads<.24?'':counter?answer:d.parry&&!d.loadStop?'格挡中':
+    const track=d.conceal==='fallen'||d.onPalm||d.thumb?.key==='sidearm'||byPot&&d.ads<.24?'':counter?answer:d.parry&&!d.loadStop?'格挡中':
       d.follow&&timber?timber:barrier||followTarget||waiting||timber||(focus&&distance?focus+'　'+distance:focus||distance);
     const kit=!!(actions.gunHints&&waiting&&track===waiting);
     // Show the time on the existing invitation. A warning about a

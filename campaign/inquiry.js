@@ -22,7 +22,10 @@ function makeGardenInquiry(nav,streets,answer){
  }
  function direction(e,q){
    const dx=q.x-e.x,dz=q.z-e.z,d=hypot(dx,dz);
-   if(d<1.86)return null;
+   // The same horse twice, just across the road. Stop and listen
+   // from here instead of walking the last stretch all over again.
+   // A more distant noise still has to be approached.
+   if(d<(q.again?9.24:1.86))return null;
    // A loud latch identifies a real opening and a side to check. Get
    // as far as the wood, on this side. The sound never tells a man
    // which way the player went, or even whether anyone is still there.
@@ -66,6 +69,13 @@ function makeGardenInquiry(nav,streets,answer){
        q.answer=spot.knocking===-q.face;
        if(old?.lead)q.cost-=36
      }
+     // A second call from the same patch of ground is a reason
+     // to listen a little longer. Only men who heard it remember it.
+     if(kind==='horse'){
+        const old=e.whinny;
+        q.again=!!old&&now-old.at<19.6&&hypot(spot.x-old.x,spot.z-old.z)<7.15;
+        e.whinny={x:spot.x,z:spot.z,at:now}
+     }
      people.push({e,q})
    }
    if(!people.length)return;
@@ -104,7 +114,10 @@ function makeGardenInquiry(nav,streets,answer){
  function inspect(e,q,now){
    q.close=q.kind==='china'&&hypot(e.x-q.x,e.z-q.z)<3.32;
    q.sill=q.door&&q.door.angle===0&&hypot(e.x-q.x,e.z-q.z)<2.28;
-   change(e,q,'inspect',now)
+   change(e,q,'inspect',now);
+   // A detour around the fallen can use up the walker's entire
+   // search time. Only the man actually listening stays occupied.
+   if(q.again&&e.drawnTo>=now)e.drawnTo=max(e.drawnTo,now+3.63)
  }
  function home(e,q,now){
    if(gap(e,q.home)<.19||!q.wasOut){cancel(e);return}
@@ -168,7 +181,7 @@ function makeGardenInquiry(nav,streets,answer){
      }
      return false
    }
-   const age=now-q.start,at=now-q.time,point=atan2(q.x-e.x,q.z-e.z);
+   const age=now-q.start-(q.paused||0),at=now-q.time,point=atan2(q.x-e.x,q.z-e.z);
    e.cover+=((q.phase==='inspect'&&q.close?.86:q.post&&!q.wasOut?.48:.08)-e.cover)*(1-Math.exp(-dt*5));
    if(q.phase==='look'){
      drill.stop(e);drill.face(e,point,dt,4.8);
@@ -224,11 +237,13 @@ function makeGardenInquiry(nav,streets,answer){
      }
      const hold=q.answer&&q.sill?ease((at-.23)/.47)*(1-ease((at-1.45)/.39)):0;
      const glance=q.sill?q.door.side*.63*ease(at/.54)*(1-ease((at-1.87)/.6)):.44*sin(3.3*at);
-     const sweep=slow?.68*sin(1.9*at)*ease(at/.46)*(1-ease((at-3.3)/1.06)):glance;
+     // Hold the head to one side, look back to the hoofbeats once.
+     const listen=q.again?e.side*(.38*ease(at/.82)-.63*ease((at-1.46)/.83)+.25*ease((at-2.89)/.72)):glance;
+     const sweep=slow?.68*sin(1.9*at)*ease(at/.46)*(1-ease((at-3.3)/1.06)):listen;
      const direct=q.face===1?Math.PI:0;
      const angle=sweep*(1-hold)+hold*Math.atan2(sin(direct-point),cos(direct-point));
      drill.stop(e);drill.face(e,point+angle,dt,2.9);
-     if(at>(q.sill?2.59:slow?4.38:1.75)){
+     if(at>(q.sill?2.59:slow?4.38:q.again?3.63:1.75)){
        if(q.close&&checkBack(e,q))change(e,q,'report',now);
        else home(e,q,now)
      }
@@ -262,10 +277,12 @@ function makeGardenInquiry(nav,streets,answer){
  function gesture(e,now,lamp){
    const q=e.inquiry;
    if(!q||!e.hp||e.alarm||e.bash||e.reload||e.stun)return null;
-   const t=now-q.start,at=now-q.time;
+   const t=now-q.start-(q.paused||0),at=now-q.time;
    const looking=q.phase==='look'||q.phase==='watch';
    const crouch=e.stoop||0;
    const show=looking?ease(t/.23)*(1-ease((t-.47)/.27)):0;
+   const pause=q.again&&q.phase==='inspect'?ease(at/.51)*(1-ease((at-2.56)/.88)):0;
+   const listen=pause*(.22-.47*ease((at-1.09)/.69));
    const r=q.tap;
    const touch=!r||r.cancelled||r.age>.65?0:ease((r.age+.136)/.269)*(1-ease((r.age-.39)/.25));
    const job=barrel=>{
@@ -278,6 +295,11 @@ function makeGardenInquiry(nav,streets,answer){
        barrel.rotation.z+=(-.08-barrel.rotation.z)*k
      }
      barrel.rotation.x+=.31*crouch+.13*show;
+     if(pause){
+        barrel.rotation.y+=.21*pause*e.side;
+        barrel.rotation.x+=.15*pause;
+        barrel.position.z-=.074*pause
+     }
      barrel.position.y-=.044*crouch;
      barrel.rotation.z-=.12*crouch;
      if(touch){
@@ -290,8 +312,8 @@ function makeGardenInquiry(nav,streets,answer){
        barrel.rotation.z+=(-.12-barrel.rotation.z)*touch
      }
    };
-   job.gaze=.35*crouch-.11*show;
-   job.yaw=q.phase==='inspect'?(q.close?.31:.45)*sin(3*at):0;
+   job.gaze=.35*crouch-.11*show+.143*pause;
+   job.yaw=q.phase==='inspect'?(q.again?e.side*listen:(q.close?.31:.45)*sin(3*at)):0;
    if(q.phase==='report'&&q.answerAt!=null){
       const t=min(1,max(0,(now-q.answerAt)/.94));
       job.yaw=.42*sin(2*Math.PI*t)*sin(Math.PI*t);
@@ -361,7 +383,7 @@ function makeGardenInquiry(nav,streets,answer){
      return q.kind==='portal'?'他朝门响的地方过来了':q.kind==='watchBlock'?'他往西墙找打梆子的人去了':q.kind==='horse'?'他循着马嘶声去了':'他往瓷响那边去了'
    }
    if(q.phase==='report')return q.answerAt==null?'他回头看同伴':'他朝同伴摇了摇头';
-   if(q.phase==='inspect')return q.sill?'他在门缝前听动静':q.kind==='portal'?'他在往门口看':q.close?'他正低头找碎瓷':'他在四下张望';
+   if(q.phase==='inspect')return q.again?'他认出了刚才那声马嘶':q.sill?'他在门缝前听动静':q.kind==='portal'?'他在往门口看':q.close?'他正低头找碎瓷':'他在四下张望';
    return q.phase==='return'?'他要回去了':''
  }
  return {cancel,issue,tick,gesture,read,home}
