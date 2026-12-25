@@ -164,6 +164,21 @@ const GardenMusket=Object.freeze({
    return busy?'腿软了。先退到隐蔽处。':'躲好，收枪停步，按住 E 包扎。'
  },
  // Use the same eight bearings for the gun, the sound and the retry.
+ // A reload only presents an opening if another rifle cannot cover it.
+ // Never advertise a man the player cannot see. A gun behind his board
+ // can veto an opportunity without announcing where its owner is.
+ canMove(foes,rounds,visible){
+   if(rounds.some(r=>!r.stopped))return false;
+   let seen=false;
+   for(const e of foes){
+     if(!e.hp||e.disarmed||e.departure!=null||e.approach==='waiting')continue;
+     if(e.warning||e.bash)return false;
+     if(!e.clear&&!e.alarm)continue;
+     if(e.dist<4.25||!(e.reload>1.65))return false;
+     if(e.clear&&e.alarm&&!e.stun&&!e.fire&&visible(e))seen=true
+   }
+   return seen
+ },
  // Keep the incoming shot on the side of the shooter even when an
  // aimed weapon narrows the view. A contact behind the player has an
  // inverted projection, so use its bearing instead.
@@ -203,3 +218,46 @@ const GardenMusket=Object.freeze({
    return {elapsed:t,done:t>=3-1e-8};
  }
 });
+
+// Remember the bearing that the player actually saw on the warning.
+// A hand on the reins turns the view once, never tracks a moving man.
+function makeGardenGlance(){
+ const {atan2,sin,cos,PI,abs}=Math,step=PI/18;
+ let heard=null,pan=null,course=null;
+ const gap=(a,b)=>atan2(sin(a-b),cos(a-b));
+ function hear(t,where,close){
+   if(pan)return;
+   heard={where,until:t+(close?.54:2.18)}
+ }
+ function recent(t){return !!heard&&t<heard.until}
+ function offer(t,yaw){
+   if(!recent(t))return 0;
+   const a=gap(heard.where,yaw);
+   return abs(a)>1.15?a:0
+ }
+ function turn(t,yaw,pitch,fwd,side,ride){
+   const a=offer(t,yaw);
+   if(!a)return false;
+   const by=Math.round(a/step)*step;
+   pan={yaw,pitch,by,level:ride?.054:.031,age:0,span:.16+.055*abs(by)};
+   // If the player is already moving, a look over the shoulder must
+   // not steer straight into the volley. Changing direction takes over.
+   if(fwd||side)course??={fwd,side,yaw};
+   heard=null;return true
+ }
+ function travel(yaw,fwd,side){
+   if(course&&(fwd!==course.fwd||side!==course.side))course=null;
+   return course?course.yaw:yaw
+ }
+ function tick(dt){
+   if(!pan)return null;
+   const a=pan,w=Math.min(1,(a.age+=dt)/a.span),k=w*w*(3-2*w);
+   if(w>=1)pan=null;
+   return [a.yaw+a.by*k,a.pitch+(a.level-a.pitch)*k]
+ }
+ function cancel(){pan=null}
+ function clear(){heard=pan=course=null}
+ return {hear,offer,turn,tick,travel,cancel,clear,
+   get turning(){return !!pan},get holding(){return !!course}
+ }
+}

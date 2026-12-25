@@ -61,7 +61,8 @@ function createCampaign(T,engine,modelBytes,map){
  gun.bind?.(foot.g,rider.g);
  const pillion=createPillionMount(T,nav,horse,rider,king,sound),seatTurn=makeSaddleTurn();
  const crowd=Array.from({length:6},(_,i)=>actors.soldier(i)),fpsGun=makeEscortFPS(T,layer,options),fx=makeEscortFX(T,props,nav,options);
- const personFactory=(seed,look={})=>za({...rV(seed%19+1,2),age:24+seed%32,seed:1290+seed*37,level:2,...look});
+ const stitches=makeGardenStitches(T);
+ const personFactory=(seed,look={})=>stitches.remember(za({...rV(seed%19+1,2),age:24+seed%32,seed:1290+seed*37,level:2,...look}));
  const signals=makeSignals(T,props,nav),range=makeRiderRange(T,props,nav);
  let previousView=true;
  let leg=0,queued=-1,braced=0,impactOffset=0,aimPoint=null,stance=0,shotCount=0,shotHits=0,cleanShots=0;
@@ -1240,6 +1241,7 @@ function createCampaign(T,engine,modelBytes,map){
  function trimDetail(hidden){
    const fieldView=(mode==='play'||mode==='pause')&&!cut&&!panShot.active&&!moment;
    dusk.arm(fieldView&&!fps&&!steed.motion&&!pickup&&!ferry.active&&!ford.active?boom:0);
+   if(fieldView||mode==='intro')stitches.trim(cam,scene,world.height,hidden);
    if(fieldView)detailRange(cam,hidden)
  }
  function prepare(id,data={}){
@@ -1514,7 +1516,11 @@ function createCampaign(T,engine,modelBytes,map){
    if(pool)return pool.live?'旧景 · '+pool.name:'海晏堂 · 水力钟';
    if(kettle.near(p,ride)&&calmTea())return kettle.name;
    if(ferry.ashore)return storyUI.touching?'随处看看　·　点找船回岸':'随处看看　·　X 找船回岸';
-   if(activeCombat||threat||melee)return '身后有路，随时能走';
+   if(behind.holding)return storyUI.touching?'松开摇杆再转向':'松开再走就能转向';
+   if(activeCombat||threat||melee){
+      if(ride&&behind.offer(clock,yaw)&&canLookBack())return '不用勒马，也能回头还击';
+      return '交火中 · 随时可以撤走'
+   }
    if(ramble.trial&&task.id===0){
      if(ramble.trial.result)return ramble.trial.result+' · 本局不存档';
      return '穿过前院　·　也能绕行'
@@ -2042,6 +2048,14 @@ function createCampaign(T,engine,modelBytes,map){
     press(chosen,true);press(chosen,false);
     return true
  }
+ function openingToMove(){
+    if(threat||melee||reload||held('Aim')||held('Fire')||ads>.18||bandage||shield||pickup||canAnswerBlow())return false;
+    return GardenMusket.canMove(foes,rounds,e=>{
+       if(!e.unit.root.visible)return false;
+       const at=pt(e.x,chest(e),e.z).project(cam);
+       return at.z>0&&at.z<1&&abs(at.x)<.93&&abs(at.y)<.92
+    })
+ }
  function incomingWarning(){
    const aimed=foes.filter(e=>e.hp&&e.warning&&e.clear&&!e.stun).sort((a,b)=>a.warning-b.warning)[0];
    if(aimed){
@@ -2176,6 +2190,9 @@ function createCampaign(T,engine,modelBytes,map){
       return cue+(mobile?'　·　点这里缴械':'　·　U 让他放下枪')
    }
    if(canTakeSidearm()){
+      // On a keyboard there is no tap target. A shot across the lane
+      // must not hide the only hint for 2 while his arm is still out.
+      thumb.sidearm=true;
       if(mobile){
          if(offerBandage())return '长按包扎　·　点「接短铳」留 1 发备弹';
          thumb.key='sidearm';
@@ -2199,7 +2216,10 @@ function createCampaign(T,engine,modelBytes,map){
       if(treasure?.act==='drink')return ''
    }
    if(treasure)return (mobile?'点「'+treasure.order+'」':'U '+treasure.order)+'　·　'+treasure.title;
-   if(parcel)return (mobile?'点「'+parcel.order+'」':'U '+parcel.order)+'　·　田叔留的';
+   // Leave the food within reach. Don't call out a handful of beans
+   // over the gunner's warning or a shot we are trying to answer.
+   if(parcel&&!(parcel.bit===4&&(activeCombat||rounds.length||clock-lastVolley<7.5)))
+     return (mobile?'点「'+parcel.order+'」':'U '+parcel.order)+'　·　田叔留的';
    if(ramble.active&&eaves.working&&calmTea())return '';
    if(!range.active&&!ferry.active&&!ferry.ashore&&!ford.active&&!ready&&!arrived&&!melee){
       const who=errand.near(p,pack.shoe);
@@ -2336,7 +2356,10 @@ function createCampaign(T,engine,modelBytes,map){
    if(aidedLoad()&&reload)return '他在身后替你装药　·　放缓些';
    if(taken&&ride&&royal.tired&&!activeCombat)return '勒马歇一歇　·　或下马，按住 Y 喂水';
    if(taken&&ride&&(activeCombat||threat||leap.active))return '按住 L 护紧　·　A / D 转肩'+(shieldRest>0?'':'　·　C 伏低');
-   if(bond.scared&&ride)return shieldRest>0?'收缰慢行　·　等枣红缓口气':'收缰慢行　·　C 伏低，贴着马颈';
+   if(bond.scared&&ride){
+      if(!alert.hidden||shield>0||held('Aim')||ads>.18)return '';
+      return shieldRest>0?'枣红受惊了　·　慢些走':'枣红受惊了　·　C 伏低安抚'
+   }
    if(careHint&&!activeCombat&&!ready&&!arrived)return (careHint==='quiet'?'':'按住 E ')+GardenBridle.words[careHint];
    if(passage.visit?.available){
      const {pulling,draw,helper}=passage.visit;
@@ -2464,7 +2487,12 @@ function createCampaign(T,engine,modelBytes,map){
      return mobile?'地上有线膛枪　·　靠近点「拾枪」':
        freeForPickup()?'地上有线膛枪　·　走近轻点 E 或按 1':'地上有线膛枪　·　靠近按 1 缴枪'
    }
-   if(task.id===0&&activeCombat&&task.holdTime<6)return pack.smokeWait?'避开枪口　·　躲到木障后边':mobile?'左右移步避枪　·　可借烟幕脱身':'G 放烟掩护　·　趁他装填向前走';
+   if(task.id===0&&activeCombat&&task.holdTime<6){
+      if(threat||melee||canAnswerBlow())return fallback;
+      if(!alert.hidden||rounds.some(r=>!r.stopped)||held('Aim')||ads>.18)return '';
+      if(openingToMove())return '对面正在装填　·　可以换个位置';
+      return pack.smokeWait?'先找掩护':mobile?'左右移步避枪　·　可借烟幕脱身':'G 放烟掩护'
+   }
    if(pursuit>=55&&!activeCombat)return pack.smokeWait?'追兵来了　·　别停留':'动静招来了追兵　·　快走或放烟';
    if(task.bankWatch&&!cleared&&!task.exposed&&!activeCombat&&!ready&&!wave&&!held('Aim'))
      return ride?'沿东墙缓行，绕过南桥的岗哨':'贴东墙蹲下，从守兵背后过去';
@@ -2488,7 +2516,7 @@ function createCampaign(T,engine,modelBytes,map){
    if(!cleared&&!task.rush&&!task.holdFor&&!activeCombat)return ride?'放缓步子，收枪过哨':'C 低头收枪　·　不惊动守兵也能过';
 
    if(task.holdFor&&!cleared&&!task.underWay)return task.id===0?
-     (shotCount?'趁敌人装填，进前院找木障':'靠近前院　·　贴墙可绕侧门'):'靠近阵地　·　低头等待换岗';
+     (shotCount?openingToMove()?'趁对面装填，去木障后':'前院有木障　·　贴墙也能绕过去':'靠近前院　·　贴墙可绕侧门'):'靠近阵地　·　低头等待换岗';
    if(task.obj==='bell'&&!task.rung&&!task.flow&&goalDist()<39&&!activeCombat&&!ready)
       return '瞄准铜钟开火　·　也可近前敲响';
    if(task.id===4&&cleared)return '靠近马桩，解下枣红';
@@ -3443,7 +3471,9 @@ function createCampaign(T,engine,modelBytes,map){
       takeReins();
       if(ride)sound.play('neigh');
       else ear.play('neigh',steed.horse,p,yaw,clock,{fright:true});
-      if(ride)storyUI.toast(shield>0?'枣红受惊了，贴着它':shieldRest>0?'枣红受惊了，慢些':'收住缰绳　·　放慢，伏低')
+      // On a solo ride the live prompt already follows the horse's
+      // state. While escorting, the passenger has that space instead.
+      if(ride&&taken)storyUI.toast('枣红受惊了')
     }
  }
  function careOpportunity(){
@@ -4590,7 +4620,29 @@ function wardrobe(king,rider){
     if(code==='KeyQ')takeReins();
     pressed.delete(code)
  }
+ const behind=makeGardenGlance();
+ const forwardInput=()=>+(held('KeyW')||held('ArrowUp'))-+(held('KeyS')||held('ArrowDown'));
+ const sideInput=()=>guarding()?0:+held('KeyD')-+held('KeyA');
+ function canLookBack(){
+   return mode==='play'&&!ferry.active&&!ford.active&&!steed.motion&&!range.active&&!panShot.active&&
+     !moment&&!cut&&!arrived&&!kneeling&&!pickup&&!bandage&&!leap.active&&!evade&&!bash&&!veil.pose&&
+     !saddleLine.active&&!skipping?.winding&&!guarding()&&!ready&&!handsFull()&&!lookAcross&&
+     !held('Aim')&&!held('Fire')&&ads<.28&&!held('ArrowLeft')&&!held('ArrowRight')&&
+     !finishingPress&&!secondPress
+ }
+ function overShoulder(){
+   if(!canLookBack()||!behind.turn(clock,yaw,pitch,forwardInput(),sideInput(),ride))return;
+   support.manual();roadWind.cancel();takeReins();manualPan=1.06;settle=0;
+   if(task.watch?.reach)task.watch.framed=true
+ }
+ function glanceFrame(dt){
+   if(!behind.turning)return;
+   if(!canLookBack()){behind.cancel();return}
+   [yaw,pitch]=behind.tick(dt);
+   manualPan=1.06
+ }
  function resetInput(){
+    behind.clear();
     reachPress=offeredRifle=null;
     returningMouse=true;
     warningTo=watchedCover=occlusionNote=null;
@@ -4647,6 +4699,8 @@ function wardrobe(king,rider){
     if(arrived&&task.facingLake!=null)return;
     if(switches.has(code)){switches.drop(code);return}
     if(held(code)||steed.motion)return;
+    if(code==='KeyP'){overShoulder();return}
+    if(behind.turning&&['Aim','Fire','KeyK','KeyB','KeyV','KeyC','KeyX','Space','KeyH','KeyE'].includes(code))behind.cancel();
     if(skipping?.winding&&!['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyJ','KeyC','ControlLeft','ControlRight'].includes(code))
        skipping.cancel();
     if(panShot.active){if(code==='Space'||code==='Enter')panShot.skip();return}
@@ -5008,7 +5062,7 @@ function wardrobe(king,rider){
     if(mode!=='play'||pickup>0||ford.active||steed.motion||panShot.active||arrived&&task.facingLake!=null)return;
     const scale=[.68,1,1.38][options.sensitivity]*(1-ads*(fps&&weapon==='rifle'?.63:.49))*(aimed?.72:1);
     if(abs(dx)+abs(dy)>.45){
-      support.manual();if(teaLook?.shade)teaLook=null
+      behind.cancel();support.manual();if(teaLook?.shade)teaLook=null
     }
     // Use the source of this movement. On a convertible, the first
     // mouse movement often comes before the first button changes the HUD.
@@ -5027,6 +5081,7 @@ function wardrobe(king,rider){
     if(ev.target.closest?.('#stGallery')&&['ArrowLeft','ArrowRight'].includes(ev.code))return;
     if(mode==='pause'&&ev.target.closest?.('#stPlaceBook'))return;
     if(mode==='pause'&&ev.target.id==='stChart'&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Enter','Space'].includes(ev.code))return;
+    if(ev.ctrlKey&&ev.code==='KeyP')return;
     if(ev.metaKey||ev.altKey||ev.code==='Tab'||ev.ctrlKey&&['KeyR','KeyL','KeyW','KeyT','KeyP'].includes(ev.code)&&mode!=='play')return;
     if((mode!=='play'||ev.target.closest?.('#stWhisper button'))&&ev.target.closest?.('button')&&['Space','Enter'].includes(ev.code))return;
     ev.preventDefault();ev.stopImmediatePropagation();if(ev.type==='keyup'||!ev.repeat)press(ev.code,ev.type==='keydown','key')
@@ -5630,7 +5685,8 @@ function wardrobe(king,rider){
    return (high||timber>.92?'前面过不去':ride||crouch?'脚下受阻':'空格跳跃')+'　·　'+step
  }
  function steer(dt){
-    const fwd=+(held('KeyW')||held('ArrowUp'))-+(held('KeyS')||held('ArrowDown')),right=guarding()?0:+held('KeyD')-+held('KeyA');
+    const fwd=forwardInput(),right=sideInput();
+    const travelYaw=behind.travel(yaw,fwd,right);
     if(lookAcross)glanceAtSailor(dt,right||fwd);
     if(right||fwd||ready||arrived)takeReins();
     if(refusal&&fwd>=0){takeReins();p.speed=0;return}
@@ -5694,7 +5750,7 @@ function wardrobe(king,rider){
       if(!manualPan){
         yaw=turn(yaw,heading,1-exp(-dt*5.8));pitch+=ease(.103-pitch,4,dt)
       }
-    }else if(right||fwd){heading=yaw+atan2(right,fwd);velocity=travel}
+    }else if(right||fwd){heading=travelYaw+atan2(right,fwd);velocity=travel}
     if(ride&&velocity>0&&!looseRein&&!evade&&fwd>0){
        // Rein direction remains the player's. Sidestep a rail only when the
        // intended hoof placement is blocked and a nearby step is clear.
@@ -8140,6 +8196,7 @@ function wardrobe(king,rider){
      const dir=norm(bearing(danger.x-p.x,danger.z-p.z)-yaw);
      const screen=pt(danger.x,chest(danger),danger.z).project(cam);
      const signal=GardenMusket.incoming(dir,screen.x,innerWidth);
+     behind.hear(clock,yaw+dir,close);
      if(soldiersCall?.unit===danger&&soldiersCall.until>clock)
        signal.where=fileCover.side(dir,signal.where);
      if(signal.edge)alert.dataset.edge=signal.edge;else delete alert.dataset.edge;
@@ -8287,8 +8344,11 @@ function wardrobe(king,rider){
    const clockKey=byPool();
    const waiting=until=>until>clock?Math.ceil(until-clock)+' 秒':'';
    const paper=ramble.active&&!ramble.trial&&elder.near(p,8.44)&&paperBeside()&&paperCue();
+   const fromSide=behind.offer(clock,yaw);
+   const turnFrom=fromSide&&canLookBack()?fromSide:0;
    const hisThrow=veil.pose==='fallen'&&stoneBeside()&&task.stone?.toss!=null;
    const hand=kneeling||saddleLine.active?[]:veil.pose==='bow'?[...(switches.has('KeyH')?[['KeyH','起身']]:[]),...(offer?task.watch.site.hands.map((label,i)=>['Digit'+(i+1),label]):[['KeyC','跪叩'],['Digit1','递钱'],['Digit2','指路'],['Digit3','装哑']])]:[
+     ...(turnFrom?[['KeyP','回看']]:[]),
      ...(disarmable?[['KeyU','缴械']]:crossingWatch.action?[['KeyU',crossingWatch.action]]:passage.visit?.available?[['KeyU',passage.visit.helper?'招手':'拉绳']]:[]),
      ...(dressingCue?[['KeyU',dressingCue==='take'?'拾布':'抛布']]:[]),
      ...(boatKey?[['KeyU',boatKey]]:[]),
@@ -8321,7 +8381,10 @@ function wardrobe(king,rider){
      ...(!atDock&&!ferry.ashore&&index>stable&&!steed.away&&!cleared?[['KeyN','马嘶',!horseHears()?'马太远':waiting(neighAt)]]:[])
    ];
    const thumb={};
-   const cue=actionTip(prompt,fallenGun,saddleDrop,thumb);
+   const standard=actionTip(prompt,fallenGun,saddleDrop,thumb);
+   const inspect=turnFrom&&!threat&&!melee&&!canAnswerBlow()&&!fallenGun&&!saddleDrop&&
+     !disarmable&&!thumb.key&&!thumb.rifle&&!thumb.sidearm&&!keeper.key&&!dressingCue&&(!parcel||parcel.bit===4);
+   const cue=!inspect?standard:storyUI.touching?'':alert.hidden?'P 回看'+GardenMusket.direction(turnFrom):'P 回看';
    offeredRifle=thumb.rifle||null;
    if(reachPress&&reachPress.gun!==offeredRifle)reachPress=null;
    // Keep one sentence on the same baseline as hands change from a
@@ -8412,7 +8475,7 @@ function wardrobe(king,rider){
      const greeting=lamplighter.tick(p,clock,dt,!!ferry.ashore,pack.wick,!captionTime&&!royal.question,
        yaw,held('Aim')||held('Fire'),clock-firedAt<1.6,ramble.oars);
      if(greeting)say(greeting,3.25);
-     turnKeys(dt);
+     turnKeys(dt);glanceFrame(dt);
      if(!range.active&&!ford.active&&!leg&&!arrived&&!steed.motion&&!activeCombat&&!task.performed){
        // The same checkpoint and timer drive both entering on foot
        // and loading a save. Do not advance an encounter or play cues.
@@ -8675,7 +8738,7 @@ function wardrobe(king,rider){
      carryingNinth:shelter.called?.journey?.report()||null,
       steadySight:[frontSight.x,frontSight.y],mayDisarm:mayDisarm(),earlyCall:mayCallEarly(),wordFor:warningTo?.man.number??null,behindBoard:!!occlusionNote,sleeveHint,boardRead,raiseHint,muzzleCovered:boreObstructed,rest:gunRest.status(),eye:eye(),crouch,intel,clue:wayside.clue(cam),hot:pursuit>=55,locked:!!lock,leader:task.command?task.leader??0:-1,broken:task.broken,signalCut:!!task.noReinforce,warning:foes.filter(e=>e.hp&&e.warning).length,last:events.length-1,waiting:guide.waiting,route:guide.points(step,task.i),speaker:field.speaker?{...field.speaker}:null,ninth:task?.id===0?{hand:shelter.arm,call:!!canCallGuard(),called:!!task.ninth,byStone:!!task.byStone,heard:!!task.quietWord,arrived:!!shelter.called?.arrived,held:!!shelter.called?.held,behind:!!shelter.called?.behind}:null,airborne:leap.air,elevated:leap.active,mode,chapter,index,step,at,kills,boating:ford.active,elapsed,weapon,ammo:clip[weapon],stock,reload,yaw,pitch,cleared,taken,auto:looseRein,p:{...p},fps,ride,ads,bash,parry,navBlock,ready,near,arrived,interact,task:task.name,kind:task.kind,obj:task.obj,wave,meters:journey.traveled[at],dist:goalDist(),target:!!target,melee,aimed,timer,saved,found,loot,marks,safe,stamina,tripo:actors.tripoReady,
     leg,practice:range.active?range.result():null,shotCount,shotHits,cleanShots,braced,focusLeft:concentration.left,focusRate:concentration.rate,exchange:concentration.answering,objects:signals.aim?[[!!signals.aim.hp,signals.aim.dist,signals.aim.clear]]:[],
-    confirm,settle,foes:foes.map(e=>[e.hp,e.dist,e.clear,e.x,e.z,e.alarm,e.trigger,e.bash,e.order,e.approach,e.move,e.pathIn?.length||0,e.street?.opened||false])}},
+    confirm,settle,glancing:behind.turning,foes:foes.map(e=>[e.hp,e.dist,e.clear,e.x,e.z,e.alarm,e.trigger,e.bash,e.order,e.approach,e.move,e.pathIn?.length||0,e.street?.opened||false])}},
    
  };
 }

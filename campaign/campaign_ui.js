@@ -313,6 +313,7 @@ body #hud,body #map,body #panel,body #paused,body #converse,body #mount118-tip,b
 #storyUI #stHand button.retiring{position:absolute;visibility:hidden}
 #storyUI.touch[data-listen="1"] #stHand{gap:clamp(12px,5vw,32px)}
 #storyUI.touch[data-listen="1"] #stHand button{min-width:clamp(56px,15vw,78px);min-height:46px}
+#storyUI #stHand button[data-key=KeyP]:not(.pressed){background:#48281bf5;color:#ffe5ad;border:1px solid #f7c774;box-shadow:inset 0 0 6px #bd702763}
 #storyUI #stHand button[data-key=CatchPistol]:not(.pressed){color:#241c11;background:#f2d395;border-color:#fff0bf}
 #storyUI #stHand button.pressed{background:#efd09b;color:#322720}
 #storyUI #stHand button[data-wait]:not(.retiring){position:relative;color:transparent;background:#182826dc;border-color:#a0a79088}
@@ -2914,11 +2915,11 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const touch=root.classList.contains('touch');
     const groups=touch ? [
       ['移动',[['行进','拖动左侧摇杆'],['转向','在右侧空白处滑动'],['老马识途','骑马在熟路长按松缰，松手停'],['越障','点按「跳跃」'],['唤马与骑乘','解缰后点唤马，靠近再点上马，骑乘中点下马'],['切换视角','点按右上角「视角」']]],
-      ['战斗',[['开火','点按「射击」'],['四步装填','点「装填」开始，再点中断'],['举枪瞄准','按住「瞄准」滑动微调，步行时可用左手点射击'],['屏息稳手','按住「屏息」'],['近身格挡','按住「格挡」'],['挡后回击','金线消失前点「反击」'],['施放烟幕','点按「烟幕」'],['枪托近战','点按「枪托」'],['鸟枪与短铳','点按「换枪」'],['闪避与蹲伏','点按相应按键']]],
+      ['战斗',[['侧后来枪','点「回看」，滑屏接手'],['开火','点按「射击」'],['四步装填','点「装填」开始，再点中断'],['举枪瞄准','按住「瞄准」滑动微调，步行时可用左手点射击'],['屏息稳手','按住「屏息」'],['近身格挡','按住「格挡」'],['挡后回击','金线消失前点「反击」'],['施放烟幕','点按「烟幕」'],['枪托近战','点按「枪托」'],['鸟枪与短铳','点按「换枪」'],['闪避与蹲伏','点按相应按键']]],
       ['查探',[['拾物与问话','靠近即可'],['检查线索','面向物件或轻触提示'],['处理机关','按提示长按'],['查看舆图','点按暂停']]]
     ]:[
       ['移动',[['前后左右','W A S D'],['转身','移动鼠标或按 ← →，按住转得更快'],['加速','Shift'],['老马识途','骑马在熟路按住 Q，松手停'],['手动接管','W A S D'],['跳跃越障','空格'],['唤马与骑乘','解缰后按 X 唤马，靠近再按 X 上马，骑乘中按 X 下马'],['蹲伏与起身','C / Ctrl'],['闪避','Z']]],
-      ['战斗',[['射击','鼠标左键或 O'],['举枪瞄准','按住右键或 I'],['键盘微调','用 I 举枪后，方向键移准星，WASD 仍能走动'],['屏息稳手','按住 F'],['枪托近战','B / 鼠标中键'],['近身格挡','按住右键'],['挡后回击','金线消失前按 B'],['鸟枪 / 短铳','1 / 2，骑马时也能换'],['备用枪','实心金点表示已经装好，空圈表示还要装填'],['四步装填','R 开始，再按中断'],['施放烟幕','G']]],
+      ['战斗',[['侧后来枪','P 回看，移动鼠标接手'],['射击','鼠标左键或 O'],['举枪瞄准','按住右键或 I'],['键盘微调','用 I 举枪后，方向键移准星，WASD 仍能走动'],['屏息稳手','按住 F'],['枪托近战','B / 鼠标中键'],['近身格挡','按住右键'],['挡后回击','金线消失前按 B'],['鸟枪 / 短铳','1 / 2，骑马时也能换'],['备用枪','实心金点表示已经装好，空圈表示还要装填'],['四步装填','R 开始，再按中断'],['施放烟幕','G']]],
       ['查探',[['拾物与问话','靠近即可'],['查看线索','面向物件或按 E'],['引线与机关','按提示长按 E'],['第一或第三人称','V'],[details.roaming?'撤下舆图标记':'返回上一个路标','T'],['暂停与舆图','Esc']]]
     ];
     if(!details.practice){

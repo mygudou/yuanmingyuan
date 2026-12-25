@@ -65,6 +65,49 @@ function makeGardenDetailRange(T,scene){
  }
 }
 
+// At a distance a brow hair or a thread covers less than a pixel.
+// Keep eyes, skin, hands, cloth and hair silhouettes at every range.
+// The list joins the renderer's temporary omissions for this pass only.
+function makeGardenStitches(T){
+ const people=new Set(),track=new WeakMap(),place=new T.Vector3();
+ function remember(actor){
+   if(typeof WeakRef!=='function'||!actor?.g?.traverse||track.has(actor.g))return actor;
+   const bits=[];
+   actor.g.traverse(o=>{
+      if(!o.isMesh)return;
+      if(o.name==='发丝 · 睫毛与眉毛'||o.name==='盘扣 · 纽袢与扣头')bits.push(o)
+   });
+   if(bits.length){
+      people.add(new WeakRef(actor.g));
+      track.set(actor.g,{bits,far:false})
+   }
+   return actor
+ }
+ function trim(camera,scene,height,hidden){
+   if(!camera.isPerspectiveCamera||camera.userData.allSides||!height)return;
+   const scale=height*Math.abs(camera.projectionMatrix.elements[5])*.5;
+   const view=camera.matrixWorldInverse.elements;
+   for(const ref of people){
+      const root=ref.deref();
+      if(!root){people.delete(ref);continue}
+      let it=root;
+      while(it&&it!==scene&&it.visible)it=it.parent;
+      if(it!==scene)continue;
+      const item=track.get(root);
+      // Use the current frame, including a zoom or change of camera.
+      // Two distances keep a breathing figure from flickering on the edge.
+      root.getWorldPosition(place);
+      // Distance down the lens, not distance along a ray to the corner.
+      // On a wide screen a face near the edge is still the same size.
+      const depth=-(view[2]*place.x+view[6]*place.y+view[10]*place.z+view[14]);
+      const range=Math.max(5,scale/(item.far?114:94));
+      item.far=depth>range;
+      if(item.far)for(const mesh of item.bits)if(mesh.visible)hidden.push(mesh)
+   }
+ }
+ return {remember,trim}
+}
+
 // Some low sprays sit directly at the rider's eye height. Fade only
 // foliage close to the camera, keeping trunks, cover and shadows intact.
 // Thin the edges of the existing leaf texture before its normal alpha

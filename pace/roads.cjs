@@ -93,3 +93,40 @@ for(let j=0;j<24;j++){
  assert(day.light(j,false,true,7)>visible)
 }
 console.log('天色 · 24 章顺序、明暗处与 18 米火光边界通过');
+
+// Use the drawing surface and camera projection. A resized window, scope
+// or portrait screen changes detail range without respawning the actor.
+{
+ const make=vm.runInNewContext(read('roads')+'\n;makeGardenStitches');
+ const scene={},group={visible:true,parent:scene};
+ const eye={isPerspectiveCamera:true,userData:{},projectionMatrix:{elements:[]},matrixWorldInverse:{elements:[0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,1]}};
+ const pieces=['发丝 · 睫毛与眉毛','盘扣 · 纽袢与扣头','辫梢','眼瞳','袖口','手掌','火绳枪'].map(name=>({isMesh:true,name,visible:true}));
+ const pos={x:0,y:0,z:-6};
+ const figure={g:{visible:true,parent:group,traverse:fn=>pieces.forEach(fn),getWorldPosition:out=>Object.assign(out,pos)}};
+ const thread=make({Vector3:class {}});
+ assert.equal(thread.remember(figure),figure);
+ thread.remember(figure);
+ function view(d,p=2,h=720){
+    pos.z=-d;eye.projectionMatrix.elements[5]=p;
+    const skip=[];
+    thread.trim(eye,scene,h,skip);
+    assert(pieces.every(p=>p.visible||p===pieces[1]));
+    return skip
+ }
+ const distant=pieces.slice(0,2);
+ assert.deepEqual(view(6),[]);assert.deepEqual(view(7),[]);
+ pos.x=6;assert.deepEqual(view(7),[]); // Near the edge, same detail
+ assert.deepEqual(view(8),distant);
+ assert.deepEqual(view(7),distant); // Don't flicker on a small change of view
+ assert.deepEqual(view(6),[]);
+ assert.deepEqual(view(9),distant);
+ assert.deepEqual(view(9,4),[]);assert.deepEqual(view(9,2,1440),[]);
+ assert.deepEqual(view(4.95,1,256),[]);
+ pieces[1].visible=false;assert.deepEqual(view(22),[pieces[0]]);pieces[1].visible=true;
+ group.visible=false;assert.deepEqual(view(18),[]);group.visible=true;
+ group.parent=null;assert.deepEqual(view(18),[]);group.parent=scene;
+ eye.userData.allSides=true;assert.deepEqual(view(18),[]);eye.userData.allSides=false;
+ eye.matrixWorldInverse.elements[14]=16;assert.deepEqual(view(20),[]);
+ assert.deepEqual(view(-6),[]);
+ console.log('镜头 · 远近、画幅、举枪、临界呼吸、离场、隐藏部件和环视通过')
+}

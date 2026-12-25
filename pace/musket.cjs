@@ -247,3 +247,64 @@ for(const dt of [1/144,1/60,.037,.061,.079])for(const level of [0,1,2]){
   assert.equal(puffs,2)
 }
 console.log('留住一口气，五档步长、三档强度，移开目光、松手、暂停及恢复通过');
+
+// The warning expires with simulation time. Neither a pan nor an old
+// direction of travel carries over to another life.
+{
+ const make=vm.runInNewContext(load('musket')+'\n;makeGardenGlance');
+ const norm=x=>Math.atan2(Math.sin(x),Math.cos(x)),r=Math.PI/180;
+ let cases=0;
+ for(const dt of [.008,.016,.033,.044,.064])for(const ride of [false,true])
+ for(const start of [-8.7,-1.8,.1,5.3])for(const side of [-1,1]){
+   const g=make();
+   assert(!g.turn(0,start,0,1,0,ride));
+   g.hear(4,start+side*2,true);assert(!g.offer(4.56,start));
+   g.hear(6,start+.83,false);assert(!g.offer(6,start));
+   g.hear(8,start+side*2,false);assert(!g.offer(10.3,start));
+   for(let i=70;i<=180;i++){
+      const to=start+side*i*r,t=i*2;
+      g.hear(t,to,false);
+      assert(g.offer(t+.2,start));
+      assert(g.turn(t+.25,start,-1.17,1,0,ride));
+      let x=start,y=-1.17,n=0;
+      while(g.turning){
+        assert(++n<90);
+        g.hear(t+n*dt,to-1,false);
+        assert(!g.offer(t+n*dt,start));
+        const [next,up]=g.tick(dt);
+        assert(Math.abs(next-x)<.93&&up>=y);
+        x=next;y=up;
+        assert.equal(g.travel(x,1,0),start)
+      }
+      assert(Math.abs(norm(x-to))<=5*r+1e-8);
+      assert(Math.abs(y)<.065);
+      assert(g.holding&&!g.offer(t+.68,start));
+      assert.equal(g.travel(x,1,-1),x);assert(!g.holding);
+      assert.equal(g.travel(x,1,0),x);
+      g.hear(t+.79,to,false);g.turn(t+.83,start,0,0,1,ride);
+      g.tick(.075);g.cancel();assert(g.holding);assert.equal(g.tick(.15),null);
+      g.hear(t+.97,to,false);g.clear();
+      assert(!g.holding&&!g.turning&&!g.offer(t+1.04,start));cases++
+   }
+ }
+ console.log('回看来处 · '+cases+' 种镜头、骑步和转角，方向误差不超五度，手动接管和撤出后不带入旧方向')
+}
+
+{
+ const loading={hp:60,dist:29,alarm:true,clear:true,reload:4.2};
+ const open=(men,shots=[],see=()=>true)=>rules.canMove(men,shots,see);
+ assert(!open([]));assert(open([loading]));assert(open([loading,loading]));
+ assert(!open([loading],[],()=>false));
+ assert(!open([loading],[{stopped:false}]));
+ assert(open([loading],[{stopped:true}]));
+ for(const extra of [{reload:0},{reload:1.65},{warning:.8},{bash:.03},{dist:3},{clear:false,reload:0}]){
+   const other={...loading,...extra};
+   assert(!open([other,loading]));
+   assert(!open([loading,other]));
+   for(const gone of [{hp:0},{departure:4},{disarmed:1},{approach:'waiting'}])
+      assert(open([loading,{...other,...gone}]))
+ }
+ for(const cover of [{alarm:false},{clear:false},{stun:.6},{fire:.18}])
+   assert(!open([{...loading,...cover}]));
+ console.log('换位置 · 看得见的装填手、身边的第二支枪、残余来弹、贴近、退场和遮挡通过')
+}

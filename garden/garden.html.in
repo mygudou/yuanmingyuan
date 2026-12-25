@@ -14064,7 +14064,9 @@ function Xt(rt){let kt=E1A(Qt?rt-Dt:0);
   requestAnimationFrame(Xt);
 }await Al(96,"\u51C6\u5907\u5165\u56ED"),jt.tick(.016,0),p.tick(0,.016,n),T(0,.016,n),S(0,.016,n),N(0,.016,n),X(0,.016,n),V(0,.016,n),y(0,.016,n),D(0,.016,n),k(0,.016,n),g(0,.016,n),gt(!0,true),await Al(97,"备好鞍辔");let St=mE(d1,f,{idle:!0,afterPaint:true});qt=j3A(u,f,n,{hold:()=>F||lA}),window.expansion={riderLight,warm:qt,inscriptions:St,brush:Hj,springGarden:m,riverDetail:d,parquet:Y,sunCache:L,wet:K,masonry:Q,westGlass:Z,southGlass:B,flowerPair:N,lakeLife:g,greenroom:D,visible:M,silk:y,bounce:t,outside:w,detail:W,waterwork:S,teaPair:X,market:V,library:T,birds:k,day:O,layer:j,pool:C,lighting:Et,lensFX:R,change:Gt,capture:zt,get quality(){return AA},get paused(){return F},set paused(rt){F=rt},house:p,ferries:q,nav:o,cam:n,scene:f,renderer:u,ui:jt,plan:Db,field:e,court:b,palace:a,top:s,render:gt,sizeView,rehearse,releaseCanvases};episode=createEscortEpisode(window.expansion);window.expansion.story=episode;
 await Al(98,"展开第一卷");
-gt(!0);
+// Refresh the near scene for the title camera. Use the ordinary visible
+// pass, as on the next frame, instead of a full photographic pass.
+eA=!0;gt();
 await Al(100,"入园");
 b7("boot").hidden=true;
 requestAnimationFrame(Xt);
