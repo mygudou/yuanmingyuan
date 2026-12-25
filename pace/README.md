@@ -2,6 +2,17 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 趁碗还烫
+
+```sh
+node pace/ramblebook.cjs
+DT=.04 RED_TIE=1 node pace/offline.cjs teacheck
+DT=.064 TOUCH=1 PORTRAIT=1 RED_TIE=1 node pace/offline.cjs teacheck
+DT=.04 MESSAGE=voice MISS_LETTER=1 node pace/offline.cjs bridgewordcheck
+```
+
+喝茶后换地点，开一枪收手，再次打开续装，换枪时核对备弹。检查西岸落包、归还口信和异常记录。每次在另一份战役进度存在时进入散骑。
+
 ## 宫门下的红绳
 
 ```sh
