@@ -244,6 +244,9 @@ const GardenRamble=(()=>{
    function hearsay(kit){
      if(!from)return [];
      const out=[];
+     if(trial?.showEast&&trial.east!=='quiet')out.push({name:'东朝房 · 石阶',px:681,py:1184,
+       garden:'大宫门',kind:'哨位',aliases:['东朝房','石阶','缴枪','练枪','过招','再试身手'],
+       invitation:'前院往东。屋角两头都有路。想试试手里的枪，就朝石阶走。'});
      if(!trial)out.push({name:'海晏堂 · 水法旧景',px:1999,py:204,kind:'水法',garden:'长春园',
        aliases:['水力钟','喷水','十二生肖','铜像','马首','午马','田叔'],
        invitation:'站在石池西边，看看当年水是怎么报时的。'});
@@ -910,5 +913,14 @@ const GardenRamble=(()=>{
     return {dx,dy,dz,turn,swing,hand,lift,span:lampSpan+2.16*lift,arc:lampArc,dir:yaw+turn,distance,floor:e.y,
        x:e.x+dx*c+dz*s,y:e.y+dy-.247,z:e.z+dz*c-dx*s}
  }
- return {gates,station,valid,create,oldSoldier,bank,view,passage,palm,waterMemory,skies,bearer,nightSight,outsideCoat,carried,blink}
+ // Two service doors on the far side of the eastern duty room.
+ // Keep the crossing result even if the rider turns into this yard.
+ const eastWays=[
+   [[708.4,1184.5],[708.4,1189.37],[697.51,1189.37],[693.7,1186.9]],
+   [[709.26,1176.3],[709.26,1169.26],[697.62,1169.26],[694.2,1173.8]]
+ ];
+ function eastern(t,p){
+    return !!(t?.result&&t.shots&&p.x>675.6&&p.x<685.5&&p.z>1172&&p.z<1195)
+ }
+ return {eastWays,eastern,gates,station,valid,create,oldSoldier,bank,view,passage,palm,waterMemory,skies,bearer,nightSight,outsideCoat,carried,blink}
 })();

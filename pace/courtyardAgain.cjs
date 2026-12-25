@@ -140,7 +140,33 @@ module.exports=(engine,api)=>{
  select(gun.x,gun.z,'落下的线膛枪');
  walk(q=>!q.chart,43);log('去捡');assert(front().withinReach!=null);
  tap('Digit1');play(1.05);log('捡起');assert(state().kit.improved&&state().stock>stock);check();
- retry();assert.equal(front().drops.length,0);
+ if(process.env.EAST){
+    // Leave the usual gate clear. Come back from the other side and
+    // actually choose the eastern yard on the map.
+    const site='东朝房 · 石阶',moment=state().ramble.trial;
+    assert(moment.showEast&&!moment.east);
+    assert(story.actions.chartSites().some(q=>q.name===site));
+    select(668.9,1170.2,'');walk(q=>!q.chart,33);play(1);
+    log('过门');
+    assert(!state().ramble.trial.east&&front().soldiers.length===3);
+    const road=select(681,1184,site);
+    assert.equal(road.name,site);
+    walk(q=>!q.chart,43);log('东朝房');check();
+    assert.equal(state().ramble.trial.east,'out');
+    assert.equal(front().soldiers.filter(e=>e.hp).length,2);
+    assert(front().soldiers.filter(e=>e.hp).every(e=>e.x>693));
+    hit();play(.62);log('四发');
+    tap('KeyR');play(6,q=>q.ammo&&!q.reload);
+    hit();play(2.14);log('第五发');
+    const end=state(),trial=end.ramble.trial;
+    console.log('前院、东阶',trial.shots,trial.hits,n(trial.elapsed),trial.eastShots,trial.eastHits,n(trial.eastTime),end.stock);
+    assert.equal(trial.east,'quiet');assert.equal(trial.shots,3);assert.equal(trial.hits,3);
+    assert.equal(end.kills,5);assert.equal(trial.eastHits,2);assert.equal(trial.eastShots,2);
+    assert.equal(end.stock,26);assert.equal(front().drops.length,4);
+    assert(!story.actions.chartSites().some(q=>q.name===site));
+    check()
+ }
+ retry();assert.equal(front().drops.length,0);assert(!state().ramble.trial.east);
  // The defeat screen and pause screen have different buttons.
  forward(true);play(8,q=>q.p.z<1190||q.mode!=='play');forward(false);
  play(82,q=>q.mode!=='play');log('负伤');check();

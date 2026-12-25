@@ -222,6 +222,7 @@ function makeStoryUI(actions, config = {}) {
           <div><div class="stCaption"><span id="stPosition">骑乘</span><span id="stHeart">${svg('24 24','<path d="M12 21 4 13C-2 7 6 0 12 6 18 0 26 7 20 13Z" fill="currentColor" stroke="none"/>')}<b id="stHP" aria-label="生命"></b></span></div>
           <div id="stBar"><div></div></div></div>
         </div>
+        <div id="stMouseRoom" role="status" hidden></div>
         <div id="stAssist">
           <span id="stRouteKeys"><span id="stWalkKeys"><kbd id="stStepKey">WASD</kbd> <span id="stStepVerb">行走</span>　<kbd>空格</kbd> 跳跃　</span><span id="stHorseKey"><kbd>X</kbd> <span id="stHorseVerb">上马</span>　</span><span id="stStayKey" hidden><kbd>5</kbd> <span id="stStayVerb"></span>　</span><kbd>V</kbd> 视角</span>
           <span id="stCombatKeys" hidden><kbd>F</kbd> <span id="stFocusVerb">屏息</span>　<kbd>R</kbd> <span id="stLoadVerb">装填</span>　<kbd>1 / 2</kbd> 换枪</span>
@@ -486,6 +487,9 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stStayKey{color:#ffdf9b}
 #storyUI #stHand button[data-key=Digit5]:not(.pressed){color:#ffedba;border-color:#ecca85}
 @media(max-width:1150px){#stRouteKeys:has(#stStayKey:not([hidden])) #stWalkKeys{display:none}}
+#stMouseRoom{position:absolute;left:50%;bottom:-3px;transform:translateX(-50%);background:linear-gradient(90deg,transparent,#122425f2 10% 90%,transparent);white-space:nowrap;padding:5px 28px;color:#ffedc6;font:14px/1.45 var(--f);letter-spacing:.05em}
+#stMouseRoom:not([hidden])+#stAssist,#storyUI.touch #stMouseRoom{display:none}
+@media(max-width:920px){#stMouseRoom{bottom:51px;font-size:13px;letter-spacing:0}}
 #stAssist{position:absolute;left:50%;bottom:0;transform:translateX(-50%);font-size:13px;white-space:nowrap;letter-spacing:.045em}
 #stTouch{position:absolute;inset:0;touch-action:none;z-index:1}
 #stStatus,#stPrompt,#stSmoke{z-index:2}
@@ -2728,6 +2732,14 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
        put(notes,'p',trial.result?
          timeCode(trial.elapsed)+'　·　开枪 '+trial.shots+' 发　命中 '+trial.hits+' 发'+(trial.spared?'　缴枪 '+trial.spared+' 支':''):
          '一杆鸟枪，一把短铳，都上了膛。朝前穿过院子，或设法让三个人放下枪。');
+       if(trial.showEast){
+          const done=trial.east==='quiet';
+          put(notes,'h4',done?'东朝房也静了':'东朝房 · 石阶');
+          if(trial.east)put(notes,'p',(done?timeCode(trial.eastTime)+'　·　':'')+
+             '开枪 '+trial.eastShots+' 发　命中 '+trial.eastHits+' 发');
+          if(!done)put(notes,'p',trial.east?'有人从房后过来。可以交手，也能撤走。':
+             '想接着打，从院里往东走。也可以带上捡到的枪。','detail')
+       }
        if(!trial.cuff&&details.difficulty!==2)put(notes,'p','袖口有一包药子。长短枪都打空了，可以快装一次。','detail');
        put(notes,'p','随时可以重来。练手时捡到的东西和走过的地方只在这一局里。','detail')
     }
@@ -2950,7 +2962,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       ['战斗',[['侧后来枪','点「回看」，滑屏接手'],['开火','点按「射击」'],['四步装填','点「装填」开始，再点中断'],['举枪瞄准','按住「瞄准」滑动微调，步行时可用左手点射击'],['屏息稳手','按住「屏息」'],['近身格挡','按住「格挡」'],['挡后回击','金线消失前点「反击」'],['施放烟幕','点按「烟幕」'],['枪托近战','点按「枪托」'],['鸟枪与短铳','点按「换枪」'],['闪避与蹲伏','点按相应按键']]],
       ['查探',[['拾物与问话','靠近即可'],['检查线索','面向物件或轻触提示'],['处理机关','按提示长按'],['查看舆图','点按暂停']]]
     ]:[
-      ['移动',[['前后左右','W A S D'],['转身','移动鼠标或按 ← →，按住转得更快'],['加速','Shift'],['老马识途','骑马在熟路按住 Q，松手停'],['手动接管','W A S D'],['跳跃越障','空格'],['唤马与骑乘','解缰后按 X 唤马，靠近再按 X 上马，骑乘中按 X 下马'],['留马探路','马旁按 5 留马，再按 5 跟上。走远后按 X 唤回，按 N 让它出声'],['蹲伏与起身','C / Ctrl'],['闪避','Z']]],
+      ['移动',[['前后左右','W A S D'],['转身','移动鼠标或按 ← →，按住转得更快'],['鼠标到边','按住 Alt（Mac 用 ⌥），把指针移回画面中间再松手'],['加速','Shift'],['老马识途','骑马在熟路按住 Q，松手停'],['手动接管','W A S D'],['跳跃越障','空格'],['唤马与骑乘','解缰后按 X 唤马，靠近再按 X 上马，骑乘中按 X 下马'],['留马探路','马旁按 5 留马，再按 5 跟上。走远后按 X 唤回，按 N 让它出声'],['蹲伏与起身','C / Ctrl'],['闪避','Z']]],
       ['战斗',[['侧后来枪','P 回看，移动鼠标接手'],['射击','鼠标左键或 O'],['举枪瞄准','按住右键或 I'],['键盘微调','用 I 举枪后，方向键移准星，WASD 仍能走动'],['屏息稳手','按住 F'],['枪托近战','B / 鼠标中键'],['近身格挡','按住右键'],['挡后回击','金线消失前按 B'],['鸟枪 / 短铳','1 / 2，骑马时也能换'],['备用枪','实心金点表示已经装好，空圈表示还要装填'],['四步装填','R 开始，再按中断'],['施放烟幕','G']]],
       ['查探',[['拾物与问话','靠近即可'],['查看线索','面向物件或按 E'],['引线与机关','按提示长按 E'],['第一或第三人称','V'],[details.roaming?'撤下舆图标记':'返回上一个路标','T'],['暂停与舆图','Esc']]]
     ];
@@ -4238,5 +4250,9 @@ function drawBoreSight(ctx, d) {
     lastY=e.clientY;
   },e=>{if(lookId===e.pointerId)lookId=null;});
 
-  return {moment,lastView,get hasStill(){return !finalView.hidden},storageNotice,transition(on){root.dataset.flight=on?'1':'0';if(on){el('Noise').hidden=true;dataText('Noise','')}},show,update,toast,objectHit,impact,miss,hurt,closeAtlas,isControl,setTouch,get touching(){return root.classList.contains('touch')}};
+  function mouseRoom(stage){
+     if(stage)dataText('MouseRoom',stage===2?'移回中间，松开 Alt / ⌥':'鼠标到边　·　按住 Alt / ⌥ 移回中间');
+     el('MouseRoom').hidden=!stage
+  }
+  return {mouseRoom,moment,lastView,get hasStill(){return !finalView.hidden},storageNotice,transition(on){root.dataset.flight=on?'1':'0';if(on){el('Noise').hidden=true;dataText('Noise','')}},show,update,toast,objectHit,impact,miss,hurt,closeAtlas,isControl,setTouch,get touching(){return root.classList.contains('touch')}};
 }

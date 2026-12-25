@@ -58,6 +58,35 @@ function makeStreets(T,layer,nav,path,veranda){
     const dx=max(0,abs(i*o.c-j*o.s)-o.w),dz=max(0,abs(i*o.s+j*o.c)-o.d);
     return dx*dx+dz*dz<r*r;
   }
+  // Touching the rounded end of a plank should cost a step along it.
+  // Keep the collision solid. Find one open side, then take just the
+  // current footstep, using the local tangent of the piece we struck.
+  function roundEnd(p,dx,dz,room,move){
+    const stride=hypot(dx,dz);
+    if(stride<.0001)return false;
+    for(const frame of frames){
+      if(frame.player)continue;
+      for(const o of frame.parts){
+        if(!inside(p.x+dx,p.z+dz,.38,o))continue;
+        const u=dx*o.c-dz*o.s,v=dx*o.s+dz*o.c,across=abs(u)>abs(v);
+        const a=across?o.s:o.c,b=across?o.c:-o.s;
+        const offset=(p.x-o.x)*a+(p.z-o.z)*b;
+        const left=(across?o.d:o.w)+.38-abs(offset);
+        if(abs(offset)<.14||left>.66)return false;
+        const sign=offset<0?-1:1;
+        const d=sign*a,h=sign*b,span=max(.046,left+.089);
+        for(let i=1;i<=8;i++){
+           const q=span*i/8;
+           if(!room(p.x+d*q,p.z+h*q))return false
+        }
+        const fx=(across?o.c:o.s)*Math.sign(across?u:v),fz=(across?-o.s:o.c)*Math.sign(across?u:v);
+        for(let i=1;i<=9;i++)if(!room(p.x+d*span+fx*i*.105,p.z+h*span+fz*i*.105))return false;
+        const step=min(span,stride*.86);
+        return move(p.x+d*step,p.z+h*step)
+      }
+    }
+    return false
+  }
   function free(x,z,r=.34,from=null){
     // The hand-held map, the reins and ordinary steps must see the
     // same edge. A saved position can walk back out of a column.
@@ -543,7 +572,7 @@ function makeStreets(T,layer,nav,path,veranda){
     }
     return false
   }
-  return {set,clear,free,reach,update,root,atBoard,gouge,woodAt,frameAt,lashing,rattle,hurdle,seals,tick,cut,report,place:o=>obstacles.push(o),get frames(){return frames}};
+  return {set,clear,free,roundEnd,reach,update,root,atBoard,gouge,woodAt,frameAt,lashing,rattle,hurdle,seals,tick,cut,report,place:o=>obstacles.push(o),get frames(){return frames}};
 }
 
 

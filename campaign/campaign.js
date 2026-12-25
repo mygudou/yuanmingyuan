@@ -73,7 +73,32 @@ function createCampaign(T,engine,modelBytes,map){
  const gunRest=makeGardenRest(T,shotReach);
  let risingShot=false,stockRequest=-1;
  let finishingPress=null,wrapAfter=-1;
- let returningMouse=true;
+ let returningMouse=true,mouseRest='',mouseTip=0,tipTo=0;
+ function mouseHint(stage){
+    if(mouseTip===stage)return;
+    mouseTip=stage;storyUI.mouseRoom(stage)
+ }
+ function restMouse(on=''){
+    mouseRest=on;mouseHint(on?2:0);
+    returningMouse=false
+ }
+ function canRestMouse(){
+    return mode==='play'&&!touch&&!document.pointerLockElement&&!moment&&!cut&&!panShot.active&&!ferry.active
+ }
+ // An embedded window may refuse capture. Lifting the mouse should
+ // cost neither the aim nor a shot. Locked input remains relative.
+ function nearWindow(e){
+    if(!canRestMouse()||e.pointerType!=='mouse'||mouseRest)return;
+    const x=e.clientX,y=e.clientY;
+    if(x>83&&x<innerWidth-83&&y>62&&y<innerHeight-62){
+       if(mouseTip===1)mouseHint(0);
+       return
+    }
+    if(x<55&&e.movementX<-2||x>innerWidth-55&&e.movementX>2||
+       y<29&&e.movementY<-2||y>innerHeight-29&&e.movementY>2){
+       tipTo=clock+3.8;mouseHint(1)
+    }
+ }
  let secondGun=false,secondPress=null,breathZoom=0,secondLook=false,loweredUntil=-1,hipUntil=-1,hipDuration=0;
  const salvage=makeGardenSalvage(T,actors,nav,streets);
  const saddleLine=makeGardenPickupLine(T,layer);
@@ -1513,6 +1538,59 @@ function createCampaign(T,engine,modelBytes,map){
    return ramble.enter(q)||{id:-8,arc:0,seq:-1,i:step,approach:at,kind:'walk',name:'散骑',
      x:p.x,z:p.z,region:'三园',caption:'散骑',obj:'roam',count:0,waves:1,performed:true,noReinforce:true,roam:true}
  }
+ // An optional second encounter, confined to this unsaved outing.
+ // The two men look back along their own paths, never at a target
+ // acquired by the other file before they came round the building.
+ function eastDoor(){
+    const t=ramble.trial;
+    if(!t||!t.result||!t.shots||task.id!==0||t.east==='quiet')return;
+    if(cleared)t.showEast=true;
+    if(t.east==='out'){
+       if(foes.some(e=>e.east)){
+          t.eastShots=shotCount-t.atShots;t.eastHits=shotHits-t.atHits;
+          if(!foes.some(e=>e.hp&&e.east)){
+             t.east='quiet';t.eastTime=elapsed-t.beganEast;
+             storyUI.toast('东朝房静了　·　暂停看两场战果')
+          }
+          return
+       }
+    }
+    if(!cleared||!GardenRamble.eastern(t,p)||foes.length>3||clock<(task.eastCheck||0))return;
+    task.eastCheck=clock+.32;
+    const entries=[];
+    for(const [j,route] of GardenRamble.eastWays.entries()){
+       if(!ramble.occupied(task,pack,3+j))continue;
+       const [x,z]=route[0],y=nav.floor(x,z);
+       // A wide shot, or a camera on the other side of a column,
+       // must never see a guard materialise against the sky.
+       if(dist(p,x,z)<17)return;
+       for(const h of [.36,1.19,1.87]){
+          const b=pt(x,y+h,z);
+          if(clearShot(cam.position,b)&&!underCover(x,z,y))return
+       }
+       entries.push({j,route,x,y,z})
+    }
+    if(!entries.length)return;
+    if(!t.east){
+       t.east='out';t.atShots=shotCount;t.atHits=shotHits;t.beganEast=elapsed;
+       t.eastShots=t.eastHits=0
+    }else{
+       t.atShots=shotCount-t.eastShots;
+       t.atHits=shotHits-t.eastHits
+    }
+    for(const {j,route,x,y,z} of entries){
+       const e=soldier(3+j,route[0],true);
+       post(e);e.east=true;e.home=route.at(-1);e.patrol=[e.home];
+       e.pathIn=route.slice(1);e.approach='screened';e.reserve=j?.7:.08;
+       e.dir=atan2(route[1][0]-x,route[1][1]-z);e.dist=dist(p,x,z);
+       e.watch=atan2(669-e.home[0],1184-e.home[1]);e.sweep=0;e.direction=0;
+       e.order=j?'support':'scout';e.stalker=false;
+       e.alertUntil=0;e.alarm=false;e.search=null;e.setFeet=0
+    }
+    task.count=foes.length;cleared=false;
+    storyUI.toast(entries.length===2?'东朝房　·　两头都有脚步':'东朝房　·　还有一人');
+    if(entries.length===2&&!captionTime)say('顺子|门口没人应。他们找来了。',2.48,true)
+ }
  function neighbors(){
    if(!ramble.active||activeCombat||threat||melee||rounds.length||saddleLine.active||clock-firedAt<1.2||
       foes.some(e=>e.hp&&e.dist<43))return;
@@ -1573,7 +1651,14 @@ function createCampaign(T,engine,modelBytes,map){
       return '交火中 · 随时可以撤走'
    }
    if(ramble.trial&&task.id===0){
-     if(ramble.trial.result)return ramble.trial.result+' · 本局不存档';
+     const t=ramble.trial;
+     if(t.east==='quiet')return '东朝房静了　·　暂停看战果';
+     if(t.east==='out')return '东朝房　·　随时可以撤走';
+     if(t.showEast&&abs(p.x-669)<16&&p.z>1168&&p.z<1210){
+        const a=norm(bearing(694-p.x,1184-p.z)-yaw);
+        return '东朝房在'+(abs(a)>2.65?'身后':abs(a)<.48?'前面':a>0?'右边':'左边')+'　·　也能径直过门'
+     }
+     if(t.result)return t.result+' · 本局不存档';
      return '穿过前院　·　也能绕行'
    }
    if(mode==='play'&&task.id===0&&nightRound()&&!ride&&!shotCount&&!reload&&
@@ -4878,7 +4963,7 @@ function wardrobe(king,rider){
  function resetInput(){
     behind.clear();
     reachPress=offeredRifle=null;
-    returningMouse=true;
+    restMouse();returningMouse=true;
     warningTo=watchedCover=occlusionNote=null;
     skipping?.cancel();
     if(!reload||twoLoads?.phase!=='spare')twoLoads=null;
@@ -5294,6 +5379,7 @@ function wardrobe(king,rider){
  // press is suitable for aiming. Holding an arrow reaches full speed.
  let turnHeld=0,lastTurn=0,edgeHint=-46;
  function turnKeys(dt){
+    if(mouseTip&&(!canRestMouse()||mouseTip===1&&clock>tipTo))restMouse();
     keySight.tick(dt,sightReady(),look);
     const side=Number(held('ArrowRight'))-Number(held('ArrowLeft'));
     if(!side||ford.active||steed.motion||pickup||arrived&&task.facingLake!=null||kneeling){
@@ -5330,6 +5416,15 @@ function wardrobe(king,rider){
     manualPan=1.06
  }
  window.rideInput=ev=>{
+    if((ev.code==='AltLeft'||ev.code==='AltRight')&&
+        (ev.type==='keyup'?ev.code===mouseRest:canRestMouse()&&!ev.metaKey&&!ev.ctrlKey&&!ev.shiftKey)){
+       if(ev.type==='keyup')restMouse();
+       else if(!ev.repeat&&!mouseRest)restMouse(ev.code);
+       ev.preventDefault();ev.stopImmediatePropagation();return
+    }
+    if(mouseRest&&ev.type==='keyup'&&held(ev.code)){
+       press(ev.code,false,'key');return
+    }
     if(ev.target.closest?.('#stGallery')&&['ArrowLeft','ArrowRight'].includes(ev.code))return;
     if(mode==='pause'&&ev.target.closest?.('#stPlaceBook'))return;
     if(mode==='pause'&&ev.target.id==='stChart'&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Enter','Space'].includes(ev.code))return;
@@ -5350,6 +5445,7 @@ function wardrobe(king,rider){
     if(e.sourceCapabilities?.firesTouchEvents||e.button>2)return;
     storyUI.setTouch(false);
     if(mode!=='play'||control(e))return;
+    if(mouseRest){e.preventDefault();e.stopImmediatePropagation();return}
     e.preventDefault();e.stopImmediatePropagation();touch=false;returningMouse=false;grab();press(mouseCode(e.button),true)
  },true);
  window.addEventListener('mouseup',e=>{
@@ -5368,6 +5464,8 @@ function wardrobe(king,rider){
  window.addEventListener('pointermove',e=>{
     if(e.pointerType==='touch'||control(e)){returningMouse=true;return}
     if(mode==='play'&&(document.pointerLockElement===world||e.buttons||e.target===world)){
+      if(mouseRest){e.stopImmediatePropagation();return}
+      nearWindow(e);
       const arriving=returningMouse;returningMouse=false;
       if(arriving&&e.pointerType==='mouse'&&!document.pointerLockElement&&!e.buttons&&
         !held('Aim')&&!held('Fire')&&Number.isFinite(e.clientX)&&Number.isFinite(e.clientY)&&
@@ -5375,10 +5473,10 @@ function wardrobe(king,rider){
         e.stopImmediatePropagation();return
       }
       look(e.movementX||0,e.movementY||0,'mouse');
-      if(!document.pointerLockElement&&!touch&&!moment&&!cut&&!activeCombat&&!panShot.active&&
+      if(range.active&&!document.pointerLockElement&&!touch&&!moment&&!cut&&!activeCombat&&!panShot.active&&
         !held('Aim')&&!held('Fire')&&clock-edgeHint>42&&
         (e.clientX<10&&e.movementX<-2||e.clientX>innerWidth-10&&e.movementX>2)){
-        edgeHint=clock;storyUI.toast(range.active?'I 举枪　·　方向键微调　·　O 射击':'← → 转身　·　长按 K 看向前路')
+        edgeHint=clock;storyUI.toast('I 举枪　·　方向键微调　·　O 射击')
       }
     }
     if(mode==='play')e.stopImmediatePropagation()
@@ -5388,6 +5486,7 @@ function wardrobe(king,rider){
  },{capture:true,passive:false});
  let hadLock=false;
  function useTouch(on){
+   if(on&&mouseTip)restMouse();
    if(on!==touch)returningMouse=true;
    touch=on;
    // A convertible may still have pointer lock from the previous mouse
@@ -5399,6 +5498,7 @@ function wardrobe(king,rider){
  document.addEventListener('pointerlockchange',()=>{
     returningMouse=true;
     const locked=document.pointerLockElement===world;
+    if(locked&&mouseTip){restMouse();returningMouse=true}
     if(locked&&touch){useTouch(true);return}
     if(hadLock&&!locked&&mode==='play')pause();hadLock=locked&&mode==='play';pressLock=false;
  });
@@ -5508,7 +5608,7 @@ function wardrobe(king,rider){
       if(!leap.air){
          const line=ramble.crossing(p,pack,elapsed,shotCount,shotHits,cleared);
          if(line)storyUI.toast(line+'　·　暂停可重来');
-         neighbors();ramble.sight(p)
+         eastDoor();neighbors();ramble.sight(p)
       }
       return
     }
@@ -5936,6 +6036,8 @@ function wardrobe(king,rider){
      const goLeft=left&&(!right||road.arrow<=0);
      step=goLeft?(storyUI.touching?'向左挪':'按 A 向左挪'):(storyUI.touching?'向右挪':'按 D 向右挪')
    }else if(lane(0,1))step=storyUI.touching?'退两步再转身':'按 S 后退再转身';
+   if(ramble.active&&(!step||navBlock>4.5))
+      return step?'从边上绕过去　·　'+step:storyUI.touching?'往回走　·　舆图上另找路':'退开几步　·　M 打开舆图找路';
    if(!step||navBlock>4.5)return storyUI.touching?'往回走　·　暂停可回到路标':'转身绕行　·　T 回到路标';
    wallEye.set(p.x,eye(),p.z);wallEnd.set(p.x+toward*1.18,eye(),p.z+forward*1.18);
    const high=!clearShot(wallEye,wallEnd);
@@ -6105,6 +6207,14 @@ function wardrobe(king,rider){
             const room=(x,z)=>nav.clear(x,z,p.y,.4)&&streets.free(x,z,.38)&&
               (!clearance||!GardenPatrol.shoulderAt(p,x,z,foes,clearance));
             if(alongGardenEdge(p,X-p.x,Z-p.z,room,move))continue
+         }
+         if(!right&&fwd>0&&ramble.active&&cleared&&!ride&&!evade&&!guarding()&&!leap.active&&
+            !looseRein&&!activeCombat&&!threat&&!melee&&!rounds.length&&!held('Aim')&&!held('Fire')&&
+            !streets.free(X,Z,.38)){
+            const space=(x,z)=>nav.clear(x,z,p.y,.4)&&streets.free(x,z,.38)&&
+              field.free(x,z,false)&&passage.free(x,z,false)&&
+              (!clearance||!GardenPatrol.shoulderAt(p,x,z,foes,clearance));
+            if(streets.roundEnd(p,X-p.x,Z-p.z,space,move))continue
          }
          if(!move(X,p.z)&&!move(p.x,Z))break
        }

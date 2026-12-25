@@ -26,6 +26,19 @@ module.exports=function sight({story,cam,scene,inputDevice:keys},{document}){
    outside();checkMouse(-112,46,0,false);checkMouse(112,-46,0,true);checkMouse(-112,46,0,true);
    outside();checkMouse(90,35,2,true);checkMouse(-90,-35,2,true);
    outside();checkMouse(90,-30,1,true);checkMouse(-90,30,1,true);
+   if(!process.env.TOUCH){
+     const tip=document.getElementById('stMouseRoom');
+     for(const alt of ['AltLeft','AltRight']){
+        const a=story.status();
+        press(alt,true);assert(!tip.hidden);assert.match(tip.textContent,/松开/);
+        checkMouse(115,19,0,false);checkMouse(-48,-122,2,false);
+        tap('Fire');press(alt,false);assert(tip.hidden);
+        const b=step();
+        assert.equal(a.shotCount,b.shotCount);assert.equal(a.ammo,b.ammo);
+        checkMouse(38,-13,0,true);checkMouse(-38,13,0,true)
+     }
+     console.log('移回鼠标',gun,'左右 Alt、拖动、收手、没有走火')
+   }
    console.log('回到画面、跟手、窗口边缘、两键拖动',gun,'通过');
    const pt=scene.getObjectByName('大宫门 · 演武场').children[1].position.clone();
    pt.y+=1.574;
