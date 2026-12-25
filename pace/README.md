@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 他转开了
+
+```sh
+node pace/patrol.cjs
+DT=.04 LAMP_RUN=lane ROAD_BEAT=pause node pace/offline.cjs skycheck
+DT=.064 TOUCH=1 PORTRAIT=1 LAMP_RUN=lane ROAD_BEAT=linger node pace/offline.cjs skycheck
+```
+
+让第二片碎瓷落在木障前。看到身后有人转头，等读完字再松手。也试试在起步前多等三四秒，检查守兵示警、手势和已开火时的指引。
+
 ## 让一让肩
 
 ```sh
