@@ -8959,6 +8959,8 @@ function wardrobe(king,rider){
      const greeting=lamplighter.tick(p,clock,dt,!!ferry.ashore,pack.wick,!captionTime&&!royal.question,
        yaw,held('Aim')||held('Fire'),clock-firedAt<1.6,ramble.oars);
      if(greeting)say(greeting,3.25);
+     storyUI.rimTurn(handFrame,!held('Fire')&&!held('KeyF')&&held('Aim')&&queued<clock&&
+        !secondPress&&!reload&&!draw&&!clip[weapon]&&mayDrawSecond()&&fps);
      turnKeys(dt);glanceFrame(dt);
      if(!range.active&&!ford.active&&!leg&&!arrived&&!steed.motion&&!activeCombat&&!task.performed){
        // The same checkpoint and timer drive both entering on foot

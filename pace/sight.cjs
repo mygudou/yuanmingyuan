@@ -127,6 +127,87 @@ module.exports=function sight({story,cam,scene,inputDevice:keys},{document}){
  point('LeftFire',25,'down');point('Shoot',26,'down');point('Shoot',26,'up');
  const one=step(8);
  assert.equal(one.practice.shots,1);
+ assert(one.follow&&one.fps&&one.weapon==='rifle');
+ let far=0;
+ for(const direction of [-1,1]){
+   for(const cuts of [1,2,7,16]){
+     const origin=story.status(),sign=direction;
+     point('Touch',27,'down',187,335);
+     point('Touch',27,'move',187+28*sign,338);
+     const near=story.status(),unit=1-origin.ads*.63;
+     assert(Math.abs(near.yaw-origin.yaw-28*sign*.004*unit)<.00002);
+     for(let i=1;i<=cuts;i++)point('Touch',27,'move',187+(28+128*i/cuts)*sign,338+i*6/cuts);
+     const tip=story.status(),turn=sign*(tip.yaw-origin.yaw);
+     assert(Math.abs(tip.pitch-origin.pitch-9*.003*unit)<.00002);
+     assert(Math.abs(turn-(far||turn))<.00001);
+     assert(Math.abs(turn-156*.004*unit)<.0001,turn);
+     far=turn;
+     // Correct from the far side while the first finger is still down.
+     // These reversals used to be amplified enough to skip a whole coat.
+     for(const shift of [-2,-9,-41,-57,-21,-2,0]){
+        point('Touch',27,'move',187+(156+shift)*sign,344);
+        const q=story.status();
+        assert(Math.abs(q.yaw-tip.yaw-shift*sign*.004*unit)<.00002);
+        assert(Math.abs(q.pitch-tip.pitch)<.00002)
+     }
+     point('Touch',27,'move',187,335);point('Touch',27,'up',187,335);
+     assert(Math.abs(story.status().yaw-origin.yaw)<1e-5);
+     assert(Math.abs(story.status().pitch-origin.pitch)<1e-5)
+   }
+ }
+ console.log('补射划 156',far*180/Math.PI,'度。左右、细调、上下、原路回手与 4 种采样都通过');
+ // The right thumb never leaves Aim. Check the last few pixels can
+ // be used for corrections while the left hand stays on the trigger.
+ if(cam.aspect<.55){
+    const a=story.status(),stepAngle=.004*(1-a.ads*.63);
+    let last=0;
+    const trail=[];
+    for(let x=250;x<=388;x++){
+       point('Aim',24,'move',x,606);
+       const q=story.status(),gap=q.yaw-a.yaw;
+       if(x<254)assert.equal(gap,0,'忽略起手的细颤');
+       else assert(gap>last&&gap-last<=stepAngle*5.01,[x,gap,last,stepAngle]);
+       if(x===360)assert(gap>.52&&gap<.55,gap);
+       if(x>342&&x<=368||x>386)assert(Math.abs(gap-last-stepAngle)<1e-6);
+       trail[x]=gap;
+       assert.equal(q.pitch,a.pitch);
+       last=gap
+    }
+    assert(last>.65&&last<.67);
+    for(const x of [360,352,363,345,377,386,382,342,359]){
+       point('Aim',24,'move',x,606);
+       assert(Math.abs(story.status().yaw-a.yaw-trail[x])<1e-6)
+    }
+    point('Aim',24,'move',249,606);
+    assert(Math.abs(story.status().yaw-a.yaw)<1e-6);
+    assert.equal(story.status().practice.shots,1);
+    console.log('从瞄准键往右',last*180/Math.PI,'度，落点前后 26 像素可单步微调，无跳变或走火');
+    point('Aim',24,'move',388,606);
+    const stay=story.status();
+    assert.equal(step(14).yaw,stay.yaw,'没有松开左手时不能继续转向');
+    point('LeftFire',25,'up');
+    const t=step(2);
+    assert.equal(t.yaw,stay.yaw,'只划过边缘时不能继续转向');
+    const continued=step(11);
+    assert(continued.yaw-stay.yaw>.04&&continued.yaw-stay.yaw<.25,continued.yaw-stay.yaw);
+    point('Aim',24,'move',386,606);
+    const stopped=story.status();
+    assert(Math.abs(continued.yaw-stopped.yaw-2*stepAngle)<1e-6);
+    assert.equal(step(18).yaw,stopped.yaw,'回手两像素就停，等多久也不再转');
+    point('Aim',24,'move',373,606);
+    assert(Math.abs(continued.yaw-story.status().yaw-15*stepAngle)<1e-6);
+    point('Aim',24,'move',383,606);
+    const stop=story.status();
+    assert.equal(step(12).yaw,stop.yaw,'回手即停');
+    assert.equal(stop.practice.shots,1);
+    point('Aim',24,'move',3,606);
+    const left=story.status();
+    assert(step(13).yaw<left.yaw-.04);
+    point('Aim',24,'cancel');
+    const release=story.status();
+    assert.equal(step(8).yaw,release.yaw);
+    console.log('压住屏边、移回、反向、松手，枪口只跟拇指走，仍只打一发')
+ }
  point('Aim',24,'up');step(3);point('LeftFire',25,'up');
  assert(el('LeftFire').hidden);
  assert.equal(step(22).practice.shots,1);

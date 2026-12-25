@@ -2032,8 +2032,33 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
   const pressButtons = {Auto:'KeyQ', Shoot:'Fire', LeftFire:'Fire', Reload:'KeyR', Aim:'Aim', Focus:'KeyF', Leap:'Space', Guard:'KeyL', Dodge:'KeyZ', Mount:'KeyX', Duck:'ControlLeft', Butt:'KeyB'};
   let stickId = null, lookId = null, lastX, lastY;
   let palmId=null,sightFinger=null,canTrace=false;
+  let across=0,rimTime=0,rimSide=0;
+  // Only a thumb deliberately held against the rim keeps turning.
+  // Any retreat, release, or new trigger press stops it.
+  // Moving across the rim on the way to a correction does nothing.
+  function rimTurn(dt,free){
+    const f=sightFinger;
+    let side=0;
+    if(free&&across&&canTrace&&f?.moved&&lookId===null&&holdKeys.has('Aim')){
+       if(f.x>=innerWidth-6&&f.x-f.start>60)side=1;
+       else if(f.x<=6&&f.start-f.x>60)side=-1
+    }
+    if(side&&f.brake===side)side=0;
+    if(!side||side!==rimSide){rimTime=0;rimSide=side}
+    if(!side)return;
+    const t=rimTime;
+    rimTime+=Math.min(.08,dt);
+    // At the start one shoulder should take about a third of a
+    // second to cross. A longer press can follow a much wider turn.
+    const travel=a=>Math.max(0,a-.24)*118+Math.max(0,a-.98)*109;
+    const turn=travel(rimTime)-travel(t);
+    if(turn){
+       f.fine=f.x;
+       passTurn(turn*side,0)
+    }
+  }
   function resetPointers() {
-    sightFinger=null;
+    sightFinger=null;rimTime=rimSide=0;
     el('LeftFire').hidden=true;
     palmId=null;
     clearChoice();
@@ -3912,6 +3937,19 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     root.classList.toggle('sideline',!!sideline);
     el('Shoot').classList.toggle('inRange',!!readyShot);
     canTrace=!d.melee&&!d.parry&&!d.guarding&&!d.boating&&!d.holstered;
+    // With an empty long gun, crossing a gate in a portrait sight
+    // otherwise takes the entire width of the display. Only borrow
+    // this travel while a second shot is available. Never choose a
+    // heading or a target. Rebase a finger already on the glass.
+    const turn=canTrace&&d.follow&&!d.ammo&&!d.focus&&d.fps&&d.weapon==='rifle'&&d.ads>.74&&
+      !d.drawingSecond&&innerWidth<innerHeight?Math.max(0,Math.min(2.55,(620-innerWidth)*.0094)):0;
+    if(turn!==across){
+       across=turn;rimTime=rimSide=0;
+       if(sightFinger){
+          sightFinger.start=sightFinger.x;
+          sightFinger.fine=null;sightFinger.brake=0
+       }
+    }
     // This space belongs to the reins on horseback. Do not change
     // the meaning of a button that is already under a player's thumb.
     visibility('LeftFire',!!(sightFinger&&looking&&el('Auto').hidden&&!d.ride&&!d.boating));
@@ -4356,7 +4394,38 @@ function drawBoreSight(ctx, d) {
     const d=x-start,room=d>0?innerWidth-start:start;
     const extra=Math.max(0,Math.abs(d)-24);
     const gain=Math.min(1.62,Math.max(0,(213-room)*.018));
-    return d+Math.sign(d)*gain*extra*extra/(extra+21)
+    const edge=gain*extra*extra/(extra+21);
+    return d+Math.sign(d)*Math.max(edge,turnExtra(d),edgeTravel(d,room))
+  }
+  // A function of distance from the start of one gesture. Reversing
+  // it unwinds the angle exactly, regardless of event coalescing.
+  function turnExtra(d){
+    const reach=Math.max(0,Math.abs(d)-32);
+    return across*reach*reach/(reach+46)
+  }
+  // In a two-thumb grip the aim button can start only a thumb's
+  // width from the edge. End the extra travel before the bezel.
+  // Let the thumb stop a comfortable distance inside the glass.
+  // Keep an unaccelerated stretch on BOTH sides of that point so
+  // a small correction back toward the centre doesn't overshoot.
+  function edgeTravel(d,room){
+    if(!across||room>=187)return 0;
+    const rest=Math.max(68,room-30),run=Math.max(56,rest-18);
+    const travel=Math.min(rest*3.56,159+turnExtra(156));
+    const t=Math.min(1,Math.max(0,(Math.abs(d)-24)/(run-24)));
+    // A brief ramp on either end limits the peak turn rate. Blend
+    // into an ordinary swipe when there is room for a full stroke.
+    const glide=t<.1?t*t/.18:t>.9?1-(1-t)*(1-t)/.18:(t-.05)/.9;
+    // Right under the gate, two coats can be more than 36 degrees
+    // apart. A deliberate extra push beyond the fine stretch reaches
+    // the far one. Sliding back takes off exactly that much again.
+    const past=Math.min(1,Math.max(0,(Math.abs(d)-rest-8)/18));
+    const more=past<.1?past*past/.18:past>.9?1-(1-past)*(1-past)/.18:(past-.05)/.9;
+    return ((travel-rest)*glide+60*more)*Math.min(1,across/1.6,(187-room)/30)
+  }
+  function passTurn(turn,dy){
+    const n=Math.max(1,Math.ceil(Math.abs(turn)/175));
+    for(let i=0;i<n;i++)actions.look(turn/n,dy/n,'touch')
   }
   function slideSight(e){
     const f=sightFinger;
@@ -4366,10 +4435,14 @@ function drawBoreSight(ctx, d) {
       f.start=f.x=e.clientX;f.y=e.clientY;f.moved=false;return
     }
     if(!f.moved&&Math.hypot(dx,dy)<5)return;
-    const turn=sightTravel(e.clientX,f.start)-sightTravel(f.x,f.start);
+    if(rimSide*dx<0){f.brake=rimSide;rimTime=rimSide=0}
+    if(f.brake*dx>0)f.brake=0;
+    // After a sustained turn the last point on the edge is the new
+    // place to start fine corrections, even on the way back in.
+    const start=f.fine??f.start;
+    const turn=sightTravel(e.clientX,start)-sightTravel(f.x,start);
     f.x=e.clientX;f.y=e.clientY;f.moved=true;
-    const n=Math.max(1,Math.ceil(Math.abs(turn)/175));
-    for(let i=0;i<n;i++)actions.look(turn/n,dy/n,'touch')
+    passTurn(turn,dy)
   }
   for (const [id,code] of Object.entries(pressButtons)) {
     const node = el(id);
@@ -4383,7 +4456,7 @@ function drawBoreSight(ctx, d) {
       hold(code,true);
     },id==='Aim'?slideSight:null,e=>{
       if (node.dataset.finger!==String(e.pointerId)) return;
-      if(id==='Aim'){sightFinger=null;el('LeftFire').hidden=true}
+      if(id==='Aim'){sightFinger=null;rimTime=rimSide=0;el('LeftFire').hidden=true}
       delete node.dataset.finger;
       node.classList.remove('pressed');
       hold(code,false,e.type==='pointerup'?'':'cancel');
@@ -4396,6 +4469,8 @@ function drawBoreSight(ctx, d) {
     lastY=e.clientY;
   },e=>{
     if (lookId!==e.pointerId) return;
+    // Keep the free camera linear, including the return from a long
+    // swipe. Reserve the edge turn for a thumb dragging Aim itself.
     actions.look(e.clientX-lastX,e.clientY-lastY,'touch');
     lastX=e.clientX;
     lastY=e.clientY;
@@ -4405,5 +4480,5 @@ function drawBoreSight(ctx, d) {
      if(stage)dataText('MouseRoom',stage===2?'移回中间，松开 Alt / ⌥':'鼠标到边　·　按住 Alt / ⌥ 移回中间');
      el('MouseRoom').hidden=!stage
   }
-  return {mouseRoom,moment,lastView,get hasStill(){return !finalView.hidden},storageNotice,transition(on){root.dataset.flight=on?'1':'0';if(on){el('Noise').hidden=true;dataText('Noise','')}},show,update,toast,objectHit,impact,miss,hurt,closeAtlas,isControl,setTouch,get touching(){return root.classList.contains('touch')}};
+  return {rimTurn,mouseRoom,moment,lastView,get hasStill(){return !finalView.hidden},storageNotice,transition(on){root.dataset.flight=on?'1':'0';if(on){el('Noise').hidden=true;dataText('Noise','')}},show,update,toast,objectHit,impact,miss,hurt,closeAtlas,isControl,setTouch,get touching(){return root.classList.contains('touch')}};
 }
