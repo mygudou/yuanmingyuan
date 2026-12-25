@@ -2,6 +2,39 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 从哪扇门走
+
+网页缓存可用 `node tools/loader_test.cjs --game` 检查。模拟一批六件慢写、连续多次迟到、读写挂起及额度不足。确认慢写恢复后整批入库，磁盘拒绝时仍能开局。只有通过校验的本游戏资源才会复用。
+
+```sh
+node pace/archroom.cjs
+DT=.04 MIDDLE_ARCH=1 node pace/offline.cjs doorcheck
+DT=.064 TOUCH=1 PORTRAIT=1 MIDDLE_ARCH=1 node pace/offline.cjs doorcheck
+```
+
+按正常动作从左右两侧跑入中门再原路出来，检查全程身位和方向。分别蹲下、举枪、跑向关着的门。另有不同步长、位置和朝向的碰撞检查。
+
+## 等同伴让开
+
+```sh
+node pace/patrol.cjs
+DT=.04 WATCH_LINE=1 node pace/offline.cjs firelanecheck
+DT=.064 TOUCH=1 PORTRAIT=1 WATCH_LINE=1 node pace/offline.cjs firelanecheck
+```
+
+八条进场路线，记录士兵移动与朝向的夹角、穿过枪路时的枪托高度、提示和枪响。可加 DETAIL_LINE=1 查看动作顺序。距枪口不同的前后排、错层、蹲下、其他人仍在瞄准等用单独的位置检查覆盖。
+
+## 从柱影里望出去
+
+```sh
+node pace/column.cjs
+DT=.04 node pace/offline.cjs columncheck
+WAIT_POST=1 DT=.04 node pace/offline.cjs columncheck
+WAIT_POST=1 DT=.064 TOUCH=1 PORTRAIT=1 node pace/offline.cjs columncheck
+```
+
+手动探看、停稳探看各走五次桥头。检查未改变骑手和马的位置，第一人称与枪路保持独立。另测 12 个方向、6 种刷新频率、10 种遮挡和减少动态效果。
+
 ## 压住，再收手
 
 ```sh
