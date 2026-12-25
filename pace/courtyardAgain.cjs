@@ -16,6 +16,38 @@ module.exports=(engine,api)=>{
     console.log(word,n(q.elapsed),n(q.p.x),n(q.p.z),n(q.p.hp),q.ammo,q.stock,q.shotCount,q.shotHits,q.kills,q.kit.improved,
        q.ramble.trial?.result,front().soldiers.map(e=>e.id+'/'+e.activity+(e.seen?'*':'')).join(' '),find('stPrompt').textContent)
  };
+ if(process.env.FRONT_LEAF){
+    const visible=k=>!find('st'+k).hidden;
+    const turn=()=>{
+       const before=book();
+       assert(visible('FreshRoads')&&!visible('Reels'));
+       button('OldScenes');assert(!visible('FreshRoads')&&visible('Reels'));
+       button('SetOff');assert(visible('FreshRoads')&&!visible('Reels'));
+       assert.deepEqual(book(),before)
+    };
+    turn();
+    assert(visible('GetHorse')&&visible('CatchBoat')&&!visible('ReturnRun'));
+    button(pad?'CatchBoat':'GetHorse');
+    const first=play(1.02);assert(first.ramble.active&&!first.ramble.trial);
+    assert.equal(first.ramble.key,pad?'lake':'bridge');
+    leave();
+    turn();assert(!visible('GetHorse')&&!visible('CatchBoat')&&visible('ReturnRun'));
+    const ink=find('stOldPath').textContent;
+    assert.equal(ink,pad?'南岸灯渡':'东石桥');
+    assert.equal(find('stOldVignette').dataset.view,first.ramble.key);
+    const was=book();
+    button('FightNow');const shot=play(.68);
+    assert.equal(shot.stock,24);assert(shot.target&&shot.ramble.trial);
+    tap('Fire');play(.63);assert.equal(state().shotHits,1);
+    leave();turn();assert.deepEqual(book(),was);
+    button('ReturnRun');const again=play(.87);
+    const gap=Math.hypot(again.p.x-first.p.x,again.p.z-first.p.z);
+    assert(gap<1.61);assert.equal(again.stock,first.stock);
+    assert.equal(again.ramble.key,first.ramble.key);
+    assert.equal(again.shotCount,first.shotCount);assert(!again.ramble.trial);
+    leave();
+    console.log(pad?'触屏':'键鼠',ink,'从首页出发、练枪、回来',n(gap),'米，原档未动')
+ }
  const original=begin('bridge');
  leave();const saves=book();assert(saves.every(Boolean));
  function check(){assert.deepEqual(book(),saves)}
@@ -170,6 +202,17 @@ module.exports=(engine,api)=>{
  // The defeat screen and pause screen have different buttons.
  forward(true);play(8,q=>q.p.z<1190||q.mode!=='play');forward(false);
  play(82,q=>q.mode!=='play');log('负伤');check();
+ // A bad wound can leave the player crouching in plain view.
+ // Stop waiting for someone to execute a quiet casualty. Test the
+ // loss path after an actual fresh threat, keeping both saves intact.
+ if(state().mode==='play'){
+    assert(state().crouch&&state().p.hp<=36);
+    assert.equal(state().shotCount,0);
+    press('Aim',true);play(1.17,q=>q.mode!=='play');
+    if(state().mode==='play')tap('Fire');
+    play(35,q=>q.mode!=='play');press('Aim',false);
+    log('重新举枪');check()
+ }
  assert.equal(state().mode,'lost');
  reset();assert.equal(find('stMain').lastElementChild.textContent,'满弹重来');
  button('Main');arrive();

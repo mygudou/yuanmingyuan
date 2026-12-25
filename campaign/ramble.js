@@ -305,8 +305,29 @@ const GardenRamble=(()=>{
       if(kit.hp<=40||kit.hp<70&&!kit.cloth)return '体力 '+Math.ceil(kit.hp);
       return kit.reserve<6?'备弹 '+kit.reserve:''
    }
+   // Only title screens read this. Keep derived place names and art
+   // out of the save, including with old itineraries and a trip for tea.
+   let lastStop=null,leaf=null;
+   function cover(){
+      if(!record||from)return null;
+      if(record===lastStop)return leaf;
+      lastStop=record;
+      const home=station(record.start);
+      leaf={view:home.key,name:'从'+home.name+'出发'};
+      let near=Infinity;
+      function visit(q,limit,v){
+        const d=gap(q,record);
+        if(d>limit||d>=near)return;
+        near=d;leaf={view:v,name:q.name}
+      }
+      if(record.moor)leaf={view:'lake',name:'蓬岛瑶台'};
+      for(const q of gates)visit(q,44,q.key);
+      for(const q of GardenTea.stands)visit(q,12,q.key==='lake'?'lake':'bridge');
+      for(const q of GardenWaters.piers)visit(q,36,'lake');
+      return leaf
+   }
    function status(){
-     return {active:!!from,restNeed:restNeed(),atLu:!!keptPlace(record),westWord:from&&westWord,westGift:!!from&&westGift,westDrop:from&&westDrop?.slice(),sky:air,key:from?.key,place:here?.name,visits:marks.length,skip,reprise,shoulder:from&&shoulder,palm:from&&palm,
+     return {active:!!from,cover:cover(),restNeed:restNeed(),atLu:!!keptPlace(record),westWord:from&&westWord,westGift:!!from&&westGift,westDrop:from&&westDrop?.slice(),sky:air,key:from?.key,place:here?.name,visits:marks.length,skip,reprise,shoulder:from&&shoulder,palm:from&&palm,
        gateLeft:record?[0,1,2].filter(i=>occupied(posts[0],record.pack,i)).length:3,
        trial:trial&&{...trial},
        saved:!!record,at:storedAt,warning:warning||pending}
