@@ -2,6 +2,17 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 宫门下的红绳
+
+```sh
+OPEN_PACK=1 node pace/offline.cjs fightcheck
+TOUCH=1 PORTRAIT=1 OPEN_PACK=1 node pace/offline.cjs fightcheck
+DT=.04 EXCHANGE=knot node pace/offline.cjs exchangecheck
+TOUCH=1 PORTRAIT=1 DT=.064 EXCHANGE=knot node pace/offline.cjs exchangecheck
+```
+
+战役第一场交火，确认左袖、药包、倒药后四帧的可见位置。装到一半收手，缴枪或接短铳，核对枪膛、备弹和下一次装填。
+
 ## 先玩一段
 
 ```sh
