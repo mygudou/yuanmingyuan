@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 贴栏过桥
+
+```sh
+node pace/rail.cjs
+DT=.04 node pace/offline.cjs railcheck
+DT=.064 TOUCH=1 PORTRAIT=1 node pace/offline.cjs railcheck
+```
+
+正对墙、斜蹭拐角、贴住柱脚后再起步。第四章旧进度，键鼠、竖屏用二十种朝向走到桥头，核对途中停顿、体力、用弹和下桥位置。另用收画测试接到下一章。
+
 ## 灯架下的画
 
 ```sh
