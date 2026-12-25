@@ -2453,8 +2453,9 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const baggage=GardenParcel.notes(kit?.parcel,details.westOpen);
     const oil=GardenLampman.page(kit?.wick,details.canChart?(details.isle?GardenLampman.site:GardenWaters.piers[0]):null);
     const shoe=GardenSole.page(kit?.shoe,details.canChart&&!details.isle);
+    const pit=GardenApricot.note(kit);
     const ninth=kit?.ninth;
-    if(ninth||kit?.exchanged||shoe||oil||bridge||kit?.ink||surrender||theatre||rifle||baggage.length){
+    if(ninth||pit||kit?.exchanged||shoe||oil||bridge||kit?.ink||surrender||theatre||rifle||baggage.length){
       put(notes,'h4','纸背小记','history-title');
       const leaves=kit?.ink?GardenInk.leaves(kit.ink).reverse():[];
       if(surrender)leaves.unshift(surrender);
@@ -2477,10 +2478,26 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       if(shoe)leaves.unshift(shoe);
       leaves.push(...baggage);
       if(rifle)leaves.unshift(rifle);
+      if(pit)leaves.unshift(pit);
       for(const item of leaves){
         const card=put(notes,'article','','paper-note');
         const head=put(card,'div','','paper-head');
         put(head,'b',item.place);put(head,'span',item.company);
+        if(item===pit){
+          put(card,'p',item.words,'inked');
+          const button=put(card,'button','','stockprint pitprint');
+          button.type='button';
+          let back=false;
+          function renderPit(){
+             button.innerHTML=gardenPitPrint(back);
+             const face=put(button,'span',back?'蓝布粘的':'哨口缺了一块');
+             put(face,'i',back?'看哨口':'翻过来');
+             button.setAttribute('aria-label',back?'蓝布上有一溜歪针脚。翻到哨口':'杏核哨边上有个小缺口。翻到背面');
+             button.setAttribute('aria-pressed',String(back))
+          }
+          button.onclick=()=>{back=!back;renderPit()};renderPit();
+          continue
+        }
         if(item===rifle){
           put(card,'p',item.words,'inked');
           const copy=put(card,'button','','stockprint');

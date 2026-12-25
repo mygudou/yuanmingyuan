@@ -115,6 +115,8 @@ function gardenInventory(r,extraRounds){
       same.add(where)
     }
   }
+  const pit=Object.hasOwn(r,'apricot');
+  if(pit&&!['pit','echo','home'].includes(r.apricot))return false;
   const shoe=Object.hasOwn(r,'shoe');
   if(shoe&&!GardenSole.valid(r.shoe))return false;
   const wick=Object.hasOwn(r,'wick');
@@ -156,7 +158,7 @@ function gardenInventory(r,extraRounds){
   if(show&&(typeof r.theatre!=='string'||!/^(ride|(skiff|fly)(\/ride)?)(\/silk)?$/.test(r.theatre)))return false;
   const dial=Object.hasOwn(r,'dial');
   if(dial&&(typeof r.dial!=='string'||!/^(luo|cheng)(\/(word|hand|shot)(\/kept)?)?$/.test(r.dial)))return false;
-  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(exchanged)+Number(partial)+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(loose)+Number(show)+Number(answered)+Number(owner)+Number(heard)+Number(met)+Number(bank)+Number(willow)+Number(porch)+Number(leaves)+Number(ninth)+Number(sign)+Number(spare)+Number(hasParcel)+Number(album)+Number(wick)+Number(shoe)+Number(Object.hasOwn(r,'reached'));
+  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(exchanged)+Number(partial)+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(loose)+Number(show)+Number(answered)+Number(owner)+Number(heard)+Number(met)+Number(bank)+Number(willow)+Number(porch)+Number(leaves)+Number(ninth)+Number(sign)+Number(spare)+Number(hasParcel)+Number(album)+Number(wick)+Number(shoe)+Number(pit)+Number(Object.hasOwn(r,'reached'));
 }
 // The same offline file may be open in two windows. Compare against
 // the exact bytes this page last read or wrote before replacing a slot.
@@ -254,6 +256,7 @@ function makeCampaignTransfer({events,chapters,read,accept}){
     if(file.version===5&&isRecord(file.slot?.pack)){
       const old=file.slot.pack;
       if(Object.hasOwn(old,'album'))fail('旧版没有画卷。');
+      if(Object.hasOwn(old,'apricot'))fail('旧版没有杏核哨。');
       if(Object.hasOwn(old,'refill')||Object.hasOwn(old,'salvaged')||Object.hasOwn(old,'disarmed'))fail('旧版弹药记录有误。');
       file={...file,version,slot:{...file.slot,pack:{...old,refill:0,salvaged:0}}}
     }

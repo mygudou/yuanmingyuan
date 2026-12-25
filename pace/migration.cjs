@@ -115,6 +115,13 @@ module.exports=async function imports(story,api){
    {from:3,helped:true,method:'horse'},{from:0,helped:true,method:'hand',gift:1}]){
    assert(!await select(file(a)),JSON.stringify(a))
  }
+ for(const apricot of [null,{},[],0,'','home ','PIT','echo/pit','哨']){
+   assert(!await select(file(undefined,current.index,{apricot})),JSON.stringify(apricot))
+ }
+ for(const apricot of ['pit','home','echo']){
+   assert(await select(file(undefined,current.index,{apricot})),apricot);
+   op('CancelSave')
+ }
  for(const ink of [null,[1,2],'U0','A2A1','K0x','V2','B0C9','D0E0D1','A1B1\n']){
    assert(!await select(file(undefined,current.index,{ink})),JSON.stringify(ink))
  }
