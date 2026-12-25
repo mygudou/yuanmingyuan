@@ -223,7 +223,7 @@ function makeStoryUI(actions, config = {}) {
           <div id="stBar"><div></div></div></div>
         </div>
         <div id="stAssist">
-          <span id="stRouteKeys"><span id="stWalkKeys"><kbd id="stStepKey">WASD</kbd> <span id="stStepVerb">行走</span>　<kbd>空格</kbd> 跳跃　</span><span id="stHorseKey"><kbd>X</kbd> <span id="stHorseVerb">上马</span>　</span><kbd>V</kbd> 视角</span>
+          <span id="stRouteKeys"><span id="stWalkKeys"><kbd id="stStepKey">WASD</kbd> <span id="stStepVerb">行走</span>　<kbd>空格</kbd> 跳跃　</span><span id="stHorseKey"><kbd>X</kbd> <span id="stHorseVerb">上马</span>　</span><span id="stStayKey" hidden><kbd>5</kbd> <span id="stStayVerb"></span>　</span><kbd>V</kbd> 视角</span>
           <span id="stCombatKeys" hidden><kbd>F</kbd> <span id="stFocusVerb">屏息</span>　<kbd>R</kbd> <span id="stLoadVerb">装填</span>　<kbd>1 / 2</kbd> 换枪</span>
           <span id="stSightKeys" hidden><kbd>↑ ↓ ← →</kbd> 微调　<kbd>O</kbd> 射击　<kbd>F</kbd> 屏息</span>
           <span id="stBrawlKeys" hidden><kbd>右键</kbd> 格挡　<kbd>B</kbd> <span id="stStockKey">枪托</span>　<kbd>Z</kbd> 闪避</span>
@@ -482,6 +482,10 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stPips{display:flex;gap:4px}
 #stPips>i{flex:1;border-radius:2px;background:#fff9d33d;border:1px solid #ffebc52a}
 #stPips>i.ready{background:#ffdc93}
+@media(min-width:354px) and (min-height:550px){#stMapHead #stMapHint.hasHorse{display:block;font-size:clamp(11px,2vw,14px);white-space:nowrap}}
+#stStayKey{color:#ffdf9b}
+#storyUI #stHand button[data-key=Digit5]:not(.pressed){color:#ffedba;border-color:#ecca85}
+@media(max-width:1150px){#stRouteKeys:has(#stStayKey:not([hidden])) #stWalkKeys{display:none}}
 #stAssist{position:absolute;left:50%;bottom:0;transform:translateX(-50%);font-size:13px;white-space:nowrap;letter-spacing:.045em}
 #stTouch{position:absolute;inset:0;touch-action:none;z-index:1}
 #stStatus,#stPrompt,#stSmoke{z-index:2}
@@ -2343,8 +2347,12 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     displayPage();
     chart.tabIndex=details.canChart?0:-1;
     chart.setAttribute('aria-label',details.canChart?'三园舆图。方向键移动落点，回车预览去处':'战役路线、行迹和方位');
-    dataText('MapHint',details.seatMark?(details.canChart?'上下马中 · 从落脚处指路':'先回到战役 · 站稳后可标路'):
-      details.canChart?'拖动平移 · 点图选去处':'拖动平移 · 点选地点');
+    const at=details.waitingAt,loc=at&&playerOnMap();
+    const where=at?'蹄铁 · 枣红在 '+Math.round(Math.hypot(at[0]-loc[0],at[1]-loc[1]))+' 米外等你':'';
+    if(where)chart.setAttribute('aria-label',chart.getAttribute('aria-label')+'。'+where);
+    el('MapHint').classList.toggle('hasHorse',!!where);
+    dataText('MapHint',where|| (details.seatMark?(details.canChart?'上下马中 · 从落脚处指路':'先回到战役 · 站稳后可标路'):
+      details.canChart?'拖动平移 · 点图选去处':'拖动平移 · 点选地点'));
     updateMarkTray();
     if (pause || mode==='lost' || mode==='brief') locateTask(5.6);
     else fitMap();
@@ -2937,11 +2945,11 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     controls.replaceChildren();
     const touch=root.classList.contains('touch');
     const groups=touch ? [
-      ['移动',[['行进','拖动左侧摇杆'],['转向','在右侧空白处滑动'],['老马识途','骑马在熟路长按松缰，松手停'],['越障','点按「跳跃」'],['唤马与骑乘','解缰后点唤马，靠近再点上马，骑乘中点下马'],['切换视角','点按右上角「视角」']]],
+      ['移动',[['行进','拖动左侧摇杆'],['转向','在右侧空白处滑动'],['老马识途','骑马在熟路长按松缰，松手停'],['越障','点按「跳跃」'],['唤马与骑乘','解缰后点唤马，靠近再点上马，骑乘中点下马'],['留马探路','安静时在马旁点留马。点跟上，走远了点唤马。点马嘶让它出声'],['切换视角','点按右上角「视角」']]],
       ['战斗',[['侧后来枪','点「回看」，滑屏接手'],['开火','点按「射击」'],['四步装填','点「装填」开始，再点中断'],['举枪瞄准','按住「瞄准」滑动微调，步行时可用左手点射击'],['屏息稳手','按住「屏息」'],['近身格挡','按住「格挡」'],['挡后回击','金线消失前点「反击」'],['施放烟幕','点按「烟幕」'],['枪托近战','点按「枪托」'],['鸟枪与短铳','点按「换枪」'],['闪避与蹲伏','点按相应按键']]],
       ['查探',[['拾物与问话','靠近即可'],['检查线索','面向物件或轻触提示'],['处理机关','按提示长按'],['查看舆图','点按暂停']]]
     ]:[
-      ['移动',[['前后左右','W A S D'],['转身','移动鼠标或按 ← →，按住转得更快'],['加速','Shift'],['老马识途','骑马在熟路按住 Q，松手停'],['手动接管','W A S D'],['跳跃越障','空格'],['唤马与骑乘','解缰后按 X 唤马，靠近再按 X 上马，骑乘中按 X 下马'],['蹲伏与起身','C / Ctrl'],['闪避','Z']]],
+      ['移动',[['前后左右','W A S D'],['转身','移动鼠标或按 ← →，按住转得更快'],['加速','Shift'],['老马识途','骑马在熟路按住 Q，松手停'],['手动接管','W A S D'],['跳跃越障','空格'],['唤马与骑乘','解缰后按 X 唤马，靠近再按 X 上马，骑乘中按 X 下马'],['留马探路','马旁按 5 留马，再按 5 跟上。走远后按 X 唤回，按 N 让它出声'],['蹲伏与起身','C / Ctrl'],['闪避','Z']]],
       ['战斗',[['侧后来枪','P 回看，移动鼠标接手'],['射击','鼠标左键或 O'],['举枪瞄准','按住右键或 I'],['键盘微调','用 I 举枪后，方向键移准星，WASD 仍能走动'],['屏息稳手','按住 F'],['枪托近战','B / 鼠标中键'],['近身格挡','按住右键'],['挡后回击','金线消失前按 B'],['鸟枪 / 短铳','1 / 2，骑马时也能换'],['备用枪','实心金点表示已经装好，空圈表示还要装填'],['四步装填','R 开始，再按中断'],['施放烟幕','G']]],
       ['查探',[['拾物与问话','靠近即可'],['查看线索','面向物件或按 E'],['引线与机关','按提示长按 E'],['第一或第三人称','V'],[details.roaming?'撤下舆图标记':'返回上一个路标','T'],['暂停与舆图','Esc']]]
     ];
@@ -3478,6 +3486,19 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
         disk(a,b-19,4,'#994828','#573620')
       }
     }
+    // A little brass shoe sits at the horse, not on the rider's pin.
+    // Omit it when zoomed out so far that the two cannot be told apart.
+    if(details.waitingAt){
+      const [a,b]=mapPoint(...details.waitingAt);
+      if(Math.hypot(a-px,b-py)>24&&a>9&&a<w-9&&b>9&&b<h-9){
+        ctx.save();ctx.translate(a,b);
+        disk(0,0,10,'#492719','#f0c384',1.3);
+        ctx.lineWidth=2.6;ctx.lineCap='round';ctx.strokeStyle='#ffdda0';
+        ctx.beginPath();ctx.moveTo(-4,4);ctx.bezierCurveTo(-10,-9,10,-9,4,4);ctx.stroke();
+        ctx.fillStyle='#ffdda0';ctx.fillRect(-6,3.4,4,2.4);ctx.fillRect(2,3.4,4,2.4);
+        ctx.restore()
+      }
+    }
     if(cursor){
       const [a,b]=mapPoint(...cursor);
       disk(a,b,9,'#173c3096','#ffedb8',2.5);disk(a,b,2,'#f9d382','#343728')
@@ -3798,11 +3819,14 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     if (el('View').title!==viewTitle) el('View').title=viewTitle;
     const action=d.mountKey;
     visibility('HorseKey',!!action&&action!=='候');
+    visibility('StayKey',!!d.sign);
+    if(d.sign)dataText('StayVerb',d.sign);
     visibility('Mount',!!action&&action!=='候');
     if(action&&action!=='候'){
       el('Mount').classList.toggle('boat',action==='找船');
       setButton('Mount',action);
-      dataText('HorseVerb',action==='赶来'?'枣红赶来中':action)
+      dataText('HorseVerb',action==='赶来'?'枣红赶来中':
+        d.waitingMare>7&&action==='唤马'?action+' · '+d.waitingMare+' 米':action)
     }
     setButton('Duck',d.ride?(d.shield>0?'伏低中':d.shieldRest>0?Math.ceil(d.shieldRest)+'秒':'伏低'):d.peeking?'缩回':d.crouch?'起身':'蹲伏');
     visibility('Duck',!!d.practice||d.shieldRest!=null);

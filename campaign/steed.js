@@ -9,6 +9,22 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
  const route=[[0,0],[0,0]],guide=makeGardenGuide(nav,streets,route);
  const trail=[];
  let bank=null;
+ // A quiet palm on the neck is a local command. The horse is still
+ // physically here, feeding and able to give way to a raised barrel.
+ let stationed=false,returnTrail=false,tooLong=false;
+ function standBy(p){
+   return phase==='follow'&&!travel&&!bank&&dist(home,p)<=7.6&&line(home,p)
+ }
+ function signal(p){
+   if(!standBy(p))return false;
+   clear();
+   stationed=true;
+   trail.push({x:p.x,y:p.y,z:p.z});
+   return true
+ }
+ function join(){
+   stationed=false;still=wait=0
+ }
  let givingWay=null,holdSide=0,lastAim=null;
  let phase='absent',tie=null,travel=null,speed=0,hoof=0,still=0,wait=0,stuck=0,calm=0;
  const free=(x,z,y)=>nav.clear(x,z,y,.4)&&streets.free(x,z,.38);
@@ -30,6 +46,7 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
  }
  function clear(){
    if(travel)rider.g.userData.pillion=null;
+   stationed=returnTrail=tooLong=false;
    guide.reset();bank=null;trail.length=0;travel=givingWay=lastAim=null;holdSide=0;speed=still=wait=stuck=calm=hoof=0;
  }
  function set(q,state){
@@ -70,9 +87,15 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
    wait=.46
  }
  function own(){phase='follow';wait=1.8}
- function call(hesitation=0){
+ function call(hesitation=0,p=null,chart=null){
    if(phase!=='coming')sound.play('whistle');
    if(hesitation<0){wait=2.65;return false}
+   if(stationed){
+     join();
+     // Do not take a shortcut across the lake, even after a very long detour.
+     if(tooLong&&p&&chart)circle(p,chart);
+     else returnTrail=true
+   }
    givingWay=null;phase='coming';wait=hesitation;calm=0;return true
  }
  function release(p,path,i){
@@ -85,7 +108,7 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
  function near(p){return (phase==='follow'||phase==='coming')&&within(p)}
  function tied(p){return phase==='tethered'&&within(p)}
  function status(p){
-   return {phase,yielding:!!givingWay,visible:horse.g.visible&&horse.g.parent.visible,owned:!['absent','tethered'].includes(phase),
+   return {phase,stationed,yielding:!!givingWay,visible:horse.g.visible&&horse.g.parent.visible,owned:!['absent','tethered'].includes(phase),
      x:home.x,y:home.y,z:home.z,distance:dist(home,p),bank:!!bank,waitingForCall:phase==='coming'&&wait>0,canMount:near(p)}
  }
  const hitch=()=>phase==='leaving'||phase==='away';
@@ -316,15 +339,26 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
    if(!leaving&&!called&&phase!=='follow')return;
    wait=max(0,wait-dt);still-=dt;
    const gap=dist(home,p);
+   if(lead&&stationed)join();
    if(!leaving&&!leaping&&(!trail.length||dist(p,trail.at(-1))>.53)){
-     trail.push({x:p.x,y:p.y,z:p.z});if(!bank&&trail.length>120)trail.shift()
+     if(stationed&&trail.length>=2060)tooLong=true;
+     else{
+       trail.push({x:p.x,y:p.y,z:p.z});
+       if(!bank&&!stationed&&!returnTrail&&trail.length>120)trail.shift()
+     }
+   }
+   if(stationed){
+     // A passing rider can still brush against the saddle. Resume
+     // standing when his path or muzzle is clear, without following.
+     if((gap<.92||view?.aim||givingWay)&&yieldLane(dt,p,gap,view))return;
+     speed=0;return
    }
    if(bank&&shorePath(p))return;
    if(!lead&&!leaping&&!called&&!leaving&&yieldLane(dt,p,gap,view))return;
    if(wait>0||leaping&&!trail.length)return;
    if(!leaving&&still<=0){
      still=.21;calm=!leaping&&gap<12&&line(home,p)?1:0;
-     if(calm){bank=null;trail.length=0;trail.push({x:p.x,y:p.y,z:p.z});guide.reset()}
+     if(calm){bank=null;returnTrail=tooLong=false;trail.length=0;trail.push({x:p.x,y:p.y,z:p.z});guide.reset()}
      else for(let i=min(14,trail.length-1);i>0;i--)if(line(home,trail[i])){trail.splice(0,i);break}
    }
    while(trail.length&&dist(home,trail[0])<.16)trail.shift();
@@ -398,7 +432,7 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
    horse.pose(dt,speed,time,{ride:false,rest:phase==='follow'&&!wait&&speed<.1&&!(tie?.root.visible&&dist(q,tie.root.position)<3),floor:(x,z)=>max(-.14,min(.16,local(q,x,z).y-q.y))});
    if(tie?.root.visible)tie.pose(dt,phase==='tethered')
  }
- return {restore,tether,own,call,release,alongside,onShore,circle,status,near,tied,start,animate,follow,draw,view,cameraLimit,
+ return {restore,tether,own,call,signal,standBy,join,get stationed(){return stationed},release,alongside,onShore,circle,status,near,tied,start,animate,follow,draw,view,cameraLimit,
    get phase(){return phase},get banking(){return !!bank},get motion(){return travel},get horse(){return home},get away(){return hitch()}};
 }
 

@@ -135,3 +135,43 @@ for(const fps of rates)for(const sign of [-1,1]){
  sweeps++
 }
 console.log(sweeps+' 次左右回身，枣红提前让开瞄线通过');
+
+// Leave the horse behind a blind bend. Waiting is not a second instance
+// and whistling must not snap the horse through the fence or across water.
+let posts=0,slowest=0;
+for(const fps of rates)for(const hand of [-1,1])for(const width of [2,7,15])for(const length of [7,34,76]){
+ const dt=1/fps,p={x:0,y:0,z:0,dir:0,speed:0},label=[fps,hand,width,length].join('/');
+ const horse={g:{visible:true,parent:{visible:true}}},rider={g:{userData:{}}};
+ const free=(x,z)=>Math.abs(x)>width||z>-3||z< -5;
+ const steed=make(T,{floor:()=>0,clear:free},{free},horse,rider,null,sound);
+ steed.restore(p,'follow');
+ assert(steed.signal(p));
+ const origin=steed.status(p);
+ assert(origin.stationed&&origin.visible&&origin.owned);
+ function walk(x,z){
+    const n=Math.ceil(Math.hypot(p.x-x,p.z-z)/.255);
+    for(let j=n;j>0;j--){
+       p.x+=(x-p.x)/j;p.z+=(z-p.z)/j;steed.follow(dt,p,false,true);
+       assert(free(p.x,p.z),label);
+       assert.equal(steed.horse.x,origin.x);assert.equal(steed.horse.z,origin.z)
+    }
+ }
+ walk(hand*(width+1.32),0);walk(p.x,-6);walk(.24,-6);walk(.24,-length);
+ assert(!steed.standBy(p),label);
+ assert.equal(steed.call(-1),false);
+ for(let i=0;i<3*fps;i++)steed.follow(dt,p,false,true);
+ assert(steed.stationed&&!steed.near(p)&&steed.horse.z===origin.z);
+ assert(steed.call(.39));assert(!steed.stationed);
+ let t=0,crossed=false;
+ for(;t<38&&!steed.near(p);t+=dt){
+    const {x,z}=steed.horse;
+    steed.follow(dt,p,false,true);
+    const q=steed.horse;
+    if(q.z<-3&&q.z>-5)crossed=true;
+    assert(free(q.x,q.z),label);
+    assert(Math.hypot(q.x-x,q.z-z)<=8.401*dt,label)
+ }
+ assert(steed.near(p)&&crossed,label+' '+t);
+ slowest=Math.max(slowest,t);posts++
+}
+console.log('留在拐角、拒绝第一次呼唤、绕障走回',posts,'最长',slowest.toFixed(2));

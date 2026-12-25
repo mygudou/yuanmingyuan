@@ -1082,6 +1082,7 @@ function createCampaign(T,engine,modelBytes,map){
    const roaming=ramble.active;
    return {unlocked,book,roaming,where:roaming?ramble.loc(p):'',ramble:mode==='play'?null:ramble.status(),tea:roaming?ramble.tea:null,oars:roaming?ramble.oars:null,localBrief,liveRoute:mode==='pause'&&!range.active&&!ford.active&&!ferry.active&&!guide.waiting?guide.points(step,task.i):null,leg:entry,practice:range.active?range.result():null,chapter:menu?e.arc:chapter,best,time:menu?slot.elapsed:elapsed,
      x,z,yaw,waypoint:goal,hasSave:!!slot,progress:roaming?'':progress,allies:roaming?'散骑':n<=journey.royal?'寻驾':'突围',reserve:stock,
+     waitingAt:mode==='pause'&&steed.stationed?[steed.horse.x,steed.horse.z]:null,
      canChart:canChart(),isle:!!ferry.ashore,seatMark:mode==='pause'&&!!steed.motion,westOpen:chapter<2,marked:guide.mark,urgent:timer!==null,
      returnTo:guide.mark&&!roaming?(guide.goal||{x:task.x,z:task.z,name:task.name}):null,
      trail,objective:roaming?walkOn():trail?forkOrder():mode==='pause'&&task?.id===e.id?task.caption:localBrief?.[1]||e.instruction||e.caption,region:roaming?ramble.loc(p):e.region,guide:roaming?'散骑自记脚步。折回首页，战役照旧。':trail?forkStory():localBrief?'':e.guide,party:'',loot:menu?slot.loot:loot,marks:menu?slot.marks:marks,loc:trail?.name||(roaming?ramble.loc(p):e.name),done:menu?.completed?events.length:index,
@@ -3557,7 +3558,7 @@ function createCampaign(T,engine,modelBytes,map){
     const wait=GardenApricot.wait(pack,pause);
     if(steed.phase!=='coming'&&pack.apricot==='pit'&&!steed.near(p)&&!steed.away)
        listeningForHooves=clock+46;
-    if(steed.phase!=='coming'&&!steed.call(wait)){
+    if(steed.phase!=='coming'&&!steed.call(wait,p,guide)){
       callAgain=clock+7;storyUI.toast('枣红缩在墙后　·　靠近些，或再吹一次哨')
     }else if(steed.banking){
       storyUI.toast('听见了　·　枣红正绕岸过来')
@@ -3852,6 +3853,7 @@ function createCampaign(T,engine,modelBytes,map){
    const offShore=!!ferry.ashore;
    quietBank(true);
    if(!ferry.begin(p,q,taken,ramble.oars,ramble.reprise))return false;
+   if(steed.stationed)steed.join();
    skipping?.reset();shoreBeat.clear();
    // Walking around the island should not undo a stealthy arrival
    // on the guarded bank. The player can stand as soon as they land.
@@ -4036,6 +4038,26 @@ function createCampaign(T,engine,modelBytes,map){
    beginTask();save();
    sound.play('ready');say(byPrint?'顺子|这回我先认出你了。哎，松嘴，袖子！':'顺子|别咬我袖子。……你还记得我哪。',3.9);
    storyUI.toast(storyUI.touching?'缰绳解开了　·　点「上马」或带它走':'缰绳解开了　·　X 上马，也能牵着走')
+ }
+ // The hand sign is given within sight, before stepping out alone.
+ // It never replaces a call for help, or either of the rider's guns.
+ function quietSignal(){
+    if(ride||led||taken||index<=stable||steed.phase!=='follow'||arrived||mode!=='play'||
+       cut||moment||panShot.active||ferry.active||ferry.ashore||ford.active||range.active||
+       veil.pose||keeper.work||keeper.key||kneeling||pickup||bond.action||royal.question||
+       handsFull()||saddleLine.active||leap.active||evade||melee||threat||activeCombat||
+       held('Fire')||held('Aim')||held('KeyE')||interact||reload||bandage||bash||looseRein||
+       refusal||timer!==null||p.speed>3.27||!steed.standBy(p))return '';
+    return steed.stationed?'跟上':'留马'
+ }
+ function leaveHere(){
+    if(!quietSignal())return;
+    if(steed.stationed){
+       steed.join();storyUI.toast('枣红跟上来了');return
+    }
+    if(!steed.signal(p))return;
+    listeningForHooves=0;
+    storyUI.toast(storyUI.touching?'枣红在这儿等　·　走远了点「唤马」':'枣红在这儿等　·　走远了按 X 唤回，N 马嘶');
  }
  function horseKey(){
     if(led&&!ride){storyUI.toast('再走几步，先牵过门');return}
@@ -4853,6 +4875,7 @@ function wardrobe(king,rider){
     if(arrived&&task.facingLake!=null)return;
     if(switches.has(code)){switches.drop(code);return}
     if(held(code)||steed.motion)return;
+    if(code==='Digit5'){leaveHere();return}
     if(code==='KeyP'){overShoulder();return}
     if(behind.turning&&['Aim','Fire','KeyK','KeyB','KeyV','KeyC','KeyX','Space','KeyH','KeyE'].includes(code))behind.cancel();
     if(skipping?.winding&&!['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyJ','KeyC','ControlLeft','ControlRight'].includes(code))
@@ -5018,6 +5041,11 @@ function wardrobe(king,rider){
         shard.cast(p,yaw,eye())
       }
       throwAt=clock+5;return
+    }
+    if(code==='KeyN'&&!arrived&&steed.stationed&&!horseHears()){
+       if(!threat&&!melee&&!veil.pose)
+         storyUI.toast(storyUI.touching?'马太远　·　点「唤马」叫它过来':'马太远　·　按 X 叫它过来');
+       return
     }
     if(code==='KeyN'&&!arrived&&horseHears()&&clock>=neighAt){
        if(veil.pose==='fallen'&&quietStones())underHoof=clock;
@@ -8600,8 +8628,10 @@ function wardrobe(king,rider){
        hisThrow?[['KeyJ','掷碎瓷',task.stone.landed?'已落地':task.stone.sent?'掷出了':'抬手了']]:
        shore?[['KeyJ','打水漂']]:
        !veil.pose&&!atDock&&!ferry.ashore&&(!cleared||crossingWatch.waiting)&&!arrived&&!handsFull()?[['KeyJ',chipLamp?'砸灯':'投瓷片',waiting(throwAt)]]:[]),
-     ...(!atDock&&!ferry.ashore&&index>stable&&!steed.away&&!cleared?[['KeyN','马嘶',!horseHears()?'马太远':waiting(neighAt)]]:[])
+     ...(!atDock&&!ferry.ashore&&index>stable&&!steed.away&&(!cleared||steed.stationed&&!arrived)?[['KeyN','马嘶',!horseHears()?'马太远':waiting(neighAt)]]:[])
    ];
+   const sign=quietSignal();
+   if(sign&&hand.length<=3&&hand.every(([k])=>['KeyH','KeyN','KeyJ'].includes(k)))hand.push(['Digit5',sign]);
    const thumb={};
    const standard=actionTip(prompt,fallenGun,saddleDrop,thumb);
    const inspect=turnFrom&&!veil.pose&&!reins&&!threat&&!melee&&!canAnswerBlow()&&!fallenGun&&!saddleDrop&&
@@ -8615,7 +8645,8 @@ function wardrobe(king,rider){
    // dressing to a gun. The next speaker may use the usual space again.
    if(!caption.hidden&&storyUI.touching&&(thumb.key&&thumb.key!=='sidearm'||fallenGun&&bandage))
       caption.classList.add('bySalvage');
-   storyUI.update({...details(),ride,crouch,weapon,fps,mountKey,hand,question,clockKey,watchingLake:arrived&&task.facingLake!=null,
+   storyUI.update({...details(),ride,crouch,weapon,fps,mountKey,hand,sign,
+     waitingMare:steed.stationed?Math.round(dist(p,steed.horse.x,steed.horse.z)):0,question,clockKey,watchingLake:arrived&&task.facingLake!=null,
      braced,exchange:concentration.answering,concentration:concentration.rate<.999?concentration.left:0,
      peeking:crouch&&gunRest.active,settingStock:gunRest.waiting&&!crouch,canSetStock:canSetStock(),
      atLu:backFromTea()||!!bandage&&ramble.canGoBack(p),atJar:task.id===92&&!!roadside&&!activeCombat,
