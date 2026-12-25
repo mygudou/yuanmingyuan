@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 再叫一声，枣红
+
+```sh
+node pace/inspection.cjs
+DT=.04 node pace/offline.cjs lowcallcheck
+DT=.064 TOUCH=1 PORTRAIT=1 node pace/offline.cjs lowcallcheck
+```
+
+第一个人走近察看时，检查同伴还在做什么。试试身后、隔墙、半道被打断和绕开两人的脚。第五章用旧档步行到廊边，在不同距离叫马，伏地再叫，按屏幕提示等待约 0.2 至 1.6 秒后起身，走到下一处。分别记录到廊边和离开的体力、开枪次数及装填提示。
+
 ## 擦肩
 
 ```sh
