@@ -2,6 +2,18 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 不必勒马
+
+```sh
+node pace/musket.cjs
+node pace/roads.cjs
+DT=.044 CHECK_WINDOW=1 node pace/offline.cjs glancecheck
+TOUCH=1 PORTRAIT=1 DT=.064 LOOK=run node pace/offline.cjs glancecheck
+TOUCH=1 PORTRAIT=1 DT=.064 LOOK=foot CHECK_WINDOW=1 node pace/offline.cjs glancecheck
+```
+
+从东石桥看向宫门以外，让守兵从后面开枪。保持前进，看朝向和脚下行进的方向，再停步起步。另有 late、cancel 检查枪响后回看和自己接手。观察两人轮换瞄准、装填和枪弹在途时的提示。远处人物细节按画面所占高度切换，检查横竖屏、放大和拍照。
+
 ## 他回头的时候
 
 ```sh
