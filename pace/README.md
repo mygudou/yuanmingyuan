@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 在这儿等我
+
+```sh
+node pace/horsepath.cjs
+DT=.04 node pace/offline.cjs signcheck
+DT=.064 TOUCH=1 PORTRAIT=1 node pace/offline.cjs signcheck
+```
+
+十五种帧率，两侧绕开隔墙，有拒唤和第二次叫回。另在杏花春馆实走六次，靠近、留马、反向走回桥头。核对守兵的调查点、实际走出的距离、马的位置、体力和随身记录。相隔约三十三米时有无杏哨各走一趟。
+
 ## 缺口的杏核哨
 
 ```sh
