@@ -2,6 +2,15 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 袖里的一包
+
+```sh
+DT=.04 PACKET=1 node pace/offline.cjs againcheck
+DT=.064 TOUCH=1 PORTRAIT=1 PACKET=1 node pace/offline.cjs againcheck
+```
+
+向空处连开两枪，开包、收手、换枪、续装。满弹重来后试长按装两把，中途收回已经装好的那一把。保留两份原有进度。
+
 ## 他转开了
 
 ```sh
