@@ -73,6 +73,23 @@ assert(!sense.sees({...watch,exposed:false,d:9}));
 for(const [kind,r] of [['gun',120],['step',6],['china',24],['horse',38],['timber',26]]){
  assert(sense.hears(kind,r));assert(!sense.hears(kind,r+.1));
 }
+{
+ // An open bank and the three sorts of masonry that can mask low land.
+ const bank={x:0,y:0,z:0};
+ const bare=(x,z)=>z>.81?-1.5:0;
+ const bed={land:bare},nav={floor:bare,blocked:()=>false};
+ const edge=sense.waterEdge(bed,nav,-.85);
+ const here=edge(bank);
+ assert(here&&here.z>.8&&here.d<=1.85);
+ assert.equal(edge(bank),here);
+ assert.equal(edge({...bank,y:2}),null);
+ assert.equal(sense.waterEdge(bed,{...nav,floor:()=>.21},-.85)(bank),null);
+ assert.equal(sense.waterEdge({land:()=>-1.6},nav,-.85)(bank),null);
+ for(const rail of [.64,1.36]){
+    const wall=(x,z,y,r)=>Math.abs(z-rail)<r+.1;
+    assert.equal(sense.waterEdge(bed,{...nav,blocked:wall},-.85)(bank),null)
+ }
+}
 assert.equal(sense.conceal({ride:false,water:true,fallen:true}),'water');
 assert.equal(sense.conceal({ride:false,fallen:true}),'fallen');
 assert.equal(sense.conceal({ride:false}),'bow');

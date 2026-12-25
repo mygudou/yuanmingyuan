@@ -92,6 +92,101 @@ const GARDEN_TRACKS=[
  ['hoof','石上有两行蹄印。','蹄印'],['cane','看青砖上那道拖痕。','拖痕'],['glow','沿路插着一排火把。','火把'],
  ['rag','沿着撤下来的号旗走。','号旗'],['boot','靴印都去了宫门。','靴印'],['china','碗碴儿那头还有间屋。','碗碴']
 ];
+// A line of drying hoofprints follows the bend of the north bank.
+// One mesh for the whole trail. It never starts a journey or acts
+// as a marker. A player's gaze is checked against the placed hoof.
+function makeRiversidePrints(T,nav){
+ const {abs,cos,sin,hypot}=Math;
+ const marks=[],points=[],tones=[];
+ const path=[[657.7,1154.68],[662.8,1155.66],[667.96,1155.28],[673.3,1154.72],
+    [681.63,1154.61],[688.6,1153.55],[693.76,1153.08],[704.14,1152.82],[713.6,1152.74],
+    [716.79,1152.56],[717.38,1152.81],[717.68,1153.4],[717.72,1154.16]];
+ function triangle(a,b,c,l){
+    points.push(...a,...b,...c);
+    for(const f of [l,l*.82,l*.91])tones.push(.186*f,.078*f,.026*f)
+ }
+ function place(x,z,u,v,right,n){
+    const y=nav.floor(x,z);
+    if(!Number.isFinite(y)||!nav.clear(x,z,y,.23))return;
+    const east=nav.floor(x+.14,z,y)-nav.floor(x-.14,z,y);
+    const south=nav.floor(x,z+.14,y)-nav.floor(x,z-.14,y);
+    if(!(hypot(east,south)<.065))return;
+    const base=.94+.25*cos(n*7.32)+.12*sin(n*1.33),start=points.length;
+    let uneven=false;
+    const point=(f,s)=>{
+       const i=f*u-s*v,j=v*f+s*u;
+       // A slab edge or the lip of a rut is rarely a single plane.
+       // Sample each contact point; omit prints that cross a step.
+       const h=nav.floor(x+i,z+j,y);
+       if(!(abs(h-y-(i*east+j*south)/.28)<.036))uneven=true;
+       return [x+i,h+.012,z+j]
+    };
+    // At a walk the hind hoof settles just past the front print.
+    // The shortened branch of the right hind shoe leaves its own
+    // gap in the mud, at every second stride.
+    for(let hind=0;hind<2;hind++){
+       const drop=hind?.062+.026*sin(n*1.47):-.053,reach=hind&&right?1.63:2.41;
+       const off=hind?(right?-.023:.023)+.012*cos(n*2.37):0;
+       const edge=(k,r)=>{
+          const a=-2.42+(reach+2.42)*k/15+.086*sin(n*.63+hind*2);
+          const h=r+.0045*sin(k*13.96+n)+.005*sin(k*3.24+n*5.191+r*94);
+          return point(drop+1.11*h*cos(a),off+h*sin(a))
+       };
+       let a=edge(0,.099),b=edge(0,.071);
+       for(let k=0;k<15;k++){
+          const fade=base*(hind?.52:.88)*(1+.32*cos(51*k+n));
+          const c=edge(k+1,.071),d=edge(k+1,.099);
+          // Dry patches break up where the heel came off the stone.
+          if(k>3&&k<12||sin(k*3.82+n*5.12+hind)>.04)triangle(a,b,c,fade);
+          if(k>2&&k<13||sin(k*3.97+n*2.36-hind)>-.26)triangle(a,c,d,fade);
+          if(cos(n*5.589+k*1.931)>.57)triangle(a,d,edge(k+.4,.129),fade*1.47);
+          a=d;b=c
+       }
+       const wedge=(f,s)=>point(drop+f,off+s);
+       if(sin(n+1.89*hind)>-.31){
+          const nose=wedge(.03,.004);
+          for(const side of [-1,1])triangle(nose,wedge(-.062,.018*side),wedge(-.038,.031*side),base*1.19)
+       }
+    }
+    for(let j=0;j<4;j++){
+       const s=.092*cos(12.92*j+3.56*n),f=.146+.041*j+.031*sin(n*7.62+j*1.65);
+       const w=.013-.0022*j+.004*sin(n*11.35+j);
+       const a=point(f-w,s-w),b=point(f+w*1.6,s+w*.4);
+       triangle(a,point(f-w*1.3,s+w*.73),b,base*.81);
+       triangle(a,b,point(f+w*.61,s-w*.75),base*.55)
+    }
+    if(uneven){points.length=tones.length=start;return}
+    marks.push({x,y,z,right});
+ }
+ let next=.23,n=0;
+ for(let j=1;j<path.length;j++){
+    const [x,z]=path[j-1],[X,Z]=path[j],d=hypot(X-x,Z-z),u=(X-x)/d,v=(Z-z)/d;
+    while(next<d){
+       const right=!!(n%2),s=(right?1:-1)*(.146+.019*cos(n*3.82)),a=.129*sin(1.61*n);
+       place(x+u*next-v*s,z+v*next+u*s,u*cos(a)-v*sin(a),v*cos(a)+u*sin(a),right,n);
+       next+=.705+.052*sin(n*2.59);n++
+    }
+    next-=d
+ }
+ const shape=new T.BufferGeometry();
+ shape.setAttribute('position',new T.Float32BufferAttribute(points,3));
+ shape.setAttribute('color',new T.Float32BufferAttribute(tones,3));
+ const mat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,opacity:.77,
+   polygonOffset:true,polygonOffsetFactor:-.74,polygonOffsetUnits:-1,depthWrite:false});
+ mat.forceSinglePass=true;
+ const mesh=new T.Mesh(shape,mat);mesh.name='御河北岸 · 右后掌';
+ function visible(p,canSee){
+    if(p.x<652||p.x>722||p.z<1147||p.z>1162)return;
+    let result,near=5.42;
+    for(const o of marks){
+       if(!o.right||abs(p.x-o.x)>near)continue;
+       const d=hypot(p.x-o.x,p.z-o.z);
+       if(d<near&&abs(o.y-p.y)<.56&&canSee(o,d)){near=d;result=o}
+    }
+    return result
+ }
+ return {mesh,visible}
+}
 function makeGardenTracks(T,layer,nav,horse,hill){
  const {sin,cos,hypot,min,max,PI,atan2}=Math;
  // The built-in horse has two 12 × 18 pinnae under the head bone.
@@ -105,7 +200,14 @@ function makeGardenTracks(T,layer,nav,horse,hill){
  const gilding=new T.MeshLambertMaterial({color:0xe7ac4d});
  const wick=new T.MeshBasicMaterial({color:0xffb95e}),ash=new T.MeshLambertMaterial({color:0x342b25});
  const shoe=new T.TorusGeometry(.103,.019,5,11,PI*1.49);
- let task,source=null,flame=false,embers=[];
+ let task,source=null,flame=false,embers=[],bank;
+ function printAhead(p,canSee){
+   if(!task||task.roam||task.arc!==0||task.id<0||task.id>4||
+       p.x<620||p.x>763||p.z<1106||p.z>1198)return null;
+   if(!bank)bank=makeRiversidePrints(T,nav);
+   if(bank.mesh.parent!==roots)roots.add(bank.mesh);
+   return canSee&&bank.visible(p,canSee)
+ }
  const signs=[],lanterns=[];
  // A squat paper road light with a dark cap. The three tall, tasselled
  // lanterns by the water have a different silhouette, even without colour.
@@ -350,5 +452,5 @@ function makeGardenTracks(T,layer,nav,horse,hill){
      l.lamp.visible=r>(l.lamp.visible?.39:.52)**2||eye.y-l.y>.57
    }
  }
- return {plant,pose,clearance,blind,signs,earCount:ears.length,get fire(){return flame},get source(){return source}}
+ return {plant,pose,clearance,blind,signs,printAhead,earCount:ears.length,get fire(){return flame},get source(){return source}}
 }

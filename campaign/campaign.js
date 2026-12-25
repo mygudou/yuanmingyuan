@@ -1259,7 +1259,7 @@ function createCampaign(T,engine,modelBytes,map){
    const shore=[110,111].includes(events[index].id);
    ride=taken&&(!data.pack?.royal?.mounts||data.ride!==false)||index>stable&&!shore&&data.ride===true;weapon=data.weapon==='rifle'||!ride&&data.weapon!=='pistol'?'rifle':'pistol';
    lean=yaw=0;melee=threat=aimed=deferredLoad=false;flinch=jolt=hands=0;horseHint=reinPause=0;pitch=.098;boom=4.4;dodge=evade=parry=perfect=retaliate=bash=flash=reload=ads=manualPan=pickup=navBlock=hStep=0;
-   resting=null;low=settled=0;veil.stop();shard.reset();skipping?.reset();shoreBeat.clear();dressing.reset();dressingCue=null;throwAt=neighAt=stepsAt=0;
+   resting=null;low=settled=0;veil.stop();dip.clear();shard.reset();skipping?.reset();shoreBeat.clear();dressing.reset();dressingCue=null;throwAt=neighAt=stepsAt=0;
    thinking=loadThought=loadHeard=false;loadUntil=0;loadCue=-1;damage=elapsed-10;stamina=1;gunTime=draw=0;pack=gardenInventory(data.pack,data.roaming?ramble.tea.rounds:0)?{smokeWait:0,...data.pack}:gardenRecord(options.difficulty);pursuit=pack.noise;bond.restore(pack.horse);royal.restore(pack.royal);kneeling=slipped=corner=justTended=false;whisperAt=answeredAt=0;armSide=1;callAgain=careCooldown=0;
    gateLeaves.restore(pack.leaves);
    clip={rifle:pack.loadLong,pistol:pack.loadShort};stock=pack.reserve;
@@ -2263,7 +2263,10 @@ function createCampaign(T,engine,modelBytes,map){
    if(canSeekHorse()&&steed.tied(p)&&!threat)return mobile?'点「解缰」带走枣红':'E 或 X 解下枣红　·　可先骑马进园';
    if(taken&&ride&&royal.sliding)return mobile?'点「护住」接住他':'按 L 接住他';
    if(taken&&royal.faint)return handsFull()?'托住他，慢慢走':'按住 L 反手抓紧，慢慢走';
-   if(veil.pose==='water')return veil.age<6?'屏住气，松 H 换气':'肺里发烫，快浮上来';
+   if(veil.pose==='water'){
+      const release=switches.has('KeyH')?(mobile?'点「换气」':'再按 H 换气'):mobile?'松手换气':'松开 H 换气';
+      return (veil.age<6?'屏气　':'快上来　')+Math.ceil(9-veil.age)+' 秒　·　'+release
+   }
    if(veil.pose==='fallen'&&stoneBeside()){
       const rise=switches.has('KeyH')?(mobile?'点「起身」':'H 起身'):mobile?'松手起身':'松开 H 起身';
       if(maySignalStone())return mobile?'点「让他扔」　·　也能等一等':'J 让他扔　·　也能等一等';
@@ -2509,7 +2512,12 @@ function createCampaign(T,engine,modelBytes,map){
    }
    if(!leg&&task.device==='flag'&&signals.aim?.hp&&signals.aim.dist<62&&signals.aim.clear&&!wave&&!cleared&&!ready&&!task.noReinforce)return '打落旗扣，截断增援';
    if(task.picket&&!cleared&&foes.some(e=>e.forward&&e.hp&&e.alarm&&e.clear))return pack.smokeWait?'前哨拦路　·　横移避枪':mobile?'前哨拦路　·　烟幕或射击':'前哨拦路　·　G 放烟或开枪还击';
-   if(!cleared&&!ride&&crouch&&!task.watch?.parley&&canDive())return mobile?'贴水边长按「潜水」　·　松开换气':'贴水边按住 H 藏身　·　松开换气';
+   if(!ride&&!task.watch?.parley&&(!cleared&&crouch||cleared&&!mobile&&p.speed<.11&&clock-firedAt>2.7&&
+      !ready&&!held('Fire')&&!held('Aim')&&!ferry.ashore&&!pier()&&!canSkip())&&canDive()){
+      if(veil.wind>0)return '换气　·　'+Math.ceil(veil.wind)+' 秒';
+      if(options.toggle)return mobile?'点「潜水」藏身　·　再点换气':'H 入水藏身　·　再按换气';
+      return mobile?'长按「潜水」藏身　·　松手换气':'按住 H 入水藏身　·　松开换气'
+   }
    if(!cleared&&canFeign()){
       const risk=incomingWarning();
       if(risk)return risk;
@@ -3317,10 +3325,9 @@ function createCampaign(T,engine,modelBytes,map){
  function canFeign(){
    return !ride&&(cleared||!task.watch?.parley)&&byBody()&&!canDive()
  }
+ const wetEdge=GardenVigil.waterEdge(engine.top,outside,AgA),dip=makeGardenDip(T,layer,AgA);
  function canDive(){
-   if(ride||p.y>2.2||!engine.top?.land)return false;
-   for(let k=0;k<8;k++)if(engine.top.land(p.x+sin(k*PI/4)*1.85,p.z+cos(k*PI/4)*1.85)<-.45)return true;
-   return false
+   return !ride&&nav===outside&&!!wetEdge(p)
  }
  function conceal(dt){
    const before=veil.pose;
@@ -3340,6 +3347,8 @@ function createCampaign(T,engine,modelBytes,map){
      }else veil.respond('没有人应声。')
    }
    if(!held('KeyH')&&veil.pose)veil.stop();
+   dip.tick(dt,veil.pose==='water'&&wetEdge(p),yaw,
+      held('Aim')||held('Fire')||queued>clock||ride||leap.air||!!evade||!!reload||!!bash);
    if(before==='water'&&!veil.pose){sound.play('dodge');if(veil.wind>6)callOut('china',p)}
    dressing.tick(dt,clock,takeRoll);
    chipFrame(dt);
@@ -3887,6 +3896,46 @@ function createCampaign(T,engine,modelBytes,map){
  function rememberNinth(){
    if(task.id===0&&task.ninth)pack.ninth=task.quietWord?'hush':'hand';
  }
+ // Shunzi can identify his own work. Reading the print never aims
+ // the camera, spends an input or chooses the route for him.
+ function watchHoof(dt){
+   if(chapter||index>=stable||ride||leg||ramble.active||task.roam)return;
+   const quiet=mode==='play'&&!cut&&!panShot.active&&!arrived&&!moment&&!threat&&!melee&&!rounds.length&&
+     !activeCombat&&!guide.mark&&!guide.goal&&!held('Aim')&&!held('Fire')&&!reload&&!bandage&&!bash&&!pickup&&
+     !leap.active&&!evade&&!veil.pose&&clock-firedAt>1.46&&!steed.tied(p);
+   const mark=tracks.printAhead(p,quiet&&!task.shortPrint&&(o=>{
+      const tip=pt(o.x,o.y+.027,o.z),dist=cam.position.distanceTo(tip);
+      const at=tip.clone().project(cam);
+      return at.z>0&&at.z<1&&abs(at.x)<.92&&abs(at.y)<.94&&
+         nav.line(p.x,p.z,o.x,o.z,.15,p.y)&&!vfx.blocked(cam.position,tip)&&
+         nav.cameraReach(cam.position,tip)+.21>=dist
+   }));
+   task.foreprint=mark||null;
+   // Smooth the text across a stride. Only a print visible this frame
+   // counts toward recognition, and being knocked down never counts.
+   if(mark)task.traceUntil=clock+.38;
+   else if(!quiet)task.traceUntil=0;
+   if(mark&&crouch&&!hurtBadly()&&abs(p.speed)<.23&&dist(p,mark.x,mark.z)<3.9){
+      task.checkPrint=(task.checkPrint||0)+dt;
+      if(task.checkPrint>.48&&!captionTime){
+         task.shortPrint=true;
+         say('顺子|右后掌，短一截。昨儿我给锉的。枣红！',4.22,true)
+      }
+   }else task.checkPrint=0
+ }
+ function readHoof(){
+   if(!cleared||ready||melee||threat||leg||arrived||activeCombat||hurtBadly()||
+      guide.mark||guide.goal||looseRein||roadWind.until>clock||steed.tied(p))return '';
+   if(!task.shortPrint&&task.traceUntil>clock){
+      if(crouch)return task.checkPrint?'石板上的泥蹄印':'走近，停下看蹄印';
+      return storyUI.touching?'蹄印　·　点「蹲伏」细看':'石板上有蹄印　·　C 蹲下看'
+   }
+   if(task.shortPrint&&p.x>652&&p.x<718&&p.z>1147&&p.z<1162){
+      if(p.x>708)return '蹄印拐进了白石栏';
+      return storyUI.touching?'蹄印往东　·　也能点「寻马」':'蹄印往东　·　也能按 X 寻马'
+   }
+   return ''
+ }
  function freeEarly(){
    if(!canSeekHorse()||!steed.tied(p))return;
    if(leap.active||evade||bash||held('Aim')||held('Fire')||veil.pose||threat){
@@ -3894,13 +3943,14 @@ function createCampaign(T,engine,modelBytes,map){
    }
    interrupt('解缰');switches.drop('KeyE');tapped=-1;
    rememberNinth();
+   const byPrint=task.shortPrint;
    pack.firstRide={from:task.id,helped:false};
    ownHorse();
    // Do not synthesize any earlier completions, loot, intel or kills.
    // The player is already at the bridge. Never move him to a pin.
    at=events[stable].i;step=at+1;index=stable+1;leg=+entryAt(index);
    beginTask();save();
-   sound.play('ready');say('顺子|别咬我袖子。……你还记得我哪。',3.9);
+   sound.play('ready');say(byPrint?'顺子|这回我先认出你了。哎，松嘴，袖子！':'顺子|别咬我袖子。……你还记得我哪。',3.9);
    storyUI.toast(storyUI.touching?'缰绳解开了　·　点「上马」或带它走':'缰绳解开了　·　X 上马，也能牵着走')
  }
  function horseKey(){
@@ -4878,8 +4928,11 @@ function wardrobe(king,rider){
     }
     if(code==='KeyN'&&!arrived&&horseHears()&&clock>=neighAt){neigh();return}
     if(code==='KeyH'&&!ride&&!arrived&&!pickup&&!leap.air){
-      interrupt('收枪');takeReins();crouch=true;
       const ask=task.watch?.parley&&!cleared;
+      if(!ask&&veil.wind>0&&canDive()){
+         storyUI.toast('再喘口气　·　'+Math.ceil(veil.wind)+' 秒');return
+      }
+      interrupt('收枪');takeReins();crouch=true;
       if(!veil.start(ask?'bow':GardenVigil.conceal({ride,water:canDive(),fallen:byBody()})))storyUI.toast('缓口气，再下水');
       else if(veil.pose==='fallen'){
         resting=shelter.lie(p,taken?armSide:0,steed.away?null:steed.horse);
@@ -5280,7 +5333,7 @@ function wardrobe(king,rider){
          if(wrap)pack.cloth++;
          storyUI.toast(slip.title+(wrap?'　·　烟药和裹布一条':'　·　已取烟药，查明巡路'))
       }
-      course(dt,goalDist())
+      course(dt,goalDist());watchHoof(dt)
     }
     if(next>step){at=next-1;step=next}
     passage.locate(p,step);
@@ -6973,6 +7026,10 @@ function wardrobe(king,rider){
       const bob=options.bob*((leap.air?0:.022*sin(hStep*2)*min(1,p.speed*.3))-.104*leap.bend-.064*leap.fold);
       const height=eye()-(hurtBadly()?.36:0)+seatDelta+bob-evade*.39-shieldPose*.29;
       cam.position.set(p.x,max(p.y+.15,height),p.z);tilt+=shieldPose*.052;boom=0;
+      if(dip.depth){
+         if(veil.pose==='water')cam.position.y=p.y+1.06;
+         dip.place(cam.position,.124)
+      }
       // Peer past the horse's neck while inspecting a clue or reaching down.
       // Return to the shooting line for any combat or freely aimed shot.
       // While passing a dressing chest, let the gaze dip to the strip
@@ -7019,6 +7076,11 @@ function wardrobe(king,rider){
         aim.sub(cam.position);theta=bearing(aim.x,aim.z);tilt=atan2(-aim.y,hypot(aim.x,aim.z))
       }
     }else{
+      if(dip.depth){
+         if(veil.pose==='water')pivot.y=p.y+1.31;
+         dip.place(pivot,.42);tilt=max(tilt,.784*dip.depth);
+         off-=.49*dip.depth;arm-=1.23*dip.depth
+      }
       const fwd=pt(sin(theta)*cos(tilt),-sin(tilt),-cos(theta)*cos(tilt));
       const ray=fwd.clone().multiplyScalar(-arm).add(pt(cos(theta)*off,0,sin(theta)*off));
       const desire=ray.length();ray.normalize();
@@ -7859,7 +7921,7 @@ function wardrobe(king,rider){
       }
       const avatar=ride?rider:foot;avatar.g.position.copy(stand);avatar.g.rotation.set(0,angle,0,'YXZ');
       if(lying||bandage||settled>.12||saddleLine.active||keeper.work?.method==='hands')gun.root.visible=false;
-      if(veil.pose==='water')avatar.g.position.y-=1.03;
+      if(dip.depth)gun.root.visible=false;
       if(veil.pose==='bow'){appeal.bend(p,angle);gun.root.visible=false}
       const twist=clamp(norm(yaw-p.dir),-1.35,1.35);
       const shoulder=seat+.414,weight=gunRest.weight;
@@ -7971,6 +8033,7 @@ function wardrobe(king,rider){
          avatar.head.position.y+=.024*setHigh;
          avatar.head.rotation.z+=.12*setHigh
       }else avatar.pose(bodyPose)
+      if(dip.depth)dip.place(avatar.g.position,-1.58);
       if(veil.pose==='bow')appeal.drape()
     }
     if(saddleLine.active&&ride){
@@ -8342,7 +8405,13 @@ function wardrobe(king,rider){
        !destination&&!pickup&&(willow.order(clock)||(call?(storyUI.touching?'去柳下查船票　·　也能吹声哨':'去柳下查船票　·　Y 吹声哨试试'):''));
    const boatKey=lineAction();
    const quayOrder=southLine.beside(p)&&!lineBusy()?southLine.cue(p,storyUI.touching):'';
-   const goal=bankOrder||quayOrder||reply|| (ramble.active?walkOn():ferry.ashore&&!destination?(storyUI.touching?'随处看看　·　点找船回岸':'随处看看　·　X 找船回岸'):destination?forkOrder():roadside&&!ready&&!arrived&&!threat&&!melee&&navBlock<=.55?stakes||liveOrder(stage):liveOrder(stage));
+   // Local knowledge isn't a waypoint. Leave K and the atlas on the
+   // chosen route; don't print its distance beside an unrelated clue.
+   const reins=canSeekHorse()&&steed.tied(p)&&!threat&&!melee;
+   const byHorse=reins&&!guide.mark&&roadWind.until<=clock;
+   const local=byHorse?'东石桥　·　枣红就在这儿':
+      !ramble.active&&index<stable&&(task.traceUntil||task.shortPrint)?readHoof():'';
+   const goal=bankOrder||quayOrder||reply||local|| (ramble.active?walkOn():ferry.ashore&&!destination?(storyUI.touching?'随处看看　·　点找船回岸':'随处看看　·　X 找船回岸'):destination?forkOrder():roadside&&!ready&&!arrived&&!threat&&!melee&&navBlock<=.55?stakes||liveOrder(stage):liveOrder(stage));
    const mountKey=ferry.ashore?'找船':canMarkHorse()?(!arrived&&steed.tied(p)?'解缰':guide.goal&&!guide.mark?'原路':'寻马'):
      index===stable&&ready&&!arrived&&steed.tied(p)?'解缰':index<=stable||steed.away||kneeling&&!taken?'':kneeling?'停下':steed.motion?'候':ride?'下马':steed.near(p)?'上马':steed.phase==='coming'?'赶来':'唤马';
    const question=offered();
@@ -8386,7 +8455,9 @@ function wardrobe(king,rider){
      ...(question&&carrying()?[['KeyE',canBind()?'裹伤':'搀扶']]:
        canBind()&&!offerBandage()&&p.speed<.08?[['KeyE',backFromTea()?'长按裹伤':'裹伤']]:[]),
      ...(taken&&!ride?[['KeyY',safe<70&&pack.cloth?'包扎':'喂水']]:[]),
-     ...(concealKey?[['KeyH',veil.pose==='fallen'&&switches.has('KeyH')?'起身':concealKey]]:[]),
+     ...(concealKey?[['KeyH',veil.pose==='water'&&switches.has('KeyH')?'换气':
+       veil.pose==='fallen'&&switches.has('KeyH')?'起身':concealKey,
+       concealKey==='潜水'&&veil.wind>0?Math.ceil(veil.wind)+'秒':'']]:[]),
      ...(saddleDrop?[['Digit3',pack.improved?'收弹包':'挑枪']]:[]),
      ...(bySling()?[['Digit4','抽枪']]:ride&&saddleLoot(true)?[['Digit4','挂枪']]:[]),
      ...(fallenGun||task.obj!=='royal'&&chapter>=12&&canGather()&&!pack.improved&&near&&!activeCombat&&!ready?[['Digit1','拾枪']]:[]),
@@ -8398,9 +8469,11 @@ function wardrobe(king,rider){
    ];
    const thumb={};
    const standard=actionTip(prompt,fallenGun,saddleDrop,thumb);
-   const inspect=turnFrom&&!threat&&!melee&&!canAnswerBlow()&&!fallenGun&&!saddleDrop&&
+   const inspect=turnFrom&&!veil.pose&&!reins&&!threat&&!melee&&!canAnswerBlow()&&!fallenGun&&!saddleDrop&&
      !disarmable&&!thumb.key&&!thumb.rifle&&!thumb.sidearm&&!keeper.key&&!dressingCue&&(!parcel||parcel.bit===4);
-   const cue=!inspect?standard:storyUI.touching?'':alert.hidden?'P 回看'+GardenMusket.direction(turnFrom):'P 回看';
+   // Touch has its own glance button. Keep the purpose of the
+   // interaction under the other thumb legible while it is available.
+   const cue=!inspect||storyUI.touching&&offerBandage()?standard:storyUI.touching?'':alert.hidden?'P 回看'+GardenMusket.direction(turnFrom):'P 回看';
    offeredRifle=thumb.rifle||null;
    if(reachPress&&reachPress.gun!==offeredRifle)reachPress=null;
    // Keep one sentence on the same baseline as hands change from a
@@ -8427,8 +8500,8 @@ function wardrobe(king,rider){
      lampTarget:target?.device==='shade'&&!boreObstructed&&(!triggerBlocked()||mayDrawSecond()),
      hipTarget:options.difficulty!==2&&!ride&&!held('Aim')&&ads<.24&&target?.dist<36,
      onPalm:showWatch(),drawGrace:drawGrace(),slingNext:!!(mayDrawSecond()&&!otherLoaded()),swap:otherLoaded()?swapHint():'',canTake:!!fallenGun&&!threat&&!ready,
-     objective:goal,reading:roadReading(road),noise:ear.read(clock),fileCall:currentCall(),mini:aids.mini,line:aids.line,access:!!options.access,conceal:veil.pose,breath:veil.age,prompt:cue,thumb,loadStep:loadStep(),pendingFire:!!finishingPress,improved:pack.improved,cloth:pack.cloth,shield,shieldRest,distance,angle,road,auto:looseRein,aim:!!target&&!target.disarmed&&!boreObstructed&&!gunRest.waiting,use:!!(task.watch?.reach&&!cleared)||kneeling||carrying()||ready&&!arrived||offerBandage()||!!careHint&&!parcel,focus:aimed,ads,dodge,timer,melee,counter:canAnswerBlow()?retaliate/answerSpan:0,parry:parry>.42,smoke:pack.smokeWait,goal:destination?.name||task.name,near,hiddenShot:!options.aid,
-     stool:kneeling&&!!atFlank,interaction:interactionWords(fallenGun),interactionProgress:keeper.work?keeper.work.progress:saddleLine.active?saddleLine.progress:kneeling?royal.mountProgress:royal.care?royal.care/(safe<70&&pack.cloth?3:2.45):bond.action?bond.progress:bandage?bandage/3:interact,
+     objective:goal,onTrail:!!local&&local===goal,reading:roadReading(road),noise:ear.read(clock),fileCall:currentCall(),mini:aids.mini,line:aids.line,access:!!options.access,conceal:veil.pose,breath:veil.age,prompt:cue,thumb,loadStep:loadStep(),pendingFire:!!finishingPress,improved:pack.improved,cloth:pack.cloth,shield,shieldRest,distance,angle,road,auto:looseRein,aim:!!target&&!target.disarmed&&!boreObstructed&&!gunRest.waiting,use:reins||!!(task.watch?.reach&&!cleared)||kneeling||carrying()||ready&&!arrived||offerBandage()||!!careHint&&!parcel,focus:aimed,ads,dodge,timer,melee,counter:canAnswerBlow()?retaliate/answerSpan:0,parry:parry>.42,smoke:pack.smokeWait,goal:byHorse?'枣红':destination?.name||task.name,near,hiddenShot:!options.aid,
+     stool:kneeling&&!!atFlank,interaction:reins&&storyUI.touching?'轻触解缰　·　带枣红走':interactionWords(fallenGun),interactionProgress:keeper.work?keeper.work.progress:saddleLine.active?saddleLine.progress:kneeling?royal.mountProgress:royal.care?royal.care/(safe<70&&pack.cloth?3:2.45):bond.action?bond.progress:bandage?bandage/3:interact,
      allies:ramble.active?'':taken?(pursuit>=55?'追兵迫近 · ':'')+(royal.faint?'接住他':safe<70?'衣背带伤':ride?'同骑':'搀扶'):task.obj==='royal'&&task.performed?'接驾':'寻驾'})
  }
  function advance(dt){
@@ -8663,7 +8736,7 @@ function wardrobe(king,rider){
       gateLeaves.reach(p,cam);
     const beg=(handAtGate&&unarmed()?handAtGate:null)||answerPose()||skipPose()||greetingDog()||(steady?{job:'sleeve',work:keeper.work.progress||0}:gathered?.job==='haul'?gathered:receiving?{job:'watch',age:clock-watchAt}:taking?{job:'iron',age:clock-ironAt}:bandage?{job:'bind',work:bandage/3}:handsFull()?{job:'guard',side:royal.side,strain:royal.strain}:veil.pose==='bow'?{knee:veil.knee,dip:veil.dip,sign:task.watch?.choice,band:task.id===169,age:task.watch?.wait}:ride?gathered:!reload&&!ads&&!held('Fire')&&crossingWatch.assisting);
     if(beg?.job==='shelf'||beg?.job==='sniff')beg.camera=cam;
-    const holster=!!beg||saddleLine.active||passage.visit?.pulling||signals.lamp.reach>0||atKeg()>.001||unarmed()||!keepSight()&&(inspecting()&&!held('Fire')&&!held('Aim')||arrived&&task.lead&&!gliding()||ready&&['rally','royal'].includes(task.obj));
+    const holster=!!beg||dip.depth>0||saddleLine.active||passage.visit?.pulling||signals.lamp.reach>0||atKeg()>.001||unarmed()||!keepSight()&&(inspecting()&&!held('Fire')&&!held('Aim')||arrived&&task.lead&&!gliding()||ready&&['rally','royal'].includes(task.obj));
     const escort=taken&&!kneeling&&veil.pose!=='water'?{...royal.pose(),guard:guarding(),support:supporting(),armSide,corner}:null;
     if(!(arrived&&task.evidence&&!held('Aim')&&!held('Fire')&&!manualPan)&&!bond.action&&!panShot.active&&!kneeling&&!steed.motion&&!ford.active&&(!holster||escort||beg)&&mode==='play'&&fps&&pickup<=0)
       fpsGun.render(renderer,{escort,beg,stockOwner:pack.stockOwner,exchanged:pack.exchanged,belt:shortDraw(),toss:!beg&&tossPose(),holster,frontSight,lowered:lowerAtGathering()||!!(keeper.key||keeper.chatting)&&!held('Aim')&&!held('Fire'),folio:task.folio,watching:!threat&&!held('Fire')&&task.observe!=null&&clock-task.observe<.9,improved:pack.improved,dt:viewDt,time:clock,move:p.speed/speed(),ride,duck:shieldPose,weapon,pitch,aim:ads,fire:flash,reload:progress(),raise:gripWeight(),dodge:evade/.35+(.21*leap.fold+.45*leap.bend)*(1-ads),bash,parry,elapsedShot:clock-firedAt,confirm,present:1-draw/drawTime});
@@ -8742,11 +8815,12 @@ function wardrobe(king,rider){
      const pin=guide.mark;
      const chart=pin?{name:pin.name,x:pin.x,z:pin.z,site:pin.site,gap:pin.gap,waiting:guide.waiting}:null;
      return {chart,daylight:ramble.active&&!ramble.trial&&{sky:ramble.sky,light:ramble.light},pool:ramble.active&&!ramble.trial&&{...waterClock.status(),asking:!!childhood?.asking,history:ramble.shoulder,high:backOnHisShoulders()},south:southLine.status(p),boatKey:lineAction(),willow:willow.status(p),byTian:byTian(),mayWhistle:!!mayWhistle(),shoreBeat:shoreBeat.status(),skips:ramble.active&&skipping?.status(),ramble:ramble.status(),tea:ramble.active?kettle.status(ramble.tea):null,teaAction:meetTea()?.order,dog:ramble.active?rice.status():null,dressing:dressing.report(),dressingCue,errand:errand.status(),shoeAction:meetShoe()?.order,sailing:ferry.status(),lampman:mayVisitLight(),lampTaps:lamplighter.taps,umbrella:ramble.active?{...eaves.status(),rain:ramble.oars.rain,choice:reachUmbrella()?.order}:null,pier:pier()?.name||'',treasure:reachWork()?.code,parcel:reachParcel()?.bit||0,keeper:keeper.status(),watchman:pack.watchman,westAnswer:task.knock!=null,homeward:guide.homeward,fork,bridge:west.status(),dial:pack.dial,stagePlay:theatre.status(),theatre:pack.theatre,paddock:paddock.status(),firstRide:pack.firstRide&&{...pack.firstRide},tied:canSeekHorse()&&steed.tied(p),latched:switches.keys,dressingStop:besideChest(),id:task.id,waysideVisit:passage.visit&&{...passage.visit},trailChoice:!!roadside&&!ready&&!arrived&&!threat&&!melee&&navBlock<=.55,
+      hoofprint:task.foreprint&&[task.foreprint.x,task.foreprint.z],recognisedHorse:!!task.shortPrint,
       mayAnswer:!!offered(),
       waveBack:task.palmAt!=null?clock-task.palmAt:null,showSign:task.palmAt==null&&canShowSign(),returned:!!task.signed,
       watch:task.watch&&!cleared&&task.watch.nearby?{reach:task.watch.reach,open:task.watch.open,ask:task.watch.parley,choices:task.watch.site.hands,reply:task.watch.reply}:null,
       pathStart:crossingWatch.status(),holdFor:task.holdFor,opening:moment?.state.kind==='musket',plunder:raiders.workState(),stranger:rout.encounter(),sky:engine.day.id,twilight:dusk.status,haze:panShot.haze,canRest:canRest(),epilogue:mode==='coda'?coda?.status():null,memory:reminders.object,firstBeat,squeezed:!!task.squeezed,moment:moment?{...moment.state}:null,crossing:ford.active?ford.status():null,kit:carry(),escort:{kneeling,progress:royal.mountProgress,question:royal.question,care:royal.care,
-      supporting:royal.support,guarding:guarding(),faint:royal.faint,side:royal.side,corner,pose:royal.pose()},concealed:veil.pose,plea:veil.pose==='bow'?{knee:veil.knee,dip:veil.dip,response:veil.answer,yielded:!!task.acquiesced}:null,breath:veil.wind,canDive:canDive(),fallen:byBody(),
+      supporting:royal.support,guarding:guarding(),faint:royal.faint,side:royal.side,corner,pose:royal.pose()},concealed:veil.pose,surface:dip.contact,plea:veil.pose==='bow'?{knee:veil.knee,dip:veil.dip,response:veil.answer,yielded:!!task.acquiesced}:null,breath:veil.wind,canDive:canDive(),fallen:byBody(),
       transit:panShot.distance,packed,road:roadState(),combat:activeCombat,visibleMen:foes.concat(rearGuard).filter(e=>e.unit.root.visible&&e.approach!=='waiting').map(e=>e.number),
       sentries:foes.map(e=>[e.alarm||e.alertUntil>clock?'alert':e.role,e.heard||'',e.searchTime>clock&&e.search?e.search.slice():null,e.reserveMan]),
       keySight:keySight.active&&held('Aim'),loadPlan:reloadPlan(),reachingLoad:!!(reload&&raiseLeft),

@@ -57,6 +57,41 @@ const GardenVigil=Object.freeze({
    }
    return who
  },
+ // A canal below a bridge isn't reachable water. Check the exposed
+ // surface and the whole short step to it, including the railing.
+ waterEdge(top,nav,level){
+   const {sin,cos,PI}=Math;
+   const rays=Array.from({length:12},(_,k)=>[sin(k*PI/6),cos(k*PI/6)]);
+   let x,z,y,edge;
+   const wet=(u,v)=>top.land(u,v)<level-.032&&nav.floor(u,v,level)<level-.035;
+   function step(u,v,d){
+      const X=x+u*d,Z=z+v*d;
+      // The masonry can project past the last walkable paving and
+      // across a strip of low riverbed. Use the same flagstones and
+      // balusters as a footstep, plus room for the body at the lip.
+      if(!wet(X,Z)||nav.blocked(X,Z,y,.66,1.4)||
+         !wet(X+.22*v,Z-.22*u)||!wet(X-.22*v,Z+.22*u))return;
+      for(let a=.2;a<d;a+=.21){
+         const i=x+a*u,j=z+a*v;
+         if(nav.blocked(i,j,y,.215,1.18)||nav.floor(i,j,y)>y+.34)return
+      }
+      return {x:X,y:level,z:Z,d}
+   }
+   return function bank(p){
+      if(!top?.land||p.y>level+1.51||p.y<level-.26)return null;
+      if(p.x===x&&p.z===z&&p.y===y)return edge;
+      x=p.x;z=p.z;y=p.y;edge=null;
+      if(top.land(x,z)<level&&y>level+.35)return null;
+      for(const [u,v] of rays){
+         const d=1.85;
+         if(!wet(x+u*d,z+v*d))continue;
+         const w=step(u,v,.94)||step(u,v,1.37)||step(u,v,d);
+         if(w&&(!edge||w.d<edge.d))edge=w;
+         if(edge?.d===.94)break
+      }
+      return edge
+   }
+ },
  conceal:({ride,water,fallen})=>ride?'':water?'water':fallen?'fallen':'bow',
  mayYield({hp,clear,dist,angle,armed}){
    return !!(hp>0&&clear&&dist<=14&&!armed&&(dist<2.4||Math.abs(angle)<1.32))
@@ -995,4 +1030,45 @@ function makeLowStance(T,actor,nav,king=false){
      hem()
    }finally{data.storyFoot=oldFoot;data.storyHold=oldArm}
  }
+}
+
+// The collision point stays with the feet on the reachable bank.
+// Hands, head and camera dip over the same stretch of open water.
+// Walking along it can change the contact point without snapping to a
+// different spoke. A deliberate shot is taken from the bank again.
+function makeGardenDip(T,root,water){
+ const {max,min,exp,sin}=Math;
+ let x=0,z=0,mix=0,inWater=false,depth=0,age=0,next=0,mist;
+ function clear(){
+    mix=age=depth=0;inWater=false;mist?.reset()
+ }
+ function ring(direction,early){
+    mist??=makeSkipRings(T,root,water,true);
+    mist.show(x,z,direction,early?.11:.51,false,early?9:13)
+ }
+ function tick(dt,edge,yaw,urgent){
+    mist?.tick(dt);
+    if(edge){
+       if(!inWater){
+          x=edge.x;z=edge.z;age=0;next=.29;inWater=true
+       }else{
+          const k=1-exp(-dt*12);
+          x+=(edge.x-x)*k;z+=(edge.z-z)*k
+       }
+       age+=dt;
+       mix=min(1,mix+dt/.365);
+       if(age>=next){ring(yaw,next<.4);next=age+1.88+.28*sin(age*3.4)}
+    }else{
+       if(inWater&&depth>.44)ring(yaw,true);
+       inWater=false;
+       mix=urgent?0:max(0,mix-dt/.31)
+    }
+    depth=mix*mix*(3-2*mix)
+ }
+ function place(v,height){
+    if(!depth)return;
+    v.x+=(x-v.x)*depth;v.z+=(z-v.z)*depth;
+    v.y+=(water+height-v.y)*depth
+ }
+ return {tick,clear,place,get depth(){return depth},get contact(){return depth?[x,water,z,depth]:null}}
 }

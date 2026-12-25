@@ -407,6 +407,11 @@ body #hud,body #map,body #panel,body #paused,body #converse,body #mount118-tip,b
 body:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stPlay{position:absolute;inset:0;background:linear-gradient(180deg,#081918a3,#0b181938 11%,transparent 22%,transparent 75%,#05111099);text-shadow:0 1px 3px #031914,0 2px 8px #031310b3}
 #storyUI[data-cover=water] #stPlay::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse,#274d513a,#183e45ac 83%);box-shadow:inset 0 0 17vh #152928;pointer-events:none}
+#storyUI[data-cover=water] :is(#stReticle,#stTrack){visibility:hidden}
+#storyUI[data-cover=water] #stPrompt{white-space:nowrap;max-width:92vw;letter-spacing:.03em}
+#storyUI[data-cover=water] #stPrompt::after{position:absolute;content:'';left:5%;width:90%;height:3px;bottom:-6px;border-radius:3px;
+ background:linear-gradient(90deg,#437863,#c4f1d9,#437863);transform:scaleX(var(--air,1));box-shadow:0 1px 2px #041b21}
+#storyUI[data-cover=water].shortBreath #stPrompt::after{background:#ffb487}
 #storyUI[data-cover=water].shortBreath #stPlay::before{background:radial-gradient(ellipse,#1e424374,#102122e8 78%)}
 #stFlash{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse closest-side,transparent 77%,#9a1d0e4d 115%,#c1341c91 175%)}
 #stStatus,#stMeters{position:absolute;display:flex;align-items:center;justify-content:space-between;left:calc(var(--edge) + env(safe-area-inset-left));right:calc(var(--edge) + env(safe-area-inset-right))}
@@ -3632,6 +3637,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       el('Health').classList.toggle('critical',hp<=30);
       el('Bar').firstElementChild.style.transform = 'scaleX('+hp/100+')';
     }
+    if(d.conceal==='water')el('Prompt').style.setProperty('--air',String(bound(1-d.breath/9,0,1)));
     dataText('Goal',d.objective);
     const pick=d.roaming&&!d.marked&&!d.boating;
     el('FreeMap').hidden=!pick;
@@ -3661,7 +3667,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     dataText('Act',d.roaming?(d.retracing?'再闯 · 不存档':'散骑　·　'+d.where):d.practice?'演武场':chapterTag(d.chapter) + ' · ' + chapters[chapterNo(d.chapter)].name);
     const free=pick;
     root.classList.toggle('unbound',!!free);
-    dataText('Dist',free?'':Math.round(d.distance)+' 米');
+    dataText('Dist',free||d.onTrail?'':Math.round(d.distance)+' 米');
     el('Guide').classList.toggle('routeOn',!!d.road&&!!d.mini);
     if(d.road&&d.mini){
       dial.paint(d);
@@ -3742,7 +3748,8 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const which=nearby&&(!use||dual)?nearby:'';
     if(prompt!==lastPrompt||use!==lastUse||which!==claimKey||dual!==pairedPick)
        renderPrompt(prompt,use,which,dual);
-    el('Prompt').classList.toggle('binding',!!d.binding&&interactionId===null);
+    const readingPrint=d.onTrail&&d.crouch&&!root.classList.contains('touch')&&use;
+    el('Prompt').classList.toggle('binding',(d.binding||readingPrint)&&interactionId===null);
     const progress = Math.round(bound(d.interactionProgress||0,0,1)*100)+'%';
     if(el('Prompt').style.getPropertyValue('--done')!==progress) el('Prompt').style.setProperty('--done',progress);
     dataText('Progress',d.progress);

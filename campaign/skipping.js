@@ -217,16 +217,16 @@ function makeSkipper(T,root,nav,top,reach,sound){
 }
 
 // Two short wave trains and a fan of ballistic beads share one mesh.
-function makeSkipRings(T,root,water){
+function makeSkipRings(T,root,water,quiet=false){
  const {sin,cos,max,min,PI}=Math;
- const total=14,n=32,drops=13,size=total*(n*12+drops*6)*3;
+ const total=quiet?4:14,n=quiet?54:32,drops=13,size=total*(n*12+drops*6)*3;
  const pos=new T.BufferAttribute(new Float32Array(size),3);
  const color=new T.BufferAttribute(new Float32Array(size),3);
  const geom=new T.BufferGeometry();
  geom.setAttribute('position',pos);geom.setAttribute('color',color);
- const spray=new T.Mesh(geom,new T.MeshBasicMaterial({transparent:true,vertexColors:true,opacity:.93,
+ const spray=new T.Mesh(geom,new T.MeshBasicMaterial({transparent:true,vertexColors:true,opacity:quiet?.56:.93,
     depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide}));
- spray.name='碎瓷 · 水花';spray.visible=false;spray.frustumCulled=false;root.add(spray);
+ spray.name=quiet?'换气 · 水纹':'碎瓷 · 水花';spray.visible=false;spray.frustumCulled=false;root.add(spray);
  const waves=[];
  let i=0;
  function point(x,y,z,c){
@@ -236,15 +236,15 @@ function makeSkipRings(T,root,water){
  function ring(q,t,k){
    if(t<=0||t>=2.36)return;
    const d=(.1+1.14*t-.164*t*t)*q.force;
-   const w=(.079+.043*t)*(.94-.27*k);
+   const w=(quiet?.024+.016*t:.079+.043*t)*(.94-.27*k);
    const c=(.77-.21*k)*(1-t/2.36)**2;
    let X,Z,A,B,C;
    for(let j=0;j<=n;j++){
      const a=j*2*PI/n,u=sin(a),v=cos(a);
      const r=d+.016*cos(4*a+t*5)+.024*sin(a*7-t*2);
      const x=q.x+r*u,z=q.z+r*v,b=x+w*u,f=z+w*v;
-     const g=c*(.75+.25*sin(5*a+t*.7));
-     const h=water+.048;
+     const g=c*(quiet?.48+.29*sin(5*a+t*.7)+.23*cos(9*a-t*.92):.75+.25*sin(5*a+t*.7));
+     const h=water+(quiet?.025:.048);
      if(j){
        point(X,h,Z,C);point(x,h,z,g);point(b,h,f,g*.1);
        point(X,h,Z,C);point(b,h,f,g*.1);point(A,h,B,C*.1)
