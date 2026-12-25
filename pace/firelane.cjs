@@ -3,6 +3,7 @@
 // mid-volley, no generated enemy round and no manual change to health.
 const assert=require('node:assert/strict');
 module.exports=(engine,api)=>{
+ if(process.env.WATCH_LINE)return require('./lanewatch.cjs')(engine,api);
  const {cam,story}=engine;
  const {start,state,look,step,press,tap,reset,play,pad,dt,find}=require('./roam.cjs').pilot(engine,api);
  const v=cam.position.clone();

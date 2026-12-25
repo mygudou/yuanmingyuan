@@ -46,12 +46,13 @@ module.exports=function fight({story,cam,inputDevice:keys,scene,renderer},{docum
      if(o.activity==='出掩体')changes++;
      steps++
    }
-   const threat=now.filter(o=>o.aiming&&o.seen&&o.hp).sort((a,b)=>a.aiming-b.aiming)[0];
+   const threat=now.filter(o=>o.aiming&&o.seen&&o.hp).sort((a,b)=>Number(a.checkLane!=null)-Number(b.checkLane!=null)||a.aiming-b.aiming)[0];
    const alert=find('crossFire');
    if(threat&&!alert.hidden&&!alert.dataset.close&&s.index===0){
      const value=Number(alert.lastChild.style.transform.slice(7,-1));
      assert(Math.abs(value-threat.aiming/1.53)<1e-6,'warning clock '+value+' vs '+threat.aiming);
-     assert.equal(!!alert.dataset.late,threat.aiming<=.6,'critical warning follows the real trigger');
+     assert.equal(!!alert.dataset.wait,threat.checkLane!=null,'indicate the passing man while he blocks the gun');
+     assert.equal(!!alert.dataset.late,threat.checkLane==null&&threat.aiming<=.6,'critical warning follows the real trigger');
      warningFrames++
    }
    previous=now;return s

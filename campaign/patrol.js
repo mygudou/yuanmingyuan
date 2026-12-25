@@ -769,7 +769,42 @@ const GardenPatrol=(()=>{
     };
     return job
  }
+ // A crossing that has already started can outlast the order to
+ // shoulder arms. Check the finite height and length of the actual
+ // lane every frame. A coat behind the player or on another terrace
+ // cannot stop a shot. The little extra room on release prevents a
+ // shoulder on the edge of the lane making the stock bob up and down.
+ function crossingMan(e,team,mark,height){
+    const dx=mark.x-e.x,dz=mark.z-e.z,d=hypot(dx,dz);
+    if(d<3.24)return null;
+    let seen=null,near=d-.25;
+    for(const o of team){
+       if(o===e||!o.hp||o.approach==='waiting'||o.retired||o.die)continue;
+       const x=o.x-e.x,z=o.z-e.z,run=(x*dx+z*dz)/d;
+       if(run<=.36||run>=near)continue;
+       const side=abs(x*dz-z*dx)/d;
+       const width=e.checkLane?.who===o.number ? .69:.563;
+       if(side>=width)continue;
+       const y=e.y+1.46+(height-e.y-1.46)*run/d-o.y;
+       if(y<.08||y>2.025-(o.knee||0)*.46-(o.stoop||0)*.3)continue;
+       near=run;seen=o
+    }
+    return seen
+ }
+ // Draw the most immediate warning. A loaded gun behind a
+ // passing coat has lower priority than any gun with a free lane.
+ function nextGun(team){
+    let clear=null,waiting=null;
+    for(const e of team){
+       if(!e.hp||!e.warning||!e.clear||e.stun)continue;
+       if(e.checkLane){
+          if(!waiting||e.warning<waiting.warning)waiting=e
+       }else if(!clear||e.warning<clear.warning)clear=e
+    }
+    return clear||waiting
+ }
  function fileLift(e,now){
+    if(e.checkLane&&e.warning&&!e.fire)return .08;
     if(e.warning||e.fire)return 1;
     if(e.gateSign?.giving)return .06+.5*(1-e.gateSign.insist);
     if(e.gateSign?.waiting)return .22;
@@ -861,6 +896,7 @@ const GardenPatrol=(()=>{
        return '放低枪口'
     }
     if(e.checkFire)return '等同伴放枪';
+    if(e.checkLane&&e.warning)return '收枪让人';
     if(e.echo&&!e.alarm&&!e.stun&&!e.duck&&(!e.street?.moving||e.street.opened))
        return ({hear:'侧耳',walk:'循声探路',search:'循声张望',warn:'鸣哨示警',watch:'看住来人',lost:'找人影'})[e.echo.state];
     if(e.palm)return e.palm.halt?'示意慢行':'让行';
@@ -916,5 +952,5 @@ const GardenPatrol=(()=>{
     if(e.street||!e.move)return '警戒';
     return '巡逻'
  }
- return {vantage,checkEdge,shoulderAt,brushPast,sleeve,feel,freeElbow,shared,across,watchEnd,lastLook,hail,fileLift,walk,face,stop,nearMiss,duck,commit,connects,recover,circuit,look,position,order,notice,point,attend,relay,gesture,activity}
+ return {nextGun,crossingMan,vantage,checkEdge,shoulderAt,brushPast,sleeve,feel,freeElbow,shared,across,watchEnd,lastLook,hail,fileLift,walk,face,stop,nearMiss,duck,commit,connects,recover,circuit,look,position,order,notice,point,attend,relay,gesture,activity}
 })();

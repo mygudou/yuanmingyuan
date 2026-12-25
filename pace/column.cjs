@@ -1,6 +1,6 @@
 'use strict';
 // The same wall, at the same place, gives the same view with or
-// without a uniform behind it. Only the player chooses to lean.
+// without a uniform behind it. The long hold only runs with explicit assistance.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const make=vm.runInNewContext(fs.readFileSync(__dirname+'/../campaign/saddlesight.js','utf8')+'\nmakeSaddleSight');
 const {hypot,atan2,cos,sin,abs,PI,min,max}=Math;
@@ -23,7 +23,7 @@ class V{
     return this.set(sin(a)*cos(b),-sin(b),-cos(a)*cos(b)).add(cam.position)
  }
 }
-let total=0,moved=0;
+let total=0,moved=0,byTime=0;
 for(const hz of [15.625,25,30,60,90,144])for(let i=0;i<12;i++)for(const fast of [false,true])
 for(const kind of ['post','inside','outside','wall','door','far','screen','barrel','no room','open']){
  const dt=1/hz,a=PI*i/6,c=cos(a),s=sin(a),tag=[kind,hz,i,fast].join('/');
@@ -46,10 +46,10 @@ for(const kind of ['post','inside','outside','wall','door','far','screen','barre
  const shot=make({Vector3:V},reach);
  const cam={position:new V(),rotation:{},updateMatrixWorld(){}};
  const aim=w(0,48);
- const frame=(key)=>{
+ const frame=(key,wait=false)=>{
     cam.position.copy(origin);
     cam.rotation.x=cam.rotation.z=0;cam.rotation.y=-a;
-    shot.set(dt,cam,rider,tip,key,fast);
+    shot.set(dt,cam,rider,tip,key,fast,wait);
     const ray=new V().unproject(cam).sub(cam.position);
     const expected=new V().subVectors(aim,cam.position).normalize();
     assert(ray.distanceTo(expected)<1e-6,tag);
@@ -65,6 +65,20 @@ for(const kind of ['post','inside','outside','wall','door','far','screen','barre
  }else assert.equal(shot.drift,0,tag);
  for(let j=0;j<hz*.82;j++)frame(false);
  assert.equal(shot.drift,0,tag);shot.clear();
- assert(!shot.ready);total++
+ assert(!shot.ready);total++;
+ for(let j=0;j<hz*.45;j++){frame(false,true);assert.equal(shot.drift,0,tag)}
+ for(let j=0;j<hz*.04;j++)frame(false,false);
+ for(let j=0;j<hz*.5;j++){frame(false,true);assert.equal(shot.drift,0,tag)}
+ for(let j=0;j<hz*.72;j++)frame(false,true);
+ if(should&&!fast){
+    assert(shot.leaning&&abs(shot.drift)>.2,tag);
+    assert.equal(reach(cam.position,aim),cam.position.distanceTo(aim),tag);byTime++;
+    // A clear sight (and hence loss of the wait flag) must never
+    // oscillate the view in and out. F can take it back at any time.
+    for(let j=0;j<hz*.5;j++){frame(false,false);assert(shot.leaning,tag)}
+ }else assert.equal(shot.drift,0,tag);
+ for(let j=0;j<hz*.4;j++){frame(true,true);assert(!shot.leaning,tag)}
+ for(let j=0;j<hz*1.56;j++){frame(false,true);assert(!shot.leaning,tag)}
+ assert.equal(shot.drift,0,tag)
 }
-console.log('柱边探看',total,'次，侧探',moved,'次，其余保持原位')
+console.log('柱边探看',total,'次，侧探',moved,'次，等候后自动探看',byTime,'次，其余保持原位')

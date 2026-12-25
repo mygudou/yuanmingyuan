@@ -127,7 +127,7 @@ function makeBarrelLight(T,group,cam,options){
     for(const e of foes){
        if(n===slots.length)break;
        const barrel=e.unit.barrel;
-       if(!e.hp||!e.warning||e.watchAim<.54||!e.clear||!barrel?.visible||!e.unit.root.visible||
+       if(!e.hp||!e.warning||e.checkLane||e.watchAim<.54||!e.clear||!barrel?.visible||!e.unit.root.visible||
           e.stun||e.duck||e.disarmed||e.buddy||e.tarry||e.signal||e.reload||e.dist<3.5||e.dist>53)continue;
        const age=span-e.warning;
        if(age<=.024||e.warning<.05)continue;

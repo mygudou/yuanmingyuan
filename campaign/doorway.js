@@ -224,6 +224,29 @@ function makeGardenLeaves(nav,palace){
       }
     }
   }
+  // A rider on foot can have his sights in the open centre arch
+  // while one shoulder catches on its stone lip. Once a straight
+  // running step actually fails, seek a shoulder's width of space
+  // toward that same opening. Never pick one of the side doors.
+  function middle(p,heading,len,move){
+    const x=p.x-669,z=p.z-1212,d=abs(x),out=x>0?1:-1;
+    if(!len||hand||d<1.045||d>2.09||abs(z)>5.1||abs(z)<.16||
+       abs(sin(heading))>.159||sin(heading)*out>.052||
+       abs(p.y-.64)>.65)return false;
+    const forward=cos(heading)>0?-1:1;
+    const clear=(gap,dz)=>nav.clear(p.x-out*gap,p.z+forward*dz,p.y,.4);
+    // A sliding step isn't a way to bypass the sentry bar or crowd.
+    // Require an unbroken corridor around the near edge and use the
+    // regular collision and footing rules for the entire real step.
+    if(clear(0,.051)&&clear(0,.125))return false;
+    let room=false;
+    for(const gap of [.049,.118,.238,.372,.494,.619,.745]){
+       if(!clear(gap,0))break;
+       if(clear(gap,.025)&&clear(gap,.134)&&clear(gap,.28)){room=true;break}
+    }
+    return room&&(move(p.x-out*len*.80,p.z+forward*.6*len)||
+       move(p.x-out*len*.83,p.z))
+  }
   // At the end of the sweep the player is often leaning against the
   // hinge. Slide a shoulder along the jamb only if a forward step
   // actually failed. Never steer someone into a door they didn't open.
@@ -278,5 +301,5 @@ function makeGardenLeaves(nav,palace){
     g.step=max(0,d);
     return g
   }
-  return {near,restore,push,answer,onHinge,tick,slide,reach,key,latch,knock,face,brace,get pushing(){return !!hand}}
+  return {near,restore,push,answer,onHinge,tick,middle,slide,reach,key,latch,knock,face,brace,get pushing(){return !!hand}}
 }

@@ -14,6 +14,12 @@ module.exports=(engine,api)=>{
     const k=1-q.ads*.49,clip=d=>max(-119,min(119,d));
     look(clip(dx/k/.00255),clip(dy/k/.00226))
  };
+ const waiting=!!process.env.WAIT_POST;
+ const controls=api.document.createElement('div');story.actions.options(controls);
+ const locate=q=>q.dataset.rule==='steadyAim'?q:q.children.map(locate).find(Boolean);
+ const assist=locate(controls);
+ assert(assist&&!assist.disabled);assert.match(assist.textContent,/推荐/);
+ if(!waiting){assist.click();assert.match(assist.textContent,/仅按屏息时/)}
  let leaned=0,open=0,underFire=0,sleeve=0;
  for(const delay of [2.44,1.97,2.93,3.41,1.52]){
     let q=begin('bridge');
@@ -34,37 +40,38 @@ module.exports=(engine,api)=>{
        assert(e&&q.p.hp>0&&q.mode==='play');
        aim(q,e);q=step()
     }
-    const first=play(.48),hint=find('stTrack').textContent;
+    const first=play(waiting?.18:.48),hint=find('stTrack').textContent;
     assert(first.ammo&&!first.reload&&!first.muzzleCovered);
-    assert.equal(first.postLean,0);
-    if(!first.target){
+    if(!waiting)assert.equal(first.postLean,0);
+    if(!first.target&&!first.postSettled){
        assert(first.postReady,hint);
        assert(/探看|往[左右]一点/.test(hint),hint);
        if(first.sleeveHint)sleeve++;
     }
-    press('KeyF',true);
+    if(!waiting)press('KeyF',true);
     let peak=0,clear=0,frames=0;
-    for(let t=0;t<.58;t+=dt){
+    for(let t=0;t<(waiting?1.18:.58);t+=dt){
        q=step();frames++;peak=max(peak,abs(q.postLean));
        assert(hypot(q.p.x-first.p.x,q.p.z-first.p.z)<.001);
        assert(abs(q.yaw-first.yaw)<.002&&abs(q.pitch-first.pitch)<.002);
        if(q.target)clear++
     }
-    if(first.target){assert.equal(peak,0);open++}
-    else{assert(peak>.18&&peak<=.61);leaned++}
+    console.log('探看',delay,waiting,first.target,first.postLean,first.postReady,first.postSettled,peak,q.postSettled,clear,frames,hint);
+    if(first.target&&!first.postSettled){assert.equal(peak,0);open++}
+    else{assert(peak>.18&&peak<=.61);assert.equal(q.postSettled,waiting);leaned++}
     if(q.p.hp<first.p.hp)underFire++;
     console.log(delay,hint,peak.toFixed(3),clear,frames,q.p.hp);
-    if(delay===2.44)assert.equal(clear,frames);
-    assert(q.target&&clear>=frames-3);
+    if(delay===2.44&&!waiting)assert.equal(clear,frames);
+    assert(q.target&&clear>=(waiting?frames*.33:frames-3));
     tap('Fire');q=play(.27);
     assert.equal(q.shotHits,first.shotHits+1);
     assert.equal(q.shotCount,first.shotCount+1);
     assert.equal(q.ammo,0);
-    press('KeyF',false);q=play(.66);
+    if(!waiting)press('KeyF',false);q=play(.66);
     assert.equal(q.postLean,0);
     assert.equal(q.mode,'play');
     press('Aim',false);leave()
  }
- assert(leaned>=2&&open&&sleeve);
+ assert(leaned>=2&&open&&(waiting||sleeve));
  console.log('桥头',pad?'触屏':'键鼠','侧探',leaned,'原处',open,'见袖',sleeve,'受伤',underFire,'还击命中',leaned+open)
 }

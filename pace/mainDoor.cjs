@@ -1,6 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 module.exports=async(engine,api)=>{
+ if(process.env.MIDDLE_ARCH)return require('./arch.cjs')(engine,api);
  const {story,nav}=engine, {pad,start,play,look,dt,state,press,tap,find,step,reset}=require('./roam.cjs').pilot(engine,api);
  const scene=()=>story.encounter(),motion=on=>{if(pad)pad.steer(0,on?-1:0);else{press('KeyW',on);press('ShiftLeft',on)}};
  const fmt=x=>+x.toFixed(3),label=()=>find('stPrompt').textContent;

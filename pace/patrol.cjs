@@ -375,3 +375,52 @@ console.log('回敲后',closeDoor,'组，低头、举手、直冲、惊动、遮
 console.log('门内',stops,'组手势，拦路、放低枪、转身、烟和枪机已锁住时的反应通过');
 
 console.log('举手',replies,'组，行走、迟答、遮挡、烟幕、失去视线与中断通过');
+
+{
+ // Hold the barrel for a living person on this segment. Turn the
+ // whole scene to test the diagonal, not just a north-facing musket.
+ let probes=0;
+ const shifts=[0,.35,-.51,.59,-.65,.8,3.1];
+ for(const n of [5,11,22,38])for(let i=0;i<24;i++){
+    const a=Math.PI*i/12,s=Math.sin(a),c=Math.cos(a);
+    const mark=(u,v,y=0)=>({x:1184.75+u*s+v*c,y,z:622.125+u*c-v*s});
+    const e={...mark(0,0),number:2,hp:100,warning:1.4},p=mark(n,0);
+    const body={...mark(n*.5,0),number:4,hp:100};
+    const check=(q,yes,top=1.46)=>{
+       const o={...body,...q};
+       assert.equal(drill.crossingMan(e,[e,o],p,top),yes?o:null,[n,a,JSON.stringify(q)]);
+       probes++
+    };
+    for(const d of shifts)check(mark(n*.62,d),Math.abs(d)<.563);
+    for(const patch of [{hp:0},{retired:true},{approach:'waiting'},mark(-1,0),mark(n+1,0),mark(1.55,0,2.3),mark(1.55,0,-1.36)])
+       check(patch,false);
+    check(mark(n*.6,0,-.3),true);
+    check(mark(n*.6,0,-.3),false,4.9);
+    check(mark(n*.6,0,-.3),false,-2.1);
+    check({knee:1,y:-.2},false);
+    const other={...body,...mark(n*.28,0),number:0};
+    assert.equal(drill.crossingMan(e,[e,body,other],p,1.44),other);
+    assert.equal(drill.crossingMan(e,[other,e,body],p,1.44),other);
+    assert.equal(drill.fileLift(e,0),1);
+    e.checkLane={who:4};
+    assert(drill.fileLift(e,1)<.12);
+    for(const d of shifts)check(mark(n*.62,d),Math.abs(d)<.69);
+    check({...mark(n*.3,.61),number:7},false);
+    assert.equal(drill.activity(e,.5),'收枪让人')
+ }
+ console.log('枪路',probes,'例。横穿、身后、叠站、错层、蹲下、留肩与重新抬枪')
+}
+
+{
+  const free={warning:1.09,clear:true,hp:100},crossed={...free,warning:.47,checkLane:{who:0}};
+  for(const list of [[free,crossed],[crossed,free]]){
+     assert.equal(drill.nextGun(list),free);
+     for(const state of [{hp:0},{clear:false},{stun:1},{warning:0}]){
+        const a={...free,...state};
+        assert.equal(drill.nextGun([a,crossed]),crossed);
+        assert.equal(drill.nextGun([crossed,a]),crossed)
+     }
+  }
+  assert.equal(drill.nextGun([crossed]),crossed);
+  assert.equal(drill.nextGun([]),null)
+}
