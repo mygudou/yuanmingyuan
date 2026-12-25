@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 缺口的杏核哨
+
+```sh
+node pace/pit.cjs
+DT=.04 node pace/offline.cjs pitcheck
+DT=.064 TOUCH=1 PORTRAIT=1 node pace/offline.cjs pitcheck
+```
+
+未取画的第四版存档走到第五章，蹲行、站立、走过未取、取后唤马，核验背包、存档和体力。另测临界距离、受惊、紧急呼唤和翻页的各个顺序。
+
 ## 贴栏过桥
 
 ```sh
