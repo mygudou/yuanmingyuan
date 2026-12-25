@@ -2,6 +2,18 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 擦肩
+
+```sh
+node pace/sleeves.cjs
+node pace/passing.cjs
+node pace/footroom.cjs
+DT=.04 node pace/offline.cjs brushcheck
+DT=.064 TOUCH=1 PORTRAIT=1 node pace/offline.cjs brushcheck
+```
+
+正面贴近，窄路退出。七档马速下检查落脚、收枪、停马和拐弯。让巡兵从不同角度绕过倒地的守卫，再从第五章存档步行到廊外，检查擦肩时转向第一下碰到的地方，走过后仍会朝声音走去。
+
 ## 右后掌
 
 ```sh
