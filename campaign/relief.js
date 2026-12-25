@@ -160,6 +160,101 @@ function makeGardenRelief(nav,streets,clear){
     }
     return true
  }
+ // The south forecourt has three bridges. A straight line behind a
+ // man's original post almost always ends at the stone balustrade.
+ // Assign the file once, in its left-to-right order after the signal.
+ function river(team){
+    const group=team.filter(e=>e.departure!=null&&!e.disarmed&&!e.quiet&&e.die<1&&
+      e.z>1170&&e.z<1200&&abs(e.x-669)<25);
+    const end=e=>e.muster?.path||e;
+    group.sort((a,b)=>end(a).x-end(b).x);
+    const n=group.length;
+    for(let i=0;i<n;i++){
+       const e=group[i],a=end(e),k=i*2-n+1;
+       const wing=k<0||!k&&a.x<669?-1:1;
+       const main=n>=3&&i>0&&i<n-1;
+       const span=main?1.12:6.62;
+       const bridge=669+wing*span,door=669+wing*19.5;
+       const points=[
+         [bridge,1167.47],[bridge,1157.42],
+         [bridge+wing*1.9,1155.13],[door-wing*1.48,1153.67],
+         [door,1153.33],[door,1148.65],
+         [door+wing*(main?-2.1:2.16),1148.58]
+       ];
+       e.backRoad={points,at:0,wing,bridge,main};
+    }
+ }
+ // A stopped rider can fill a side bridge or the passage through a
+ // wing. Check the narrow stretch, not the player's camera. Once a man
+ // has committed to the alternative, clearing the way won't turn him back.
+ function newWay(e,q,p,dt){
+    const door=669+q.wing*19.5;
+    const bridge=q.at<2&&!q.changed;
+    const arch=q.at>=3&&q.at<=5&&!q.outside;
+    if(!bridge&&!arch)return;
+    const near=gap(e,p)<6.14&&abs(e.y-p.y)<1.3;
+    const jam=near&&(bridge?
+       !q.main&&p.z<e.z&&p.z>1158&&p.z<1168&&abs(p.x-q.bridge)<1.08:
+       p.z<1153.33&&p.z>1147.8&&abs(p.x-door)<1.1)&&
+       nav.line(e.x,e.z,p.x,p.z,.18,e.y);
+    q.check=jam?(q.check||0)+dt:0;
+    if(q.check<.35&&e.blocked<.32)return;
+    const side=q.wing;
+    if(bridge){
+       if(e.z<1166.51)q.back=[q.bridge,1167.31];
+       const x=669+side*(q.main?6.62:1.12);
+       q.at=0;q.changed=true;q.bridge=x;
+       q.points[0]=[x,1167.47];q.points[1]=[x,1157.42];
+       q.points[2]=[x+side*1.9,1155.13]
+    }else{
+       if(e.z<1152.89)q.back=[door,1153.39];
+       q.at=4;q.outside=true;
+       q.points[4]=[door+side*3.64,1153.51];
+       q.points[5]=[669+side*31.72,1152.86];
+       q.points[6]=[669+side*(q.main?36:39),1150.47]
+    }
+    e.blocked=e.waited=q.check=0;
+    e.probe=e.bypass=e.march=null;
+    GardenPatrol.stop(e)
+ }
+ // Read the next corner before turning the feet. Use the same path
+ // the man has, including a blocked bridge, and ease out after he turns.
+ function readCorner(e,q,dt){
+    const target=q.back||q.points[q.at];
+    const next=!q.back&&q.points[q.at+1];
+    let yaw=0;
+    if(target){
+       let x=target[0]-e.x,z=target[1]-e.z;
+       const d=hypot(x,z);
+       if(next&&d<2.68){
+          const u=next[0]-target[0],v=next[1]-target[1],lead=2.24*ramp((2.68-d)/2.31)/hypot(u,v);
+          x+=u*lead;z+=v*lead
+       }
+       const angle=atan2(x,z)-e.dir;
+       yaw=max(-.62,min(.62,atan2(sin(angle),cos(angle))))
+    }
+    q.look=(q.look||0)+(yaw-(q.look||0))*(1-exp(-dt*7.9))
+ }
+ function cross(e,dt,walk,p){
+    const q=e.backRoad;
+    if(!q.back)newWay(e,q,p,dt);
+    readCorner(e,q,dt);
+    if(q.back){
+       if(walk(e,q.back[0],q.back[1],2.42,dt,.13))q.back=null;
+       return
+    }
+    const point=q.points[q.at];
+    if(!point){
+       GardenPatrol.stop(e);
+       // Face the opening on the side we just used, even if the
+       // rider reaches the other bank before the camera cuts away.
+       const door=669+q.wing*19.5;
+       GardenPatrol.face(e,atan2(door-e.x,1151.2-e.z),dt,2.81);
+       return
+    }
+    const [x,z]=point;
+    if(walk(e,x,z,q.at>4?2.34:2.97,dt,.131))q.at++
+ }
  function command(e,now){
     const q=e.muster;
     if(!q||!q.call||e.departure==null||now-q.start>=q.leave||e.die>1)return null;
@@ -181,6 +276,11 @@ function makeGardenRelief(nav,streets,clear){
  }
  function gesture(e,now){
    if(e.muster)return command(e,now);
+   if(e.backRoad&&abs(e.backRoad.look)>.012){
+      const job=()=>{};
+      job.yaw=e.backRoad.look;
+      return job
+   }
    const q=e.relief;
    if(!q||q.wait||!e.hp||q.state==='down'||q.state==='out')return null;
    const t=now-q.at,sign=q.side;
@@ -208,5 +308,5 @@ function makeGardenRelief(nav,streets,clear){
    if(!q||q.wait||!e.hp)return null;
    return {state:q.state,hide:{...q.hide},out:{...q.out},mark:{...q.mark}}
  }
- return {plan,remember,moving,finish,tick,gesture,report,recall,leave}
+ return {plan,remember,moving,finish,tick,gesture,report,recall,leave,river,cross}
 }

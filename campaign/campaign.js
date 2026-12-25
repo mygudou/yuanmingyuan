@@ -74,7 +74,7 @@ function createCampaign(T,engine,modelBytes,map){
  let risingShot=false,stockRequest=-1;
  let finishingPress=null,wrapAfter=-1;
  let returningMouse=true;
- let secondGun=false,secondPress=null,breathZoom=0,secondLook=false,loweredUntil=-1,hipUntil=-1;
+ let secondGun=false,secondPress=null,breathZoom=0,secondLook=false,loweredUntil=-1,hipUntil=-1,hipDuration=0;
  const salvage=makeGardenSalvage(T,actors,nav,streets);
  const saddleLine=makeGardenPickupLine(T,layer);
  const steed=makeStorySteed(T,nav,streets,horse,rider,cam,sound);
@@ -909,7 +909,7 @@ function createCampaign(T,engine,modelBytes,map){
  // the same audible warning and turn-taking as the first story patrol.
  const firstFile=()=>options.difficulty!==2&&(!index||ramble.active&&task?.id===0);
  const warningTime=()=>GardenMusket.warningTime(firstFile()?0:index,options.difficulty,level().warning);
- const drawTime=.23,hipSpan=2.5,raiseSpan=3;
+ const drawTime=.23,hipSpan=2.5,salvageSpan=6,raiseSpan=3;
  const aidedLoad=()=>taken&&ride&&weapon==='pistol';
  const duration=()=>aidedLoad()?GardenEscort.reload(safe,royal.strength):GardenMusket.duration(weapon,pack.improved,options.difficulty);
  const progress=()=>reload>0?1-reload/loadTotal:0;
@@ -1747,6 +1747,10 @@ function createCampaign(T,engine,modelBytes,map){
        (crouch||openHand()||task?.palmAt!=null||veil.hidden||ride&&p.speed<4.7||outsidePost()&&!ride&&p.speed<3.25||vfx.inside(p)||
          options.difficulty===0&&!ride&&(p.speed<.3||p.hp<=36))
  }
+ // The rear party is withdrawing south. Drawing the picket all
+ // the way to the river buys them time too. A retreat back out of
+ // the main gate, or an unrelated defence, retains its old limits.
+ const northOfGate=()=>task.id===0&&!leg&&task.underWay&&p.z<1165.5;
  function course(dt,d){
    const type=task.siegeMode;
    lineNoise(dt);
@@ -1762,7 +1766,7 @@ function createCampaign(T,engine,modelBytes,map){
      storyUI.toast('侧门切入　·　守军替你牵住了正面')
    }
    if(type==='hold'&&!cleared){
-     if(d<=(task.id===0?27:24)||task.id===0&&task.holdTime>=task.holdFor){
+     if(d<=(task.id===0?27:24)||northOfGate()||task.id===0&&task.holdTime>=task.holdFor){
        if(!task.underWay){
          task.underWay=true;sound.play('signal');
          if(task.id===0&&activeCombat&&!captionTime)say('侍卫|把人往南撤！你先找个木障，别站在路心！',3.5)
@@ -1787,6 +1791,7 @@ function createCampaign(T,engine,modelBytes,map){
          const lead=relief.recall(foes,clock);
          if(lead)ear.play('fallIn',lead,p,yaw,clock);
          retreat();
+         if(task.id===0&&!leg&&!byMen)relief.river(foes);
          const gate=byMen?'守军过去了　·　两个人还在石板上':lead?'守军已脱身　·　趁联军收队进园':'守军撤下来了　·　趁现在走';
          storyUI.toast(task.id===24?'船已靠岸　·　去见船工':task.id===0?gate:task.id===281?'追兵退开　·　快去开门':'守住了　·　趁空当行动')
        }
@@ -1834,10 +1839,12 @@ function createCampaign(T,engine,modelBytes,map){
       return '去石板上那两人身边';
    if(!cleared&&task.holdFor&&task.underWay){
       if(task.id===0&&task.holdTime>=task.holdFor)return '守军已过　·　他在等你';
-      const act=goalDist()>(task.id===0?27:24)?'回到掩护位置':task.id===0?'掩护撤离':task.id===24?'掩护靠岸':task.id===281?'守住料门':'压住追兵';
+      const act=northOfGate()?'守军正在撤离':goalDist()>(task.id===0?27:24)?'回到掩护位置':task.id===0?'掩护撤离':task.id===24?'掩护靠岸':task.id===281?'守住料门':'压住追兵';
       return act+'　'+Math.ceil(task.holdFor-task.holdTime)+' 秒';
    }
    if(!cleared&&task.siegeMode==='slip'&&task.exposed&&activeCombat)return '甩开哨兵　·　'+task.name;
+   if(cleared&&northOfGate()&&canSeekHorse()&&!steed.tied(p))
+      return storyUI.touching?'回前院问人，或点「寻马」':'回前院问人，或按 X 寻马';
    if(cleared&&task.count&&!task.rush)return task.name+'　·　'+task.interact;
    if(!leg&&task.device==='flag'&&task.noReinforce)return '旗已落　·　避开守兵';
    return task.caption+(!task.rush&&!task.command&&!task.holdFor?stage:'')
@@ -3264,6 +3271,7 @@ function createCampaign(T,engine,modelBytes,map){
    queued=-1;stored[weapon]=0;clip[weapon]--;casts++;firedAt=clock;
    // An unaimed first shot can open the same draw at close quarters.
    // Save only a deadline. A tap in a quiet garden still reloads.
+   hipDuration=hipSpan;
    hipUntil=land&&!held('Aim')&&ads<.24&&!ride&&!range.active&&options.followShot===3&&
       options.difficulty!==2&&otherLoaded()&&freeToLoad(true)&&foes.some(e=>
          e.hp>0&&!e.disarmed&&e.departure==null&&e.dist<36&&
@@ -4416,7 +4424,10 @@ function wardrobe(king,rider){
  function pocketShot(){
     if(!dryPistol()||!otherLoaded())return;
     loweredUntil=-1;
-    hipUntil=held('Aim')?-1:clock+hipSpan;
+    // The pickup can happen behind the player while looking for a
+    // target. Give the new round its own window. Never queue a shot.
+    hipDuration=salvageSpan;
+    hipUntil=held('Aim')?-1:clock+hipDuration;
     secondGun=canFollow();secondLook=secondGun&&held('Aim')&&options.followShot>=2
  }
  function collect(drop,stow=false){
@@ -4543,7 +4554,7 @@ function wardrobe(king,rider){
     return !!(secondGun&&!clip[weapon]&&(otherLoaded()||slingFollow())&&canFollow())
  }
  function drawGrace(){
-    if(hipUntil>clock&&mayDrawSecond())return (hipUntil-clock)/hipSpan;
+    if(hipUntil>clock&&mayDrawSecond())return (hipUntil-clock)/hipDuration;
     return readyAgain()?(loweredUntil-clock)/raiseSpan:0
  }
  function shortDraw(){
@@ -6065,7 +6076,8 @@ function wardrobe(king,rider){
    }
  }
  function infantryStep(e,X,Z,speed,dt,arrival){
-   return GardenPatrol.walk(e,X,Z,speed,dt,nav,streets,foes,p,arrival,clock)
+   const around=e.backRoad&&rearGuard.includes(e)?rearGuard:foes;
+   return GardenPatrol.walk(e,X,Z,speed,dt,nav,streets,around,p,arrival,clock)
  }
  function yieldAtDoor(e,dt){
    let out=e.doorStep;
@@ -6158,9 +6170,13 @@ function wardrobe(king,rider){
    // A narrow field of view used to dismiss the entire file at 1s,
    // before the leader finished his 1.17s wave. Simulate the actual
    // exit while they are turning or marching, even behind the rider.
-   if(!e.muster&&clock-e.departure>1&&underCover(e.x,e.z,e.y)){e.die=3;return}
+   if(!e.muster&&(!e.backRoad||e.backRoad.at>5)&&clock-e.departure>1&&underCover(e.x,e.z,e.y)){e.die=3;return}
    if(!e.keepWorking)e.cover+=ease(-e.cover,6.5,dt);
    if(e.muster&&relief.leave(e,clock,dt,infantryStep,firedAt))return;
+   if(e.backRoad){
+      if(e.stepTime!==clock)relief.cross(e,dt,infantryStep,p);
+      return
+   }
    if(e.quiet&&clock-firedAt<.55&&firedAt>e.departure){
       e.quiet=false;e.keepWorking=false;e.retireDir=atan2(e.x-p.x,e.z-p.z)+e.side*.39
    }
@@ -7719,7 +7735,7 @@ function wardrobe(king,rider){
        else{
          const leaving=target.departure!=null;
          if(leaving){
-           target.hp=target.withdrewWith;target.departure=target.muster=null;
+           target.hp=target.withdrewWith;target.departure=target.muster=target.backRoad=null;
            target.keepWorking=false;target.leaving=target.die=target.move=target.strafe=0
          }
          const giver=target.giver;
@@ -8716,6 +8732,7 @@ function wardrobe(king,rider){
          handle:e.inquiry.lightHand?.gap,lighting:e.inquiry.lamp?.aim?e.inquiry.lamp.mate.number:null,
          answering:e.inquiry.tap&&!e.inquiry.tap.cancelled&&e.inquiry.tap.age<.899?e.inquiry.tap.age:null,
          answered:!!e.inquiry.tap?.sounded,reach:e.inquiry.gap}:null,
+       crossing:e.backRoad?{arch:e.backRoad.bridge,at:e.backRoad.at,look:e.backRoad.look||0,blocked:e.blocked}:null,
        speed:e.stepTime===clock?e.stepPace:0,notice:e.notice||0,signal:!!e.signal,responding:e.signalledAt!=null&&clock-e.signalledAt<3.6,leaving:e.departure!=null});
      return {westSoldier:elder.mark,westOffer:westPrompt(),sidearm:shelter.offer,canTrade:canTakeSidearm(),guardCall:fileCover.status(clock),waitCall:intercession.report(),fileCall:currentCall(),passingShot:passingShot&&{...passingShot},soldiers:foes.concat(rearGuard).map(sentry),curtains:streets.report(),shade:ramble.shade&&{...ramble.shade},chipLamp:chipLamp?.number,sight:target?.device,drops:salvage.report(),saddleReach:ride?saddleLoot()?.id??null:null,canStow:ride?saddleLoot(true)?.id??null:null,bySling:bySling(),line:saddleLine.status(),withinReach:availableGun()?.id??null}
    },

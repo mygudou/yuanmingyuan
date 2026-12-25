@@ -125,7 +125,7 @@ const GardenPatrol=(()=>{
    else{e.march.a=a;e.march.b=b;e.march.v=v}
    let pace=v,queue=null;
    for(const mate of others){
-     if(mate===e||!mate.hp||mate.approach==='waiting')continue;
+     if(mate===e||!mate.hp&&!(e.backRoad&&mate.backRoad&&mate.die<1)||mate.approach==='waiting')continue;
      const dx=mate.x-e.x,dz=mate.z-e.z;
      if(abs(dx)>5.35||abs(dz)>5.35)continue;
      const f=a*dx+b*dz;
@@ -196,7 +196,7 @@ const GardenPatrol=(()=>{
        if(!nav.clear(X,Z,ground,.31+pad)||!streets.free(X,Z,.305+pad))return false;
        if(towardPlayer<4.1&&hypot(p.x-X,p.z-Z)<min(1.12+pad,towardPlayer))return false;
        for(const o of others){
-          if(o===e||!(o.hp||e.muster&&o.muster&&o.die<1)||o.approach==='waiting')continue;
+          if(o===e||!(o.hp||o.die<1&&(e.muster&&o.muster||e.backRoad&&o.backRoad))||o.approach==='waiting')continue;
           if(pad&&(o===e.trail||moving(o)))continue;
           if(abs(o.x-X)<.85+pad&&abs(o.z-Z)<.85+pad&&
              hypot(o.x-X,o.z-Z)<min(.85+pad,hypot(o.x-e.x,o.z-e.z)))return false

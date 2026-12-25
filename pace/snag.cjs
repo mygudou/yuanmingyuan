@@ -65,6 +65,28 @@ module.exports=(engine,api)=>require('./mercy.cjs')(engine,api,null,({play,state
     }
     assert(full.follow&&full.stock===reserve+8&&!full.reload);
     assert.match(track(),/长枪补射/);
+    // Pause at the pouch as a human player looking for the next
+    // threat might do. Neither time nor a held button can fire.
+    if(route==='wait'||route==='past'||route==='raise'||route==='owner'){
+       const q=play(route==='past'?6.32:route==='raise'?4.78:3.3);
+       assert.deepEqual([q.weapon,q.shotCount,q.ammo,q.stock,!!q.reload],['pistol',2,0,full.stock,false]);
+       if(route==='past'){
+          assert(!q.follow);assert.doesNotMatch(track(),/补射/);
+          tap('Fire');const r=play(.34);
+          assert.equal(r.shotCount,2);assert(r.reload>0&&r.weapon==='pistol'&&!r.follow);
+          console.log('PASS',tag,route,'金线收完，装短铳');return
+       }
+       assert(q.follow);assert.match(track(),/长枪补射/);
+       if(route==='raise'){
+          press('Aim',true);play(1.65);
+          assert(state().follow)
+       }
+       if(route==='owner'){
+          tap('KeyR');const r=play(.41);
+          assert(r.reload>0&&r.weapon==='pistol'&&!r.follow&&r.shotCount===2);
+          console.log('PASS',tag,route,'看清再装短铳');return
+       }
+    }
     if(route==='near'){
        // Catch up to the last sentry before he gets his load home.
        const last=battle().soldiers.filter(e=>e.hp&&e.visible&&!e.disarmed&&!e.leaving)
