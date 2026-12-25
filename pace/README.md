@@ -2,6 +2,18 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 蹄印向哪边去
+
+```sh
+node pace/turnback.cjs
+node pace/hoof.cjs
+node pace/coat.cjs
+DT=.04 WAIT_AT_POST=1 node pace/offline.cjs lowcallcheck
+DT=.064 TOUCH=1 PORTRAIT=1 WAIT_AT_POST=1 node pace/offline.cjs lowcallcheck
+```
+
+两种输入各试十个起身时机。上面两条过石阶的命令再加 BREATHING=1，分别试松开后等零秒、两秒、四秒再动身，共三十种组合。检验转身与回岗、台阶太窄、失去同伴、另起枪声和站到面前的差别。一次走到门下，保持原血量，不用开枪。
+
 ## 从哪扇门走
 
 网页缓存可用 `node tools/loader_test.cjs --game` 检查。模拟一批六件慢写、连续多次迟到、读写挂起及额度不足。确认慢写恢复后整批入库，磁盘拒绝时仍能开局。只有通过校验的本游戏资源才会复用。
