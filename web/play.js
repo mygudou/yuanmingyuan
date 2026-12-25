@@ -189,6 +189,15 @@
     const { groups, length, queue } = await downloads(plan, disk);
     const total = Object.values(plan.sizes).reduce((x, y) => x + y, 0);
     const base = published && plan.sha256 === version ? mirror : '';
+    // Large models share a connection. If it is making slow progress,
+    // send at most two of the remaining requests to the same immutable
+    // snapshot we use for recovery. No racing copies or extra lanes.
+    let firstWire, transferred = 0, helpers = 0, backupFailed = false;
+    function share(bytes) {
+      if (!base || slow || backupFailed || bytes < 900000 || helpers >= 2) return false;
+      const elapsed = performance.now() - firstWire;
+      return elapsed >= 5500 && transferred < 3500 * elapsed;
+    }
     const counts = new Map();
     let lastPaint = 0;
     function progress(path, size) {
@@ -226,7 +235,10 @@
       // Retry a missing or stale file via this build's immutable snapshot.
       // Forks and unpublished builds only retry their own files.
       const urls = base ? [local, base + path, local] : [local, local];
-      const url = urls[attempt];
+      firstWire ??= performance.now();
+      const helper = !attempt && expected && share(length(path));
+      const url = helper ? base + path : urls[attempt];
+      if (helper) helpers++;
       const retry = attempt > 0;
       const current = new AbortController();
       const abort = () => current.abort();
@@ -243,7 +255,10 @@
         timer = setTimeout(abort, delay);
       }
       try {
-        watch(idle + startup);
+        // A network may serve Pages but block the second host. Let
+        // an unopened helper fall back to Pages without using its full
+        // cold-start allowance. A normal retry still gets that time.
+        watch(helper ? 14000 : idle + startup);
         const r = await fetch(url, { cache: retry ? 'reload' : 'default', signal: current.signal });
         if (!r.ok) throw Error(path + ' ' + r.status);
         const data = new Uint8Array(bytes);
@@ -252,7 +267,8 @@
         while (true) {
           const { value, done } = await reader.read();
           if (done) break;
-          watch(idle + Math.min(startup, 12000));
+          transferred += value.byteLength;
+          watch(idle + Math.min(startup, !retry && !helper && helpers ? 31000 : 12000));
           data.set(value, size);
           size += value.byteLength;
           progress(path, group ? Math.floor(size / bytes * group.raw) : size);
@@ -265,6 +281,13 @@
         return;
       } catch (e) {
         if (signal.aborted) throw e;
+        if (base && url === base + path) backupFailed = true;
+        if (helper) {
+          // The snapshot was tried first. A partial or corrupt result
+          // never reaches the game. Try this file once from Pages.
+          progress(path, 0);
+          return read(path, 2);
+        }
         if (group) {
           // A stale CDN, bad bundle or missing decoder only costs this
           // request. Its original files retain their ordinary retry paths.
@@ -276,6 +299,7 @@
         if (attempt + 1 === urls.length) throw e;
         progress(path, 0);
       } finally {
+        if (helper) helpers--;
         clearTimeout(timer);
         signal.removeEventListener('abort', abort);
       }

@@ -75,13 +75,13 @@ class Reader{
     this.result='data:;base64,'+Buffer.from(await blob.arrayBuffer()).toString('base64');this.onload()
   }
 }
-async function visit(cache,build,{fault=()=>'',failure=false,origin=site,connection,traffic,timers,expire,noGzip=false,decode=TextDecoder}={}){
+async function visit(cache,build,{fault=()=>'',failure=false,origin=site,connection,traffic,timers,expire,noGzip=false,decode=TextDecoder,clock=performance}={}){
   const {files,html,plan}=build,calls=[],errors=[],nodes={};
   let written;
   const get=id=>nodes[id]??={};
   const api={
     DecompressionStream:noGzip?undefined:globalThis.DecompressionStream,
-    navigator:{connection},Blob,TextDecoder:decode,TextEncoder,Response,FileReader:Reader,AbortController,URL,performance,crypto:webcrypto,
+    navigator:{connection},Blob,TextDecoder:decode,TextEncoder,Response,FileReader:Reader,AbortController,URL,performance:clock,crypto:webcrypto,
     setTimeout(callback,ms){
       timers?.push(ms);
       if(expire?.(ms)){queueMicrotask(callback);return}
@@ -92,19 +92,30 @@ async function visit(cache,build,{fault=()=>'',failure=false,origin=site,connect
       assert.equal(key,'three-gardens-v1:'+new URL(origin).pathname);return cache
     }},
     document:{getElementById:get,querySelector:get,open(){},close(){},write(x){written=x}},
-    async fetch(url){
+    async fetch(url,options={}){
       if(url==='web/manifest.json')return Response.json(plan);
       const file=[...files.keys()].find(name=>url.split('?')[0].endsWith(name));
       assert(file,url);calls.push({file,url});
       const value=files.get(file);
       if(traffic){
         traffic.active++;
+        const helper=url.startsWith('https://raw.githubusercontent.com/');
+        if(helper){
+           traffic.helpers=(traffic.helpers||0)+1;
+           traffic.most=Math.max(traffic.most||0,traffic.helpers)
+        }
         traffic.peak=Math.max(traffic.peak,traffic.active);
         traffic.start.push(traffic.active);
         await new Promise(r=>setTimeout(r,4));
+        if(helper)traffic.helpers--;
         traffic.active--
       }
-      switch(fault(file,calls.length)){
+      switch(fault(file,calls.length,url)){
+        case 'closed': {
+          const signal=options.signal;
+          if(signal.aborted)throw signal.reason;
+          return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}))
+        }
         case 'network':throw Error('interrupted');
         case 'empty':return new Response('',{status:503});
         case 'bad':return new Response(new Uint8Array(value.length));
@@ -206,6 +217,67 @@ async function bundles() {
   await visit(null,a,{fault:k=>k===bits||k==='campaign/o.bin'?'network':'',failure:true});
   console.log('在线载入 · 两包拆分、中文边界、二进制切片、旧版缓存、单件更新、坏包与不支持解压的浏览器通过');
 }
+// Reuse the actual loader and its checksum gates. Advance a small fake
+// clock only after the first wave of large requests. No live network.
+async function shareLink(){
+  const build=sample('宫门'),raw='https://raw.githubusercontent.com/mygudou/yuanmingyuan/';
+  const pin=loader.match(/const snapshot = '([a-f0-9]{40})'/)[1];
+  for(let n=0;n<14;n++){
+     const name='garden/assets/rail'+n+'.bin',data=Buffer.alloc(1000001+n,65+n);
+     build.files.set(name,data);
+     build.plan.sizes[name]=data.length;build.plan.digests[name]=sha(data)
+  }
+  const local=({url,file})=>url===file+'?v='+build.plan.digests[file].slice(0,12);
+  const all=build.files.size;
+  const test=async(mode,extras={})=>{
+    let t=0,requests=0,first=null;
+    const traffic={active:0,peak:0,start:[]},disk=memory();
+    const calls=await visit(disk,build,{
+       ...extras,traffic,clock:{now:()=>t},
+       fault(file,n,url){
+          if(n>=6)t=mode==='quick'?1150:21100;
+          if(url.startsWith(raw)){
+             requests++;first??=file;
+             assert.equal(url,raw+pin+'/'+file);
+             assert(build.plan.sizes[file]>=900000);
+             // A failed host returns no successful helpers. A single bad
+             // file may still be checking its hash when a neighbour finishes.
+             if(mode==='single')return requests===1?'bad':'';
+             return mode
+          }
+          return ''
+       }
+    });
+    if(mode==='skip'||mode==='quick'){
+       assert(calls.every(local));assert.equal(calls.length,all)
+    }else{
+       assert(first);assert(requests>0);assert(traffic.most<=2);
+       if(mode==='ok'){
+          assert.equal(calls.length,all);assert(requests>1);
+          assert(!calls.filter(local).some(({file})=>file===first))
+       }else{
+          const one=mode==='single';
+          if(!one)assert(requests<=2);
+          assert.equal(calls.length,all+(one?1:requests));
+          const targets=calls.filter(c=>c.url.startsWith(raw));
+          for(const {file} of targets){
+             const moves=calls.filter(c=>c.file===file);
+             if(!one||file===first){
+                assert.equal(moves.length,2);assert(local(moves[1]))
+             }else assert.equal(moves.length,1)
+          }
+       }
+    }
+    assert.equal(disk.rows.size,all);assert.equal((await visit(disk,build,extras)).length,0)
+  };
+  await test('ok');await test('quick');
+  await test('skip',{origin:'https://example.github.io/yuanmingyuan/'});
+  await test('skip',{connection:{saveData:true}});
+  await test('skip',{connection:{effectiveType:'2g'}});
+  for(const fault of ['bad','single','short','empty','network'])await test(fault);
+  await test('closed',{expire:ms=>ms===14000});
+  console.log('在线载入 · 固定版本分流、原站重取、校验、超时、分站、省流量与复访通过')
+}
 async function entireGame() {
   const base=path.join(__dirname,'..');
   const plan=JSON.parse(fs.readFileSync(path.join(base,'web/manifest.json'),'utf8'));
@@ -264,6 +336,7 @@ async function entireGame() {
 (async()=>{
   if(process.argv.includes('--game'))await entireGame();
   await bundles();
+  await shareLink();
   const a=sample('向西'),b=sample('向东'),disk=memory();
   const cold=await visit(disk,a);
   assert.equal(cold.length,4);assert.equal(disk.rows.size,4);
