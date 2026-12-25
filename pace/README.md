@@ -2,6 +2,17 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 右后掌
+
+```sh
+DT=.064 node pace/offline.cjs hoofcheck
+DT=.064 TOUCH=1 PORTRAIT=1 THIRD=1 node pace/offline.cjs hoofcheck
+DT=.064 THIRD=1 node pace/offline.cjs shoalcheck
+DT=.064 TOUCH=1 PORTRAIT=1 node pace/offline.cjs shoalcheck
+```
+
+背对蹄印蹲下，再转身看脚下。沿北岸步行绕过石栏，直接点提示解缰。检查没有偷偷选路，存档仍从东石桥接下去。桥面和两桥之间的横栏前不能下水，开阔草岸可以。检查屏气、主动上岸、自动换气和紧接着的一枪。
+
 ## 三座桥
 
 ```sh
