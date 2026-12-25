@@ -63,6 +63,7 @@
     // A slow first read used to fetch whole archives even on a full disk.
     // Bound the cost of a stalled backend across the whole visit.
     let writable = true, present, stalled = 0;
+    const late = new Set();
     const readTime = path => Math.min(7200, 3400 + Math.ceil(plan.sizes[path] / 2000));
     return {
       async list() {
@@ -86,12 +87,23 @@
         return null;
       },
       async put(path, bytes) {
-        if (!writable || !keys.has(path)) return;
-        const saved = await attempt(async () => {
-          await cache.put(keys.get(path), new Response(bytes));
-          return true;
-        });
-        if (!saved) writable = false;
+        if (!writable || late.size >= 12 || !keys.has(path)) return;
+        // A timeout cannot cancel Cache.put. Count only writes that are
+        // still outstanding. One busy batch (six writes) leaves room for
+        // the next, but a stuck disk never accumulates the whole game.
+        const writing = (async () => {
+          try {
+            await cache.put(keys.get(path), new Response(bytes));
+            return true;
+          } catch {
+            writable = false;
+            return false;
+          }
+        })();
+        if (await attempt(() => writing, late.size ? 1800 : readTime(path)) === undefined) {
+          late.add(writing);
+          writing.then(() => late.delete(writing));
+        }
       },
       async prune() {
         // Keep a partial download until a complete new game is verified.

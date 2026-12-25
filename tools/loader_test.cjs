@@ -151,7 +151,55 @@ function packed(name='看见荷花',transform) {
   parcel(q,'web/ornaments.bin',['campaign/o.bin','garden/assets/a.bin'],'identity');
   return q;
 }
+// A busy disk can miss the deadline for an entire batch and finish the
+// writes a little later. Do not abandon the next 170 files on that account.
+async function lateWrites(){
+  const build=sample('纸鸢'),items=build.plan.sources;
+  for(let i=0;i<39;i++){
+    const name='campaign/part'+i+'.js',text='燕子'+i,bytes=Buffer.from(text);
+    build.files.set(name,bytes);
+    build.plan.sizes[name]=bytes.length;
+    build.plan.digests[name]=sha(bytes);
+    items.push(name);
+    build.html=build.html.slice(0,-1)+'\n'+text+')';
+  }
+  build.plan.sha256=sha(build.html);
+  parcel(build,'web/chapters.bin',items.slice(),'identity');
+  const disk=memory(),count=Object.keys(build.plan.sizes).length;
+  let phase=0;
+  // Resolve the first writes after their simulated deadline. Their parent
+  // fetches are already valid. Leave the open and list operations alone.
+  await visit(disk,build,{expire(ms){
+    if(ms>8100)return false;
+    const n=++phase;
+    return n>=3&&n<=8
+  }});
+  assert.equal(disk.rows.size,count,'一批慢写之后仍要留下后面的文件');
+  assert.equal((await visit(disk,build)).length,0,'上次写入慢，重进不应重复下载');
+  for(const pause of [6,Number.POSITIVE_INFINITY]){
+    const slow=memory(),waiting=[];
+    let opened=0,issued=0;
+    await visit({...slow,async put(k,v){
+      issued++;
+      if(issued<=6)await new Promise(done=>waiting.push(done));
+      else if(issued===7)waiting.forEach(release=>release());
+      await slow.put(k,v);
+    }},build,{expire:ms=>ms<=8100&&++opened>2&&opened<=pause+2});
+    assert.equal(waiting.length,6);
+    assert.equal(slow.rows.size,count,'第七件解除阻塞，前六件只保存一次');
+    assert.equal(issued,count);
+  }
+  let attempts=0,n=0;
+  const stalled={...memory(),put(){attempts++;return new Promise(()=>{})}};
+  await visit(stalled,build,{expire:ms=>ms<=8100&&++n>2});
+  assert(attempts>0&&attempts<=18,'磁盘不响应时仍可入园，写入次数有上限');
+  let denied=0;
+  await visit({...memory(),put:async()=>{denied++;throw Error('quota')}},build);
+  assert(denied>0&&denied<=9,'磁盘已满，停止排队');
+  console.log('一批慢写后继续保存，复访不重下，磁盘挂起或拒绝写入仍可进园');
+}
 async function bundles() {
+  await lateWrites();
   const a=packed(),disk=memory(),scripts='web/chapters.bin',bits='web/ornaments.bin';
   const names=calls=>calls.map(x=>x.file).sort();
   const cold=[scripts,bits,'garden/a.in'].sort();
