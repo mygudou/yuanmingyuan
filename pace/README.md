@@ -2,6 +2,26 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 等他扣扳机
+
+```sh
+node pace/stepRoom.cjs
+DT=.04 EVADE_GATE=1 node pace/offline.cjs countercheck
+DT=.064 TOUCH=1 PORTRAIT=1 EVADE_GATE=1 node pace/offline.cjs countercheck
+DT=.04 FIRST_BOARD=1 node pace/offline.cjs clothcheck
+DT=.064 TOUCH=1 PORTRAIT=1 FIRST_BOARD=1 node pace/offline.cjs clothcheck
+```
+
+走到四处不同位置，按第一帧来枪信号分别等约 0.24、0.74、1.14 秒。检查横向距离、血量、来枪方向、是否开枪、收枪和装填时机。另两次收步后按 C。第一枪靠木板时核对提示。常规 clothcheck 另查木板两侧的红结方向和子弹落点。
+
+## 衣领上那一寸
+
+```sh
+node pace/collar.cjs
+```
+
+按宫门前一次补射的距离、角度和收膝时刻，核对拔铳到发射之间的每一帧。另用多个射程、难度、触屏、辅助组合对比原来肩颈的轮廓，原本能打中的部位不丢，险境难度和帽檐上方不扩大。
+
 ## 蹄印向哪边去
 
 ```sh
