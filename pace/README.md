@@ -2,6 +2,17 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 三座桥
+
+```sh
+DT=.064 ARCHES=left,right,middle,still,aside,north node pace/offline.cjs crossingcheck
+DT=.064 TOUCH=1 PORTRAIT=1 ARCHES=north,left,right,still node pace/offline.cjs crossingcheck
+DT=.04 SWEEP_LOAD=wait node pace/offline.cjs snagcheck
+DT=.064 TOUCH=1 PORTRAIT=1 SWEEP_LOAD=past node pace/offline.cjs snagcheck
+```
+
+从门前走到桥上，检查收队、换桥、目光、间距和两边的门洞。转开视角再望回来，检查所有人过河。走出院子，等倒计时继续走，在北岸选择寻马后再取消。捡枪后停步，另有 raise、owner 验证重新举枪和主动装填。
+
 ## 不必勒马
 
 ```sh
