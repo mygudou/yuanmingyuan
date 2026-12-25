@@ -69,7 +69,14 @@ function makeGardenInquiry(nav,streets,answer){
      people.push({e,q})
    }
    if(!people.length)return;
-   people.sort((a,b)=>a.q.cost-b.q.cost||a.e.idx-b.e.idx);
+   // The man whose lamp just broke recognises the next nearby
+   // clink. Give him first refusal among men within a few paces
+   // of one another. No knowledge of the thrower enters the order.
+   const echo=kind==='china'&&people.find(({e,q})=>e.paneUntil>now&&
+      !e.disarmed&&q.cost<14.5&&now-e.lampAt>1.36);
+   if(echo)echo.e.paneUntil=0;
+   const order=o=>o.q.cost-(o===echo?5.6:0);
+   people.sort((a,b)=>order(a)-order(b)||a.e.idx-b.e.idx);
    const leader=people[0].e;
    for(const {e,q} of people){
      e.inquiry=q;q.lead=e===leader;
@@ -81,6 +88,10 @@ function makeGardenInquiry(nav,streets,answer){
      }
      if(q.lead){q.wasOut=true;e.street=null}
      q.after=.32+min(.19,q.cost*.007);
+     if(echo&&leader===echo.e){
+        if(q.lead&&q.partner)q.echoCheck=visible;
+        else if(!q.lead&&visible(e,leader))q.coverPair={scout:leader,visible}
+     }
      q.holdFor=q.door?12.1:kind==='watchBlock'?11.75:kind==='horse'?5.9:4.7;
      drill.stop(e)
    }
@@ -137,6 +148,11 @@ function makeGardenInquiry(nav,streets,answer){
     lamp.aim=lit;lamp.near=lit&&m.phase==='inspect'&&m.close;
     return true
  }
+ function checkBack(e,q){
+   const mate=q.partner;
+   return q.echoCheck&&mate?.hp&&!mate.alarm&&!mate.stun&&mate.inquiry?.start===q.start&&
+      mate.inquiry.coverPair?.scout===e&&q.echoCheck(e,mate)
+ }
  function tick(e,now,dt,walk){
    const q=e.inquiry;
    if(!q)return false;
@@ -174,7 +190,25 @@ function makeGardenInquiry(nav,streets,answer){
      }
      // See what the first man does, then check the original road.
      const a=angle(point-q.from),back=ease((at-(q.kind==='watchBlock'?8.35:1.15))/1.9);
-     drill.face(e,q.from+a*(1-back*.81)+.15*sin(e.pattern+at*1.9),dt,3.3);
+     let heading=q.from+a*(1-back*.81)+.15*sin(e.pattern+at*1.9);
+     if(q.coverPair){
+       // Guard this end of the lane until a visible partner has
+       // finished checking, then look once at him before setting out.
+       const {scout,visible}=q.coverPair;
+       const m=scout.inquiry;
+       if(!scout.hp||scout.stun||scout.alarm||m?.start!==q.start||!m.lead||!visible(e,scout)){
+         q.coverPair=null
+       }else if(age<9.2&&m.phase!=='return'){
+         q.holdFor=max(q.holdFor,age+.4+min(.54,q.cost*.035));
+         // Only the man beside the sound acknowledges him. Across
+         // the lane the last sentry keeps watching the original road.
+         if(m.partner===e&&m.phase==='report'&&now-m.time>.17+.024*q.cost)
+            heading=atan2(scout.x-e.x,scout.z-e.z)
+       }else if(m.partner===e&&m.phase==='return'&&q.holdFor-age<.58){
+         heading=atan2(scout.x-e.x,scout.z-e.z)
+       }
+     }
+     drill.face(e,heading,dt,3.3);
      if(age>q.holdFor)home(e,q,now)
    }else if(q.phase==='inspect'){
      // Alone with a lantern, search the far side of the sound as
@@ -194,7 +228,21 @@ function makeGardenInquiry(nav,streets,answer){
      const direct=q.face===1?Math.PI:0;
      const angle=sweep*(1-hold)+hold*Math.atan2(sin(direct-point),cos(direct-point));
      drill.stop(e);drill.face(e,point+angle,dt,2.9);
-     if(at>(q.sill?2.59:slow?4.38:1.75))home(e,q,now)
+     if(at>(q.sill?2.59:slow?4.38:1.75)){
+       if(q.close&&checkBack(e,q))change(e,q,'report',now);
+       else home(e,q,now)
+     }
+   }else if(q.phase==='report'){
+     // Nothing here. Stand up, face a man who can see this reply,
+     // and shake the head once. End it if his attention goes elsewhere.
+     if(at>2.36||!checkBack(e,q))home(e,q,now);
+     else{
+       drill.stop(e);
+       const mate=q.partner,toward=atan2(mate.x-e.x,mate.z-e.z);
+       drill.face(e,toward,dt,3.36);
+       if(Math.abs(angle(toward-e.dir))<.19)q.answerAt??=now;
+       if(q.answerAt!=null&&now-q.answerAt>.97)home(e,q,now)
+     }
    }else if(q.phase==='approach'){
      if(age>(q.door?16.8:7.85)||e.blocked>.51||q.delay>1.12||q.wait>.7)inspect(e,q,now);
      else if(move(e,q,dt,walk)){
@@ -244,6 +292,11 @@ function makeGardenInquiry(nav,streets,answer){
    };
    job.gaze=.35*crouch-.11*show;
    job.yaw=q.phase==='inspect'?(q.close?.31:.45)*sin(3*at):0;
+   if(q.phase==='report'&&q.answerAt!=null){
+      const t=min(1,max(0,(now-q.answerAt)/.94));
+      job.yaw=.42*sin(2*Math.PI*t)*sin(Math.PI*t);
+      job.gaze=.075*sin(t*Math.PI)
+   }
    if(q.phase==='inspect'&&q.sill){
      const lean=ease(at/.47)*(1-ease((at-1.83)/.59));
      job.yaw=lean*q.door.side*.35*(1-touch);job.gaze=.19*lean;
@@ -307,6 +360,7 @@ function makeGardenInquiry(nav,streets,answer){
      if(watch)return '一个出来了　·　还有人留守';
      return q.kind==='portal'?'他朝门响的地方过来了':q.kind==='watchBlock'?'他往西墙找打梆子的人去了':q.kind==='horse'?'他循着马嘶声去了':'他往瓷响那边去了'
    }
+   if(q.phase==='report')return q.answerAt==null?'他回头看同伴':'他朝同伴摇了摇头';
    if(q.phase==='inspect')return q.sill?'他在门缝前听动静':q.kind==='portal'?'他在往门口看':q.close?'他正低头找碎瓷':'他在四下张望';
    return q.phase==='return'?'他要回去了':''
  }

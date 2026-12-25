@@ -124,3 +124,65 @@ console.log('脚步与搜寻，六档帧率、墙角、马嘶和碎瓷、再次�
  }
  console.log('月夜照路',seen,'组，留步、换令、遮挡、枪声、回岗和天亮通过')
 }
+
+// The soldier whose lantern just broke recognises a nearby clink.
+// Whichever hand the player threw with, one partner looks back.
+// The other still has the road. Neither needs the rider's position.
+{
+ let passes=0;
+ for(const hz of [15,24,30,60,90,144])for(const side of [-1,1]){
+   for(const how of ['listen','wall','smoke','hit','alone','far','old','shot','retire']){
+     const dt=1/hz,group=make(nav,streets);
+     const lead={...man(0),z:-2.2,lampAt:1,paneUntil:how==='old'?4:13.6};
+     const near=man(3.64*side,1),far=man(-3.6*side,2);
+     const men=how==='alone'?[lead]:[lead,near,far];
+     const to={x:side*(how==='far'?17:9.3),z:-1.6};
+     let blind=how==='wall';
+     const visible=(e,m)=>!blind;
+     const walk=(e,x,z,v,t,r)=>drill.walk(e,x,z,v,t,nav,streets,men,player,r);
+     group.issue(men,'china',to,7,null,visible);
+     if(how==='far'||how==='old'){
+       assert(near.inquiry.lead&&!lead.inquiry.lead);
+       continue
+     }
+     assert(lead.inquiry.lead&&!lead.paneUntil);
+     if(!blind&&men.length>1)assert.equal(lead.inquiry.partner,near);
+     const pose=new Set();
+     let lo=0,hi=0,at=7,held=0,turn=0,stop=false;
+     for(let i=0;i<hz*18;i++){
+       at+=dt;
+       for(const e of men)if(e.inquiry)group.tick(e,at,dt,walk);
+       const q=lead.inquiry;
+       if(!q)break;
+       pose.add(q.phase);
+       if(q.phase==='inspect'&&!stop){
+          if(how==='smoke')blind=true;
+          if(how==='hit')near.stun=.77;
+          if(how==='shot')lead.alarm=true;
+          stop=true
+       }
+       if(q.phase==='report'){
+          if(how==='retire'){near.alarm=true;continue}
+          const job=group.gesture(lead,at);
+          lo=Math.min(lo,job.yaw);hi=Math.max(hi,job.yaw);
+          if(q.answerAt!=null){
+             assert(near.inquiry?.phase==='watch'&&far.inquiry?.phase==='watch');
+             const faces=m=>Math.cos(Math.atan2(lead.x-m.x,lead.z-m.z)-m.dir);
+             if(faces(near)>.96&&faces(far)<.78)turn+=dt;
+             assert(reach(near,{x:3.64*side,z:0})<.008);
+             held+=dt
+          }
+       }
+     }
+     const tag=how+' '+side+' '+hz+' '+JSON.stringify({held,lo,hi,turn});
+     assert(!lead.inquiry,tag);
+     if(how==='listen'){
+        assert(held>.89&&held<=1.05&&turn>.42&&lo<-.26&&hi>.26,tag);
+        assert(pose.has('return')&&reach(lead,{x:0,z:-2.2})<.18,tag)
+     }else if(how==='retire')assert(pose.has('report')&&held===0,tag);
+     else assert(!pose.has('report'),tag);
+     passes++
+   }
+ }
+ console.log('灭灯后再投，左右两边、远近、过期、枪声、遮挡、中断与摇头',passes,'次搜寻和 24 次改派通过')
+}

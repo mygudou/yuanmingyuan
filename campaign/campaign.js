@@ -1489,6 +1489,19 @@ function createCampaign(T,engine,modelBytes,map){
       if(ramble.palm==='heard')return '杨九 · 手里有片碎瓷';
       return '他睁着眼睛'
    }
+   // While the wounded man's directions are still useful, leave
+   // his other invitation off the objective. H still works in place.
+   const pane=task.fallenLight;
+   if(pane?.side&&!veil.pose&&crouch&&!activeCombat&&!melee&&!ride&&!guide.mark&&!threat&&
+      nightRound()&&handsClear()&&firedAt<pane.at&&p.z>1181&&p.z<1202&&abs(p.x-669)<9&&
+      abs(norm(yaw))<1.37&&clock-(pane.pitch??pane.at)<(pane.pitch==null?11.1:9.5)){
+      if(pane.landed){
+         const watch=foes.filter(e=>e.hp&&e.clear&&e.inquiry?.start===pane.landed&&
+            !e.inquiry.lead&&e.inquiry.phase==='watch');
+         if(watch.length)return watch.length===2?'两人守着路口':'路口还有人'
+      }
+      return '宫门前 · 风灯灭了'
+   }
    if(paving&&!veil.pose&&crouch&&!activeCombat&&!threat&&!reload&&handsClear()&&p.speed<.72&&
       !melee&&!canDive()&&!guide.mark&&!warningTo){
       return ramble.palm==='thrown'?'杨九还在这儿':storyUI.touching?'有人动了 · 按住「装死」':'有人动了 · 按住 H 伏下'
@@ -2918,14 +2931,33 @@ function createCampaign(T,engine,modelBytes,map){
    if(!q?.side||!nightRound()||firedAt>=q.at||threat||activeCombat||melee||ride||!crouch||
       held('Aim')||held('Fire')||ads>.16||pickup||veil.pose||reload||bandage||!handsClear()||
       !q.man.hp||q.man.disarmed||cleared||arrived||p.z<1182||p.z>1202||abs(p.x-669)>9||
-      abs(norm(yaw))>1.37||clock-q.at>11.4||captionTime)return '';
+      abs(norm(yaw))>1.37||captionTime)return '';
    if(q.pitch==null){
-      if(clock<throwAt||clock-q.at>7.9)return '';
+      if(clock<throwAt||clock-q.at>11.1)return '';
       const side=q.side+'边空地';
       return side+(mobile?'　·　点「投瓷片」':'　·　J 投瓷片')
    }
-   if(!q.landed||clock-q.landed>4.5||!stoneSearch(q))return '';
-   return '他过去看了　·　蹲着走'
+   if(!q.landed)return '';
+   // He can point out an opening, never guarantee it. Read a boot
+   // already off the road, not the angle the player meant to throw.
+   const scout=foes.find(e=>e.hp&&e.inquiry?.lead&&e.inquiry.start===q.landed);
+   if(!scout?.clear||scout.alarm)return '';
+   const {phase,x}=scout.inquiry,side=x-669;
+   // Tell a late reader about the return on this side of the
+   // crossing only. Do not tell someone already across to stop.
+   const back=phase==='report'||phase==='return';
+   if(back||clock-q.landed>4.18){
+      if(p.z<1187.2||!back&&phase!=='inspect')return '';
+      const word=phase==='inspect'?'他快查完了':phase==='report'?'他回头了':'他正往回走';
+      return clock<throwAt?word:word+(mobile?'　·　再扔一片':'　·　J 再扔一片')
+   }
+   if(phase!=='approach'&&phase!=='inspect')return '';
+   if(abs(side)<3.7||abs(x-p.x)<2.8)return '响在近处　·　先别过';
+   if((scout.x-669)*Math.sign(side)<2.08)return '';
+   const lane=669-1.35*Math.sign(side);
+   if(foes.some(e=>e!==scout&&e.hp&&e.clear&&!e.disarmed&&e.z<p.z&&e.z>1179&&abs(e.x-lane)<1.52))
+      return '路上还有人　·　先别过';
+   return side>0?'他过去看了　·　蹲着走左边':'他过去看了　·　蹲着走右边'
  }
  function underPalm(dt){
    const near=stoneBeside(),low=near&&veil.pose==='fallen';
@@ -2934,8 +2966,9 @@ function createCampaign(T,engine,modelBytes,map){
    else if(v.sheltered&&!shelter.near(p,2.6))v.sheltered=false;
    const safe=handsClear()&&!threat&&!melee&&!activeCombat&&!rounds.length&&!pickup&&!steed.motion;
    const crouching=safe&&crouch&&!ride&&!veil.pose&&shelter.near(p,6.4);
-   if(task.fallenLight&&(!nightRound()||firedAt>=task.fallenLight.at||clock-task.fallenLight.at>11.4))
-      task.fallenLight=null;
+   const pane=task.fallenLight;
+   if(pane&&(!nightRound()||firedAt>=pane.at||p.z<1179||p.z>1206||
+       clock-(pane.pitch??pane.at)>(pane.pitch==null?11.7:9.5)))task.fallenLight=null;
    whisperByStone(task.fallenLight,crouching);
    const held=low&&veil.age>=.59;
    if(held&&!v.listening&&!captionTime){
@@ -4771,7 +4804,9 @@ function wardrobe(king,rider){
       if(mark)shard.lob(p,yaw,eye(),stonePane,shotReach,meetPane);
       else{
         const q=task.fallenLight;
-        if(q&&q.pitch==null&&clock-q.at<9.1)q.pitch=clock;
+        if(q?.side&&p.z>=1182&&p.z<1202&&abs(p.x-669)<9&&(q.pitch==null||q.landed)){
+           q.pitch=clock;q.landed=null
+        }
         shard.cast(p,yaw,eye())
       }
       throwAt=clock+5;return
@@ -7447,6 +7482,7 @@ function wardrobe(king,rider){
     lowerGun(e);inquiry.cancel(e);GardenPatrol.stop(e);e.bound=e.ranks=null;
     e.trigger=max(e.trigger,2.06);e.stun=max(e.stun,1.36);e.stoop=.76;
     e.check=e.bash=0;e.lampAt=clock;
+    if(china)e.paneUntil=clock+12.6;
     if(mate&&mate.hp&&canReadHand(e,mate))task.brokenLight={holder:e,mate,at:clock}
  }
  function fallenBoard(post){

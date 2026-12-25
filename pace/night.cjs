@@ -46,11 +46,13 @@ module.exports=async(engine,api)=>{
  }
  const travel=(x,z)=>{if(pad)return pad.steer(x,z);press('KeyA',x<0);press('KeyD',x>0);press('KeyW',z<0)};
  const f=n=>Number(n.toFixed(3));
+ const beat=process.env.ROAD_BEAT;
  async function china(which){
     const stopped=which!=='step';
     reset();story.actions.quit();story.actions.goOutside('gate');play(.18);
     if(day.id!==4)sky(4);
     if(!state().crouch)tap('KeyC');play(.27);assert(state().crouch);
+    if(beat==='left'||beat==='twiceLeft')play(6.22);
     travel(0,-1);play(37,q=>q.p.z<1196.5);travel(0,0);play(.42);
     const h=()=>men().find(e=>e.beacon);
     const guy=h().id,chip=scene.getObjectByName('引路 · 青花碎瓷');
@@ -116,16 +118,23 @@ module.exports=async(engine,api)=>{
     play(1.6,()=>status().shade);assert(status().shade);
     const side=status().shade.x>669?1:-1;
     const heard=new Set(),tips=new Set();
-    let alarm=false,close=100,watched=0;
+    let alarm=false,close=100,watched=0,lead=null,reply=0,standing=0;
     function next(){
        const q=step(),line=find('rideSub'),tip=find('stPrompt').textContent;
        if(!line.hidden)heard.add(line.lastChild.textContent);
        if(tip)tips.add(tip);
        if(q.combat)alarm=true;
+       if(q.p.z<1187.19)assert(!tip.includes('再扔一片'));
+       if(tip.includes('他过去看了')){
+          const title=find('stGoal').textContent;
+          assert.doesNotMatch(title,/装死|伏下/);
+          if(title==='两人守着路口')standing++
+       }
+       if(men().some(e=>e.activity==='摇头'&&e.id===lead))reply+=dt;
        for(const e of men()){
           close=Math.min(close,e.dist);
           if(tip.includes('他过去看了')&&e.inquiry?.role==='probe'&&
-            ['approach','inspect'].includes(e.inquiry.phase))watched++
+            ['approach','inspect'].includes(e.inquiry.phase)){watched++;lead=e.id}
        }
        return q
     }
@@ -150,14 +159,34 @@ module.exports=async(engine,api)=>{
           look(clamp(d/.00255),0);next()
        }
     };
-    turn(yaw());pause(.84);travel(0,-1);
+    // Wait for the words, line up the throw and look at the gap
+    // before moving, just as a player reading the prompt might do.
+    const late=beat==='left'||beat==='twiceLeft';
+    turn(yaw());pause(late?3.45:beat?1.5:.84);travel(0,-1);
     let again=false;
     for(let i=0;i*dt<20;i++){
        const q=next();
        if(!again&&which==='lane'&&q.p.z<1190.2){
-          travel(0,0);turn(side*.84);
+          travel(0,0);turn(beat==='middle'?0:beat==='reverse'?-side*.84:side*.84);
           assert.match(find('stPrompt').textContent,side===1?/右边空地/:/左边空地/);
-          tap('KeyJ');next();play(.18);turn(yaw());travel(0,-1);again=true
+          if(beat)pause(late?1.56:.54);
+          tap('KeyJ');next();pause(late?.62:beat?.7:.18);turn(yaw());
+          if(beat==='twice'||beat==='twiceLeft'){
+             for(let j=0;j*dt<9;j++){
+                next();
+                if(/回头了.*再扔一片|往回走.*再扔一片/.test(find('stPrompt').textContent))break
+             }
+             const before=find('stPrompt').textContent;
+             assert(!alarm&&state().p.hp===100&&watched>0);
+             console.log('等他回头',before,f(state().elapsed));
+             assert.match(before,/回头了.*再扔一片|往回走.*再扔一片/);
+             const last=watched;
+             turn(side*.84);pause(.43);tap('KeyJ');next();pause(.42);turn(yaw());
+             for(let j=0;j*dt<4;j++){next();if(watched>last)break}
+             console.log('再引一次',find('stPrompt').textContent,f(state().elapsed));
+             assert(watched>last)
+          }else if(beat==='wait'||late)pause(late?1.93:1.74);
+          travel(0,-1);again=true
        }
        if(q.mode!=='play'||q.p.z<1171.4||q.p.hp<54)break
     }
@@ -165,7 +194,21 @@ module.exports=async(engine,api)=>{
     const q=state();
     assert.deepEqual(answers(),[side===1?'再扔一片。往右扔，你走左边。':'再扔一片。往左扔，你走右边。']);
     assert(q.p.z<1172&&q.shotCount===0&&q.kills===0&&q.stock===18&&q.ammo===1);
-    if(which==='lane')assert(again&&!alarm&&watched>0&&close>1.6&&q.p.hp===100);
+    if(beat==='middle'){
+       assert(again&&!watched&&[...tips].some(t=>t.includes('先别过')));
+       assert(alarm);
+    }else if(which==='lane'){
+       if(late)assert.equal(side,-1);
+       const right=beat==='reverse'?side>0:side<0;
+       const line=right?'蹲着走右边':'蹲着走左边';
+       assert([...tips].some(t=>t.includes(line)));
+       assert(again&&!alarm&&watched>0&&standing>0&&close>1.6&&q.p.hp===100);
+       if(beat){
+          if(!beat.startsWith('twice')){assert.equal(lead,4);assert(reply>.85)}
+          else assert([...tips].some(v=>v.includes('再扔一片')));
+          console.log('读完再走',beat,line,'摇头',f(reply),'最近',f(close))
+       }
+    }
     else assert(alarm&&!watched);
     assert.equal(api.localStorage.getItem(key),old);reset();
     console.log(which,...answers(),[...tips],f(close),f(q.p.z),q.p.hp,alarm?'惊动':'没惊动')
