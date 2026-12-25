@@ -122,7 +122,17 @@ const GardenMusket=Object.freeze({
    const slack=difficulty===2?0:Math.min(touch?.16:.09,range*(touch?.006:.0038));
    const rim=slack+(assist?.185:0);
    if(height<.025||dy>.665+rim)return false;
-   if(dy>.285)return (off/(.196+rim))**2+((dy-.435)/(.238+rim))**2<=1;
+   if(dy>.285){
+      // The top of the coat slopes into the collar. A small drop
+      // of the knees can move the visible dot across this junction
+      // during a draw. Keep the hat, range limits and strict sight.
+      const run=.196+rim,rise=(dy-.435)/(.238+rim);
+      if((off/run)**2+rise*rise<=1)return true;
+      if(difficulty===2||dy>=.405)return false;
+      const t=(dy-.285)/.12,w=t*t*(3-2*t);
+      const collar=run*Math.sqrt(1-rise*rise);
+      return off<=(.348+rim)*(1-w)+collar*w
+   }
    const width=dy<-.50?.236:dy<-.27?.303:.348;
    return off<=width+rim
  },

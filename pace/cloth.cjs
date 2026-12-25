@@ -23,6 +23,43 @@ module.exports=(engine,api)=>{
     const {x,y}=offset(e),k=unit(state());
     look(clamp(x/(.00255*k)),clamp(y/(.00226*k)));return step()
  }
+ if(process.env.FIRST_BOARD){
+   const prompt=()=>find('stPrompt').textContent;
+   for(const third of [false,true]){
+      start();if(state().fps===third)tap('KeyV');play(.31);
+      steer(0,-1);play(25,s=>s.p.z<1197);steer(0,0);play(.34);
+      steer(-1,0);play(1,s=>s.p.x<667.54);steer(0,0);play(.27);
+      press('Aim',true);play(.59);
+      let before=0,covered=0,timber=0,after=0,spoken=false;
+      const choice=new Set();
+      for(let age=0;age<12;age+=dt){
+         let a=by(0);
+         if(!a?.hp||state().p.hp<15||state().mode!=='play')break;
+         const q=point(a);
+         assert(!q.shotCount);
+         const label=track(),hint=prompt();
+         if(q.sleeveHint||q.muzzleCovered||q.behindBoard||q.boardRead||q.raiseHint){
+            if(q.boardRead)timber++;
+            if(!spoken)console.log('木障前',third,q.p.x,q.p.z,q.p.hp,a.activity,label,hint);
+            spoken=true;
+            choice.add(label);
+            covered++;
+            assert.doesNotMatch(hint,/瞄近了|等准星变金|稳住准星|近处看两边|按住 F 放大|按「屏息」放大|瞄准了/);
+            if(q.boardRead)assert.match(label,/木障挡弹/)
+         }else if(q.target){
+            if(covered)after++;
+            else before++
+         }
+         if(timber>4&&after>3)break
+      }
+      press('Aim',false);
+      console.log('被挡',third,before,covered,timber,after,[...choice]);
+      assert(covered>3&&timber>1);
+      assert(before||after)
+   }
+   console.log('PASS 第一枪先看木障',pad?'触屏':'键鼠');
+   return
+ }
  function enter(third,z,bias){
    start();if(state().fps===third)tap('KeyV');
    assert.equal(state().fps,!third);
@@ -40,6 +77,7 @@ module.exports=(engine,api)=>{
       if(q.ads>.91&&q.target)break
    }
    assert(q.target);tap('Fire');q=step();assert.equal(q.shotHits,1);
+   console.log('枪响',third,z,bias,q.p.x,q.p.z,nearest.id,scene().soldiers.map(m=>[m.id,m.hp,!!m.visible,m.activity]).join('/'));
    assert(q.follow&&!q.ammo);play(.53)
  }
  // A fresh run starts on the same approach to the gate. Don't give
@@ -147,7 +185,7 @@ module.exports=(engine,api)=>{
    let q,read=false;
    for(let n=0;n*dt<13.3;n++){
       const e=by(id);
-      assert(e.hp&&e.visible&&!e.disarmed,what);
+      assert(e.hp&&e.visible&&!e.disarmed,what+' '+[n,e.id,e.hp,e.visible,e.activity,state().p.hp]);
       const pin=scene().curtains[0];
       // Deliberately sight either half of the board, beyond the
       // radius of the knot. Never aim through the hidden chest.
@@ -164,7 +202,21 @@ module.exports=(engine,api)=>{
       if(q.boardRead){
         assert(!q.target&&!q.sleeveHint&&!q.muzzleCovered&&!q.raiseHint&&q.follow,what);
         assert.match(track(),/木障挡弹/);
-        if(right)assert(!/红结/.test(track()),'另一块木障没有红结')
+        if(right){
+           assert(!/红结/.test(track()),'另一块木障没有红结');
+           assert.equal(q.knotTurn,null)
+        }
+        if(plain&&/红结/.test(q.boardRead)){
+           const v=eye.set(pin.x,pin.y,pin.z).project(cam);
+           const [fx,fy]=q.steadySight;
+           const x=(v.x-fx)*api.innerWidth*.5,y=(.1+fy-v.y)*api.innerHeight*.5;
+           const d=Math.hypot(x,y);
+           if(d>28.5){
+              assert(Number.isFinite(q.knotTurn));
+              assert((x*Math.cos(q.knotTurn)+y*Math.sin(q.knotTurn))/d>.996)
+           }else if(d<27.5)assert.equal(q.knotTurn,null);
+           console.log('红结指向',what,Math.round(x),Math.round(y),track(),q.knotTurn)
+        }
       }
       if(!direct&&(plain?/红结/.test(q.boardRead):q.sleeveHint===sign)){read=true;break}
       if(q.p.hp<10||q.mode!=='play')break
@@ -174,7 +226,7 @@ module.exports=(engine,api)=>{
    assert(!cord().cut&&before.shotCount===1&&before.kills===1);
    if(what==='cord'){
      for(let i=0;i<15&&scene().sight!=='cord';i++)q=point(cord());
-     assert.equal(scene().sight,'cord');assert.match(track(),/射红结/);
+     assert.equal(scene().sight,'cord');assert.match(track(),/射红结/);assert.equal(q.knotTurn,null);
    }else if(!plain){
      for(let i=0;!direct&&i<17&&!q.target;i++){
         look(sign*.042/leader.dist/(.00255*unit(q)),0);
@@ -193,7 +245,7 @@ module.exports=(engine,api)=>{
    }else assert(!q.target);
    tap('Fire');q=play(.73,s=>s.shotCount>=2);
    assert.equal(q.weapon,'pistol');assert(!q.ammo&&!q.drawingSecond&&!q.follow);
-   assert.equal(q.shotCount,2);assert.equal(q.stock,stock);
+   assert.equal(q.shotCount,2);assert.equal(q.stock,stock);assert.equal(q.knotTurn,null);
    assert.equal(q.shotHits,board?1:2,what);assert.equal(q.kills,plain?1:2);
    assert.equal(by(id).hp,plain?leader.hp:0,what);
    assert.equal(cord().cut,what==='cord');
@@ -237,5 +289,5 @@ module.exports=(engine,api)=>{
    console.log(pad?'触屏':'键鼠',what,before.p.x.toFixed(2),before.p.z.toFixed(2),before.boardRead||before.sleeveHint,q.shotHits,by(id).hp);
    reset()
  }
- for(const x of process.env.MIRROR_ONLY?['mirror']:['open','left','cord','board','right','third','mirror'])second(x)
+ for(const x of process.env.TIE_ONLY?['board','mirror','cord']:process.env.MIRROR_ONLY?['mirror']:['open','left','cord','board','right','third','mirror'])second(x)
 };

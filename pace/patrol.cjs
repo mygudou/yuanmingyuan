@@ -237,6 +237,19 @@ for(const dt of [.008,.016,.04,.064,.078,.1])for(const side of [-1,1]){
     };
     return {a,b,c,task,talk,team,user,get calls(){return calls},get t(){return time}}
  };
+ {
+    const q=start(),{talk,a,b,c,task}=q;
+    talk(.61,{still:false,low:true,settling:true});
+    assert(a.gateSign.waiting&&b.gateSign.waiting&&!c.gateSign);
+    assert(!task.gateCall.wait&&!task.gateCall.pass);
+    talk(.23,{still:false,low:false,settling:false});
+    assert(!a.gateSign.waiting&&!b.gateSign.waiting);
+    talk(.25,{still:true,low:true});
+    assert(!task.gateCall.pass);
+    a.sighted={x:0,y:.88,z:20};
+    talk(.19,{still:false,low:true,settling:true});
+    assert(task.gateCall.done&&!a.gateSign&&!b.gateSign)
+ }
  for(const what of ['step','back','aim','rush','lure','dark','haze','hit','cock','fire','swivel']){
     const q=start(),{a,b,c,talk,user}=q;
     talk(.45);

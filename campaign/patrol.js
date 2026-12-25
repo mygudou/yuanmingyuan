@@ -662,7 +662,7 @@ const GardenPatrol=(()=>{
  // At the palace gate the first man in the open checks the traveller.
  // He can only judge a deliberate halt or a step back along his own
  // sight line. No time is added to the firing order for running past.
- function hail(task,men,now,dt,{p,quiet,low,still,see,visible,call}){
+ function hail(task,men,now,dt,{p,quiet,low,still,settling,see,visible,call}){
     for(const e of men)e.gateSign=null;
     let q=task.gateCall;
     if(q?.done)return;
@@ -719,7 +719,10 @@ const GardenPatrol=(()=>{
           clamp(angle(atan2(lead.x-e.x,lead.z-e.z)-e.dir),.68);
        const t=elapsed-.11-(e.idx%3)*.102;
        const lower=giving?0:.055*max(0,sin(t*1.22+e.pattern))+.34*min(1,max(0,1-t*3.1));
-       const waiting=(still||q.offered!=null||q.atDoor&&low)&&!q.pass;
+       // He has seen the traveller check his stride. Keep the signal
+       // while those last footsteps die away, but count neither time
+       // nor a reply until he has actually stopped. Never recall a ball.
+       const waiting=(still||settling||q.offered!=null||q.atDoor&&low)&&!q.pass;
        e.gateSign={giving,atDoor:q.atDoor,age,elapsed,back:q.back,reply,low:lower,waiting,answered:q.offered!=null,
           insist:q.pass||waiting?1:min(1,max(0,(lead.trigger-1.53)/.48))}
     }
@@ -806,6 +809,7 @@ const GardenPatrol=(()=>{
  function fileLift(e,now){
     if(e.checkLane&&e.warning&&!e.fire)return .08;
     if(e.warning||e.fire)return 1;
+    if(e.checkStep>now)return .09+.35*Math.max(0,1-(e.checkStep-now)/.68);
     if(e.gateSign?.giving)return .06+.5*(1-e.gateSign.insist);
     if(e.gateSign?.waiting)return .22;
     if(!e.firstSpan||e.fired!=null||!e.alarm)return .45;
@@ -897,6 +901,7 @@ const GardenPatrol=(()=>{
     }
     if(e.checkFire)return '等同伴放枪';
     if(e.checkLane&&e.warning)return '收枪让人';
+    if(e.checkStep>time&&e.alarm&&e.clear&&!e.stun&&!e.bash&&!e.reload)return '收枪转身';
     if(e.echo&&!e.alarm&&!e.stun&&!e.duck&&(!e.street?.moving||e.street.opened))
        return ({hear:'侧耳',walk:'循声探路',search:'循声张望',warn:'鸣哨示警',watch:'看住来人',lost:'找人影'})[e.echo.state];
     if(e.palm)return e.palm.halt?'示意慢行':'让行';

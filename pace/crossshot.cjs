@@ -1,6 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 module.exports=(engine,api)=>{
+ if(process.env.EVADE_GATE)return require('./evadecheck.cjs')(engine,api);
  const {cam,story}=engine;
  const {state,start,press,tap,play,step,pad,look,dt,find}=require('./roam.cjs').pilot(engine,api);
  const ward=i=>story.encounter().soldiers.find(o=>o.id===i);

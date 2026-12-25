@@ -827,6 +827,11 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stAuto{left:var(--l)}
 #stMount{left:calc(var(--l) + var(--tap) + var(--gap))}
 #stMount:not(.boat) svg:nth-of-type(2),#stMount.boat svg:first-of-type{display:none}
+#storyUI #stDodge.evade-shot:not(:active){
+   color:#fff4cc;border-color:#ffdc8b;
+   background:linear-gradient(150deg,#863b1cf7,#461511eb);
+   box-shadow:0 0 0 2px #f7c87969,0 2px 8px #1e0e0590
+}
 #stDodge,#stDuck{left:calc(var(--l) + var(--padSize) + var(--gap))}
 /* The left thumb steers through a jump. Put leap and catch next to
    each other on the right, with breath by the resting left thumb. */
@@ -3132,10 +3137,10 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const touch=root.classList.contains('touch');
     const groups=touch ? [
       ['移动',[['行进','拖动左侧摇杆'],['转向','在右侧空白处滑动'],['老马识途','骑马在熟路长按松缰，松手停'],['越障','点按「跳跃」'],['唤马与骑乘','解缰后点唤马，靠近再点上马，骑乘中点下马'],['留马探路','安静时在马旁点留马。点跟上，走远了点唤马。点马嘶让它出声'],['切换视角','点按右上角「视角」']]],
-      ['战斗',[['侧后来枪','点「回看」，滑屏接手'],['开火','点按「射击」'],['四步装填','点「装填」开始，再点中断'],['举枪瞄准','按住「瞄准」滑动微调，步行时可用左手点射击'],['屏息稳手','按住「屏息」'],['近身格挡','按住「格挡」'],['挡后回击','金线消失前点「反击」'],['施放烟幕','点按「烟幕」'],['枪托近战','点按「枪托」'],['鸟枪与短铳','点按「换枪」'],['闪避与蹲伏','点按相应按键']]],
+      ['战斗',[['侧后来枪','点「回看」，滑屏接手'],['开火','点按「射击」'],['四步装填','点「装填」开始，再点中断'],['举枪瞄准','按住「瞄准」滑动微调，步行时可用左手点射击'],['屏息稳手','按住「屏息」'],['近身格挡','按住「格挡」'],['挡后回击','金线消失前点「反击」'],['施放烟幕','点按「烟幕」'],['枪托近战','点按「枪托」'],['鸟枪与短铳','点按「换枪」'],['闪避','推摇杆选方向。初到宫门，见「点闪避」时松摇杆点闪避，顺子会找空处侧身'],['蹲伏','点「蹲伏」，再点起身']]],
       ['查探',[['拾物与问话','靠近即可'],['检查线索','面向物件或轻触提示'],['处理机关','按提示长按'],['查看舆图','点按暂停']]]
     ]:[
-      ['移动',[['前后左右','W A S D'],['转身','移动鼠标或按 ← →，按住转得更快'],['鼠标到边','按住 Alt（Mac 用 ⌥），把指针移回画面中间再松手'],['加速','Shift'],['老马识途','骑马在熟路按住 Q，松手停'],['手动接管','W A S D'],['跳跃越障','空格'],['唤马与骑乘','解缰后按 X 唤马，靠近再按 X 上马，骑乘中按 X 下马'],['留马探路','马旁按 5 留马，再按 5 跟上。走远后按 X 唤回，按 N 让它出声'],['蹲伏与起身','C / Ctrl'],['闪避','Z']]],
+      ['移动',[['前后左右','W A S D'],['转身','移动鼠标或按 ← →，按住转得更快'],['鼠标到边','按住 Alt（Mac 用 ⌥），把指针移回画面中间再松手'],['加速','Shift'],['老马识途','骑马在熟路按住 Q，松手停'],['手动接管','W A S D'],['跳跃越障','空格'],['唤马与骑乘','解缰后按 X 唤马，靠近再按 X 上马，骑乘中按 X 下马'],['留马探路','马旁按 5 留马，再按 5 跟上。走远后按 X 唤回，按 N 让它出声'],['蹲伏与起身','C / Ctrl'],['闪避','方向键 W A S D 加 Z。初到宫门，见「Z 闪避」时松开方向单按 Z，顺子会找空处侧身']]],
       ['战斗',[['侧后来枪','P 回看，移动鼠标接手'],['射击','鼠标左键或 O'],['举枪瞄准','按住右键或 I'],['键盘微调','用 I 举枪后，方向键移准星，WASD 仍能走动'],['屏息稳手','按住 F'],['枪托近战','B / 鼠标中键'],['近身格挡','按住右键'],['挡后回击','金线消失前按 B'],['鸟枪 / 短铳','1 / 2，骑马时也能换'],['备用枪','实心金点表示已经装好，空圈表示还要装填'],['四步装填','R 开始，再按中断'],['施放烟幕','G']]],
       ['查探',[['拾物与问话','靠近即可'],['查看线索','面向物件或按 E'],['引线与机关','按提示长按 E'],['第一或第三人称','V'],[details.roaming?'撤下舆图标记':'返回上一个路标','T'],['暂停与舆图','Esc']]]
     ];
@@ -4243,6 +4248,15 @@ function drawBoreSight(ctx, d) {
     }
     mark(4.65-lift*.36,dark);mark(2.06-lift*.18,ink);
   }
+  if(!closed&&!load&&d.knotTurn!=null){
+    // A notched point like the tied end of the red ribbon.
+    // The narrow dark rim keeps it legible on a white stone rail.
+    ctx.save();
+    ctx.rotate(d.knotTurn);
+    ctx.beginPath();ctx.moveTo(18.5,-4.7);ctx.lineTo(24.6,0);ctx.lineTo(18.5,4.7);
+    mark(5.3,dark);mark(3.32,'#fff0cf');mark(1.76,'#e65632');
+    ctx.restore()
+  }
   if(!closed&&!load&&d.sleeveHint){
     const side=d.sleeveHint;
     ctx.beginPath();
@@ -4308,7 +4322,7 @@ function drawBoreSight(ctx, d) {
     stride+=(moving-stride)*(1-Math.exp(-Math.max(0,t-lastTime)*(moving>stride?13:9)));
     lastTime=t;
     const shotAge=Math.min(.45,t-d.sightShot), strikeAge=Math.min(.38,t-strikeAt);
-    const sig=[d.drawingSecond?Math.round(d.drawLeft*400):-1,+d.crouch,+d.ride,d.weapon,+d.aim,d.aimDevice||'',+!!d.surrendered,+!!d.raiseHint,d.sleeveHint||0,+d.fps,+d.blocked,+!!d.follow,d.ammo,Math.round(stride*40),
+    const sig=[d.drawingSecond?Math.round(d.drawLeft*400):-1,+d.crouch,+d.ride,d.weapon,+d.aim,d.aimDevice||'',+!!d.surrendered,+!!d.raiseHint,d.sleeveHint||0,d.knotTurn==null?'':Math.round(d.knotTurn*35),+d.fps,+d.blocked,+!!d.follow,d.ammo,Math.round(stride*40),
       Math.round(d.ads*160),Math.round((d.concentration||0)*110),Math.round((d.braced||0)*50),Math.round(shotAge*480),Math.round(d.reload*360),strike,Math.round(strikeAge*480)].join('/');
     if(lastStroke===sig)return;
     lastStroke=sig;
