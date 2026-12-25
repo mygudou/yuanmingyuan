@@ -26,5 +26,44 @@
     </section>
     <footer><span>六卷　／　二十四章</span><nav><a id="get" href="docs/PLAY.md">操作指南</a><a id="repo" href="README.md">GitHub ↗</a></nav></footer>
   </main>
+  <script>
+    // The cover can be interactive while the deferred loader is still
+    // in flight. Keep the first press, including keyboard activation.
+    (() => {
+      const start = document.getElementById('start');
+      const message = document.getElementById('message');
+      const offline = document.getElementById('fallback');
+      const site = location.hostname.match(/^([a-z0-9-]+)\.github\.io$/i);
+      const project = location.pathname.split('/')[1];
+      if (site && /^[\w.-]+$/.test(project)) {
+        offline.href = 'https://github.com/' + site[1] + '/' + project + '/releases/latest/download/Yuanmingyuan-1860.zip';
+      }
+      let waiting = false, slow;
+      const remember = () => {
+        if (waiting) return;
+        waiting = true;
+        start.disabled = true;
+        message.textContent = '正在准备入园…';
+        slow = setTimeout(() => {
+          message.textContent = '网络有些慢，仍在准备。也可以先下载离线版。';
+          offline.hidden = false;
+        }, 9000);
+      };
+      start.onclick = remember;
+      document.addEventListener('DOMContentLoaded', () => {
+        clearTimeout(slow);
+        start.disabled = false;
+        if (start.onclick === remember || !start.onclick) {
+          message.textContent = '入口没载入，点按钮重新加载。';
+          start.textContent = '重新加载';
+          start.onclick = () => location.reload();
+          offline.hidden = false;
+        } else if (waiting) {
+          offline.hidden = true;
+          start.click();
+        }
+      }, { once: true });
+    })();
+  </script>
 </body>
 </html>

@@ -7,6 +7,45 @@ const {createHash,webcrypto}=require('node:crypto');
 const loader=fs.readFileSync(path.join(__dirname,'../web/play.js'),'utf8');
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const site='https://mygudou.github.io/yuanmingyuan/';
+// A quick press can precede the deferred scripts. Exercise the real
+// bridge on the cover as well as the assembled loader below.
+function coverPress() {
+  const page=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+  const boot=page.match(/<script>([^]*?start\.onclick = remember;[^]*?)<\/script>/)?.[1];
+  assert(boot);
+  for(const kind of ['early','normal','repeat','slow','failure','idle']){
+    let pending,ready,timer,loads=0,reloads=0;
+    const start={disabled:false,click(){if(!this.disabled)this.onclick()}};
+    const nodes={start,message:{},fallback:{hidden:true}};
+    const document={
+      getElementById:id=>nodes[id],
+      addEventListener(type,fn,flags){
+        assert.equal(type,'DOMContentLoaded');assert(flags.once);ready=fn
+      }
+    };
+    const location=Object.assign(new URL(site),{reload(){reloads++}});
+    vm.runInNewContext(boot,{document,location,
+      setTimeout(fn){pending=fn;return timer=1},
+      clearTimeout(id){if(id===timer)pending=null}
+    });
+    if(!['normal','idle'].includes(kind)){
+      start.click();assert(start.disabled);assert(!loads);
+      if(kind==='repeat')start.click();
+      if(kind==='slow'){
+        pending();assert(!nodes.fallback.hidden);
+        assert(nodes.fallback.href.endsWith('/yuanmingyuan/releases/latest/download/Yuanmingyuan-1860.zip'))
+      }
+    }
+    if(kind!=='failure')start.onclick=()=>loads++;
+    ready();assert(!pending&&!start.disabled);
+    if(kind==='normal'){assert(!loads);start.click()}
+    if(kind==='failure'){
+      assert(!nodes.fallback.hidden);start.click();assert.equal(reloads,1)
+    }else assert(nodes.fallback.hidden);
+    assert.equal(loads,kind==='failure'||kind==='idle'?0:1,kind)
+  }
+}
+coverPress();
 const prefix=site+'.garden/';
 const sample=source=>{
   const files=new Map([
