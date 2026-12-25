@@ -381,7 +381,7 @@ function makeStoryActors(T,scene,glbData,config={}){
       short=shortArm(root);
     let barrel=long,service=null,loading=0,resting=0,readyAtBelt=0;
     short.visible=short.userData.notches.visible=false;
-    const grip=V(),axis=V(),q=new T.Quaternion(),local=new T.Quaternion();
+    const grip=V(),axis=V(),along=V(),inverse=new T.Matrix4(),q=new T.Quaternion(),local=new T.Quaternion();
     function bind(...actors){
       for(let target of actors.filter(Boolean)){
         let data=target.userData;
@@ -409,6 +409,39 @@ function makeStoryActors(T,scene,glbData,config={}){
              grip.lerp(axis.set(-.236,1.003,.091),readyAtBelt);
              grip.x-=.104*arc;
              if(pole)pole.lerp(axis.set(-.82,-.63,-.36),readyAtBelt)
+          }
+          const seat=target.userData.pillion;
+          const turn=seat?.sight||(seat?.face!=null?seat:null);
+          if(turn&&pole){
+             // Let the elbows drop outside the rotated rib cage.
+             const w=turn.raise,theta=-turn.twist;
+             const outer=(off?.72:-.77),back=-.36;
+             pole.x+=(outer*cos(theta)-back*sin(theta)-pole.x)*w;
+             pole.y+=(-.86-pole.y)*w;
+             pole.z+=(outer*sin(theta)+back*cos(theta)-pole.z)*w
+          }
+          if(turn&&(off||barrel===short)){
+             const pistol=barrel===short;
+             along.set(0,0,1).transformDirection(barrel.matrixWorld);
+             along.transformDirection(inverse.copy(target.matrixWorld).invert());
+             const rear=off?.108*min(1,max(0,(-turn.face-1.41)/.92))*turn.raise:0;
+             if(rear)grip.addScaledVector(along,-rear);
+             // Slide the support hand along the fore-end. With just
+             // one hand, bring the whole pistol back along the bore,
+             // keeping the sight line and grip unchanged.
+             axis.subVectors(grip,limb.shoulder);
+             const extra=axis.lengthSq()-.544*.544;
+             if(extra>0){
+                const forward=along.dot(axis);
+                const shift=max(0,min(pistol?.17:.121-rear,forward-sqrt(max(0,forward*forward-extra))));
+                if(pistol)barrel.translateZ(-shift);
+                grip.addScaledVector(along,-shift);
+                // Let the collarbone follow the last few centimetres
+                // when pitching down. Both arm segments keep their length.
+                axis.subVectors(grip,limb.shoulder);
+                const length=axis.length();
+                if(length>.549)limb.shoulder.addScaledVector(axis,min(.047,length-.549)/length)
+             }
           }
           axis.subVectors(grip,limb.shoulder).clampLength(0,.56);
           limb.wrist.copy(limb.shoulder).add(axis);
@@ -792,11 +825,16 @@ function makeStoryActors(T,scene,glbData,config={}){
     const root=group(stage,"咸丰 · 明黄龙袍"),native=(config.actorFactory||za)({role:"player",job:"wait",age:29,seed:1084,level:2});
     const {g,head,costume}=native;
     root.add(g);costume.hat.visible=false;
+    let robe;
     for(let key of ["robe","sleeve"]){
       const source=costume[key],cloth=keep(source.clone());cloth.map=silk(key==="sleeve");
       cloth.color.setHex(0xffffff);cloth.roughness=.57;cloth.metalness=.075;
       cloth.onBeforeCompile=source.onBeforeCompile;cloth.customProgramCacheKey=source.customProgramCacheKey;
-      g.traverse(node=>{if(node.material===source)node.material=cloth});
+      g.traverse(node=>{
+        if(node.material!==source)return;
+        node.material=cloth;
+        if(key==="robe"&&node.parent===g)robe=node
+      });
     }
     part(head,"夏朝冠 · 朱纬金顶",({ring,rod,egg,cord})=>{
       ring(coal,[[.031,.086,.11],[.06,.09,.114],[.107,.082,.098],[.136,.031,.041]],28);
@@ -852,7 +890,7 @@ function makeStoryActors(T,scene,glbData,config={}){
       g.rotation.x=down*1.27;
       native.pose({time,dt,phase,speed:ride?0:move*2.27,seated:ride,ride,look:look??(ride?.09:.18*sin(time*.72)),lower:.074});
     }
-    dismantle.push(()=>native.dispose());pose();return {root,pose};
+    dismantle.push(()=>native.dispose());pose();return {root,pose,robe};
   }
   // The commissioned infantry file contains a single non-rigged Tripo mesh.
   // Bind the boots, knees and firing stance once, and share maps across units.

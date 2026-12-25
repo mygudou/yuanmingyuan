@@ -40,28 +40,115 @@ function storyMountRoom(nav,target,eye){
 // The hips stay in the saddle. The ribcage turns first and then leans
 // clear of the pillion. Remember the side across the rear meridian so
 // a one-pixel correction behind the horse never swaps the shoulders.
-function makeSaddleTurn(){
-  const {sin,cos,min,max,abs}=Math;
-  const out={twist:0,bank:0,lean:0,right:0,back:0,look:0};
-  let last=0,side=0;
-  function pose(delta,dt,strength,pair){
-    if(!strength){last=side=0;return null}
+function makeSaddleTurn(rider){
+  const {sin,cos,min,max,abs,PI}=Math;
+  const out={twist:0,bank:0,lean:0,right:0,back:0,look:0,face:0,raise:0,pitch:0,swing:0};
+  const bound=(v,a,b)=>min(b,max(a,v));
+  const smooth=(a,b,d)=>{const t=bound((d-a)/(b-a),0,1);return t*t*(3-2*t)};
+  // The face is posed before the collar and braid are fitted. Guide the
+  // eyes here so both of those follow the same neck, including on a turn.
+  const head=rider.head,front=rider.g.userData,sew=head.userData.neck;
+  head.userData.neck=function(neck,collar){
+    const a=front.pillion;
+    if(a===out||a?.sight===out){
+      const w=out.raise;
+      head.rotation.y+=(out.face-head.rotation.y)*w;
+      head.rotation.x+=(bound(.067-out.pitch,-.43,.59)-head.rotation.x)*w;
+      head.rotation.z+=(bound(-out.bank*.23-.077,-.166,.166)-head.rotation.z)*w;
+      head.position.x+=bound(-out.right-head.position.x,-.046,.046)*w;
+      head.position.z-=.043*smooth(.6,2.59,abs(out.face))*w;
+      head.position.y-=.027*w
+    }
+    sew?.call(this,neck,collar)
+  };
+  // Run the garden's braid in a frame that turns with the upper
+  // body. Its sideways limit is measured from the nape, not from the
+  // middle of the saddle. The actual hat, neck and hand poses stay put.
+  const hair=rider.g.children.find(o=>o.userData.deform?.points);
+  if(hair){
+    const simulate=hair.userData.deform;
+    const pin=hair.position.clone(),space={};
+    const steer=function(root,pose,time,dt,speed,heading){
+       const a=front.pillion;
+       const w=(a===out||a?.sight===out)?smooth(.31,1.78,abs(out.face))*out.raise:0;
+       const turn=out.face*.65*w;
+       hair.rotation.y=turn;
+       if(!w)return simulate(root,pose,time,dt,speed,heading);
+       const keep=1-w;
+       pin.set(root.x*keep,root.y,keep*root.z-.086*w);
+       space.dy=pose.dy;space.twist=pose.twist*keep;
+       space.leanx=pose.leanx*keep;space.leanz=pose.leanz*keep;
+       space.sway=pose.sway*keep;
+       return simulate(pin,space,time,dt,speed,heading+turn)
+    };
+    Object.assign(steer,simulate);
+    hair.userData.deform=steer
+  }
+  let turn=0,side=0;
+  return function pose(delta,dt,strength,pair,trigger){
+    if(!strength){turn=side=0;return null}
     const sign=delta<0?-1:1;
+    const start=!side;
     if(!side||abs(delta)<2.84)side=sign;
-    const wish=side*min(1.43,abs(delta)*.74);
-    // Starting already aimed (a view change) should be seamless.
-    last=last===0?wish:last+max(-dt*8.5,min(dt*8.5,wish-last));
-    const edge=max(0,min(1,(abs(delta)-1.03)/1.44));
-    const lean=edge*edge*(3-2*edge),across=lean*max(-1,min(1,last));
-    out.twist=-last*strength;
-    out.bank=-(pair?.47:.32)*across*strength;
+    // Across the tail, keep the shoulder that is already forward. Take
+    // the long way back through the centre only on a deliberate change.
+    const wish=side*(sign===side?abs(delta):2*PI-abs(delta));
+    // The barrel follows the same arc as the hands. Holding the gun
+    // on the camera while the stock crosses the saddle would sweep it
+    // through the passenger. The trigger seats it before the muzzle is
+    // sampled for this shot, even if a frame was dropped.
+    turn=start||trigger?wish:turn+bound(wish-turn,-dt*11,dt*11);
+    out.swing=wish-turn;
+    const angle=abs(turn),waist=bound(turn*.866,-1.794,1.794);
+    const lean=smooth(1.03,2.47,angle),across=lean*bound(waist,-1,1);
+    const bank=-(pair?.47:.32)*across;
+    out.raise=strength;
+    out.twist=-waist*strength;
+    out.bank=bank*strength;
     out.lean=(.05-.037*lean)*strength;
-    out.right=.161*cos(last)+(pair?.318:.212)*across;
-    out.back=.161*sin(last);
-    out.look=-side*min(.94,abs(delta)*.69);
+    out.face=-bound(turn,-2.865,2.865);
+    out.look=bound(out.face+.45*waist,-.94,.94)*strength;
+    // On a rightward turn the supporting shoulder trails the lock by
+    // a whole chest width. Slide the heel across the breast, then back
+    // under the cheek. Keep the forward wrist within reach of the wood.
+    const reach=smooth(.24,1.58,angle),cross=smooth(1.27,3.17,turn);
+    const latch=.144-.026*reach-.235*cross;
+    const seat=-.045+reach*(turn>0?.152:.131)+.032*lean-.037*smooth(2.54,3.18,turn);
+    out.right=-bank*.48+cos(waist)*latch+sin(waist)*seat;
+    out.back=-.057+sin(waist)*latch-cos(waist)*seat;
     return out
   }
-  return pose
+}
+// The rider folds forward, the loose silk rides up. Keep the visible
+// braid outside the moving back of the robe. Use the posed cloth and
+// the native chain in the same local frame. Do not feed this dressing
+// correction into the next integration step, where it would add energy.
+function overTheRobe(body,robe){
+  const braid=body.children.find(o=>o.userData.deform?.points);
+  const knots=braid?.userData.deform.points,bones=braid?.children[0]?.skeleton?.bones;
+  const vertices=robe?.geometry?.attributes.position;
+  if(!bones||bones.length!==knots.length||!vertices||vertices.itemSize!==3)return ()=>{};
+  const last=knots.length-1,push=new Float32Array(last+1);
+  return function dress(){
+    const p=vertices.array;
+    push.fill(0);
+    for(let i=1;i<=last;i++){
+      const {x,y,z}=knots[i],radius=.028-i/last*.01;
+      let room=0;
+      for(let j=0;j<p.length;j+=3){
+        const dy=y-p[j+1];if(dy>radius||dy<-radius)continue;
+        const dx=x-p[j],r=radius*radius-dx*dx-dy*dy;
+        if(r>0)room=Math.max(room,z-p[j+2]+Math.sqrt(r))
+      }
+      push[i]=Math.min(room,.082,i*.016)
+    }
+    // Spread contact over neighbouring knots, without moving the root.
+    for(let i=last-1;i>0;i--)push[i]=Math.max(push[i],push[i+1]-.016);
+    for(let i=1;i<=last;i++){
+      push[i]=Math.max(push[i],push[i-1]-.016);
+      bones[i].position.z-=push[i]
+    }
+  }
 }
 function createPillionMount(T,nav,horse,rider,passenger,sound){
   const {min,max,sin,cos,hypot,atan2,PI,abs,exp}=Math;
@@ -72,6 +159,7 @@ function createPillionMount(T,nav,horse,rider,passenger,sound){
   const hump=(t,a,b,c,d)=>smooth(t,a,b)*(1-smooth(t,c,d));
   const peak=(t,at,width)=>exp(-(((t-at)/width)**2));
   const body=passenger.root.children[0],data=body.userData,front=rider.g.userData;
+  const dressBraid=overTheRobe(body,passenger.robe);
   const positive=v(),result=v(),knee=v(),anchor=v(),eye=v(),point=v(),rot=new T.Quaternion();
   const S=.101,B=-.327,rideY=.027,period=5.25;
   let mood=null;
@@ -362,9 +450,25 @@ function createPillionMount(T,nav,horse,rider,passenger,sound){
     else positive.set(.19,-.43+.397*lock,1);
     hand.quaternion.slerp(contact.setFromUnitVectors(down,positive.normalize()),driver?take:1)
   }
+  // A passenger usually holds on with both hands. As the rider
+  // raises an elbow, the inside hand drops to the saddle. The
+  // outside hand stays in contact with his belt.
+  function atSkirt(s){
+    const aim=front.pillion?.sight;
+    if(!aim||frame||!inSaddle||mood?.guard||mood?.bridging||mood?.belt!=null||
+       mood?.reaching||mood?.point||mood?.reload)return 0;
+    return smooth(s*aim.twist,.19,1.04)
+  }
   front.storyHold=(s,arm,pole)=>{
     if(!frame){
       hold?.(s,arm,pole);
+      const pocket=atSkirt(s);
+      if(pocket)pole.lerp(result.set(s*.92,-.95,-.29),pocket);
+      else if(s>0&&front.pillion?.sight){
+        const seat=front.pillion.sight;
+        const across=smooth(-seat.face,1.12,2.12)*seat.raise;
+        if(across)pole.lerp(result.set(-1,-.66,.51),across)
+      }
       if(mood?.belt!=null&&s===-1)return brace(true,arm,pole,mood.belt);
       if(mood?.bridging&&mood.bend>0&&s===1){
         arm.wrist.lerp(result.set(.182,1.579,-.238),Math.min(1,mood.bend));
@@ -475,7 +579,12 @@ function createPillionMount(T,nav,horse,rider,passenger,sound){
       if(point||w||reaching)arm.wrist.lerp(result.set(.28*s,1.49+.12*point,reaching?.27:.66),reaching?.92:Math.max(point,w)*.91)
     }
     if(near&&frame?.clasp)wristAt(false,arm,pole);
-    pole.lerp(result.set(s*.926,-.539,-.57),slide)
+    pole.lerp(result.set(s*.926,-.539,-.57),slide);
+    const pocket=atSkirt(s);
+    if(pocket){
+      arm.wrist.lerp(result.set(s*.181,1.064,.212),pocket);
+      pole.lerp(result.set(s*.31,-.62,-.91),pocket)
+    }
   };
   data.storyGrip=(s,hand,support,i)=>{
     const f=contacts;if(!f)return;
@@ -486,6 +595,11 @@ function createPillionMount(T,nav,horse,rider,passenger,sound){
       if(finger)finger[4]=mix(finger[4],.346,w);
       const brace=near?1:smooth(d,1.674,3.45);
       positive.set(-.17*side,-.96,.032).lerp(result.set(-.55*s,-.12,.87),brace).normalize().applyAxisAngle(up,-f.pivot);
+      const pocket=atSkirt(s);
+      if(pocket){
+        positive.lerp(result.set(-.27*s,-.83,.39),pocket).normalize();
+        if(finger)finger[4]=mix(finger[4],.69,pocket)
+      }
       contact.setFromUnitVectors(down,positive);hand.quaternion.slerp(contact,w)
     }
     if(near&&frame&&frame.clasp)clasp(false,body,hand,support,i,frame.clasp)
@@ -639,7 +753,7 @@ function createPillionMount(T,nav,horse,rider,passenger,sound){
       d.twist-=.41*grasp;d.bank-=.144*grasp
     }
     if(!f&&o.aimSeat&&!mood?.guard){
-      d.twist+=o.aimSeat.twist;d.bank+=o.aimSeat.bank;d.lean+=o.aimSeat.lean
+      d.twist+=o.aimSeat.twist;d.bank+=o.aimSeat.bank;d.lean+=o.aimSeat.lean;d.sight=o.aimSeat
     }
     front.pillion=d;
     const out=riderPose.call(rider,{...o,look,lower});
@@ -670,6 +784,7 @@ function createPillionMount(T,nav,horse,rider,passenger,sound){
       data.pillion.lower+=.12*mood.slack
     }
     const out=passengerPose.call(passenger,o);
+    if(!frame&&inSaddle&&o?.ride)dressBraid();
     if(frame)train(frame);
     if(crown&&o?.ride){
       crown.rotation.x+=.049*pace*sin(phase-1.738);

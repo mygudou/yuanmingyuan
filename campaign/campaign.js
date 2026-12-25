@@ -59,7 +59,7 @@ function createCampaign(T,engine,modelBytes,map){
  const reminders=makeGardenRemembrance(T,layer,nav,path,cam);
  const raiders=makeRaiderProps(T,layer,nav);
  gun.bind?.(foot.g,rider.g);
- const pillion=createPillionMount(T,nav,horse,rider,king,sound),seatTurn=makeSaddleTurn();
+ const pillion=createPillionMount(T,nav,horse,rider,king,sound),seatTurn=makeSaddleTurn(rider);
  const crowd=Array.from({length:6},(_,i)=>actors.soldier(i)),fpsGun=makeEscortFPS(T,layer,options),fx=makeEscortFX(T,props,nav,options);
  const stitches=makeGardenStitches(T);
  const personFactory=(seed,look={})=>stitches.remember(za({...rV(seed%19+1,2),age:24+seed%32,seed:1290+seed*37,level:2,...look}));
@@ -8138,15 +8138,16 @@ function wardrobe(king,rider){
       const raising=ride&&!reload&&!bash&&!bandage&&!handsFull()&&!pickup&&!stool?
         (held('Fire')||queued>=clock||clock-firedAt<.26?1:min(1,ads*1.35)):0;
       const mark=raising?sightMark():null;
-      const aimSeat=seatTurn(mark?norm(bearing(mark.x-stand.x,mark.z-stand.z)-p.dir):0,dt,raising,taken);
+      const aimSeat=seatTurn(mark?norm(bearing(mark.x-stand.x,mark.z-stand.z)-p.dir):0,dt,raising,taken,held('Fire')||queued>=clock);
       if(aimSeat){
         const o=gun.root.position,a=aimSeat.right,b=aimSeat.back;
         o.x+=(stand.x+side*a-front*b-o.x)*raising;
         o.z+=(stand.z+front*a+side*b-o.z)*raising;
-        o.y+=raising*.061;
+        o.y+=raising*.118;
         const dx=mark.x-o.x,dz=mark.z-o.z;
-        gun.root.rotation.y+=raising*norm(PI-bearing(dx,dz)-gun.root.rotation.y);
-        gunPitch+=raising*(atan2(mark.y-o.y,max(.01,hypot(dx,dz)))-gunPitch)
+        gun.root.rotation.y+=raising*norm(PI-bearing(dx,dz)+aimSeat.swing-gun.root.rotation.y);
+        gunPitch+=raising*(atan2(mark.y-o.y,max(.01,hypot(dx,dz)))-gunPitch);
+        aimSeat.pitch=gunPitch
       }
       if(ride)gun.root.position.y-=shieldPose*.22;
       if(restAtWillow&&!raising){
