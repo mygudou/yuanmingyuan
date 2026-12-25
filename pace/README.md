@@ -2,6 +2,17 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 东朝房的脚步
+
+```sh
+node pace/brushend.cjs
+node pace/offline.cjs sightcheck
+DT=.04 EAST=1 node pace/offline.cjs againcheck
+DT=.064 TOUCH=1 PORTRAIT=1 EAST=1 node pace/offline.cjs againcheck
+```
+
+前院三枪，捡枪过门，回头选东朝房，用缴来的枪再打两枪。核对两场的记录、余弹、地上的枪、重来和两份原档。单测另查木障角度、跨步距离、正面停步和两侧空位。
+
 ## 袖里的一包
 
 ```sh
