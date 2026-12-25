@@ -1077,6 +1077,20 @@ function makeEscortFPS(T,field,options={}){
   }
   const downBarrel=V(0,0,-1);
   const left=arm(-1),right=arm(1),spool=V();
+  // The two turns on the left cuff mark a ready paper cartridge.
+  // Both marks follow existing joints, including a return to a half load.
+  const thread=group(left.sleeve,"袖口 · 两股红绳");
+  const around=(z,rise)=>Array.from({length:33},(_,i)=>{
+    const a=tau*i/32;
+    return [sin(a)*.0655,cos(a)*.069,-z-.0017*sin(a)+rise*cos(a+.64)]
+  });
+  wire(thread,cord,around(.293,.003),.00325);
+  wire(thread,cord,around(.303,-.002),.003);
+  wire(thread,gold,around(.312,-.002),.00094);
+  wire(thread,cord,[[0,.07,-.305],[-.011,.072,-.294],[-.017,.073,-.277],[-.005,.073,-.285],[.004,.073,-.299],[.023,.069,-.288],[.008,.071,-.281],[-.003,.073,-.297]],.0028);
+  bead(thread,cord,0,.074,-.298,.0066,.0047,.0054);
+  bead(thread,gold,0,.078,-.298,.00265);
+  bake(thread);thread.visible=false;
   let shardInHand;
   function holdChina(beg){
     if(beg?.job!=='skip'||!beg.piece){
@@ -1358,6 +1372,11 @@ function makeEscortFPS(T,field,options={}){
   for(let k of [-.031,.03])pin(paper,darkGold,[0,0,k],[0,0,k+.0014],.0111);
   wire(paper,darkGold,[[-.01,0,-.042],[-.0103,-.002,-.023],[-.0102,-.004,.033]],.00043);
   bake(paper);paper.visible=false;
+  const tied=group(paper,"快装 · 两股红绳");
+  for(const z of [-.024,-.016])pin(tied,cord,[0,0,z],[0,0,z+.006],.0117);
+  pin(tied,gold,[0,0,-.009],[0,0,-.007],.0117);
+  wire(tied,cord,[[-.009,.006,-.019],[-.017,.01,-.024],[-.018,.009,-.011],[-.009,.006,-.019],[-.014,.011,.002]],.0017);
+  bake(tied);tied.visible=false;
   scene.add(new T.HemisphereLight(0xf2f4f6,0x644738,.94));
   function lamp(col,value,x,y,z){
     const light=new T.DirectionalLight(col,value);light.position.set(x,y,z);scene.add(light);
@@ -1496,7 +1515,7 @@ function makeEscortFPS(T,field,options={}){
     }
   }
   const baseIron=V(),movedIron=V();
-  function render(renderer,{toss=null,frontSight=null,dt=.016,time=0,move=0,ride=false,duck=0,weapon="rifle",aim=0,pitch=0,fire=0,reload=0,raise=1,dodge=0,bash=0,parry=0,elapsedShot,confirm=0,improved=false,stockOwner=null,exchanged=false,escort=null,beg=null,holster=false,folio=null,watching=false,lowered=false,wall=null,present=null,belt=0}={}){
+  function render(renderer,{packetSign=0,toss=null,frontSight=null,dt=.016,time=0,move=0,ride=false,duck=0,weapon="rifle",aim=0,pitch=0,fire=0,reload=0,raise=1,dodge=0,bash=0,parry=0,elapsedShot,confirm=0,improved=false,stockOwner=null,exchanged=false,escort=null,beg=null,holster=false,folio=null,watching=false,lowered=false,wall=null,present=null,belt=0}={}){
     const gun=weapon==="pistol"?pistol:improved?fieldGun():rifle;
     if(gun.pistol)improved=false;
     if(previous&&previous!==gun)draw=0;
@@ -1610,6 +1629,8 @@ function makeEscortFPS(T,field,options={}){
     takeIron(beg,slim,bob);
     drape(beg);drawTail(beg);
     left.update(gun,reload,bob,load,beg||toss,slim,improved,raise);right.update(gun,reload,bob,load,beg,slim,improved,1,belt);
+    thread.visible=packetSign===1;
+    tied.visible=packetSign===2&&paper.visible;
     if(beg?.job==='sleeve'){
        sleeveStrip??=GardenKnocker.ribbon(T,actor,use);
        sleeveStrip.pull(left.root,right.root,beg.work)

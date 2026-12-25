@@ -64,6 +64,20 @@ module.exports=async (engine,api)=>{
        }
        pulse('pointerdown');pulse('pointerup')
     }
+    if(choice==='knot'){
+       // Open the fast packet, then stop and take the injured man's
+       // loaded pistol. The old chamber and its paper are gone.
+       assert.equal(state().weapon,'pistol');
+       assert.equal(find('stLoadVerb').textContent,'快装');
+       tap('KeyR');play(.85);q=state();
+       assert(q.stock===startAmmo&&q.reload>0&&q.reload<1.44);
+       tap('KeyR');play(.82);line('收手');
+       assert(!state().reload&&state().stock===startAmmo);
+       // His offer owns the middle of the screen. The reload button
+       // stays available if we decide to keep our own pistol.
+       assert.equal(find('stLoadVerb').textContent,'续装');
+       assert(scene().canTrade)
+    }
     if(choice==='load'){
        tap('KeyR');play(.81);q=state();line('装原铳');
        assert(!scene().canTrade&&!scene().sidearm&&!q.kit.exchanged&&q.reload>0&&q.stock===startAmmo);
@@ -71,6 +85,16 @@ module.exports=async (engine,api)=>{
     }
     take();q=step();line('接下');
     assert(q.kit.exchanged&&q.ammo===1&&!q.reload&&q.stock===startAmmo-1&&q.weapon==='pistol'&&!scene().canTrade);
+    if(choice==='knot'){
+       play(.47);tap('Fire');q=play(.78);
+       line('接过再开');
+       assert.equal(q.shotCount,3);
+       assert(!q.ammo&&!q.reload&&q.stock===startAmmo-1);
+       assert.equal(find('stLoadVerb').textContent,'装填');
+       tap('KeyR');q=play(.26);
+       assert(q.reload>2.74,'接枪后原来的袖包已用过');
+       reset();return
+    }
     if(choice==='fire'){
        tap('Fire');const fast=play(.69);line('接过就打');
        assert(fast.shotCount===3&&!fast.ammo&&!fast.reload&&fast.stock===startAmmo-1);

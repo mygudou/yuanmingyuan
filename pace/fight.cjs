@@ -2,7 +2,7 @@
 // Walk to the first courtyard with real key, mouse and touch listeners.
 // The simulation is never told which man to hit or where to put the rider.
 const assert=require('node:assert/strict');
-module.exports=function fight({story,cam,inputDevice:keys,scene},{document,innerWidth,innerHeight}){
+module.exports=function fight({story,cam,inputDevice:keys,scene,renderer},{document,innerWidth,innerHeight}){
  const state=()=>story.status(),front=()=>story.encounter();
  const find=id=>document.getElementById(id),by=id=>find('st'+id);
  const touch=!!process.env.TOUCH;
@@ -76,6 +76,26 @@ module.exports=function fight({story,cam,inputDevice:keys,scene},{document,inner
    assert.equal(front().drops.length,0);
    active=true
  }
+ function mark(wrist,packet){
+   // Inspect the scene actually offered to the renderer. This also
+   // catches an interruption replaying the previous gun's paper.
+   const draw=renderer.render,seen=[];
+   renderer.render=function(model,...args){
+     const eye=args[0];eye.updateMatrixWorld(true);model.updateMatrixWorld(true);
+     model.traverseVisible(o=>{
+       if(!o.name?.includes('两股红绳'))return;
+       seen.push(o.name);
+       const p=o.localToWorld(eye.position.clone().set(...(packet?[-.011,.009,-.017]:[0,.07,-.302]))).project(eye);
+       console.log('看见',o.name,state().loadProgress.toFixed(3),p.x.toFixed(3),p.y.toFixed(3));
+       assert(Math.abs(p.x)<1&&Math.abs(p.y)<1&&Math.abs(p.z)<1)
+     });
+     return draw.call(this,model,...args)
+   };
+   try{story.after()}finally{renderer.render=draw}
+   assert.equal(seen.length,Number(wrist)+Number(packet));
+   assert.equal(seen.includes('袖口 · 两股红绳'),wrist);
+   assert.equal(seen.includes('快装 · 两股红绳'),packet)
+ }
  const arrive=()=>{
    press('KeyW',true);run(1.7);tap('KeyC');run(6,()=>state().dist<42);tap('KeyC');
    run(9,()=>state().dist<28);press('KeyW',false);
@@ -136,7 +156,9 @@ module.exports=function fight({story,cam,inputDevice:keys,scene},{document,inner
    press('KeyW',false);assert.equal(state().mode,'play');
    assert(until(),'could not reach the dropped weapon')
  }
- start();arrive();shoot();run(.85);
+ start();arrive();
+ if(process.env.OPEN_PACK)mark(true,false);
+ shoot();run(.85);
  assert(!front().drops[0].landed||front().withinReach===null);
  if(!pad)tap('Digit1');else assert(!by('Hand').children.some(b=>!b.hidden&&b.dataset.key==='Digit1'));
  run(.2);assert(!state().kit.improved);
@@ -150,6 +172,18 @@ module.exports=function fight({story,cam,inputDevice:keys,scene},{document,inner
  console.log('补射视野',firstLook,'到',activity(),(state().elapsed-startLook).toFixed(3),'秒');
  assert(seen(),'second volley stayed out of sight');
  shoot(true);run(.9);
+ if(process.env.OPEN_PACK){
+   assert.equal(by('LoadVerb').textContent,'快装');
+   tap(pad?'SwapGun':'Digit1');run(.39);assert.equal(state().weapon,'rifle');
+   tap('KeyR');run(.28);
+   for(let j=0;j<4;j++){mark(false,true);step()}
+   run(.4);const q=state();
+   mark(false,false);
+   assert(q.reload>0&&q.reload<1.76&&q.stock===10);
+   tap('KeyR');run(.3);assert.equal(state().reload,0);
+   assert.match(by('Track').textContent,/续装/);mark(false,false);
+   console.log('鸟枪倒过药',q.weapon,q.stock,q.reload,q.loadStep)
+ }
  const first=front().drops[0];
  assert(first.landed);assert.equal(front().withinReach,null);
  const gun=scene.getObjectByName('遗落的线膛枪');
@@ -169,6 +203,12 @@ module.exports=function fight({story,cam,inputDevice:keys,scene},{document,inner
  assert(!gun.visible);assert(!front().drops.some(d=>d.id===first.id));
  if(!pad)tap('Digit1');run(.55);assert.equal(state().kit.salvaged,5);
  shoot();run(.92);
+ if(process.env.OPEN_PACK){
+    assert.equal(by('LoadVerb').textContent,'装填');
+    assert(!state().reload&&state().stock===14);mark(false,false);
+    console.log('PASS',pad?'触屏':'键鼠','缴枪后没有继承鸟枪的快装和余药');
+    return
+ }
  const other=front().drops[0];
  cross(other,()=>!front().drops.some(o=>o.id===other.id));
  const found=state();

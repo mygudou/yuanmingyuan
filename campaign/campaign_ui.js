@@ -4041,13 +4041,15 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const pairHint=mobileReload?(d.cuff?'长按快装 · 两把':'长按装填 · 两把'):'长按 R · 装两把';
     const stage=(d.cuff?'快装':'一二三四'[Math.max(d.loadFrom||0,GardenMusket.cue(d.reload))])+' · '+d.loadStep;
     const fullGun=d.weapon==='rifle'?'短铳':d.improved?'线膛枪':'鸟枪';
+    const recover=d.loadStop&&d.ammo===0&&d.reserve>0&&(resume||d.cuff)?
+      '　'+(mobileReload?'点':'R ')+(resume?'续装':'快装'):'';
     const waiting=d.boating||busy||d.quietHands||d.canTake&&!reload?'':reload?
       (d.pendingFire?d.loadStep+' · 待发':pair==='spare'?(d.reachingLoad?'取枪':d.loadStep)+'  ·  '+fullGun+'可还击':
         pair==='both'?stage+'  ·  两把':pair==='hold'?pairHint:stage):
       pair==='hold'?pairHint:
       d.drawingSecond?'拔枪中':d.slingNext?(root.classList.contains('touch')?'再点射击':'再扣扳机')+' · 鞍边补射':d.follow?d.swap:
       d.loadStop==='换回'?second+(otherStage?' · 可续装':''):
-      d.loadStop&&!(resume&&d.loadStop==='换枪')?d.loadStop+' · 装填中断':d.ammo===0?[d.swap,reloadHint,pair==='offer'&&!d.swap?'长按装两把':''].filter(Boolean).join('　')||'无药子':'';
+      d.loadStop&&!(resume&&d.loadStop==='换枪')?d.loadStop+' · 装填中断'+recover:d.ammo===0?[d.swap,reloadHint,pair==='offer'&&!d.swap?'长按装两把':''].filter(Boolean).join('　')||'无药子':'';
     const name=d.aimDevice||d.sightName;
     const distance=(d.ads>.63&&d.aimRange>0&&d.sightTime-d.sightShot>.24)?
       (d.hiddenShot?d.aimDevice==='射灭风灯'?'风灯':d.sightName||'':(name?name+'　':'')+Math.ceil(d.aimRange)+' 米'):'';
