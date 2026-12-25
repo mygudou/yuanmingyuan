@@ -1,6 +1,70 @@
 // Idle work has its own beat. All contacts require line of sight to the
 // object, a stationary actor and both hands free of the fighting state.
 const GardenPlunder=Object.freeze({
+ // The point someone heard may be on the other bank. A man walking
+ // to the cases still knows which bridge he was on when he stopped.
+ leaveLane(e){
+   if(e.role!=='looting'||!e.pathIn?.length)return;
+   e.outbound={site:e.home,start:[e.x,e.z],way:e.pathIn.slice()};
+ },
+ rejoin(e,now,dt,step,nav,streets){
+   const q=e.outbound;
+   if(!q)return false;
+   if(e.role!=='looting'||q.site!==e.home||e.pathIn?.length){
+      e.outbound=null;return false
+   }
+   if(e.inquiry||e.alarm||e.bash||e.reload||e.stun||e.warning||e.fire||
+      e.disarmed||e.alertUntil>now||e.searchTime>now&&e.search)return false;
+   if(!q.path||now-q.tick>.31){
+      // The guide allows for a rider. Here the last corner may only
+      // be wide enough for a foot soldier. Reuse a clear first step.
+      const [x,z]=q.way[0];
+      const d=Math.hypot(e.x-x,e.z-z);
+      if(Math.hypot(e.x-q.start[0],e.z-q.start[1])<.68&&d<7.36){
+         const n=Math.max(1,Math.ceil(d/.094));
+         let clear=true,y=e.y;
+         for(let i=1;i<=n;i++){
+            const X=e.x+(x-e.x)*i/n,Z=e.z+(z-e.z)*i/n;
+            if(!nav.clear(X,Z,y,.31)||!streets.free(X,Z,.305)){clear=false;break}
+            y=nav.floor(X,Z,y)
+         }
+         if(clear){
+            e.pathIn=q.way;e.outbound=null;e.reserve=0;
+            e.bypass=e.probe=e.march=null;e.blocked=e.waited=0;
+            step(e,x,z,1.96,dt,.13);
+            return true
+         }
+      }
+      q.path=[[e.x,e.z],q.start,...q.way];
+      q.i=1;q.plan=makeGardenGuide(nav,streets,q.path);
+      q.since=now;q.wait=0;
+      e.bypass=e.probe=e.march=null;e.blocked=e.waited=0
+   }
+   q.tick=now;
+   for(;q.i<q.path.length;q.i++){
+      const [x,z]=q.path[q.i];
+      if(Math.hypot(x-e.x,z-e.z)>.18)break
+   }
+   if(q.i>=q.path.length){
+      e.outbound=null;return false
+   }
+   const g=q.plan;
+   q.i=g.update(e,q.i,q.path.length-1,dt,e.blocked,false);
+   if(g.waiting){
+      q.wait+=dt;
+      GardenPatrol.stop(e)
+   }else{
+      q.wait=0;
+      const [x,z]=g.target(q.i);
+      step(e,x,z,1.96,dt,.033)
+   }
+   if(q.wait>.92||e.blocked>.62||e.waited>1.42||now-q.since>29){
+      // A newly closed door can invalidate a lane. Give it back
+      // to the regular approach and its ordinary timeout.
+      e.pathIn=q.path.slice(q.i);e.reserve=0;e.blocked=e.waited=0;e.outbound=null
+   }
+   return true
+ },
  // Coming back from a sound is still a walk, not an idle pose beside
  // the noise. A blocked worker stops to listen before trying again.
  back(e,dt,now,step){

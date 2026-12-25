@@ -318,11 +318,12 @@ function createCampaign(T,engine,modelBytes,map){
  // Collect from the actual ground contact. A main E / tap prompt may
  // coexist with the optional U action, even at a clue or a doorway.
  function reachWork(){
-   if(mode!=='play'||range.active||arrived||ready&&task.releaseSupport||saddleLine.active||kneeling||parry||
+   if(mode!=='play'||range.active||arrived&&!task.partingItem||ready&&task.releaseSupport||saddleLine.active||kneeling||parry||
       moment||reload||steed.motion||leap.active||evade||veil.pose||bandage||pickup||bash||handsFull()||
       held('Aim')||held('Fire')||bond.action||keeper.key||keeper.work||crossingWatch.action||
       passage.visit?.available||abs(p.speed)>(ride?4.7:4.4))return null;
-   return raiders.retrieve(p,ride?3.45:3.21)
+   const row=raiders.retrieve(p,ride?3.45:3.21);
+   return arrived&&row!==task.partingItem?null:row
  }
  function meetShoe(){
    if(mode!=='play'||range.active||ford.active||ferry.active||ferry.ashore||
@@ -568,7 +569,9 @@ function createCampaign(T,engine,modelBytes,map){
    }
    sound.play('rustle');
    storyUI.toast(fold?'《'+row.title+'》　·　手记里能展卷':full?'金边红绸　·　布袋已经满了':'金边红绸　·　多了一条裹伤布');
-   if(!activeCombat&&!threat&&!royal.question){
+   // The line about the next place is still playing on arrival.
+   // The book keeps the remark about the drawing for later.
+   if(!arrived&&!activeCombat&&!threat&&!royal.question){
      if(fold)say('顺子|'+row.hint,4.35,true);
      else if(!full)say('顺子|这么好的绸子，撕开还能救个人。',3.25,true)
    }
@@ -2745,7 +2748,7 @@ function createCampaign(T,engine,modelBytes,map){
    e.direction=(task.id+e.idx*2+wave)%e.patrol.length;
    e.scan=clock+(!e.idx?.09:e.idx*.55);e.dir=theta+e.sweep;e.notice=0;e.nextOrder=clock+.5;
    e.role=e.reserveMan?'patrol':e.looting||task.role==='looting'&&!e.idx?'looting':'patrol';
-   e.returnToLoot=null;e.walkTime=clock;e.search=null;e.searchTime=0;e.hidden=0;e.blocked=0;
+   e.returnToLoot=e.outbound=null;e.walkTime=clock;e.search=null;e.searchTime=0;e.hidden=0;e.blocked=0;
  }
  function entryLine(e,reset){
    const u=e.x,v=e.z,h=e.y;
@@ -2897,6 +2900,7 @@ function createCampaign(T,engine,modelBytes,map){
    if(kind==='timber'&&(e.alarm&&e.clear||e.warning||e.bash||e.disarmed||e.departure!=null))return false;
    if(kind==='portal'&&(e.alarm||e.warning||e.bash||e.disarmed||e.departure!=null||e.signal||e.reload||e.stun))return false;
    if(lure&&e.alarm&&e.clear&&!unarmed())return false;
+   if(lure)GardenPlunder.leaveLane(e);
    if(lure){e.notice=0;e.bound=null;e.identifyUntil=0;e.alarm=false;e.warning=e.bash=0;e.pathIn=null;e.drawnTo=clock+(kind==='watchBlock'?12.47:kind==='horse'?8:6)}
    if(kind==='gun'){inquiry.cancel(e);e.alertUntil=clock+9;e.drawnTo=0;e.answerAt=clock+.28+.33*e.idx}
    e.blocked=0;e.search=[source.x,source.z];e.searchTime=clock+(kind==='watchBlock'?12.47:lure?8:kind==='gun'?9:kind==='timber'?4.2:kind==='portal'?8:1.6);
@@ -4123,6 +4127,15 @@ function createCampaign(T,engine,modelBytes,map){
       task.inStride=true
    }
    if(task.id===281&&task.holdTime>=task.holdFor)found|=32;
+   // A silent crossing can end a chapter on the very step which
+   // brings a drawing into reach. Keep that specific physical item
+   // available during the last line, without making it compulsory.
+   if(closing&&task.obj!=='royal'&&task.facingLake==null&&!task.moored){
+      const row=raiders.retrieve(p,ride?3.45:3.21);
+      if(row&&(row.kind==='scroll'||row.kind==='tug')){
+         task.partingItem=row;delay=max(delay,3.85)
+      }
+   }
    interact=1;
  }
  function playCoda(){watchForFire()}
@@ -6887,6 +6900,10 @@ function wardrobe(king,rider){
             continue
           }
           if(e.search&&clock<e.searchTime){
+            if(GardenPatrol.checkEdge(e,clock,dt,infantryStep,nav,streets,shelter.footRoom)){
+               if(e.turnSound)ear.moved(e,p,yaw,clock);
+               continue
+            }
             if(dist(e,...e.search)>(e.inspectBody?1.89:3.05)&&e.blocked<.72&&
                (e.order!=='watch'&&e.order!=='support'||e.inspectBody||e.drawnTo>clock)){
               infantryStep(e,...e.search,1.85,dt)
@@ -6896,6 +6913,7 @@ function wardrobe(king,rider){
           }
           if(GardenPatrol.lastLook(e,clock,dt))continue;
           if(e.role==='looting'){
+            if(!watching&&GardenPlunder.rejoin(e,clock,dt,infantryStep,nav,streets))continue;
             if(raiders.checkPost(e,dt,clock,infantryStep))continue;
             if(e.role!=='looting'){wander(e,dt);continue}
             if(!watching&&GardenPlunder.back(e,dt,clock,infantryStep))continue;

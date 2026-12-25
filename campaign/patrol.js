@@ -318,6 +318,92 @@ const GardenPatrol=(()=>{
     if(hypot(X-x,Z-z)>=arrival)return false;
     e.bypass=e.probe=e.march=null;return true
  }
+ // A search without a second man to signal to. He heard one spot.
+ // If a coping, a load of crates or the bank cuts him off, look for
+ // one place nearby with a view past the end. No player coordinates.
+ function vantage(e,nav,streets,room,limit){
+    const [X,Z]=e.search,range=hypot(X-e.x,Z-e.z);
+    const aim=atan2(X-e.x,Z-e.z);
+    function clear(x,z,y){
+       return nav.clear(x,z,y,.315)&&streets.free(x,z,.305)&&(!room||room(e,x,z,.003))
+    }
+    function along(x,z,y,dx,dz,n){
+       let length=0;
+       while(length+.115<n){
+          length+=.115;
+          const a=x+dx*length,b=z+dz*length;
+          if(!clear(a,b,y))return length-.115;
+          y=nav.floor(a,b,y)
+       }
+       return length
+    }
+    const before=along(e.x,e.z,e.y,sin(aim),cos(aim),min(range,3.5));
+    let best=null,score=.48;
+    for(const side of [e.side||1,-(e.side||1)]){
+       for(const ang of [.57,1.04,1.56,1.83,2.16]){
+          const dx=sin(aim+side*ang),dz=cos(aim+side*ang);
+          let y=e.y;
+          for(let i=1;i<=16;i++){
+             const dist=i*.12,x=e.x+dx*dist,z=e.z+dz*dist;
+             if(dist>limit||!clear(x,z,y))break;
+             y=nav.floor(x,z,y);
+             if(i<7||i%3!==1)continue;
+             const d=hypot(X-x,Z-z);
+             if(d<1.27||d>range+.63)continue;
+             const view=along(x,z,y,(X-x)/d,(Z-z)/d,min(d,3.5));
+             const use=view-before+min(.83,range-d)*.59-dist*.14-.092*ang;
+             if(use>score){best={x,z,side};score=use}
+          }
+       }
+    }
+    return best
+ }
+ function checkEdge(e,now,dt,walk,nav,streets,room){
+    const end=e.searchTime;
+    if(!e.search||!(end>now)||e.inquiry||e.alarm||e.inspectBody||e.street||
+       e.signal||e.trace||e.fire||e.stun||e.reload||e.bash||e.warning||e.disarmed||
+       e.heard==='signal'||e.role!=='looting'&&e.role!=='patrol')return false;
+    const [X,Z]=e.search;
+    let q=e.edgeCheck;
+    if(!q||q.order!==e.search||q.end!==end||now-q.last>.27){
+       const worker=e.role==='looting';
+       const close=worker&&hypot(X-e.x,Z-e.z)<3.09;
+       if(!close&&!(e.blocked>=.26)&&!(e.waited>.79))return false;
+       if(end-now<.62)return false;
+       const canMove=e.order!=='watch'&&e.order!=='support'||e.drawnTo>now;
+       const spot=!close&&canMove&&end-now>2.64&&vantage(e,nav,streets,room,min(1.94,end-now-1.87));
+       e.edgeCheck=q={order:e.search,end,at:now,last:now,spot,side:spot?.side||e.side||1,
+          near:e.heard==='china'||e.heard==='step',worker,phase:spot?'walk':'turn'};
+       stop(e);e.bypass=e.probe=e.march=null;e.waited=e.blocked=e.turnTime=0
+    }
+    q.last=now;
+    if(q.phase==='walk'){
+       const {x,z}=q.spot;
+       if(now-q.at<2.36&&end-now>.97&&!(e.blocked>=.23)&&!(e.waited>.4)&&
+          !walk(e,x,z,1.68,dt,.091))return true;
+       q.phase='turn';e.bypass=e.probe=e.march=null;e.waited=e.blocked=0
+    }
+    // His head leads the stock. One glance at the nearer edge and one
+    // past it, followed by the original noise. Sight follows the head.
+    stop(e);
+    const toward=atan2(X-e.x,Z-e.z);
+    if(q.phase==='turn'){
+       if(pivot(e,toward,dt,3.94)>.14)return true;
+       q.phase='look';q.see=now
+    }
+    const age=now-q.see;
+    function smooth(x){x=min(1,max(0,x));return x*x*(3-2*x)}
+    const look=q.side*(.35*smooth(age/.37)-.83*smooth((age-.52)/.71)+.48*smooth((age-1.48)/.64));
+    pivot(e,toward+.39*look,dt,2.38);
+    e.beatYaw=look*.61;
+    e.beatNod=(q.near?.24:-.076)*smooth(age/.54)*(1-smooth((age-1.32)/.75));e.onBeat=true;
+    if(age>2.21){
+       // Let the regular beat or the walk back to the case take over.
+       // Do not shorten a separate alert, reload or sound diversion.
+       e.searchTime=now;e.lookout=e.edgeCheck=null;e.onBeat=false
+    }
+    return true
+ }
  // The coarse line of sight between the two posts is not enough
  // for boots to clear a corner on the return trip. When only the
  // last step is obstructed, end the round a pace short of the edge.
@@ -808,7 +894,10 @@ const GardenPatrol=(()=>{
     if(e.alarm&&e.clear)return '举枪';
     if(e.notice>.1)return '起疑';
     if(e.lookout&&e.lookout.order===e.search&&e.lookout.until===e.searchTime&&e.onBeat&&time<e.searchTime+.64)return '张望';
+    if(e.edgeCheck?.order===e.search&&e.edgeCheck?.end>time&&time-e.edgeCheck.last<.18)
+       return e.edgeCheck.phase==='walk'?'走近探看':e.edgeCheck.phase==='turn'?'收步转身':'侧头察看';
     if(e.search&&e.searchTime>time)return e.heard==='signal'?'支援':'搜寻';
+    if(e.outbound&&time-e.outbound.tick<.18)return '循路返回';
     if(e.atLoot&&e.lookBack?.rise>.15)return e.lookBack.doubt?'瞥见动静':'回头张望';
     if(e.atLoot)return '搜掠';
     if(e.role==='looting'&&e.returnToLoot&&time-e.returnToLoot.at<.18)
@@ -816,5 +905,5 @@ const GardenPatrol=(()=>{
     if(e.street||!e.move)return '警戒';
     return '巡逻'
  }
- return {shoulderAt,brushPast,sleeve,feel,freeElbow,shared,across,watchEnd,lastLook,hail,fileLift,walk,face,stop,nearMiss,duck,commit,connects,recover,circuit,look,position,order,notice,point,attend,relay,gesture,activity}
+ return {vantage,checkEdge,shoulderAt,brushPast,sleeve,feel,freeElbow,shared,across,watchEnd,lastLook,hail,fileLift,walk,face,stop,nearMiss,duck,commit,connects,recover,circuit,look,position,order,notice,point,attend,relay,gesture,activity}
 })();
