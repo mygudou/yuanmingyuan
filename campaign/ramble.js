@@ -43,6 +43,17 @@ const GardenRamble=(()=>{
  const spots=[0,31,43,50,61,105,113,129,153,154,156,158,203,244];
  const between=(n,a,b)=>Number.isFinite(n)&&n>=a&&n<=b;
  const station=key=>gates.find(q=>q.key===key);
+ // The red knot only changes how quickly a round can be handled.
+ // A reload in progress keeps its own chamber when the rider leaves.
+ function sleeveOK(s){
+   if(!Object.hasOwn(s,'sleeve'))return true;
+   const t=s.sleeve;
+   if(!t||typeof t!=='object'||Array.isArray(t)||!(s.pack?.reserve>0)||
+      Object.keys(t).some(k=>k!=='source'&&k!=='cuff')||
+      !(t.source==='west'?s.westGift===true:t.source==='tea'&&s.tea?.visited))return false;
+   if(!Object.hasOwn(t,'cuff'))return true;
+   return t.cuff==='rifle'?s.pack.loadLong===0:t.cuff==='pistol'&&s.pack.loadShort===0
+ }
  function valid(s){
    if(!s||s.v!==1||!station(s.start)||!between(s.elapsed,0,1e9)||!between(s.x,-30,3600)||
       !between(s.z,-30,2600)||!between(s.yaw,-Math.PI,Math.PI)||typeof s.ride!=='boolean'||
@@ -55,7 +66,7 @@ const GardenRamble=(()=>{
       s.reprise!=null&&!GardenOars.validRipple(s.reprise)||
       s.skip!=null&&(!Array.isArray(s.skip)||s.skip.length!==2||!Number.isInteger(s.skip[0])||
        !between(s.skip[0],1,12)||!Number.isInteger(s.skip[1])||!between(s.skip[1],1,1600))||
-      !token(s)||!gardenInventory(s.pack,(s.tea?.rounds||0)+(s.westGift?6:0))||s.pack.supplied!==0)return false;
+      !token(s)||!sleeveOK(s)||!gardenInventory(s.pack,(s.tea?.rounds||0)+(s.westGift?6:0))||s.pack.supplied!==0)return false;
    const position=(x,z)=>between(x,-30,3600)&&between(z,-30,2600);
    if(s.shades!=null){
      const seen=new Set();
@@ -112,7 +123,12 @@ const GardenRamble=(()=>{
    // A second entrance into the same courtyard. The player carries a
    // separate kit for this attempt. Never serialise any part of it, even
    // when taking a boat, switching posts, pausing or having a cup of tea.
-   let trial=null,westWord=null,westGift=false,westDrop=null,shades=[];
+   let trial=null,westWord=null,westGift=false,westDrop=null,shades=[],sleeve=null;
+   const tied=()=>from&&!trial&&sleeve&&sleeve.cuff!=='spent'?sleeve:null;
+   function tie(source){
+     if(!from||trial||tied()||!(source==='west'?westGift:source==='tea'&&tea.visited))return false;
+     sleeve={source};return true
+   }
    // A detour to Lu's counter carries one address. Never carry an old
    // inventory, visit ledger or second set of fallen weapons back.
    let returnPlace=null;
@@ -156,6 +172,7 @@ const GardenRamble=(()=>{
      from=chosen||station(old.start);
      trial=fresh?{result:'',shots:0,hits:0,spared:0,elapsed:0}:null;
      tea=old?.tea||GardenTea.blank();oars=old?.oars||GardenOars.blank();skip=old?.skip||null;reprise=old?.reprise||null;
+     sleeve=old?.sleeve||null;
      westWord=old?.westWord||null;westGift=!!old?.westGift;westDrop=old?.westDrop||null;
      shoulder=old?.shoulder||null;palm=old?.palm||null;air=old?.sky??1;
      shades=old?.shades||[];
@@ -186,6 +203,7 @@ const GardenRamble=(()=>{
      const value={v:1,...(returnPlace?{returnPlace}:{}),start:from.key,x:p.x,z:p.z,ride,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),
        ...(between(pitch,-1.18,1.28)?{pitch}:{}),...(!ride&&!moor&&crouch?{crouch:true}:{}),
        elapsed,weapon,pack,marks,drops,strays,moor,tea,oars,...(pool?{pool}:{}),...(skip?{skip}:{}),...(reprise?{reprise}:{}),
+       ...(tied()&&pack.reserve?{sleeve:{...sleeve}}:{}),
        ...(shades.length?{shades}:{}),...(westWord?{westWord}:{}),...(westGift?{westGift}:{}),...(westDrop?{westDrop}:{}),
        ...(shoulder?{shoulder}:{}),...(palm?{palm}:{}),...(air===1?{}:{sky:air}),
        bank:moor?[horse.x,horse.z,Math.atan2(Math.sin(horse.dir),Math.cos(horse.dir))]:null};
@@ -251,7 +269,7 @@ const GardenRamble=(()=>{
        aliases:['水力钟','喷水','十二生肖','铜像','马首','午马','田叔'],
        invitation:'站在石池西边，看看当年水是怎么报时的。'});
      if(!trial)out.push({name:bank.name,px:bank.px,py:bank.py,garden:'接秀山房',kind:'遇见',
-       aliases:['接秀山房','老兵','西岸','平安',...(palm||westWord||kit.exchanged?['刻痕','杨九']:[])],
+       aliases:['接秀山房','老兵','西岸','平安',...(reported(westWord)?['快装','红绳','纸药包']:[]),...(palm||westWord||kit.exchanged?['刻痕','杨九']:[])],
        invitation:reported(westWord)?
          westGift?'他还在原处，望着大宫门那边。':westDrop?'六颗药子，红绳扎着，落在他脚边的草地上。':'他留了一捆纸药子。靠近些，骑在马上也能接。':
          palm?'去西岸告诉杨九的哥哥，他的手还能攥住东西。':
@@ -280,7 +298,7 @@ const GardenRamble=(()=>{
      }
      return out
    }
-   function stop(){returnPlace=from=here=trial=null;pending='';storedAt=-1}
+   function stop(){returnPlace=from=here=trial=sleeve=null;pending='';storedAt=-1}
    function crossing(p,kit,elapsed,shots,hits,clear){
       if(!trial||trial.result||!here||here.id!==0||p.hp<=0)return;
       const crossed=p.z<1178.5&&abs(p.x-669)<48;
@@ -329,7 +347,7 @@ const GardenRamble=(()=>{
    function status(){
      return {active:!!from,cover:cover(),restNeed:restNeed(),atLu:!!keptPlace(record),westWord:from&&westWord,westGift:!!from&&westGift,westDrop:from&&westDrop?.slice(),sky:air,key:from?.key,place:here?.name,visits:marks.length,skip,reprise,shoulder:from&&shoulder,palm:from&&palm,
        gateLeft:record?[0,1,2].filter(i=>occupied(posts[0],record.pack,i)).length:3,
-       trial:trial&&{...trial},
+       trial:trial&&{...trial},sleeve:tied()&&{...sleeve},
        saved:!!record,at:storedAt,warning:warning||pending}
    }
    function sight(p){
@@ -398,7 +416,7 @@ const GardenRamble=(()=>{
    }
    return {restNeed,canGoBack:p=>!!(from&&returnPlace&&!trial&&atCounter(p)),
      snuff,get shade(){return fallenLamp()},waitSky,get sky(){return from?air:1},get light(){return skies[from?air:1][1]},
-     tellWest,tellEast,receive,setDown,get fallen(){return from&&westDrop},get message(){return from&&westWord},get offered(){return !!from&&!trial&&!westGift&&reported(westWord)},
+     tie,get sleeve(){return tied()},tellWest,tellEast,receive,setDown,get fallen(){return from&&westDrop},get message(){return from&&westWord},get offered(){return !!from&&!trial&&!westGift&&reported(westWord)},
      stoneWord,get palm(){return from&&palm},rememberHorse,inSaddle,get shoulder(){return from&&shoulder},crossing,get trial(){return trial},teaSites,skim,rememberRipple,get reprise(){return from?reprise:null},get skip(){return skip},get oars(){return from?oars:null},get tea(){return tea},open,begin,keep,hearsay,nearby,enter,occupied,sight,loc,store,stop,status,capacity:roster.size,
      get active(){return !!from},get from(){return from},get here(){return here},
      get saved(){return !!record},get warning(){return warning||pending},get when(){return storedAt}}

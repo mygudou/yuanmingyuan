@@ -43,7 +43,7 @@ const GardenTea=(()=>{
  }
  function site(o,q){
    return {name:o.name,tea:o.bit,kind:'歇脚',garden:o.garden,px:o.px,py:o.py,
-       aliases:['茶','茶摊','歇脚','休息','热粥','补给','子弹','备弹','弹药','补弹','回血','包扎','缺口碗','锔碗',o.who,o.name,o.garden,...(o.bit===1?['米粒','黄狗','田园犬','小狗']:[]),
+       aliases:['茶','茶摊','歇脚','休息','热粥','补给','子弹','备弹','弹药','补弹','快装','红绳','纸药包','回血','包扎','缺口碗','锔碗',o.who,o.name,o.garden,...(o.bit===1?['米粒','黄狗','田园犬','小狗']:[]),
          ...(o.bit===1&&GardenTinker.settled(q)?['铜匠','背着工具的铜匠','工具袋','找铜匠']:[])],
        invitation:hint(o,q)+'　歇脚补体力和弹药。'}
  }

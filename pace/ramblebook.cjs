@@ -74,6 +74,33 @@ assert.equal(a.capacity,21);
 assert(save(a,walk));
 const raw=drive.get(key),sample=JSON.parse(raw);
 assert(g.valid(sample));
+{
+  const served={...sample,tea:{...sample.tea,visited:1}};
+  const withTie={...served,sleeve:{source:'tea'}};
+  assert(g.valid(withTie));
+  const bad=[null,{},[],1,{source:'tea',ammo:1},{source:'west'},
+     {source:'tea',cuff:'spent'},{source:'tea',cuff:null},
+     {source:'tea',cuff:'rifle'},{source:'tea',cuff:'pistol'}];
+  for(const sleeve of bad)assert(!g.valid({...served,sleeve}));
+  assert(!g.valid({...sample,sleeve:withTie.sleeve}));
+  assert(!g.valid({...withTie,pack:{...sample.pack,reserve:0}}));
+  for(const [cuff,slot] of [['rifle','loadLong'],['pistol','loadShort']]){
+    const r=blank(),q=r.begin('bridge',1,pass);
+    assert(!r.sleeve&&!r.tie('tea')&&!r.tie('west'));
+    r.tea.visited=1;assert(r.tie('tea'));assert(!r.tie('tea'));
+    q.pack[slot]=0;q.pack.shots++;r.sleeve.cuff=cuff;
+    assert(save(r,q));
+    const drill=blank();drill.begin('again',1,pass);
+    assert(!drill.sleeve&&!drill.tie('tea'));
+    const b=blank(),t=b.begin('lake',1,pass);
+    assert.equal(b.sleeve.cuff,cuff);assert(!b.tie('tea'));
+    b.sleeve.cuff='spent';t.pack[slot]=1;t.pack.reserve--;
+    assert(save(b,t));assert(!JSON.parse(drive.get(key)).sleeve);
+    assert(!b.sleeve&&b.tie('tea'));
+    drive.set(key,raw)
+  }
+  console.log('红绳纸包，两把枪分开续装，换路、练手、消耗、再领，拦下',bad.length+2,'份错误记录')
+}
 // A broken lamp stays with one post when the rider stops for the
 // night, goes back by another gate or tries a separate practice run.
 {
@@ -148,9 +175,11 @@ assert(g.valid(sample));
   assert.equal(String(back.fallen),'1669,743');assert(back.receive());
   assert(!back.receive()&&!back.fallen&&!back.offered);
   onRoad.pack.reserve+=6;
+  assert(back.tie('west')&&!back.tie('west'));
   assert(save(back,onRoad));assert(back.tellEast()&&!back.tellEast());
   const end=blank(),s=end.begin('clock',1,pass);
   assert.equal(s.pack.reserve,q.pack.reserve+6);assert.equal(end.message,'home');
+  assert.equal(end.sleeve.source,'west');assert(!end.tie('west'));
   assert(!end.receive()&&!end.setDown(1669,743));
   assert.equal(drive.get(campaign),'留在原地');
   drive.set(key,raw);

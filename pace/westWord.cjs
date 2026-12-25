@@ -199,10 +199,12 @@ module.exports=async(engine,api)=>{
    }
    report('收下');
    assert(p().ramble.westGift&&saved().westGift);assert.equal(p().stock,stock+6);
+   assert.equal(p().ramble.sleeve?.source,'west');assert.equal(saved().sleeve?.source,'west');
    assert(!bank().shown);tap('KeyU');play(.87);assert.equal(p().stock,stock+6);
    const health=p().p.hp;
    go();report('回来');assert(!p().ramble.westDrop&&p().ride===saddle);
    assert(p().ramble.westGift&&p().stock===stock+6&&p().p.hp===health);
+   assert.equal(p().ramble.sleeve.source,'west');
    listen();assert.equal(p().ramble.westWord,'home');assert.equal(saved().westWord,'home')
  }else{
    assert.equal(peaks,0);listen();takeRoad();assert.equal(offer(),saddle?'报平安':'松两下手');engage();play(4.7);

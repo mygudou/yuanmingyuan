@@ -389,7 +389,8 @@ function createCampaign(T,engine,modelBytes,map){
     if(!action)return;
     if(action.gift){
        stock+=6;
-       storyUI.toast('接过纸药包　·　备弹 +6')
+       const tied=options.difficulty!==2&&ramble.tie('west');
+       storyUI.toast(tied?'备弹 +6　·　袖里备好一包快装':'接过纸药包　·　备弹 +6')
     }
     if(action.fell)storyUI.toast('纸药包落在草上　·　走近可以捡');
     if(action.line)say(action.line,action.gift?3.17:2.63);
@@ -550,7 +551,8 @@ function createCampaign(T,engine,modelBytes,map){
       if(act==='drink'){
          const gift=GardenTea.provision(q,options.difficulty,p.hp,stock,pack.cloth);
          p.hp=gift.hp;stock=gift.stock;pack.cloth=gift.cloth;q.rounds=gift.rounds;
-         stamina=1;storyUI.toast(gift.tip)
+         const tied=options.difficulty!==2&&ramble.tie('tea');
+         stamina=1;storyUI.toast(gift.tip+(tied?'　·　快装一包':''))
       }
       if(act==='take')storyUI.toast('怀里揣着豁口碗　·　渡口能锔，东石桥能还');
       if(act==='fix')storyUI.toast('缺口碗　·　添了一枚铜钉');
@@ -980,12 +982,19 @@ function createCampaign(T,engine,modelBytes,map){
  // Once opened it stays with its own chamber through interruptions.
  // Keep this on the encounter, never the shared chapter definition.
  function packet(){
-    if(ramble.active)return ramble.trial;
+    if(ramble.active)return ramble.trial||ramble.sleeve;
     return !index&&!leg&&!range.active&&task?.id===0?task:null
  }
  function finishPacket(which){
     const t=packet();
     if(t?.cuff===which)t.cuff='spent'
+ }
+ function spendRound(){
+    stock--;
+    if(!stock){
+       stored.rifle=stored.pistol=0;
+       if(ramble.sleeve)ramble.sleeve.cuff='spent'
+    }
  }
  function packetSign(){
     const t=packet();
@@ -998,6 +1007,9 @@ function createCampaign(T,engine,modelBytes,map){
     const t=packet();
     if(!t||options.difficulty===2||!stock||clip[weapon]||t.cuff==='spent')return false;
     if(t.cuff)return t.cuff===weapon;
+    // A packet the rider actually prepared at a roadside stop can
+    // go into the first empty gun. No need to waste a second shot.
+    if(ramble.active&&!ramble.trial)return !retained(weapon);
     return !clip.rifle&&!clip.pistol&&shotCount>=2&&!retained(weapon)
  }
  const aidedLoad=()=>taken&&ride&&weapon==='pistol';
@@ -3146,7 +3158,7 @@ function createCampaign(T,engine,modelBytes,map){
      !ready&&!draw&&!dressingCue&&!threat&&shelter.canReach(p,yaw)
  }
  function takeSidearm(){
-   interrupt();finishPacket('pistol');stored.pistol=0;clip.pistol=1;stock--;
+   interrupt();finishPacket('pistol');stored.pistol=0;clip.pistol=1;spendRound();
    pack.exchanged=true;weapon='pistol';onPress=null;
    settle=confirm=flash=loadUntil=0;gunTime=elapsed+drawTime;draw=drawTime;focusDraw();
    sound.play('ready');
@@ -4710,8 +4722,7 @@ function wardrobe(king,rider){
     reload=GardenMusket.advance(reload,dt,p.speed<.08||crouch);
     if(!reload){
        finishPacket(weapon);
-       hushLoad();stock--;clip[weapon]=1;stored[weapon]=loadFrom=0;
-       if(!stock)stored.rifle=stored.pistol=0;
+       hushLoad();spendRound();clip[weapon]=1;stored[weapon]=loadFrom=0;
        loadCue=-1;sound.play('ready');
        const plan=twoLoads;
        twoLoads=null;
@@ -4846,7 +4857,7 @@ function wardrobe(king,rider){
     interrupt('抽枪');
     if(weapon!=='rifle')switchGun('rifle',slingTime);
     else {draw=slingTime;gunTime=elapsed+draw;focusDraw();sound.play('ready')}
-    delete pack.saddleGun;clip.rifle=1;stored.rifle=0;
+    delete pack.saddleGun;finishPacket('rifle');clip.rifle=1;stored.rifle=0;
     settle=confirm=flash=loadUntil=0;onPress=null;
     if(!trigger)storyUI.toast('抽出鞍边的线膛枪　·　已装好');
     return true
