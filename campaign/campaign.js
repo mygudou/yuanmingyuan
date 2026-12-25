@@ -5960,6 +5960,14 @@ function wardrobe(king,rider){
          }
          if(!right&&fwd>0&&!ride&&!evade&&!looseRein&&gateLeaves.slide(p,heading,length/n,move))continue;
          if(!right&&fwd>0&&passage.slide&&!passage.free(X,Z,ride)&&passage.slide(p,heading,length/n,move))continue;
+         if(!right&&fwd>0&&!ride&&!evade&&!looseRein&&!leap.active&&!guarding()&&
+            !nav.clear(X,Z,p.y,.4)){
+            // Branches, door triggers and people keep their own collision
+            // response. Only a real step gets to activate a crossing.
+            const room=(x,z)=>nav.clear(x,z,p.y,.4)&&streets.free(x,z,.38)&&
+              (!clearance||!GardenPatrol.shoulderAt(p,x,z,foes,clearance));
+            if(alongGardenEdge(p,X-p.x,Z-p.z,room,move))continue
+         }
          if(!move(X,p.z)&&!move(p.x,Z))break
        }
     }

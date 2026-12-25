@@ -287,3 +287,44 @@ function makeGardenGuide(nav,streets,path,openRoad=false) {
  }
  return {reset,update,info,points,readGround,beyond,threshold,get waiting(){return !!search||failed},target(i){return step===i&&via.length?via[0]:path[i]}}
 }
+
+// Keep the part of a footstep that runs along a stone edge. At a
+// rounded end of a bridge even a very shallow angle can fail both
+// axis tests. Look one shoe ahead, never at the route or the camera.
+function alongGardenEdge(p,dx,dz,room,move){
+ const {abs,hypot,cos,sin}=Math;
+ const len=hypot(dx,dz);
+ if(len<.0001)return false;
+ // On a straight stretch keep an ordinary slide along the wall.
+ if(abs(dx)>.72*len&&room(p.x+dx,p.z)&&room(p.x+Math.sign(dx)*.136,p.z)||
+    abs(dz)>.72*len&&room(p.x,p.z+dz)&&room(p.x,p.z+Math.sign(dz)*.136))return false;
+ const forward=dx/len,across=dz/len;
+ for(const angle of [.106,.207,.33,.469,.603,.742,.892,1.028]){
+    const c=cos(angle),s=sin(angle),step=len*c;
+    function fits(side){
+       const u=c*forward-side*s*across,v=c*across+side*s*forward;
+       if(!room(p.x+u*.143,p.z+v*.143)||!room(p.x+u*.084,p.z+v*.084)||
+          !room(p.x+u*.041,p.z+v*.041)||!room(p.x+u*step,p.z+v*step))return;
+       return [p.x+u*step,p.z+v*step]
+    }
+    const left=fits(-1),right=fits(1);
+    // A post dead ahead does not pick a side for the player.
+    if(left&&right)break;
+    if(left||right)return move(...(left||right))
+ }
+ // A stone foot of a post can stand just two centimetres proud
+ // of the railing. Once a shoe is in that inside corner there is
+ // no diagonal first step. Draw it clear along the free axis,
+ // only where the same straight run is clear beyond the lip.
+ const east=abs(dx)>abs(dz),lead=east?dx:dz;
+ if(abs(lead)<.792*len)return false;
+ const sign=Math.sign(lead);
+ const place=(run,side)=>east?[p.x+sign*run,p.z+side]:[p.x+side,p.z+sign*run];
+ if(room(...place(abs(lead),0)))return false;
+ const clear=(side)=>room(...place(0,side))&&room(...place(.039,side))&&
+    room(...place(.091,side))&&room(...place(.161,side))&&room(...place(.212,side));
+ const a=clear(-.059),b=clear(.059);
+ if(a===b)return false;
+ const target=place(0,(a?-1:1)*Math.min(.032,len*.71));
+ return room(...target)&&move(...target)
+}
