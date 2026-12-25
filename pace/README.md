@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 压住，再收手
+
+```sh
+TOUCH=1 PORTRAIT=1 node pace/offline.cjs sightcheck
+TOUCH=1 node pace/offline.cjs sightcheck
+TOUCH=1 PORTRAIT=1 DT=.064 node pace/offline.cjs clothcheck
+```
+
+练两把枪，核对举枪前后的准星。打空长枪后左右各划四种步长，从远端向两边来回修正，检查到边不停、原处松手、两手一起按和压边回收。再到宫门前试两人一前一后穿过枪路的情况。
+
 ## 趁碗还烫
 
 ```sh
