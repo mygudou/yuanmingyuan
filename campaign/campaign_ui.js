@@ -2728,6 +2728,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
        put(notes,'p',trial.result?
          timeCode(trial.elapsed)+'　·　开枪 '+trial.shots+' 发　命中 '+trial.hits+' 发'+(trial.spared?'　缴枪 '+trial.spared+' 支':''):
          '一杆鸟枪，一把短铳，都上了膛。朝前穿过院子，或设法让三个人放下枪。');
+       if(!trial.cuff&&details.difficulty!==2)put(notes,'p','袖口有一包药子。长短枪都打空了，可以快装一次。','detail');
        put(notes,'p','随时可以重来。练手时捡到的东西和走过的地方只在这一局里。','detail')
     }
     if(!trial&&!hearsay){
@@ -3876,7 +3877,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const reload = d.reload>0||!!d.reachingLoad;
     const resume=!!d.nextGrip&&!reload&&d.ammo===0;
     const pair=d.loadPlan;
-    const reloadVerb=pair==='spare'?'换回':reload?'收手':resume?'续装':'装填';
+    const reloadVerb=pair==='spare'?'换回':reload?'收手':resume?'续装':d.cuff?'快装':'装填';
     setButton('Reload',reloadVerb);dataText('LoadVerb',reloadVerb);
     el('Ammo').classList.toggle('stowed',resume);
     if(resume)el('Pips').style.setProperty('--empty',(4-d.partial)*25+'%');
@@ -3886,9 +3887,9 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     if(reload)el('Pips').style.setProperty('--empty',Math.ceil(100-d.reload*100)+'%');
     const mobileReload=root.classList.contains('touch');
     const reloadHint=d.reserve===0?'':resume?(mobileReload?'点续装':'R 续装')+(d.swap?'':' · '+d.nextGrip):
-      mobileReload?'点装填':'R 装填';
-    const pairHint=mobileReload?'长按装填 · 两把':'长按 R · 装两把';
-    const stage='一二三四'[Math.max(d.loadFrom||0,GardenMusket.cue(d.reload))]+' · '+d.loadStep;
+      d.cuff?(mobileReload?'点快装':'R 快装'):mobileReload?'点装填':'R 装填';
+    const pairHint=mobileReload?(d.cuff?'长按快装 · 两把':'长按装填 · 两把'):'长按 R · 装两把';
+    const stage=(d.cuff?'快装':'一二三四'[Math.max(d.loadFrom||0,GardenMusket.cue(d.reload))])+' · '+d.loadStep;
     const fullGun=d.weapon==='rifle'?'短铳':d.improved?'线膛枪':'鸟枪';
     const waiting=d.boating||busy||d.quietHands||d.canTake&&!reload?'':reload?
       (d.pendingFire?d.loadStep+' · 待发':pair==='spare'?(d.reachingLoad?'取枪':d.loadStep)+'  ·  '+fullGun+'可还击':

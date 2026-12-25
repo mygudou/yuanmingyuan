@@ -64,6 +64,50 @@ module.exports=(engine,api)=>{
  log('穿院');check();
  assert(state().ramble.trial.result.includes('一枪没开')&&state().shotCount===0);
  retry();
+ if(process.env.PACKET)return packets();
+ function packets(){
+    function empty(){
+       // Deliberately miss. An extra attempt belongs to the player who
+       // needs one too. No target is supplied to the fire controller.
+       for(let i=0;i<4;i++){look(0,-108);step()}
+       tap('Fire');play(.57);tap('SwapGun');play(.54);tap('Fire');play(.35);
+       const q=state();
+       log('打空');
+       assert.equal(q.shotCount,2);assert.equal(q.shotHits,0);
+       assert(!q.ammo&&!q.reload&&!q.ramble.trial.cuff&&q.stock===24);
+       assert.equal(find('stLoadVerb').textContent,'快装');
+       assert(!find('stToast').textContent.includes('枪声引来追兵'));
+       const line=find('rideSub');
+       assert(line.hidden||!line.lastChild.textContent.includes('先打哪一个'))
+    }
+    empty();
+    tap('KeyR');play(1.13);tap('KeyR');play(.18);
+    const st=state();
+    assert(!st.reload&&st.ramble.trial.cuff==='pistol'&&st.stock===24);
+    tap('SwapGun');play(.38);assert.equal(state().weapon,'rifle');
+    assert.equal(find('stLoadVerb').textContent,'装填');
+    tap('KeyR');play(1.46);
+    console.log('回到鸟枪',state().reload,state().loadStep,state().ramble.trial.cuff);
+    assert(state().reload>2.68&&state().reload<3.19);
+    tap('SwapGun');play(.38);
+    assert.equal(state().weapon,'pistol');
+    assert.match(find('stTrack').textContent,/续装/);
+    tap('KeyR');play(1.54,q=>q.ammo);
+    let q=state();
+    log('续装');assert.equal(q.stock,23);assert.equal(q.ammo,1);assert.equal(q.ramble.trial.cuff,'spent');
+    assert.equal(q.shotCount,2);check();
+    retry();empty();
+    press('KeyR',true);play(.57);press('KeyR',false);play(2.5,q=>q.ramble.trial.cuff==='spent');
+    play(.54);
+    q=state();log('两把');
+    assert(q.stock===23&&q.shotCount===2&&q.reload>0&&q.weapon==='rifle'&&q.loadPlan==='spare');
+    assert.equal(q.ramble.trial.cuff,'spent');assert(!q.ammo);
+    tap('KeyR');play(.45);q=state();
+    assert.equal(q.weapon,'pistol');assert(q.ammo&&!q.reload&&q.stock===23&&q.shotCount===2);
+    retry();assert(!state().ramble.trial.cuff);
+    check();
+    console.log('袖包',pad?'触屏':'键鼠','两次打空、换枪、续装、连装、收手和重来，战役、散骑都没改动')
+ }
  press('Aim',true);play(.84);assert(state().target);
  tap('Fire');step();press('Aim',false);
  log('照准');assert.equal(state().shotHits,1);
