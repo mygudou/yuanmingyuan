@@ -2,6 +2,19 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 他回头的时候
+
+```sh
+node pace/inquiry.cjs
+for test in left wait reverse middle twice twiceLeft
+do
+  DT=.064 ROAD_BEAT=$test LAMP_RUN=lane node pace/offline.cjs skycheck
+  TOUCH=1 PORTRAIT=1 DT=.064 ROAD_BEAT=$test LAMP_RUN=lane node pace/offline.cjs skycheck
+done
+```
+
+让提灯的人走到左右两边。读完话再走，第二次扔完停一停，查探的人要动身，两人留在路口。朝相反方向扔，留意提示是否随之换边。往中间扔，硬走会惊动人。若等到对方回看或折返，再扔一次也能走通。检查有无遮挡、六种帧率、换人和取消时的目光。
+
 ## 枣红认得茶担
 
 ```sh
