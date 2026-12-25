@@ -3915,7 +3915,8 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const byPot=d.atJar&&mobileReload&&!reload&&!d.follow&&!counter&&!d.parry&&!d.loadStop;
     // The follow-up switch is available from cover, but an invitation
     // to fire must not displace a more immediate obstruction.
-    const barrier=edge||d.boardRead||(d.coveredWord?'他躲进掩体了':'');
+    const lean=d.peekPost?(root.classList.contains('touch')?'按住屏息探看':'按住 F 探看'):'';
+    const barrier=edge||d.boardRead||lean||(d.coveredWord?'他躲进掩体了':'');
     // The player can draw the other gun on an exposed barrel or
     // cord. Keep this option legible even with range labels disabled.
     const purpose=d.aimDevice==='射灭风灯'?'射灭风灯':d.aimDevice==='射红结 · 落木障'?'射红结':d.aimDevice==='击落长枪'?'打落长枪':'';
