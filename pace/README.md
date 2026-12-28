@@ -2,6 +2,18 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 马背上的红结
+
+```sh
+node pace/jump.cjs
+node pace/landinglane.cjs
+node pace/passing.cjs
+BRASS_PIN=1 DT=.04 node pace/offline.cjs ramblecheck
+BRASS_PIN=1 DT=.064 TOUCH=1 PORTRAIT=1 node pace/offline.cjs ramblecheck
+```
+
+从东石桥骑到木障前，举枪撤回绳圈，重新套住铜销。核对木板落下的高度、马的腾空和落地，比较落脚处有人与没人时的反应。
+
 ## 他还在装药
 
 ```sh

@@ -2,6 +2,12 @@
 
 [回到图册](../../README.md#园中拾影)　·　[在线试玩](https://mygudou.github.io/yuanmingyuan/)　·　[操作指南](../PLAY.md)
 
+## 他还在装药
+
+<img src="../images/flint.png" alt="短铳的硝烟还在散。第一支线膛枪落在木障旁，右下角提示长按 R 装两把。" width="100%">
+
+木板后响了一枪。你听见一声轻响，他在往枪管里送通条。你还有一支短铳。
+
 ## 稳住这一枪
 
 <img src="../images/strewn.png" alt="打开舆图搜索落枪，北偏东、正北和北偏西的三支枪分别列出距离。" width="100%">
