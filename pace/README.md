@@ -2,6 +2,15 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 他还在装药
+
+```sh
+DT=.04 RETURN_FIRE='over late first shoulder wait load legacy cancel away' node pace/offline.cjs rearmcheck
+DT=.064 TOUCH=1 PORTRAIT=1 RETURN_FIRE='over late first shoulder wait load legacy cancel away' node pace/offline.cjs rearmcheck
+```
+
+验证回头还击、放下瞄准后转向、隔板挡住、对面装完药、撤回操作、手动装填，以及两种触屏布局下的临时动作。
+
 ## 稳住这一枪
 
 ```sh

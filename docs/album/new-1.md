@@ -2,6 +2,12 @@
 
 [回到图册](../../README.md#园中拾影)　·　[在线试玩](https://mygudou.github.io/yuanmingyuan/)　·　[操作指南](../PLAY.md)
 
+## 稳住这一枪
+
+<img src="../images/strewn.png" alt="打开舆图搜索落枪，北偏东、正北和北偏西的三支枪分别列出距离。" width="100%">
+
+他从柱后开了一枪。照门往上一颤，慢慢落回原来的位置。那个人还在，正在伸手去摸药包。
+
 ## 从前院到东阶
 
 <img src="../images/sidestep.png" alt="东朝房廊前，顺子举着捡来的长枪。第一名守兵交了枪，沿着红墙退开。" width="100%">
