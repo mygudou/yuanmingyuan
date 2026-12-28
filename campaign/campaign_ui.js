@@ -55,7 +55,10 @@ function makeStoryUI(actions, config = {}) {
           <button type="button" id="stDrill">${aimIcon}演武场</button>
           <button type="button" id="stBack">战役首页</button>
         </div>
-        <button type="button" id="stOpen">${book}<span>舆图与手记</span></button>
+        <div id="stHomeTools">
+          <button type="button" id="stOpen">${book}<span>舆图与手记</span></button>
+          <button type="button" id="stStrength" aria-haspopup="dialog" aria-controls="stForay" hidden>交战 <span id="stStrengthName"></span></button>
+        </div>
         <aside id="stLooseLeaf" aria-label="散骑与重演">
           <header id="stLeafTabs">
             <button type="button" id="stSetOff" aria-controls="stFreshRoads" aria-pressed="true">先玩一段</button>
@@ -106,6 +109,24 @@ function makeStoryUI(actions, config = {}) {
           <button id="stAgain" type="button"><b>再闯宫门</b><small>满弹练枪 · 不存档</small></button>
         </footer>
       </section>
+    </section>
+    <section id="stForay" hidden role="dialog" aria-modal="true" aria-labelledby="stForayTitle" data-story-control>
+      <div>
+        <header>
+          <h2 id="stForayTitle">交战强度</h2>
+          <button type="button" id="stFoldForay" aria-label="返回首页">${svg('24 24',path('M5 5L19 19M19 5L5 19'))}</button>
+        </header>
+        <button type="button" id="stCalm" aria-pressed="false">
+          <strong>低</strong><span>收枪站定，有机会过哨。<wbr>歇一会儿能养伤。<small id="stCalmAim"></small></span>
+        </button>
+        <button type="button" id="stNormal" aria-pressed="false">
+          <strong>标准</strong><span>听见击锤声，留意枪口。<wbr>受伤后找掩护包扎。<small id="stNormalAim"></small></span>
+        </button>
+        <button type="button" id="stPeril" aria-pressed="false">
+          <strong>险境</strong><span>守兵看得更远，举枪更快。<small>自己瞄准，自己辨路</small></span>
+        </button>
+        <p>暂停后，可在设置里改强度和瞄准辅助。</p>
+      </div>
     </section>
     <section id="stAtlas" hidden role="dialog" aria-modal="true" aria-labelledby="stAtlasTitle" data-story-control>
       <section id="stGallery" hidden role="dialog" aria-labelledby="stRollName" aria-modal="true">
@@ -593,6 +614,51 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 @media(max-height:540px){#stSaveNote{margin-top:6px;font-size:13px}#stSaveNote:not([hidden])~#stActions{margin-top:8px}}
 #stOpen{margin:11px 0 0;color:#f4d9a8;font-size:14px;letter-spacing:.08em;padding:7px 5px}
 #stOpen svg{width:17px;height:17px}
+#stHomeTools{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+#stStrength{gap:7px;padding:6px 4px;color:var(--chalk);letter-spacing:.04em;font:14px/1.46 var(--f)}
+#stStrength::before{content:"";width:1px;height:1em;background:#e7c48369;margin-right:7px}
+#stStrength span{color:var(--gold);font-weight:600}
+#stStrength::after{content:"";height:.38em;width:.38em;border:solid var(--gold);border-width:0 1px 1px 0;transform:translateY(-2px) rotate(45deg)}
+#stStrength:hover{background:#153c36a6}
+#stForay{position:absolute;inset:0;overflow:auto;display:flex;align-items:center;justify-content:center;
+  background:#071c19b8;overscroll-behavior:contain;pointer-events:auto;
+  padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+#stForay>div{width:min(458px,100%);padding:14px clamp(14px,5vw,28px) 19px;margin:auto;
+  background:linear-gradient(112deg,#fdf8e9,#f2e6c9);color:#223934;
+  outline:1px solid #8b5b314f;outline-offset:-5px;box-shadow:0 14px 49px #0007;letter-spacing:.024em}
+#stForay header{display:flex;align-items:center;justify-content:space-between;padding-bottom:7px;margin-right:-7px}
+#stForayTitle{font:600 clamp(21px,5.9vw,26px)/1.23 var(--kai);letter-spacing:.12em}
+#stFoldForay{padding:0;height:42px;width:42px}
+#stForay>div>button{position:relative;display:grid;grid-template-columns:3.15em minmax(0,1fr) .85em;text-align:left;
+  padding:13px 11px;gap:.69em;min-height:74px;width:100%;border-radius:2px;
+  white-space:normal;justify-content:stretch;
+  border-top-color:#a3805359;font:15px/1.55 var(--ui)}
+#stForay button span{min-width:0;white-space:normal;line-break:strict;text-wrap:pretty}
+@media(max-width:412px){
+  #stForay button span{text-wrap:balance}
+}
+#stForay button strong{font:600 1.3em/1.24 var(--f);text-align:center;white-space:nowrap}
+#stForay button small{display:block;font:13px/1.43 var(--f);margin-top:3px;color:#715738}
+#stForay button:hover{background:#8c603914}
+#stForay button[aria-pressed=true]{background:#1c453d;color:#fff8df}
+#stForay button[aria-pressed=true] small{color:#ffdda0}
+#stForay button[aria-pressed=true]::after{content:"";width:.39em;height:.75em;justify-self:center;
+  border:solid var(--gold);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(43deg)}
+#stForay button:focus-visible{outline:2px solid #c4552c;outline-offset:-2px}
+#stForay p{font:14px/1.5 var(--f);color:#745638;margin:.79em 0 0}
+@media(max-width:425px),(max-height:510px){
+  #stHomeTools{gap:3px}
+  #stStrength{font-size:13px;padding:5px 3px;min-height:30px}
+  #stForay>div>button{font-size:14px;padding:10px 8px;grid-template-columns:2.86em minmax(0,1fr) .82em}
+  #stForay p{font-size:13px}
+}
+@media(max-height:398px){
+  #stForay{padding-block:5px}
+  #stForay>div{padding-block:6px 10px;width:min(542px,96%)}
+  #stForay header{padding-bottom:0}
+  #stForay>div>button{min-height:58px;font-size:14px;padding-block:6px}
+  #stForay p{margin-top:5px}
+}
 #stActions{flex-wrap:wrap}
 #stActions button,#stActions #stMain{padding-inline:.95em}
 #stActions:has(#stFresh:not([hidden])){gap:3px}
@@ -2235,6 +2301,8 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     root.dataset.mode = mode;root.classList.toggle('isRange',!!info.practice);
     el('Folio').hidden=true;
     el('Drill').hidden=mode!=='intro';
+    foray.hidden=true;
+    syncStrength();
     el('Ramble').hidden=mode!=='intro';
     el('Outing').hidden=true;el('Paper').hidden=false;
     scene.setAttribute('aria-labelledby','stHeading');
@@ -2521,7 +2589,53 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       .replace(/(?:按住|长按)\s*Q\s*/g,'长按「松缰」')
       .replace(/(?:按\s*)?T\s*回到路标/g,'暂停后可在「操作」中回到路标');
   }
-  for(const dialog of [scene,atlas]) dialog.addEventListener('keydown',event=>{
+  const foray=el('Foray'),strength=el('Strength');
+  const levels=['Calm','Normal','Peril'].map(id=>el(id));
+  function syncStrength(){
+    strength.hidden=mode!=='intro';
+    if(strength.hidden)return;
+    const n=actions.difficulty;
+    const title=['低','标准','险境'][n];
+    dataText('StrengthName',title);
+    strength.setAttribute('aria-label','交战强度，'+title+'。点此更改');
+    for(const [i,button] of levels.entries()){
+       button.setAttribute('aria-pressed',String(i===n));
+       if(i<2)dataText(i===0?'CalmAim':'NormalAim',
+          actions.aimFor(i)?'近处轻微吸附已开':'近处轻微吸附已关')
+    }
+  }
+  function foldForay(){
+    if(foray.hidden)return false;
+    foray.hidden=true;
+    scene.hidden=false;
+    syncStrength();
+    strength.focus({preventScroll:true});
+    return true
+  }
+  strength.onclick=()=>{
+    if(mode!=='intro'||scene.hidden||el('Paper').hidden)return;
+    syncStrength();
+    scene.hidden=true;
+    foray.hidden=false;
+    foray.scrollTop=0;
+    levels[actions.difficulty].focus({preventScroll:true})
+  };
+  el('FoldForay').onclick=foldForay;
+  foray.onclick=event=>{if(event.target===foray)foldForay()};
+  for(const [n,button] of levels.entries())button.onclick=()=>{
+    if(foray.hidden||mode!=='intro')return;
+    actions.chooseDifficulty(n);
+    foldForay()
+  };
+  foray.addEventListener('keydown',event=>{
+    const key=event.code||event.key;
+    const by=['ArrowUp','ArrowLeft'].includes(key)?-1:['ArrowDown','ArrowRight'].includes(key)?1:0;
+    if(!by)return;
+    event.preventDefault();
+    const n=levels.indexOf(document.activeElement);
+    levels[n<0?actions.difficulty:(n+by+3)%3].focus()
+  });
+  for(const dialog of [scene,atlas,foray]) dialog.addEventListener('keydown',event=>{
     if (event.key !== 'Tab') return;
     const listing=dialog===atlas&&!el('PlaceBook').hidden;
     const enabled = Array.from((listing?el('PlaceBook'):dialog).querySelectorAll(listing?'input,button':'button'))
@@ -2607,11 +2721,13 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     else fitMap();
   }
   function closeAtlas() {
+    if(foldForay())return true;
     if(!el('Outing').hidden){el('Shelve').onclick();return true}
     if(gallery.hide())return true;
     if (mode==='pause' || atlas.hidden) return false;
     atlas.hidden = true;
     scene.hidden = false;
+    syncStrength();
     main.focus({preventScroll:true});
     return true;
   }
@@ -2969,6 +3085,33 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
        b.onclick=()=>actions.waitSky(id)
     }
   }
+  function dropDistance(q,d){
+     if(d<1)return '脚边';
+     const [x,z]=playerOnMap(),angle=Math.atan2(q.px-x,z-q.py);
+     const side=(8+Math.round(angle*4/Math.PI))%8;
+     let dir=['北','东北','东','东南','南','西南','西','西北'][side];
+     // A pair on opposite sides of the same gate can share a rounded
+     // bearing and range. Keep the cross-street component when useful.
+     const cross=side%4===0?q.px-x:z-q.py;
+     if(!(side%2)&&Math.abs(cross)>Math.max(.65,.06*d))
+        dir+='偏'+(side%4===0?(cross>0?'东':'西'):(cross>0?'北':'南'));
+     return dir+' '+Math.round(d)+' 米'
+  }
+  function nearestDrop(arms,kit){
+     const {longShot,loadingNow,reserve,difficulty,onHorse}=details;
+     const offer=GardenMusket.salvage({improved:kit.improved,rifle:longShot,reloading:loadingNow,reserve,difficulty});
+     const loose=offer.reserve-reserve;
+     const extra=loose?'备弹添 '+loose+' 发。':'';
+     const hang=onHorse&&!kit.saddleGun;
+     const key=(n,word)=>root.classList.contains('touch')?'点「'+word+'」':'按 '+n+' '+word;
+     const bring=onHorse?'放慢马步'+key(3,kit.improved?'收弹包':'挑枪'):'走近'+(kit.improved?'':key(1,'拾枪'));
+     const take=!kit.improved?bring+'，拿到就能打。'+extra:
+         offer.rifle>longShot?bring+'，长枪就能装好。'+extra:
+         loose?bring+'，'+extra:'备弹够了，弹包留在这里。';
+     return (kit.improved&&hang&&!offer.gain?'备弹够了，还能'+key(4,'挂枪')+'。':
+        take+(hang&&kit.improved?'也能'+key(4,'挂枪')+'。':''))+
+        (arms.length>1?'「找'+arms[0].lantern+'」看全部 '+arms.length+' 处。':'')
+  }
   function drawRamble(hearsay){
     const source=actions.chartSites(),kit=details.book;
     const trial=details.ramble?.trial;
@@ -3023,6 +3166,10 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const choices=[];
     const dist=o=>Math.hypot(details.x-o.px,details.z-o.py);
     const pick=(q,text)=>{if(q&&!choices.some(s=>s.q===q))choices.push({q,text,range:dist(q)})};
+    // A pile of muskets should not crowd every local story off the
+    // page. The full index keeps one destination per physical drop.
+    const arms=source.filter(q=>q.drop!=null).sort((a,b)=>dist(a)-dist(b));
+    if(arms.length)pick(arms[0],nearestDrop(arms,kit));
     const match=(name,text)=>pick(source.find(q=>q.name.includes(name)),text);
     for(const q of source){
        if(q.umbrella)pick(q,details.oars?.rain===1?'一把没落下。檐下的伞，数得出九把。':
@@ -3034,7 +3181,6 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
          q.i===0?'两行灯往湖心去。数到第七盏，慢点划。':
          q.i===1?'顺着灯回南岸，或搭柳七的伴去石堤柳渡。':'岸边有条船，篷子底下还空着。');
        if(q.art)pick(q,q.kind==='有人拿着'?'他一撒手，东西就会掉在脚边。':'卷轴落在地上，离手不远。');
-       if(q.drop!=null)pick(q,kit.improved&&!kit.saddleGun?'放慢马步，收弹包或挂一支备枪。':kit.improved?'经过的时候慢些，弹包还没捡。':'长枪落地了。步行捡，骑着马也能挑起来。');
        if(q.shoe==='father')pick(q,kit.shoe?.where===1?'这只虎头鞋，他认得么？':'一根鞋楦子，一卷白线。他今天还没收摊。');
        if(q.shoe==='runner')pick(q,kit.shoe?.where===2?'喊他一声，还能把鞋接回来。':'毛豆两头带信，认得御河边的人。');
        if(q.shoe==='fish')pick(q,'鱼篓旁落下的那只鞋，鞋底缝着一个字。');
@@ -3047,6 +3193,10 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     match('护心镜','真挨了枪，它能替你挡一回。');
     match('纸药包','包里还剩六发药子。');
     choices.sort((a,b)=>a.range-b.range);
+    if(!kit.improved){
+       const i=choices.findIndex(o=>o.q.drop!=null&&o.range<=32);
+       if(i>0)choices.unshift(...choices.splice(i,1))
+    }
     const shortList=choices.filter(o=>o.range<=260);
     const soon=choices.slice(0,Math.min(5,Math.max(3,shortList.length)));
     const further=choices.slice(soon.length);
@@ -3059,7 +3209,9 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
        if(!list.length)put(group,'p',details.isle?'只听见水响。找回小船，回岸上走走。':'这会儿没别的消息。点舆图，哪儿都能试着去。');
        for(const {q,text,range} of list){
           const row=put(group,'button','');row.type='button';
-          put(row,'span',q.name);put(row,'small',range<4?'就在身旁':'直线 '+Math.round(range)+' 米');
+          const arm=q.drop!=null;
+          put(row,'span',arm&&arms.length>1?'最近的'+(kit.improved?'弹包':'线膛枪'):q.name);
+          put(row,'small',arm?dropDistance(q,range):range<4?'就在身旁':'直线 '+Math.round(range)+' 米');
           put(row,'em',text);
           row.onclick=()=>{
              centerMap(q.px,q.py,Math.max(4.4,map.zoom));
@@ -3384,8 +3536,8 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       const row=put(bookRows,'button');
       row.type='button';row.tabIndex=i?-1:0;
       if(place.drop!=null)row.className='arm';
-      put(row,'span',place.name+(alias?' · '+alias:''));
-      put(row,'small',place.garden+'　直线 '+Math.round(d)+' 米');
+      put(row,'span',place.name+(alias&&place.drop==null?' · '+alias:''));
+      put(row,'small',place.garden+'　'+(place.drop!=null?dropDistance(place,d):'直线 '+Math.round(d)+' 米'));
       row.onclick=()=>{
         closeNames(false);
         centerMap(place.px,place.py,Math.max(3.5,map.zoom));

@@ -1,6 +1,9 @@
 function makePreferences(key){
  const defaults={difficulty:1,slowAim:1,steadyAim:1,followShot:3,gunHints:1,wideSight:1,toggle:0,subtitles:0,captions:0,flash:1,narration:0,inner:1,sensitivity:1,bob:1,aid:0,assist:0,line:0,access:0,mini:0,fx:1,sound:1,ring:1,photo:0,pace:1,vis:1};
- let values={...defaults};
+ const values={...defaults};
+ // Low and Standard have different default aim aids. Remember a manual
+ // choice for each. Hard hides route aids until the rider switches back.
+ const assistance=[1,0],routes=['aid','mini','line'],remembered=[0,0,0];
  const cfg={
    difficulty:['交战强度','低','标准','险境'],
    slowAim:['瞄准与补射放慢时间','关','推荐','仅屏息时','举枪时'],
@@ -18,10 +21,35 @@ function makePreferences(key){
    if(data){
      for(const k in defaults)if(Number.isInteger(data[k])&&cfg[k]?.[data[k]+1])values[k]=data[k];
      // Before the redesign there was no independent aim preference.
-     if(values.difficulty===0&&data.assist===undefined)values.assist=1
+     if(values.difficulty===0&&data.assist===undefined)values.assist=1;
+     for(const [name,list] of [['aim',assistance],['road',remembered]]){
+        const saved=data.comfort?.[name];
+        if(Array.isArray(saved)&&saved.length===list.length&&saved.every(x=>x===0||x===1))
+          list.splice(0,list.length,...saved)
+     }
    }
  }catch{}
  if(values.difficulty===2)values.assist=values.aid=values.mini=values.line=0;
+ function keep(){
+    if(values.difficulty!==2){
+       assistance[values.difficulty]=values.assist;
+       routes.forEach((name,j)=>{remembered[j]=values[name]})
+    }
+ }
+ function save(){
+    keep();
+    try{localStorage.setItem(key,JSON.stringify({...values,comfort:{aim:assistance,road:remembered}}))}catch{}
+ }
+ function chooseDifficulty(n){
+    if(!Number.isInteger(n)||n<0||n>2||n===values.difficulty)return false;
+    keep();
+    values.difficulty=n;
+    values.assist=assistance[n]??0;
+    routes.forEach((name,j)=>{values[name]=n===2?0:remembered[j]});
+    save();
+    return true
+ }
+ function aimFor(n){return n===values.difficulty?values.assist:assistance[n]??0}
  const vm=window.speechSynthesis;
  const list=()=>vm?.getVoices?.().filter(x=>x.localService&&/^(zh[-_]CN|cmn)/i.test(x.lang))||[];
  let readingQuestion=null;
@@ -71,14 +99,12 @@ function makePreferences(key){
      b.setAttribute('data-story-control','');b.dataset.rule=k;buttons.set(k,b);refresh(k);
      b.onclick=()=>{
        if(b.disabled)return;
-       const n=values[k]=(values[k]+1)%states.length;
+       const n=(values[k]+1)%states.length;
        if(k==='difficulty'){
-          values.assist=+(n===0);
-          if(n===2)values.mini=values.aid=values.line=0;
+          chooseDifficulty(n);
           for(const name of restricted)refresh(name)
-       }
+       }else{values[k]=n;save()}
        refresh(k);onChange(k,n);
-       try{localStorage.setItem(key,JSON.stringify(values))}catch{}
        if(k==='narration'){if(n)read('顺子|我叫陈长生。');else quietQuestion()}
      }
    }
@@ -93,9 +119,9 @@ function makePreferences(key){
    if(!list().length)note('未检测到设备自带的普通话语音，人物对白以字幕呈现。','source')
  }
  list();
- return {values,read,stop,ask,quietQuestion,options,togglePhoto(){
+ return {values,read,stop,ask,quietQuestion,options,chooseDifficulty,aimFor,togglePhoto(){
     values.photo=1-values.photo;
-    try{localStorage.setItem(key,JSON.stringify(values))}catch{}
+    save()
     return !!values.photo
  }}
 }

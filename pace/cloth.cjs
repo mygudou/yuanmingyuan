@@ -139,6 +139,59 @@ module.exports=(engine,api)=>{
        first.p.hp,r.p.hp,r.shotCount,r.shotHits,'抬升',change.toFixed(4),'备弹',r.stock);
    reset()
  }
+ // Keep the real roll, movement, damage and breakable board in play.
+ // Given a shot in the shoulder, pull the second trigger on the first
+ // frame that shows the lost health. No simulation of an incoming ball.
+ if(process.env.FALL_RED){
+    const manual=process.env.FALL_RED==='manual';
+    if(manual){
+       const panel=api.document.createElement('section');story.actions.options(panel);
+       const findRule=n=>n.dataset.rule==='steadyAim'?n:n.children.map(findRule).find(Boolean);
+       const node=findRule(panel);
+       for(let i=0;i<4&&!/关/.test(node.textContent);i++)node.click();
+       assert.match(node.textContent,/关/)
+    }
+    let hurt=0;
+    for(const [z,bias] of [[1194.85,0],[1196.6,0],[1199.2,0],[1195,.85],[1195,-.6]]){
+       enter(false,z,bias);
+       const red=()=>scene().curtains[0];
+       for(let i=0;i<24&&offset(red()).d>.001;i++)point(red());
+       assert.equal(scene().sight,'cord');
+       let before,alreadyAiming;
+       for(let i=0;i*dt<19;i++){
+          before=offset(red());alreadyAiming=scene().sight;
+          const f=step();
+          if(f.p.hp<100||!f.follow||f.mode!=='play')break
+       }
+       const q=state(),sight=scene().sight;
+       if(q.p.hp<100){
+          assert.equal(alreadyAiming,'cord');assert.equal(q.p.hp,68);
+          assert.equal(q.shotCount,1);assert.equal(q.shotHits,1);
+          const lift=offset(red()).y-before.y;
+          assert(lift>0&&(manual?lift>.017:lift<.011),String(lift));
+          assert.equal(sight==='cord',!manual);
+          // With the stabiliser off, the pistol samples the live sight
+          // at release. Preserve only a fixed world coordinate for the
+          // test calculation, before the plank starts descending.
+          const {x,y,z:depth}=red(),peg={x,y,z:depth};
+          const down=offset(peg);
+          tap('Fire');const end=play(.71,s=>s.shotCount===2);
+          const up=offset(peg);
+          console.log('扣下与出弹',down.x,down.y,up.x,up.y,end.elapsed-q.elapsed,red().cut);
+          if(manual)assert(Math.abs(up.y)<Math.abs(down.y)*.66);
+          assert.equal(end.weapon,'pistol');assert.equal(end.ammo,0);
+          assert.equal(end.stock,q.stock);assert.equal(end.p.hp,68);
+          assert.equal(end.kills,1);assert.equal(end.shotCount,2);
+          assert(red().cut);assert.equal(end.shotHits,2);
+          console.log('挨枪后',z,bias,q.elapsed,lift.toFixed(4),end.p.hp,end.shotHits,find('stCallout').textContent);
+          hurt++
+       }
+       reset()
+    }
+    assert(hurt>=3,'没有三个站位实测中弹');
+    console.log('PASS 木障前中弹',hurt,pad?'触屏':'键鼠',manual?'关闭稳枪':'稳枪');
+    return
+ }
  if(process.env.PRESS_AT_FLASH)return volley(process.env.PRESS_AT_FLASH);
  function duck(){
     enter(false,1199.2,0);

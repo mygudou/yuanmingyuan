@@ -168,10 +168,38 @@ module.exports=(engine,api)=>{
  hit();play(2.12);log('静');check();
  assert.equal(state().ramble.trial.shots,3);assert.equal(state().ramble.trial.hits,3);
  assert.equal(front().drops.length,3);
+ // Compare what the page offers against the gain from the next actual
+ // pickup. Both trial saves must stay untouched, even with the map open.
+ function indexArms(){
+    const prev=state(),ammo=prev.kit.improved,count=ammo?2:3;
+    reset();tap('Escape');assert.equal(state().mode,'pause');check();
+    const drops=story.actions.chartSites().filter(s=>s.drop!=null);
+    assert.equal(drops.length,count);
+    const near=find('stPage').children.find(e=>e.className==='rambleTalk');
+    const cards=near.children.map(t=>t.children.map(c=>c.textContent));
+    const arms=cards.filter(t=>/最近的(线膛枪|弹包)/.test(t[0]));
+    assert.equal(arms.length,1);
+    const [name,dist,words]=arms[0];
+    const n=Math.min(...drops.map(q=>Math.hypot(q.px-prev.p.x,q.py-prev.p.z)));
+    assert(n<1?dist==='脚边':dist.endsWith(' '+Math.round(n)+' 米'));
+    assert(words.includes('全部 '+count+' 处'));
+    assert(cards.some(t=>t[0]==='东朝房 · 石阶'),JSON.stringify(cards));
+    if(ammo){
+       assert.equal(name,'最近的弹包');assert.match(words,/备弹够了/)
+    }else{
+       assert.equal(name,'最近的线膛枪');assert.equal(cards[0],arms[0]);
+       assert.match(words,/备弹添 4 发/)
+    }
+    console.log('就近',...arms[0]);
+    button('Return');assert.equal(state().mode,'play');
+    assert.equal(state().stock,prev.stock);assert.equal(state().ammo,prev.ammo)
+ }
+ indexArms();
  const gun=front().drops[0],stock=state().stock;
  select(gun.x,gun.z,'落下的线膛枪');
  walk(q=>!q.chart,43);log('去捡');assert(front().withinReach!=null);
  tap('Digit1');play(1.05);log('捡起');assert(state().kit.improved&&state().stock>stock);check();
+ assert.equal(state().stock,stock+4);indexArms();
  if(process.env.ASK_BOTH)return require('./askBoth.cjs')(engine,P,check);
  if(process.env.PAST_POST)return require('./atColumn.cjs')(engine,P,check);
  if(process.env.EAST){

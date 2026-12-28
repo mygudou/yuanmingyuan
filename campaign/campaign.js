@@ -1188,6 +1188,7 @@ function createCampaign(T,engine,modelBytes,map){
    const roaming=ramble.active;
    return {unlocked,book,roaming,pausedHere:mode==='pause'&&roaming&&pausedHere,difficulty:options.difficulty,where:roaming?ramble.loc(p):'',ramble:mode==='play'?null:ramble.status(),tea:roaming?ramble.tea:null,oars:roaming?ramble.oars:null,localBrief,liveRoute:mode==='pause'&&!range.active&&!ford.active&&!ferry.active&&!guide.waiting?guide.points(step,task.i):null,leg:entry,practice:range.active?range.result():null,chapter:menu?e.arc:chapter,best,time:menu?slot.elapsed:elapsed,
      x,z,yaw,waypoint:goal,hasSave:!!slot,progress:roaming?'':progress,allies:roaming?'散骑':n<=journey.royal?'寻驾':'突围',reserve:stock,
+     longShot:clip.rifle,loadingNow:!!reload,onHorse:!!ride,
      waitingAt:mode==='pause'&&steed.stationed?[steed.horse.x,steed.horse.z]:null,
      canChart:canChart(),isle:!!ferry.ashore,seatMark:mode==='pause'&&!!steed.motion,westOpen:chapter<2,marked:guide.mark,urgent:timer!==null,
      returnTo:guide.mark&&!roaming?(guide.goal||{x:task.x,z:task.z,name:task.name}):null,
@@ -5705,6 +5706,8 @@ function wardrobe(king,rider){
     if(mouseRest&&ev.type==='keyup'&&held(ev.code)){
        press(ev.code,false,'key');return
     }
+    if(mode==='intro'&&ev.target.closest?.('#stForay')&&
+       ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(ev.code))return;
     if(ev.target.closest?.('#stGallery')&&['ArrowLeft','ArrowRight'].includes(ev.code))return;
     if(mode==='pause'&&ev.target.closest?.('#stPlaceBook'))return;
     if(mode==='pause'&&ev.target.id==='stChart'&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Enter','Space'].includes(ev.code))return;
@@ -6631,8 +6634,15 @@ function wardrobe(king,rider){
     }
     // Capture the brace on impact. Releasing F a frame later shouldn't
     // throw the camera up again. Keep the roll and damage untouched.
-    flinchSight=shot&&aimed&&held('KeyF')&&p.speed<.4&&options.difficulty!==2?
-       1-.84*clamp((braced-.42)/.49,0,1):1;
+    // Behind the sights an incoming hit could move the painted dot a
+    // whole knot in one frame. Ease only the angular kick for a settled
+    // first-person stance. Never inspect or remember what is in front.
+    const heldBreath=aimed&&held('KeyF');
+    const shouldered=fps&&!ride&&held('Aim')&&ads>.91&&!melee&&!leap.air&&
+       (clip[weapon]||mayDrawSecond())&&!reload&&!draw&&
+       (options.steadyAim===1||options.steadyAim===3);
+    flinchSight=shot&&(heldBreath||shouldered)&&abs(p.speed)<.4&&options.difficulty!==2?
+       1-(heldBreath?.84:.76)*clamp((braced-.42)/.49,0,1):1;
     flinch=1;jolt=sin(bearing(e.x-p.x,e.z-p.z)-yaw);damage=elapsed;
     // In the normal campaign a hit jolts the hands, without erasing
     // several seconds of work. Difficulty 2 retains the original stop.
@@ -9734,6 +9744,8 @@ function wardrobe(king,rider){
  }
  applyComfort();
  const actions={takeWord,goOutside,waitSky,previewRoad,chooseRoad,chartSites:()=>ferry.ashore?waterSites():guide.sites.concat(west.sites,theatre.sites,keeper.site(),bundles.sites(),pictureSites(),droppedSites(),waterSites(),ramble.teaSites(),ramble.hearsay(pack)),reply,recentWords,useTouch,saveIssue:()=>ledger.issue,get latched(){return switches.keys},get toggle(){return !!options.toggle},get gunHints(){return !!options.gunHints},
+   get difficulty(){return options.difficulty},aimFor:preferences.aimFor,
+   chooseDifficulty:n=>mode==='intro'&&preferences.chooseDifficulty(n),
    releaseTaps:()=>switches.clear(),practise,showLine:()=>GardenRoad.aids(options).line,tour:visit,replayShot:id=>{if(mode==='intro'&&id!=='watch')runShot(id)},recover,options:parent=>{
    transfer.mount(parent,mode==='intro');
    preferences.options(parent,(key,n)=>{
