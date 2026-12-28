@@ -959,5 +959,33 @@ const GardenPatrol=(()=>{
     if(e.street||!e.move)return '警戒';
     return '巡逻'
  }
- return {nextGun,crossingMan,vantage,checkEdge,shoulderAt,brushPast,sleeve,feel,freeElbow,shared,across,watchEnd,lastLook,hail,fileLift,walk,face,stop,nearMiss,duck,commit,connects,recover,circuit,look,position,order,notice,point,attend,relay,gesture,activity}
+ // A glance to the side is useful only if there is room to take
+ // two diagonal steps, including the space occupied by the other files.
+ // The return value is relative to the traveller's facing. No steering.
+ function opening(p,yaw,who,team,nav,streets){
+    const s=sin(yaw),c=cos(yaw),dx=who.x-p.x,dz=who.z-p.z;
+    const shoulder=dx*c+dz*s;
+    if(abs(shoulder)<1.15||hypot(dx,dz)>6.18)return 0;
+    const side=shoulder<0?1:-1;
+    const x=s*1.58+c*1.36*side,z=s*1.36*side-c*1.58;
+    for(const e of team){
+       if(!e.hp||!e.clear||e.approach==='waiting'||e.departure!=null||e.disarmed)continue;
+       const X=e.x-p.x,Z=e.z-p.z,d=hypot(X,Z);
+       if(d>7)continue;
+       const along=min(1,max(0,(X*x+Z*z)/(x*x+z*z)));
+       const closest=hypot(X-along*x,Z-along*z);
+       if(closest<2.64||closest<min(3.61,d-.12))return 0;
+       if(e===who&&hypot(X-x,Z-z)<d+.66)return 0
+    }
+    let h=p.y;
+    for(let i=1;i<=7;i++){
+       const X=p.x+x*i/7,Z=p.z+z*i/7;
+       if(!streets.free(X,Z,.353)||!nav.clear(X,Z,h,.358))return 0;
+       const floor=nav.floor(X,Z,h);
+       if(!Number.isFinite(floor)||abs(floor-h)>.16)return 0;
+       h=floor
+    }
+    return side
+ }
+ return {opening,nextGun,crossingMan,vantage,checkEdge,shoulderAt,brushPast,sleeve,feel,freeElbow,shared,across,watchEnd,lastLook,hail,fileLift,walk,face,stop,nearMiss,duck,commit,connects,recover,circuit,look,position,order,notice,point,attend,relay,gesture,activity}
 })();

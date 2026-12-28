@@ -3,6 +3,29 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const source=name=>fs.readFileSync(__dirname+'/../campaign/'+name+'.js','utf8');
 const drill=vm.runInNewContext(source('patrol')+'\nGardenPatrol');
 const streets={free:()=>true},nav={clear:()=>true,floor:()=>0,line:()=>true};
+// Two steps towards the opening, in every orientation. A rifleman on
+// the other side, a pillar, a water's edge or stairs can close the lane.
+{
+  let count=0;
+  for(let j=0;j<64;j++)for(const side of [-1,1]){
+     const y=j*Math.PI/32,s=Math.sin(y),c=Math.cos(y),p={x:710,z:1191,y:.08};
+     const at=(right,forward)=>({x:p.x+right*c+forward*s,z:p.z+right*s-forward*c,hp:100,clear:true});
+     const guest=at(-side*3.46,-.22),sentry=at(side*3.32,-2.46);
+     const trySide=(others,ground=nav,wood=streets)=>drill.opening(p,y,guest,[guest,...others],ground,wood);
+     assert.equal(trySide([sentry]),side);
+     assert.equal(trySide([at(side*3.5,1.9)]),0);
+     assert.equal(trySide([sentry],{...nav,clear:()=>false}),0);
+     assert.equal(trySide([sentry],{...nav,floor:()=>3.5}),0);
+     for(let i=0;i<7;i++){
+        let test=0;
+        assert.equal(trySide([sentry],nav,{free:()=>test++!==i}),0)
+     }
+     assert.equal(drill.opening(p,y,at(0,4),[],nav,streets),0);
+     assert.equal(drill.opening(p,y,at(-side*6.8,-1),[],nav,streets),0);
+     count++
+  }
+  console.log('绕过回头的守兵',count,'组，遇人、木箱、墙和高差不指路')
+}
 // A player walks into the file by hand. The same step used for
 // forward travel checks both wall and shoulder on the way around.
 {

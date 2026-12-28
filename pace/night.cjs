@@ -46,7 +46,8 @@ module.exports=async(engine,api)=>{
  }
  const travel=(x,z)=>{if(pad)return pad.steer(x,z);press('KeyA',x<0);press('KeyD',x>0);press('KeyW',z<0)};
  const f=n=>Number(n.toFixed(3));
- const hesitate=process.env.ROAD_BEAT==='pause',stare=process.env.ROAD_BEAT==='linger';
+ const stepAside=process.env.ROAD_BEAT==='opening';
+ const hesitate=stepAside||process.env.ROAD_BEAT==='pause',stare=process.env.ROAD_BEAT==='linger';
  const atBoard=hesitate||stare;
  const beat=atBoard?'left':process.env.ROAD_BEAT;
  async function china(which){
@@ -165,10 +166,14 @@ module.exports=async(engine,api)=>{
     // before moving, just as a player reading the prompt might do.
     const late=beat==='left'||beat==='twiceLeft';
     turn(yaw());pause(late?3.45:beat?1.5:.84);travel(0,-1);
-    let again=false,stayed=false;
+    let again=false,stayed=false,forwardAt=0,turns=0,dir=0;
     for(let i=0;i*dt<20;i++){
        const q=next();
-       if(again&&hesitate&&!stayed&&find('stPrompt').textContent.includes('先停一步')){
+       if(forwardAt&&q.p.z<forwardAt){
+          forwardAt=0;travel(0,0);turn(0);travel(0,-1)
+       }
+       if(again&&hesitate&&(!stayed||stepAside&&turns<3&&!forwardAt)&&find('stPrompt').textContent.includes('先停一步')){
+          turns++;
           stayed=true;
           // Leave enough time to read and lift the thumb.
           pause(.28);travel(0,0);pause(.22);
@@ -177,7 +182,15 @@ module.exports=async(engine,api)=>{
              next();
              if(!find('stPrompt').textContent.includes('先别动'))break
           }
-          pause(.47);
+          pause(stepAside?.25:.47);
+          if(stepAside&&!dir){
+             const text=find('stPrompt').textContent;
+             console.log('找空当',text,state().p.x,state().p.z,men().map(e=>[e.id,e.activity,f(e.x),f(e.z),e.notice]));
+             if(/右前|左前/.test(text)){
+                dir=text.includes('右前')?1:-1;
+                turn(dir*.714);forwardAt=state().p.z-1.58
+             }
+          }
           console.log('停了一步',f(state().elapsed-before.elapsed),f(state().p.x),f(state().p.z),[...tips].slice(-3));
           travel(0,-1)
        }
@@ -218,6 +231,10 @@ module.exports=async(engine,api)=>{
           assert(stayed&&[...tips].some(t=>t.includes('左后方有人看过来')));
           assert([...tips].some(t=>t.includes('先别动')))
        }
+    }
+    if(stepAside){
+       assert.equal(dir,-side);assert(!alarm&&q.p.hp===100);
+       console.log('PASS 让开',pad?'触屏':'键鼠',dir,turns,f(q.p.x),f(q.p.z))
     }
     if(stare)assert(alarm);
     else if(beat==='middle'){

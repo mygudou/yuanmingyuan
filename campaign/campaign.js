@@ -2139,6 +2139,7 @@ function createCampaign(T,engine,modelBytes,map){
  }
  // A traveller who kept his head down gets a chance to read the
  // man who turned. Never suggest waiting out a committed shot.
+ const lastLook={who:null,at:-1,x:0,z:0};
  function eyesAtGate(mobile){
     if(!ramble.active||ramble.trial||!crouch||!firstFile()||!handsClear()||p.hp<=36||
        task.gateCall?.done||task.flanked||shard.flying||veil.pose||evade||leap.active||
@@ -2157,15 +2158,30 @@ function createCampaign(T,engine,modelBytes,map){
     }
     if(near)guard=near;
     if(!guard){
-       if(!activeCombat&&p.speed<=.42&&foes.some(e=>e.hadLook>0&&e.notice<.081&&e.hp&&e.clear&&
-          !e.alarm&&!e.stun&&!e.reload&&!e.disarmed&&abs(norm(atan2(p.x-e.x,p.z-e.z)-e.dir))>.92))
-          return '他转开了';
-       return ''
+       if(activeCombat||p.speed>.42)return '';
+       const turned=foes.find(e=>e.hadLook>0&&e.notice<.081&&e.hp&&e.clear&&
+          !e.alarm&&!e.stun&&!e.reload&&!e.disarmed&&abs(norm(atan2(p.x-e.x,p.z-e.z)-e.dir))>.92);
+       // On the first quiet beat, an actual turn can be read from
+       // the coat. When it is hidden, describe only the paving, on
+       // the evidence of the last visible man. Never track him unseen.
+       const recent=clock>=lastLook.at&&clock-lastLook.at<1.56&&foes.includes(lastLook.who);
+       const who=turned||(recent&&(lastLook.who.clear?lastLook.who:lastLook));
+       const step=!who||options.difficulty===2?0:GardenPatrol.opening(p,yaw,who,foes,nav,streets);
+       const path=step?(step>0?'右':'左')+'前方有空':'';
+       if(turned)return '他转开了'+(path?'　·　'+path:'');
+       return path?path+'　·　蹲着走':''
     }
     const a=norm(bearing(guard.x-p.x,guard.z-p.z)-yaw);
     const side=abs(a)>2.68?'身后':abs(a)<.42?'前面':(a>0?'右':'左')+(abs(a)>1.56?'后方':'边');
     if(activeCombat)return side+'有人发现你　·　低身拉开些';
-    if(near)return side+'太近了　·　'+(clock<throwAt?'先离远些':mobile?'投瓷片引开':'按 J 引开');
+    if(p.speed<=.42&&options.difficulty!==2){
+       lastLook.who=guard;lastLook.at=clock;lastLook.x=guard.x;lastLook.z=guard.z
+    }
+    if(near){
+       const step=options.difficulty===2?0:GardenPatrol.opening(p,yaw,near,foes,nav,streets);
+       if(step)return side+'太近了　·　往'+(step>0?'右':'左')+'前让一步';
+       return side+'太近了　·　'+(clock<throwAt?'先离远些':mobile?'投瓷片引开':'按 J 引开')
+    }
     return side+'有人看过来　·　'+(p.speed>.42?'先停一步':'先别动')
  }
  function gateHint(mobile,thumb){
@@ -3463,8 +3479,8 @@ function createCampaign(T,engine,modelBytes,map){
       const receive=elder.catching(cam);
       if(receive)return receive
    }
-   return !ride&&!bandage&&!bash&&!reload&&!evade&&!held('Aim')&&!held('Fire')&&ads<.25&&
-     !leap.active&&!draw&&(dressing.motion(cam)||gateLeaves.reach(p,cam)||answerPose())
+   return !ride&&!bandage&&!bash&&!reload&&!held('Aim')&&!held('Fire')&&ads<.25&&
+     !leap.active&&!draw&&(dressing.motion(cam)||!evade&&(gateLeaves.reach(p,cam)||answerPose()))
  }
  function passRoll(){
    const q=rollOffer();
@@ -3714,7 +3730,7 @@ function createCampaign(T,engine,modelBytes,map){
    dip.tick(dt,veil.pose==='water'&&wetEdge(p),yaw,
       held('Aim')||held('Fire')||queued>clock||ride||leap.air||!!evade||!!reload||!!bash);
    if(before==='water'&&!veil.pose){sound.play('dodge');if(veil.wind>6)callOut('china',p)}
-   dressing.tick(dt,clock,takeRoll,tookCloth);
+   dressing.tick(dt,clock,takeRoll,tookCloth,p,eye(),yaw);
    chipFrame(dt);
    const fragment=shard.tick(dt);
    if(fragment){
@@ -5446,14 +5462,20 @@ function wardrobe(king,rider){
            }
            return
         }
-        const hip=!held('Aim'),duration=drawTime-.113*shortDraw();
+        const hip=!held('Aim'),ready=shortDraw(),duration=drawTime-.113*ready;
+        // He already has a hand on the pistol. A quick second tap on
+        // a clear coat buys one short beat, not an aim lock. Only a
+        // boolean crosses the draw. A fresh ray must still find a body.
+        const beltBeat=!!(hip&&ready>.98&&options.slowAim===1&&options.difficulty!==2&&
+          !ride&&!range.active&&ads<.24&&p.speed<.58&&!boreObstructed&&!gunRest.waiting&&
+          target?.unit&&target.hp>0&&!target.disarmed&&target.departure==null&&target.dist<26);
         // Hold the direction under the visible dot, even on empty ground.
         // A change of lens or the next idle breath must not acquire a man.
         const steady=!ride&&ads>.814&&abs(p.speed)<.58&&
           (options.steadyAim===1||GardenMusket.slowAim(options.steadyAim,options.difficulty,storyUI.touching,aimed));
         const ray=fps&&steady?pt(frontSight.x,.1+frontSight.y,.5).unproject(cam).sub(cam.position).normalize():null;
         switchGun(weapon==='rifle'?'pistol':'rifle',duration);
-        secondPress={yaw,pitch,ray,damage,hip,steady,kick:false,until:clock+duration+.095};
+        secondPress={yaw,pitch,ray,damage,hip,steady,beltBeat,kick:false,until:clock+duration+.095};
         return
       }
       if(!reload&&clip[weapon]&&!workInHand()&&!bandage&&!pickup&&!bash&&shield<=0){
@@ -9205,6 +9227,12 @@ function wardrobe(king,rider){
    }else concentration.stop();
    if(firstBeat>0&&mode==='play'){
      firstBeat=max(0,firstBeat-dt);dt*=.34+.66*(1-clamp(firstBeat/.29,0,1))
+   }
+   // Draw and fire in real time. The brief beat ends with the wrist,
+   // including on a slow display. Looking away and movement stay live.
+   if(mode==='play'&&secondPress?.beltBeat&&draw>0&&!changedSight()&&
+      !forwardInput()&&!sideInput()&&!held('Aim')&&!evade&&!leap.active&&canFollow()){
+      dt=min(dt,min(handFrame,draw)*.24)
    }
    // Only the people, the boat in memory and the water move here.
    // Leave pursuit, mission time and field cooldowns where they were.

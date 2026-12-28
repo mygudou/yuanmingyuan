@@ -30,6 +30,14 @@ function makeGardenDressing(T,layer,nav,streets,clear,smoke){
  const knot=add(new T.BoxGeometry(.045,.024,.048),thread);
  knot.position.set(.003,.062,.009);knot.rotation.y=.82;
  const last=v(),next=v(),from=v(),to=v(),seen=v();
+ const face=v(),wrist=v();
+ function shoulder(out,p,yaw,eye){
+    return out.set(p.x-.144*cos(yaw)+.494*sin(yaw),eye-.186,p.z-.144*sin(yaw)-.494*cos(yaw))
+ }
+ function unobstructed(a,b){
+    const d=a.distanceTo(b);
+    return d<.00001||clear(a,b)&&streets.reach(a,b,d)>=d-.001
+ }
  let cast=null;
  const release=.292,extend=.103,recover=.607;
  const left=v(),right=v(),grip=v(),finger=v(),down=v(0,-1,0);
@@ -48,12 +56,13 @@ function makeGardenDressing(T,layer,nav,streets,clear,smoke){
  }
  function motion(cam){
     const q=cast;
-    if(!q||q.age>=recover)return null;
+    if(!q||q.stopped||q.age>=recover)return null;
     const follow=smooth((q.age-release)/extend);
     if(q.age>release){
-       toss.grip.copy(q.before);
-       toss.grip.x+=.065*follow*(sin(q.yaw)+cos(q.yaw));
-       toss.grip.z+=.065*follow*(sin(q.yaw)-cos(q.yaw));
+       const yaw=q.shoulderYaw??q.yaw;
+       toss.grip.copy(wrist);
+       toss.grip.x+=.065*follow*(sin(yaw)+cos(yaw));
+       toss.grip.z+=.065*follow*(sin(yaw)-cos(yaw));
        toss.grip.y+=.061*follow
     }
     toss.camera=cam;
@@ -159,7 +168,7 @@ function makeGardenDressing(T,layer,nav,streets,clear,smoke){
    }
    seen.project(cam);
    if(seen.z>=1||seen.z<=-1||abs(seen.x)>.83||abs(seen.y)>.88)return null;
-   from.set(p.x-.144*cos(yaw)+.494*sin(yaw),eye-.186,p.z-.144*sin(yaw)-.494*cos(yaw));
+   shoulder(from,p,yaw,eye);
    if(!clear(v(p.x,eye,p.z),from))return null;
    to.copy(a.joint);to.y+=.071;
    const steps=Math.ceil(d/.48)+5;
@@ -168,7 +177,7 @@ function makeGardenDressing(T,layer,nav,streets,clear,smoke){
      let open=true;
      for(let i=1;i<=steps;i++){
        arc(from,to,i/steps,time,next);
-       if(!clear(last,next)||streets.reach(last,next,next.distanceTo(last))<next.distanceTo(last)-.001){
+       if(!unobstructed(last,next)){
          open=false;break
        }
        last.copy(next)
@@ -199,10 +208,10 @@ function makeGardenDressing(T,layer,nav,streets,clear,smoke){
     stash();
     cast={...q,before:from.clone(),after:to.clone(),stage:'wind',at:now,age:0};
     q.a.sent=now;kit.cloth--;
-    reach(cast,0);
+    wrist.copy(from);reach(cast,0);
     root.visible=true;return 'give'
  }
- function tick(dt,now,receive,caught){
+ function tick(dt,now,receive,caught,p,eye,yaw){
     for(let i=setAside.length-1;i>=0;i--){
        const {owner,prop}=setAside[i];
        if(owner&&(owner.retired||!owner.unit.root.visible)){
@@ -218,10 +227,22 @@ function makeGardenDressing(T,layer,nav,streets,clear,smoke){
     const hand=(solo||q.kind==='palm'&&together&&a.phase!=='up'&&a.f.fellow===e)&&
        a.f.wounded&&!a.f.retired&&a.f.unit.root.visible&&a.f.aidHands?.contactAt;
     q.age+=dt;
+    // The foot can move, duck or dodge while the elbow is still
+    // rising. Only the empty hand follows him after the release.
+    if(p&&q.age<recover){
+       shoulder(wrist,p,yaw,eye);q.shoulderYaw=yaw
+    }
     if(q.stage==='wind'){
+       last.copy(position);
+       if(p){q.before.copy(wrist);q.yaw=yaw}
        reach(q,min(1,q.age/release));
-       if(q.age<release)return;
-       q.stage='air'
+       if(p&&(!unobstructed(last,position)||!unobstructed(face.set(p.x,eye,p.z),position))){
+          position.copy(last);q.stopped=true;
+          releaseHand(q);q.stage='loose';q.speed=-.34
+       }else{
+          if(q.age<release)return;
+          q.stage='air'
+       }
     }
     if(q.stage==='air'){
        last.copy(position);
@@ -229,7 +250,7 @@ function makeGardenDressing(T,layer,nav,streets,clear,smoke){
        arc(q.before,q.after,u,q.time,position);
        root.rotation.set(u*PI*3,.74*sin(u*PI)-q.yaw,.26*cos(u*PI));
        tail.rotation.x=-.37+.34*cos(u*PI*5);
-       if(clear(last,position)){
+       if(unobstructed(last,position)){
           if(u<1)return;
           if(hand&&!a.met&&hand.distanceTo(position)<.23){
              if(solo){a.accepted=now;q.stage='held';q.touch=now}

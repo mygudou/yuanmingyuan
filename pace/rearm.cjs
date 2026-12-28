@@ -318,6 +318,59 @@ module.exports=(engine,api)=>{
     }
     return
  }
+ if(process.env.BELT_STEP){
+    // Follow the coat withdrawing behind the gate. On the inner edge of
+    // the reticle it used to cross the line before the hand could fire.
+    for(const label of ['normal','plain','away','turn','low']){
+       const low=label==='low',plain=label==='plain',away=label==='away',turn=label==='turn';
+       const angle=away?.019:.012,lead=away?.66:.73;
+       if(low)keytext('difficulty',/低/);
+       if(plain)keytext('slowAim',/关/);
+       approach(true,1198,-1.5);play(.32);
+       for(let i=0;i<18;i++){
+          if(point(by(0)).target&&offset(by(0)).d<.009)break
+       }
+       const before=state();assert(before.ammo&&before.target);
+       tap('Fire');const first=step();assert.equal(first.shotHits,1);assert(first.follow);
+       let shot=null,aim=null,frames=0;
+       for(let k=0;k*dt<6.4;k++){
+          if(!shot&&state().elapsed-first.elapsed>.51){
+             const pos=offset(by(2)),h=pos.x-angle;
+             if(Math.abs(h)>.0026||Math.abs(pos.y)>.0023)
+                look(clamp(h/.00255),clamp(pos.y/.00226))
+          }
+          const r=step(),m=by(2);
+          if(m.reload>0&&aim==null)aim=r.elapsed;
+          if(!shot&&aim!=null&&r.elapsed>=aim+lead){
+             shot=r;assert.equal(m.activity,'退回掩体');
+             assert.equal(r.target,!away);
+             if(pad)assert.equal(find('stShoot').classList.contains('inRange'),!away);
+             tap('Fire');if(turn)look(120,0)
+          }else if(shot){
+             ++frames;
+             if(r.shotCount===2||frames*dt>.48)break
+          }
+       }
+       const end=state();
+       assert(shot&&shot.follow&&!end.drawingSecond,label);
+       assert.equal(end.stock,before.stock);
+       assert.equal(end.weapon,'pistol');
+       assert.equal(end.shotCount,turn?1:2);
+       assert.equal(end.ammo,turn?1:0);
+       assert.equal(end.shotHits,plain||turn||away?1:2);
+       const elapsed=end.elapsed-shot.elapsed;
+       if(!turn){
+          assert(frames*dt>=.117&&frames*dt<.117+dt);
+          if(plain||away)assert(elapsed>.11);
+          else assert(elapsed>.027&&elapsed<.029)
+       }
+       console.log('补射划过衣角',label,end.shotHits,end.shotCount,frames,elapsed.toFixed(4),end.ammo);
+       if(low)keytext('difficulty',/标准/);
+       if(plain)keytext('slowAim',/推荐/);
+       reset()
+    }
+    return
+ }
  function hip(name,clearSky=false){
    const easy=name==='easy',hard=name==='hard',quiet=name==='quiet';
    const old=name==='legacy'||name==='off';

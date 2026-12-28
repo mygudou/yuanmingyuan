@@ -118,7 +118,8 @@ module.exports=(engine,api)=>{
    const kit={cloth:3};
    const from=v(0,0,0);
    let time=21,received=0,roof=false,smoke=false;
-   const streets={reach:(a,b,n)=>roof&&b.y>1.76?0:n};
+   let board=false,rail=false;
+   const streets={reach:(a,b,n)=>roof&&b.y>1.76||board&&b.x>.39||rail&&b.z<-3.6&&b.x>.85?0:n};
    const rolls=make(T,group,motion,streets,()=>true,()=>smoke);
    function pair(id,x,z){
       const f={unit:{root:{visible:true}}};
@@ -242,6 +243,59 @@ module.exports=(engine,api)=>{
      }
      rolls.reset()
    }
+   // His chest travels up to two metres before release. Keep the
+   // actual prop with the hand, then let the roll and the empty palm
+   // go different ways. A plank can stop it during either phase.
+   kit.cloth=2;
+   let carried=0,dropped=0;
+   for(const interval of [1/60,.04,.064,.095])for(const speed of [-7.3,-2.85,2.85,7.3]){
+     for(const hazard of (speed===7.3?['free','step','flight']:['free'])){
+       const object=pair(0,0,-8),a=object.buddy,f=a.f;
+       Object.assign(a,{met:false,phase:'alone',clasp:0});
+       Object.assign(f,{x:0,y:0,z:-8,number:0,hp:0,wounded:true,aidHands:{contactAt:a.joint.clone()}});
+       view.position.set(0,1.68,0);view.lookAt(a.joint);view.updateMatrixWorld();
+       const offer=rolls.plan(f,from,0,1.68,view,kit.cloth,a);
+       assert.equal(rolls.act(offer,kit,time),'give');
+       const p=v(),stages=[];
+       let caught=0,open=0;
+       board=hazard==='step';rail=hazard==='flight';
+       for(let k=1;k*interval<=2.71;k++){
+          const t=k*interval;
+          p.x=speed*Math.min(t,.36);
+          p.z=Math.min(.7,t*1.3);
+          const height=t<.16?1.68:1.06;
+          time+=interval;
+          rolls.tick(interval,time,()=>assert.fail('不能捡走别人的布'),()=>caught++,p,height,t*1.1);
+          const g=rolls.report(),held=rolls.motion(view);
+          if(!stages.includes(g.stage))stages.push(g.stage);
+          if(g.stage==='wind'){
+             assert(held);assert(Math.hypot(p.x-g.x,p.z-g.z)<.61);
+             assert(held.grip.distanceTo(v(g.x,g.y,g.z))<1e-6)
+          }
+          if(held&&g.stage==='air'){
+             open++;assert(Math.hypot(p.x-held.grip.x,p.z-held.grip.z)<.729)
+          }
+          if(board)assert(g.x<=.39);
+          if(rail&&g.x>.85)assert(g.z>=-3.6);
+          assert.equal(kit.cloth,1)
+       }
+       board=rail=false;
+       if(hazard==='free'){
+          assert(open>1);assert.equal(caught,1);assert.equal(stages.join('/'),'wind/air/held');
+          assert.equal(rolls.report().stage,'held');kit.cloth=2;carried++
+       }else{
+          assert.equal(caught,0);assert(!f.selfCare);
+          assert.equal(stages.includes('air'),hazard==='flight');
+          const g=rolls.report();assert.equal(g.stage,'ground');
+          const take=plan(null,v(g.x,0,g.z+.8));
+          assert.equal(rolls.act(take,kit,time),'take');
+          assert.equal(rolls.act(take,kit,time),'');assert.equal(kit.cloth,2);dropped++
+       }
+       rolls.reset()
+     }
+   }
+   assert.equal(carried,16);assert.equal(dropped,8);
+   console.log('撤步抛布，出手前随身，离手后分开',carried,'木板挡住拾回',dropped);
    console.log('独自接布、烟雾、屋檐、中断、收手、落地拾回通过');
    console.log('先递伤兵，遮住不抛，中断落地，握手再裹伤');
    console.log('遮挡不扣布，三次抛出，两处掉落，一人接住，原地各取回一次')
@@ -317,7 +371,7 @@ module.exports=(engine,api)=>{
  }
  const get=id=>story.encounter().soldiers.find(e=>e.id===id&&e.visible&&!e.leaving);
  const notes=()=>state().kit.reached;
- function meet(z,late,delay,order,shoulder=false){
+ function meet(z,late,delay,order,shoulder=false,move=''){
    enter(shoulder,z,late);
    assert.equal(state().kit.cloth,3);assert(!notes()&&!state().dressing);
    press('Aim',true);
@@ -354,10 +408,32 @@ module.exports=(engine,api)=>{
            assert(!notes());
            const start=state().dressing;
            tap('Escape');play(.4);assert.deepEqual(state().dressing,start);tap('Escape');
+           // The first movement after a pause is a new finger. Sync
+           // the test handset before placing it on the live stick.
+           if(move&&pad)pad.context(state());
            let mode='',held=0,pressed=0,y=0,dy=0;
+           const strafe=dir=>{
+              if(pad)pad.steer(dir,0);
+              else{right(dir>0);press('KeyA',dir<0)}
+           };
+           const foot=g=>[g.p.x,g.p.z,g.dressing.x,g.dressing.z,Math.hypot(g.dressing.x-g.p.x,g.dressing.z-g.p.z)].map(t=>t.toFixed(2)).join(' ');
+           let high=0,early=0;
+           if(move)console.log('撤步',move,q.p.hp,foot(state()));
            const stages=[];
            for(let i=0;i*dt<4;i++){
+              if(move&&i===0){
+                 if(move==='evade')tap('KeyZ');
+                 if(move==='smoke'||move.endsWith('g'))tap('KeyG');
+                 if(move.startsWith('l'))strafe(-1);
+                 if(move.startsWith('r'))strafe(1)
+              }
+              if(move==='air'&&state().dressing?.stage==='air'&&!early){tap('KeyZ');early=1}
+              if(move&&i*dt>=Number(move.slice(1).replace(/g$/,'')||0))strafe(0);
               const g=step(),f=get(0),r=g.dressing;
+              if(move){
+                 if(r.stage==='wind')high=Math.max(high,Math.hypot(r.x-g.p.x,r.z-g.p.z));
+                 if(i<10||i%12===0)console.log('位置',move,i,r.stage,g.p.hp,foot(g),find('stPrompt').textContent.slice(0,16))
+              }
               check();
               assert(!story.encounter().soldiers.some(e=>e.aid));
               assert.equal(g.kit.cloth,2);assert.equal(r.id,0);
@@ -379,6 +455,13 @@ module.exports=(engine,api)=>{
            assert.equal(get(0).activity,'倒地');
            assert.equal(state().shotHits,1);
            console.log('PASS 独自接布',pad,z,held,pressed,dy.toFixed(3),q.p.hp,state().p.hp);
+           if(move){
+              assert(high>0&&high<.59,'出手前布卷脱手了 '+high);
+              if(move.startsWith('r'))assert(state().p.x-q.p.x>2.24);
+              if(move.startsWith('l'))assert(q.p.x-state().p.x>2.24);
+              if(move==='evade')assert(state().p.z-q.p.z>1.9);
+              console.log('收手',move,held,q.p.hp,state().p.hp,high.toFixed(3),foot(state()))
+           }
            reset();return
         }
         if(n*dt>5)assert.fail('独自接布的手没出现');
@@ -643,7 +726,7 @@ module.exports=(engine,api)=>{
  }
  if(process.env.SOLO_CLOTH){
     const z=Number(process.env.STAY_AT||1196);
-    for(const order of process.env.SOLO_CLOTH.split(' '))meet(z,.24,.48,order);
+    for(const order of process.env.SOLO_CLOTH.split(' '))for(const move of (process.env.STEP_BACK||'').split(' '))meet(z,.24,.48,order,false,move);
     return
  }
  if(process.env.SHOW_ROLL){
