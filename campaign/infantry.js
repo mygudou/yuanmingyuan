@@ -419,6 +419,7 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
       head.rotation.set(.079-.164*inspect+(reaction?.callNod||0)+(reaction?.work?.gaze||0)+.052*run-.86*pitch+.39*load+.117*cover+.046*kick-.19*flinch+.21*buckle-.225*stun+.09*fall+.34*pull-.129*land,
         (reaction?.work?.yaw||0)+(reaction?.glance||0)+shoulder+.025*sin(idle*.23)-.05*draw-.17*load+hitSide*(.24*twist+.14*fall),
         .178-.134*run-.105*kneel+hitSide*(.22*flinch+.18*fall),'YXZ');
+      reaction?.work?.faceWrist?.(head);
       // Butt seated at the right collarbone, gun clear of face and belt during reload.
       const gunY=chest.position.y+.079+.043*sight-.18*run-.105*cover-.113*kneel-.039*load-.023*buckle-.125*fall;
       const gunZ=chest.position.z+.025-.046*kick+.093*run+.015*sight+.025*cover+.035*load+.113*thrust-.015*draw+.065*fall;

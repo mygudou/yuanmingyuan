@@ -79,6 +79,29 @@ module.exports=(engine,api)=>{
      }
      cases++
    }
+   let reached=0;
+   for(const dt of [1/60,.04,.064,.12])for(let j=0;j<8;j++)for(const kind of ['open','board','smoke','already','far','turned','last']){
+     const angle=j*PI/4,radius=kind==='far'?14:8,offset=kind==='turned'?PI:0;
+     let visible=true;
+     const roll=u=>new T.Vector3(radius*sin(angle+1.49*u),.71+1.48*sin(PI*u),radius*cos(angle+1.49*u));
+     const sentry={x:0,z:0,dir:angle+offset,hp:100,alarm:true,warning:1,trigger:kind==='already'?.19:.91};
+     const check=aid(T,engine.nav,{},()=>visible,()=>{});
+     assert(!check.seeRoll(sentry,1.53,roll(1)));
+     for(let i=0;i*dt<=.84;i++){
+        const u=i*dt/.84;
+        visible=kind!=='board'&&kind!=='smoke';
+        check.glance(sentry,i*dt,dt,1.53,roll(u));
+        assert(!sentry.tarry&&sentry.warning===1);
+        assert(Math.abs(sentry.hailYaw||0)<=.791)
+     }
+     visible=visible&&kind!=='last';
+     assert.equal(check.seeRoll(sentry,1.53,roll(1)),kind==='open',kind);
+     assert.equal(sentry.dir,angle+offset);assert.equal(sentry.x,0);assert.equal(sentry.z,0);
+     for(let j=0;j*dt<.36;j++)check.glance(sentry,2+j*dt,dt,1.53);
+     assert.equal(sentry.hailYaw||0,0);
+     reached++
+   }
+   console.log('接布前后',reached,'组，看见飞行和确认落点分开，视线回正');
    console.log('抬手',cases,'组，近远、背向、烟雾、木板、火线上都分得清')
  }
  visibility();
@@ -133,6 +156,51 @@ module.exports=(engine,api)=>{
    assert.equal(group.children.length,1);
    third.buddy.f.retired=true;run(1);assert(!rolls.report());
    rolls.reset();assert(!plan(null,third));
+   // Throw to a visible wrist. A wall or smoke vetoes the throw
+   // before the roll leaves the pack. A later interruption puts the
+   // same object back on the ground, still worth one strip of cloth.
+   for(const event of ['break','late','step','smoke','out','met']){
+     const runner=pair(8,.2,-9),a=runner.buddy,f=a.f;
+     Object.assign(a,{met:false,phase:'go',clasp:0});
+     Object.assign(f,{wounded:true,fellow:runner,aidHands:{contactAt:a.joint.clone()}});
+     assert.equal(plan(runner)?.kind,'palm');
+     if(event==='smoke'||event==='out'){
+       smoke=event==='smoke';roof=event==='out';
+       assert(!plan(runner));assert.equal(kit.cloth,2);
+       roof=smoke=false;continue
+     }
+     f.aidHands.contactAt=null;assert(!plan(runner));
+     f.aidHands.contactAt=a.joint.clone();
+     const offer=plan(runner);
+     assert.equal(rolls.act(offer,kit,time),'give');
+     assert.equal(rolls.act(offer,kit,time),'');assert.equal(kit.cloth,1);
+     let caught=0;
+     const go=n=>{while(n--){time+=.04;rolls.tick(.04,time,()=>received++,()=>caught++)}};
+     go(11);
+     if(event==='late')a.broken=true;
+     if(event==='step')f.aidHands.contactAt.x+=.5;
+     go(27);
+     if(event==='met'||event==='break'){
+       assert.equal(caught,1);assert.equal(rolls.report().stage,'palm');
+       assert(!a.accepted);assert(!plan(null,runner));
+       if(event==='break')a.broken=true;
+       else Object.assign(a,{met:true,phase:'hand',clasp:1})
+     }else assert.equal(caught,0);
+     go(99);
+     if(event==='met'){
+        assert.equal(rolls.report().stage,'held');
+        go(65)
+     }
+     if(event==='met'){
+        assert.equal(rolls.report().stage,'bound');assert.equal(received,2);assert(!plan(null,runner));
+     }else{
+        assert.equal(rolls.report().stage,'ground');assert.equal(received,1);
+        assert.equal(rolls.act(plan(null,runner),kit,time),'take');
+        assert.equal(kit.cloth,2);assert(!plan(null,runner))
+     }
+     rolls.reset()
+   }
+   console.log('先递伤兵，遮住不抛，中断落地，握手再裹伤');
    console.log('遮挡不扣布，三次抛出，两处掉落，一人接住，原地各取回一次')
  }
  supplies();
@@ -179,6 +247,31 @@ module.exports=(engine,api)=>{
     assert(helper.aid.palms>.037&&helper.aid.palms<.057);
     assert(Math.sqrt(nearest)<.014)
  }
+ // Track the posed face, not the heading reported for the feet.
+ const glance=[];
+ function noteEyes(other,age) {
+    const f=get(other.aid.id),a=other.aid;
+    function bones(e){
+       let body;
+       engine.scene.traverse(o=>{
+          if(o.userData?.tripo&&o.visible&&Math.hypot(o.position.x-e.x,o.position.z-e.z)<.013)
+             o.traverse(m=>{if(m.isSkinnedMesh&&m.skeleton.bones.length>=17)body=m})
+       });
+       assert(body,'步兵');
+       body.updateWorldMatrix(true,true);return body.skeleton.bones
+    }
+    const H=bones(other)[4],wrist=bones(f)[a.side===1?7:10];
+    const here=H.getWorldPosition(v.clone()),there=wrist.getWorldPosition(v.clone());
+    const wanted=there.sub(here),seen=v.clone().set(0,0,1).transformDirection(H.matrixWorld);
+    const yaw=q=>Math.atan2(q.x,q.z),tip=q=>Math.atan2(-q.y,Math.hypot(q.x,q.z));
+    const norm=r=>Math.atan2(Math.sin(r),Math.cos(r));
+    const control=norm(yaw(wanted)-other.dir),delta=norm(yaw(seen)-other.dir);
+    const log=[age,a.phase,other.speed,wanted.length(),control,delta,tip(wanted),tip(seen),seen.angleTo(wanted)];
+    if(a.phase==='hand'&&a.met)return;
+    assert(log.every(x=>typeof x==='string'||Number.isFinite(x)));
+    if(process.env.LOG_EYES)console.log('目光',other.id,log.map(n=>typeof n==='string'?n:Number(n.toFixed(3))).join(' '));
+    glance.push(log)
+ }
  const get=id=>story.encounter().soldiers.find(e=>e.id===id&&e.visible&&!e.leaving);
  const notes=()=>state().kit.reached;
  function meet(z,late,delay,order,shoulder=false){
@@ -193,22 +286,109 @@ module.exports=(engine,api)=>{
      const q=state();assert.equal(q.mode,'play');assert.equal(get(0).hp,0);
      assert.equal(q.shotCount,1);assert.equal(q.kills,saved.kills)
    };
-   const phases=[],swap=['break','recover','stay'].includes(order);
-   let age=0,other;
+   const phases=[],swap=['break','recover','stay','cut'].includes(order);
+   let age=0,other,peered=false;
+   let opportunity=0,run=0,smooth=0,flashes=0;
    for(let n=1;n*dt<10.12;n++){
      if(n===3&&(order==='smoke'||order==='thin'))tap('KeyG');
      if(n===4&&swap)tap(pad?'SwapGun':'Digit2');
      const q=step();check();
      other=story.encounter().soldiers.find(o=>o.aid);
+     if(order==='reach'){
+        if(q.dressingCue==='palm'){
+           if(!run)flashes++;
+           opportunity++;run++;smooth=Math.max(smooth,run)
+        }else run=0;
+        if(other?.aid?.met&&other.aid.clasp===1||n*dt>8.5){
+           assert(other?.aid?.met);
+           hands(other,get(0));
+           console.log('招手时长',z,q.p.z,opportunity*dt,smooth*dt,flashes,q.kit.cloth);
+           if(z===1202.05)assert.equal(opportunity,0);
+           else assert(smooth*dt>1.18&&flashes===1,'手不应忽隐忽现');
+           assert.equal(q.kit.cloth,3);
+           reset();return
+        }
+        continue
+     }
      if(other){
         const a=other.aid;
-        if(phases.at(-1)!==a.phase)phases.push(a.phase);
+        const notePhase=man=>{
+           const phase=man?.aid?.phase;
+           if(phase&&phases.at(-1)!==phase)phases.push(phase)
+        };
+        notePhase(other);
+        if(process.env.WATCH_HAND){
+           if(order!=='outside')noteEyes(other,n*dt);
+           if(order==='outside'&&!peered&&a.phase==='go'){
+              // Circle the left edge on foot as soon as he starts
+              // running. Once clear, stop and look back at the pair.
+              peered=true;
+              const tx=661,tz=1188.15;
+              const face=()=>{
+                 const q=state(),b=Math.atan2(tx-q.p.x,q.p.z-tz)-q.yaw;
+                 look(clamp(Math.atan2(Math.sin(b),Math.cos(b))/.00255),0)
+              };
+              face();step();notePhase(get(other.id));
+              face();step();notePhase(get(other.id));forward(true);
+              for(let j=0;j*dt<4.2;j++){
+                 face();const r=step();notePhase(get(other.id));
+                 if(j%8===0)console.log('左绕',r.p.x,r.p.z,r.p.hp,r.navBlock);
+                 if(Math.hypot(tx-r.p.x,tz-r.p.z)<.58||r.navBlock>.4)break
+              }
+              forward(false);
+              for(let j=0;j<14&&get(other.id)?.aid;j++){
+                 const r=follow(get(other.id),-.36);notePhase(get(other.id));
+                 if(r.dressingCue)break
+              }
+              console.log('近看',state().p.x,state().p.z,state().yaw,state().dressingCue,notes());
+           }
+        }
         assert(!other.aiming&&!other.shot&&other.hp>0);
         if(a.phase==='go'&&other.speed>.6){
            const bearing=Math.atan2(a.x-other.x,a.z-other.z);
            if(Math.hypot(a.x-other.x,a.z-other.z)>.42)
               assert(Math.cos(bearing-other.dir)>.75,'侧身滑步')
         }
+     }
+     if(process.env.FIRST_CLOTH){
+        const log=label=>{
+           const a=story.encounter().soldiers,foe=a.find(v=>v.id===2),w=a.find(v=>v.id===4);
+           const q=state();
+           console.log(label,(q.elapsed-saved.elapsed).toFixed(2),q.p.hp,q.kit.cloth,q.shotCount,q.dressingCue,q.dressing?.stage,
+             w?.aid?.phase,w?.aid?.accepted,foe?.activity,foe?.holding,foe?.shot,foe?.aiming,find('stPrompt').textContent)
+        };
+        if(n%8===0)log('先看');
+        if(q.dressingCue!=='palm')continue;
+        log('递布');
+        assert(other&&!other.aid.met&&other.aid.phase==='go'&&!notes());
+        assert.match(find('stPrompt').textContent,/抛布/);
+        tap('KeyU');step();log('扬手');
+        assert.equal(state().kit.cloth,2);assert.equal(state().dressing.stage,'wind');
+        let mark='',hand=0,got=false,met=false,noticed=0;
+        for(let i=0;i*dt<10;i++){
+           const q=step(),row=get(4),guard=get(2),r=q.dressing;
+           const txt=[q.p.hp,r?.stage,row?.aid?.phase,row?.aid?.wave>.5,guard?.activity,guard?.holding].join('/');
+           if(mark!==txt){mark=txt;log('手里')}
+           if(r?.stage==='palm'&&!hand){
+              hand=i;assert(!row?.aid?.accepted&&!notes());
+              if(order==='cut'){assert(q.ammo&&q.weapon==='pistol');tap('Fire');log('再打一枪')}
+           }
+           if(r?.stage==='palm'&&guard?.holding)noticed++;
+           if(row?.aid?.met)met=true;
+           if(row?.aid?.accepted&&r?.stage==='held')got=true;
+           if(order==='cut'&&r?.stage==='ground'){
+              assert.equal(q.shotCount,2);assert(!got&&!notes());
+              assert.equal(q.kit.cloth,2);
+              console.log('PASS 落地',r.id,q.p.hp);reset();return
+           }
+           if(got&&r?.stage==='bound')break
+        }
+        const end=state();
+        assert.notEqual(order,'cut');assert(hand>0&&got&&met);
+        assert(noticed>3&&end.p.hp===q.p.hp,'看清举着布的手才放低枪口');assert.deepEqual(notes(),[[0,other.id,1]]);
+        assert.equal(end.kit.cloth,2);assert.equal(end.shotCount,1);assert.equal(end.shotHits,1);
+        console.log('PASS 先接住',order,hand,noticed,end.p.hp);
+        reset();return
      }
      if(q.dressingCue==='give'){
         age=n*dt;
@@ -227,6 +407,13 @@ module.exports=(engine,api)=>{
       assert(!age);assert(!notes());assert(!phases.includes('hand'));
       assert.equal(state().kit.cloth,3);assert(!state().dressing);reset();return
    }
+   if(process.env.WATCH_HAND&&order==='pass'&&!age){
+      assert(phases.includes('hand')&&phases.includes('up'));
+      assert(!notes()&&!state().dressing&&!state().dressingCue);
+      assert.equal(state().kit.cloth,3);
+      console.log('木箱挡住手，未消耗也未记录');
+      reset();return
+   }
    assert(age>0&&other.aid.met&&other.knee>.95);
    assert.deepEqual(phases,['look','go','turn','kneel','hand']);
    assert.equal(other.aid.id,0);
@@ -234,7 +421,7 @@ module.exports=(engine,api)=>{
    hands(other,get(0));
    const man=()=>get(other.id);
    assert.match(find('stPrompt').textContent,/抛布/);
-   if(order==='pass'){
+   if(order==='pass'||order==='outside'){
       play(5.41);check();
       assert.equal(state().kit.cloth,3);assert(!state().dressing);
       assert(!man().aid&&!man().holding);
@@ -286,6 +473,65 @@ module.exports=(engine,api)=>{
       check();assert(man().aid.accepted);
       assert.equal(waved.kit.cloth,2);assert.equal(waved.dressing.stage,'held');
       assert.deepEqual(notes(),[[0,other.id,1]]);
+      if(process.env.AFTER_WAVE){
+         const far=()=>get(2),at=state().elapsed,guard=far(),scene=()=>story.encounter();
+         const gun=scene().drops.find(o=>o.id===0);
+         const road=process.env.AFTER_WAVE;
+         const held=()=>far()?.holding;
+         const row=()=>[far(),man()].map(a=>[a?.id,a?.activity,a?.holding,a?.hp,a?.seen,(a?.dist||0).toFixed(1)].join('/'));
+         const log=tag=>{
+            const q=state();
+            console.log(tag,order,(q.elapsed-at).toFixed(2),q.p.x.toFixed(2),q.p.z.toFixed(2),q.p.hp,q.kit.cloth,
+                 q.kit.improved,scene().withinReach,row().join(' '),find('stPrompt').textContent)
+         };
+         log('举手');console.log('落枪',gun?.x,gun?.z,guard.x,guard.z);
+         const go=play(2.5,held);
+         log('看到');
+         assert(held(),'接到手势');
+         const baseHp=go.p.hp;
+         let word='',stop=false;
+         const sample=()=>{
+           const q=state(),text=row().map(v=>v.split('/')[1]).join(' ')+q.p.hp;
+           if(word!==text){word=text;log('反应')}
+           if(!held()&&!stop){stop=true;log('再举枪')}
+           return q.mode!=='play'||q.p.hp<=0
+         };
+         const turn=a=>{
+            for(let i=0;i<19;i++){
+               const d=a-state().yaw,u=Math.atan2(Math.sin(d),Math.cos(d));
+               if(Math.abs(u)<.006)break;
+               look(clamp(u/.00255),0);step()
+            }
+         };
+         const angle=(x,z)=>Math.atan2(x-state().p.x,state().p.z-z);
+         play(Number(order),sample);log('启步');
+         if(road==='take'){
+           turn(angle(666.7,1186.7));forward(true);
+           play(4.5,q=>sample()||scene().withinReach!=null||q.navBlock>.32||q.p.z<1186.2);
+           forward(false);play(.22,sample);log('近处');
+           if(scene().withinReach==null){
+             turn(0);right(true);
+             play(1.11,q=>sample()||scene().withinReach!=null||q.p.x>667.54);
+             right(false);
+           }
+           play(.23,sample);log('拾枪');
+           if(scene().withinReach!=null){tap('Digit1');play(.5,sample)}
+         }else if(road==='pass'){
+           turn(angle(669.12,1186.0));forward(true);
+           play(6.5,q=>sample()||q.navBlock>.52||q.p.z<1176.12);forward(false)
+         }
+         log('到达');
+         play(3,sample);log('余下');
+         const end=state();
+         assert(end.p.hp===baseHp&&end.kit.cloth===2&&end.shotCount===1);
+         if(road==='take'){
+            assert(end.kit.improved&&end.ammo===1&&end.stock===14);
+         }else{
+            assert(road==='pass'&&end.p.z<1177);
+         }
+         console.log('PASS 示意后',road,order,baseHp,end.p.hp);
+         reset();return
+      }
       const lower=play(5.2,()=>{
          const guest=get(2);
          if(guest?.holding){assert(!guest.aiming&&!guest.shot);yielded=true}
@@ -304,6 +550,32 @@ module.exports=(engine,api)=>{
       }
    }
    reset()
+ }
+ if(process.env.SHOW_ROLL){
+    for(const k of process.env.SHOW_ROLL.split(' '))meet(Number(k),.22,.42,'reach');
+    return
+ }
+ if(process.env.FIRST_CLOTH){
+    for(const hold of (process.env.LOITER||'offer cut').split(' '))meet(1198.8,.22,.42,hold);
+    return
+ }
+ if(process.env.AFTER_WAVE){
+    for(const hold of (process.env.LOITER||'0.7 2.6 4.2').split(' '))meet(1198.8,.22,.42,hold);
+    return
+ }
+ if(process.env.WATCH_HAND){
+    meet(1198.8,.22,.42,'give');
+    meet(1201,.24,.37,'pass');
+    if(pad&&dt===.064)meet(1201,.24,.37,'outside');
+    const angles=(phase, moving=false)=>glance.filter(r=>r[1]===phase&&(!moving||r[2]>1.3)).map(r=>r.at(-1));
+    const mean=a=>a.reduce((sum,i)=>sum+i,0)/a.length;
+    const run=angles('go',true),settle=angles('hand');
+    console.log('抬眼',run.length,mean(run),settle.length,mean(settle),mean(angles('turn')));
+    assert(run.length>25&&settle.length>=6);
+    assert(mean(run)<.212&&mean(run)>.018,'跑时偶尔扫一眼石板');
+    assert(mean(settle)<.134&&Math.max(...settle)<.25,'握住手再抬头');
+    assert(mean(angles('turn'))<.336,'先看伤兵再转身');
+    return
  }
  meet(1201,.24,.37,'recover');
  // An earlier halt leaves the caller facing his comrade. A few

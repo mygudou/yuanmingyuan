@@ -2463,6 +2463,7 @@ function createCampaign(T,engine,modelBytes,map){
    if(task.ninth&&!task.ninth.answered&&field.speaker?.returning&&shelter.near(p,6.35)&&!held('Aim')&&!reload&&!ready&&!veil.pose)
      return '侍卫在赶来　·　也可以迎上去';
    if(dressingCue==='take')return mobile?'点「拾布」取回':'U 拾回裹伤布';
+   if(dressingCue==='palm')return (mobile?'点「抛布」':'U 抛布')+'　·　给伤兵，余 '+pack.cloth+' 条';
    if(dressingCue==='give')return (mobile?'点「抛布」':'U 抛布')+'　·　用一条，现有 '+pack.cloth+' 条';
    const parcel=reachParcel();
    const treasure=reachWork()||meetShoe()||meetTea()||reachUmbrella()||offerPit();
@@ -3425,7 +3426,7 @@ function createCampaign(T,engine,modelBytes,map){
       pickup||reload||bandage||interact||leap.active||evade||bash||kneeling||melee||
       handsFull()||held('Aim')||held('Fire')||ads>.21||p.speed>1.27||keeper.key||keeper.work||
       passage.visit?.available||crossingWatch.action||mayDisarm())return null;
-   const e=foes.find(o=>o.buddy?.met);
+   const e=foes.find(o=>o.buddy?.met||o.buddy&&options.difficulty!==2);
    if(!e&&!dressing.loose)return null;
    return dressing.plan(e,p,yaw,eye(),cam,pack.cloth)
  }
@@ -3449,12 +3450,24 @@ function createCampaign(T,engine,modelBytes,map){
  }
  function passRoll(){
    const q=rollOffer();
+   if(!q||(q.kind==='take')!==(dressingCue==='take'))return false;
    const result=dressing.act(q,pack,clock);
    if(!result)return false;
    takeReins();switches.drop('KeyU');sound.play('rustle');dressingCue=null;
    if(result==='give')say('顺子|接着！',1.34,true);
    storyUI.toast((result==='give'?'抛出一卷布':'拾回裹伤布')+'　·　余布 '+pack.cloth);
    return true
+ }
+ // Someone who can see the roll in the wounded man's hand looks
+ // his way. A muzzle flash that has already left the gun still counts.
+ function tookCloth(e,f,roll){
+   ear.play('grasp',f,p,yaw,clock);
+   say('他攥住了布，仍把那只手举着。',2.24,true);
+   for(const o of foes){
+      if(o===e||!comrade.seeRoll(o,chest(o)+.309,roll))continue;
+      o.tarry={x:roll.x,z:roll.z,from:clock,wait:3.94,watched:e.number};
+      lowerGun(o);GardenPatrol.stop(o);o.trigger=max(o.trigger,1.27)
+   }
  }
  function takeRoll(e,f){
    const a=e.buddy;
@@ -3465,8 +3478,9 @@ function createCampaign(T,engine,modelBytes,map){
    a.called=false
  }
  function seePalm(o,dt){
-    if(!o.listeningFor&&!o.hailYaw)return;
-    const e=comrade.glance(o,clock,dt,chest(o)+.309);
+    const roll=dressing.flight;
+    if(!o.listeningFor&&!o.hailYaw&&!roll)return;
+    const e=comrade.glance(o,clock,dt,chest(o)+.309,roll);
     if(!e)return;
     if(e.disarmed){
        const call=e.appeal;
@@ -3677,7 +3691,7 @@ function createCampaign(T,engine,modelBytes,map){
    dip.tick(dt,veil.pose==='water'&&wetEdge(p),yaw,
       held('Aim')||held('Fire')||queued>clock||ride||leap.air||!!evade||!!reload||!!bash);
    if(before==='water'&&!veil.pose){sound.play('dodge');if(veil.wind>6)callOut('china',p)}
-   dressing.tick(dt,clock,takeRoll);
+   dressing.tick(dt,clock,takeRoll,tookCloth);
    chipFrame(dt);
    const fragment=shard.tick(dt);
    if(fragment){
@@ -4235,19 +4249,33 @@ function createCampaign(T,engine,modelBytes,map){
    const quiet=mode==='play'&&!cut&&!panShot.active&&!arrived&&!moment&&!threat&&!melee&&!rounds.length&&
      !activeCombat&&!guide.mark&&!guide.goal&&!held('Aim')&&!held('Fire')&&!reload&&!bandage&&!bash&&!pickup&&
      !leap.active&&!evade&&!veil.pose&&clock-firedAt>1.46&&!steed.tied(p);
-   const mark=tracks.printAhead(p,quiet&&!task.shortPrint&&(o=>{
-      const tip=pt(o.x,o.y+.027,o.z),dist=cam.position.distanceTo(tip);
+   // Near the bank the last walking step can take the print below
+   // the screen, especially with a narrow phone or the camera lowered.
+   // Let him stoop to inspect the stone directly in front of his boots.
+   if(!quiet||clock>task.traceAt+1.81)task.lastTrace=null;
+   let boot=null,reach=2.04;
+   const mark=tracks.printAhead(p,quiet&&!task.shortPrint&&((o,d)=>{
+      const tip=pt(o.x,o.y+.027,o.z),len=cam.position.distanceTo(tip);
       const at=tip.clone().project(cam);
-      return at.z>0&&at.z<1&&abs(at.x)<.92&&abs(at.y)<.94&&
-         nav.line(p.x,p.z,o.x,o.z,.15,p.y)&&!vfx.blocked(cam.position,tip)&&
-         nav.cameraReach(cam.position,tip)+.21>=dist
+      const framed=at.z>0&&at.z<1&&abs(at.x)<.92&&abs(at.y)<.94;
+      if(!framed){
+         if(d>=reach||d>1.72&&o!==task.lastTrace||d<.11||pitch<.034||abs(o.y-p.y)>.16||
+            (o.x-p.x)*sin(yaw)-(o.z-p.z)*cos(yaw)<d*.62)return false;
+         if(!nav.line(p.x,p.z,o.x,o.z,.15,p.y)||vfx.blocked(cam.position,tip)||
+            nav.cameraReach(cam.position,tip)+.08<len)return false;
+         boot=o;reach=d;return false
+      }
+      return nav.line(p.x,p.z,o.x,o.z,.15,p.y)&&!vfx.blocked(cam.position,tip)&&
+         nav.cameraReach(cam.position,tip)+.21>=len
    }));
+   if(mark){task.lastTrace=mark;task.traceAt=clock}
+   const near=mark||boot;
    task.foreprint=mark||null;
-   // Smooth the text across a stride. Only a print visible this frame
-   // counts toward recognition, and being knocked down never counts.
-   if(mark)task.traceUntil=clock+.38;
+   task.toePrint=mark?null:boot;
+   if(near)task.traceUntil=clock+.38;
    else if(!quiet)task.traceUntil=0;
-   if(mark&&crouch&&!hurtBadly()&&abs(p.speed)<.23&&dist(p,mark.x,mark.z)<3.9){
+   if(near&&crouch&&!hurtBadly()&&abs(p.speed)<.23&&
+      (mark?dist(p,mark.x,mark.z)<3.9:pitch>=.185)){
       task.checkPrint=(task.checkPrint||0)+dt;
       if(task.checkPrint>.48&&!captionTime){
          task.shortPrint=true;
@@ -4259,6 +4287,10 @@ function createCampaign(T,engine,modelBytes,map){
    if(!cleared||ready||melee||threat||leg||arrived||activeCombat||hurtBadly()||
       guide.mark||guide.goal||looseRein||roadWind.until>clock||steed.tied(p))return '';
    if(!task.shortPrint&&task.traceUntil>clock){
+      if(task.toePrint){
+         if(crouch)return task.checkPrint?'靴尖前的泥印':'低头，看看靴尖前的印子';
+         return storyUI.touching?'脚边有蹄印　·　点「蹲伏」':'脚边有蹄印　·　C 蹲下看'
+      }
       if(crouch)return task.checkPrint?'石板上的泥蹄印':'走近，停下看蹄印';
       return storyUI.touching?'蹄印　·　点「蹲伏」细看':'石板上有蹄印　·　C 蹲下看'
    }
@@ -9411,7 +9443,7 @@ function wardrobe(king,rider){
      const pin=guide.mark;
      const chart=pin?{name:pin.name,x:pin.x,z:pin.z,site:pin.site,gap:pin.gap,waiting:guide.waiting}:null;
      return {chart,daylight:ramble.active&&!ramble.trial&&{sky:ramble.sky,light:ramble.light},pool:ramble.active&&!ramble.trial&&{...waterClock.status(),asking:!!childhood?.asking,history:ramble.shoulder,high:backOnHisShoulders()},south:southLine.status(p),boatKey:lineAction(),willow:willow.status(p),byTian:byTian(),mayWhistle:!!mayWhistle(),shoreBeat:shoreBeat.status(),skips:ramble.active&&skipping?.status(),ramble:ramble.status(),tea:ramble.active?kettle.status(ramble.tea):null,teaAction:meetTea()?.order,dog:ramble.active?rice.status():null,dressing:dressing.report(),dressingCue,errand:errand.status(),shoeAction:meetShoe()?.order,sailing:ferry.status(),lampman:mayVisitLight(),lampTaps:lamplighter.taps,kite:swallow.status(),kiteAction:kiteByHand(),umbrella:ramble.active?{...eaves.status(),rain:ramble.oars.rain,choice:reachUmbrella()?.order}:null,pier:pier()?.name||'',treasure:reachWork()?.code,apricot:offerPit()?.order,parcel:reachParcel()?.bit||0,keeper:keeper.status(),watchman:pack.watchman,westAnswer:task.knock!=null,homeward:guide.homeward,fork,bridge:west.status(),dial:pack.dial,stagePlay:theatre.status(),theatre:pack.theatre,paddock:paddock.status(),firstRide:pack.firstRide&&{...pack.firstRide},tied:canSeekHorse()&&steed.tied(p),latched:switches.keys,dressingStop:besideChest(),id:task.id,waysideVisit:passage.visit&&{...passage.visit},trailChoice:!!roadside&&!ready&&!arrived&&!threat&&!melee&&navBlock<=.55,
-      hoofprint:task.foreprint&&[task.foreprint.x,task.foreprint.z],recognisedHorse:!!task.shortPrint,
+      hoofprint:task.foreprint&&[task.foreprint.x,task.foreprint.z],toePrint:task.toePrint&&[task.toePrint.x,task.toePrint.z],recognisedHorse:!!task.shortPrint,
       mayAnswer:!!offered(),
       waveBack:task.palmAt!=null?clock-task.palmAt:null,showSign:task.palmAt==null&&canShowSign(),returned:!!task.signed,
       watch:task.watch&&!cleared&&task.watch.nearby?{reach:task.watch.reach,open:task.watch.open,ask:task.watch.parley,choices:task.watch.site.hands,reply:task.watch.reply}:null,

@@ -787,6 +787,7 @@ function makeStoryActors(T,scene,glbData,config={}){
       barrel.position.y-=.16*buckle+.08*twist;
       barrel.rotation.x+=.44*buckle-.165*flinch;
       barrel.rotation.z+=handed*(.32*twist+.29*fall);
+      work?.faceWrist?.(head);
       work?.(barrel);
       left(phase,run,barrel,fall,kneel,cover,step,load,reaction);
       right(phase,run,barrel,fall,kneel,cover,step,load,reaction);

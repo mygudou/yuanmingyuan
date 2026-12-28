@@ -101,7 +101,7 @@ function makeGardenDressing(T,layer,nav,streets,clear,smoke){
  }
  function busy(){
    return cast&&cast.stage!=='ground'&&cast.stage!=='bound'&&
-     !(cast.stage==='held'&&cast.age-cast.time-release>.78)
+     !(cast.stage==='held'&&cast.at+cast.age-cast.touch>.78)
  }
  function stash(){
    if(!cast)return;
@@ -129,12 +129,31 @@ function makeGardenDressing(T,layer,nav,streets,clear,smoke){
       if(nearest)return nearest
    }
    const a=e?.buddy;
-   if(!cloth||!a?.met||a.phase!=='hand'||a.sent||a.clasp<.97)return null;
+   if(!cloth||!a||a.sent||a.broken)return null;
+   // A raised hand can take the roll even before the other soldier
+   // kneels. The cue follows the actual wrist, not an invisible soldier.
+   const early=!a.met&&a.f.wounded&&a.f.fellow===e&&
+      (a.phase==='go'||a.phase==='turn'||a.phase==='kneel'||a.phase==='hand')&&
+      a.f.aidHands?.contactAt;
+   if(!early&&(!a.met||a.phase!=='hand'||a.clasp<.97))return null;
    const d=hypot(a.joint.x-p.x,a.joint.z-p.z);
    if(d<2.71||d>18.2||abs(a.joint.y-p.y)>2.64)return null;
    // Look at the two men, rather than precisely at two hands.
-   seen.set(e.x,e.y+.75,e.z);
-   if(smoke(cam.position,seen)||!clear(cam.position,seen))return null;
+   if(early)seen.copy(early);
+   else seen.set(e.x,e.y+.75,e.z);
+   if(smoke(cam.position,seen))return null;
+   if(!clear(cam.position,seen)){
+      if(!early)return null;
+      // The edge of a board may hide the wrist, but leave the
+      // open palm in sight. Do not use the moving runner as a target.
+      const palm=a.f.aidHands.palmAt;
+      if(palm&&!smoke(cam.position,palm)&&clear(cam.position,palm))seen.copy(palm);
+      else{
+         if(a.phase!=='kneel'&&a.phase!=='hand')return null;
+         seen.set(e.x,e.y+.75,e.z);
+         if(smoke(cam.position,seen)||!clear(cam.position,seen))return null
+      }
+   }
    seen.project(cam);
    if(seen.z>=1||seen.z<=-1||abs(seen.x)>.83||abs(seen.y)>.88)return null;
    from.set(p.x-.144*cos(yaw)+.494*sin(yaw),eye-.186,p.z-.144*sin(yaw)-.494*cos(yaw));
@@ -151,7 +170,7 @@ function makeGardenDressing(T,layer,nav,streets,clear,smoke){
        }
        last.copy(next)
      }
-     if(open)return {kind:'give',e,a,time,yaw}
+     if(open)return {kind:early?'palm':'give',e,a,time,yaw}
    }
    return null
  }
@@ -174,7 +193,7 @@ function makeGardenDressing(T,layer,nav,streets,clear,smoke){
     reach(cast,0);
     root.visible=true;return 'give'
  }
- function tick(dt,now,receive){
+ function tick(dt,now,receive,caught){
     for(let i=setAside.length-1;i>=0;i--){
        const {owner,prop}=setAside[i];
        if(owner&&(owner.retired||!owner.unit.root.visible)){
@@ -184,7 +203,10 @@ function makeGardenDressing(T,layer,nav,streets,clear,smoke){
     const q=cast;if(!q)return;
     const {a,e}=q;
     const position=root.position;
-    const still=e.buddy===a&&a.phase==='hand'&&e.hp>0;
+    const together=e.buddy===a&&e.hp>0&&!a.broken;
+    const still=together&&a.phase==='hand';
+    const hand=q.kind==='palm'&&together&&a.phase!=='up'&&a.f.fellow===e&&
+       a.f.wounded&&!a.f.retired&&a.f.unit.root.visible&&a.f.aidHands?.contactAt;
     q.age+=dt;
     if(q.stage==='wind'){
        reach(q,min(1,q.age/release));
@@ -199,13 +221,32 @@ function makeGardenDressing(T,layer,nav,streets,clear,smoke){
        tail.rotation.x=-.37+.34*cos(u*PI*5);
        if(clear(last,position)){
           if(u<1)return;
-          if(still){
+          if(hand&&!a.met&&hand.distanceTo(position)<.23){
+             q.stage='palm';
+             caught?.(e,a.f,position);
+             return
+          }
+          if(still&&(q.kind!=='palm'||hand&&a.met)){
              a.accepted=now;q.stage='held';q.touch=now;
              receive(e,a.f);
              return
           }
        }else position.copy(last);
        q.stage='loose';q.speed=-.69
+    }
+    if(q.stage==='palm'){
+       // A failed rendezvous leaves the roll on the paving, with
+       // neither a hand signal nor an entry for a completed dressing.
+       if(hand){
+          next.copy(a.joint);next.y+=.066;
+          position.lerp(next,1-Math.exp(-36*dt));
+          if(still&&a.met){
+             a.accepted=now;q.stage='held';q.touch=now;
+             receive(e,a.f)
+          }
+          return
+       }
+       q.stage='loose';q.speed=-.34
     }
     if(q.stage==='loose'){
        const floor=nav.floor(position.x,position.z,a.home.y)+.068;
@@ -246,5 +287,9 @@ function makeGardenDressing(T,layer,nav,streets,clear,smoke){
    const q=root.position;
    return {stage:cast.stage,x:q.x,y:q.y,z:q.z,id:cast.e.number,age:cast.age}
  }
- return {plan,act,tick,report,reset,lend,motion,get loose(){return cast?.stage==='ground'||setAside.some(o=>!o.owner)}}
+ return {plan,act,tick,report,reset,lend,motion,
+    get flight(){
+       return cast?.kind==='palm'&&cast.stage==='air'&&cast.age>release+.093?root.position:null
+    },
+    get loose(){return cast?.stage==='ground'||setAside.some(o=>!o.owner)}}
 }

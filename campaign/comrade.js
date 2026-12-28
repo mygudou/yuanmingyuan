@@ -178,7 +178,7 @@ function makeGardenComrade(T,nav,streets,sight,noise,witness){
         a.caution=a.signalSide||1;
         a.wave=easing((since-.12)/.29)*(1-easing((since-1.47)/.36));
         if(since>4.34)change(a,'up',now)
-     }else if(a.sent?now-a.sent>1.72:age>4.04)change(a,'up',now)
+     }else if(a.sent?now-max(a.since,a.sent)>1.72:age>4.04)change(a,'up',now)
    }else{
      GardenPatrol.stop(e);a.clasp=max(0,a.clasp-dt*3.78);a.look=max(0,a.look-dt*4);
      if(age>.52){end(e,now);return false}
@@ -226,7 +226,17 @@ function makeGardenComrade(T,nav,streets,sight,noise,witness){
     }
     if(listeners)noise('palmCall',e)
  }
- function glance(o,now,dt,level){
+ // The moving white cloth first draws a glance. It cannot cancel a
+ // shot on its own. He must see it again in the outstretched hand.
+ function seeRoll(o,level,roll){
+    if(!o.hp||!o.alarm||o.approach==='waiting'||o.departure!=null||
+       o.buddy||o.tarry||o.ranks||o.signal||o.stun||o.bash||o.giver||o.bound||
+       o.duck||o.trace||o.inquiry||o.retreat||o.fire||o.listeningFor||
+       o.relief&&o.relief.state!=='down'||o.warning&&o.trigger<.26)return false;
+    const b=toward(o,roll)-o.dir-(o.hailYaw||0);
+    return d(o,roll)<13&&cos(b)>.14&&sight(v(o.x,level,o.z),roll)
+ }
+ function glance(o,now,dt,level,roll){
     const job=o.listeningFor;
     let angle=0;
     if(job){
@@ -234,7 +244,7 @@ function makeGardenComrade(T,nav,streets,sight,noise,witness){
       const gone=offered?e.appeal!==a||!e.disarmed||e.departure==null||e.die>=1||now-a.accepted>1.39:
          e.buddy!==a||a.broken||a.phase!=='hand'||now-a.accepted>1.86;
       if(!o.hp||o.departure!=null||gone||o.bash||o.stun)o.listeningFor=null;
-      else if(now>=at&&(!o.warning||offered&&o.trigger>.23)&&!o.sighted&&!o.fire&&!o.tarry&&
+      else if(now>=at&&(!o.warning||offered&&o.trigger>.23)&&!o.sighted&&!o.fire&&(!o.tarry||o.tarry.watched===e.number)&&
          !o.trace&&!o.inquiry&&!o.buddy&&!o.signal&&!o.duck&&!o.bound){
         const b=toward(o,e)-o.dir,side=atan2(sin(b),cos(b));
         angle=min(.97,max(-.97,side));
@@ -251,6 +261,10 @@ function makeGardenComrade(T,nav,streets,sight,noise,witness){
            }
         }
       }
+    }
+    if(roll&&seeRoll(o,level,roll)){
+       const b=toward(o,roll)-o.dir;
+       angle=min(.79,max(-.79,atan2(sin(b),cos(b))))
     }
     const old=o.hailYaw||0;
     if(angle||old){
@@ -298,6 +312,20 @@ function makeGardenComrade(T,nav,streets,sight,noise,witness){
         gun.rotation.z+=(-.12-gun.rotation.z)*k
      };
      w.axis=axis;
+     // Read the hand at its posed height. A man looking down the
+     // barrel will otherwise keep staring at the paving as he runs.
+     // Work in the same frame as the wrists so slopes, strides and
+     // the last turn into a kneel don't move his feet or his aim.
+     const eye=v(0,0,0);
+     w.faceWrist=head=>{
+        if(!w.follow||w.prone)return;
+        e.unit.localContact(eye.copy(w.fingers||w.anchor));
+        eye.sub(head.position);
+        const yaw=max(-.89,min(.89,atan2(eye.x,eye.z)));
+        const down=max(-.36,min(.96,atan2(-eye.y,hypot(eye.x,eye.z))));
+        const r=head.rotation,k=w.follow;
+        r.set(r.x+(down-r.x)*k,r.y+(yaw-r.y)*k,r.z,r.order)
+     };
      w.hands=(side,q)=>{
        if(w.reachSide!==side)return;
        if(w.prone){
@@ -319,6 +347,9 @@ function makeGardenComrade(T,nav,streets,sight,noise,witness){
           want.z+=turn*(.068*cos(yaw)-.011*sin(yaw));want.y-=turn*.021;
           near.x-=turn*(.09*sin(yaw)-.011*cos(yaw));
           near.z-=turn*(.09*cos(yaw)+.011*sin(yaw));near.y-=turn*.021;
+          // Show the open palm beyond the top edge of the low box.
+          // Rotate it back down before reaching into the other hand.
+          if(w.prone&&w.upturned)near.y+=.185*w.upturned;
           e.unit.localContact(want);e.unit.localContact(near);
           axis.subVectors(near,want).normalize();
           q.lerp(want,w.touch);
@@ -351,7 +382,13 @@ function makeGardenComrade(T,nav,streets,sight,noise,witness){
       w.letGo=reach;w.touch=reach;
       const resting=a||place(e,side);
       if(!w.anchor)w.anchor=v(0,0,0);
-      w.anchor.copy(resting.joint);w.anchor.y+=(1-(a?.clasp||0))*.039*sin(t*7.53);
+      // Show the palm over the lip of a low crate, with the tremor
+      // at the top of the reach. Ease it back into the other hand.
+      const lift=!a||['look','go','turn'].includes(a.phase)?1:
+         a.phase==='kneel'?1-easing((now-a.since)/.413):0;
+      w.anchor.copy(resting.joint);
+      w.upturned=lift*(1-(a?.placed||0));
+      w.anchor.y+=lift*.099+(1-(a?.clasp||0))*(.039-lift*.021)*sin(t*7.53);
       if(a?.placed)w.anchor.lerp(a.press,a.placed);
       w.aim=resting.aim
    }else{
@@ -360,6 +397,15 @@ function makeGardenComrade(T,nav,streets,sight,noise,witness){
       w.letGo=e.knee;w.touch=a.clasp;w.wave=a.phase==='hand'?a.wave||0:0;
       if(!w.anchor)w.anchor=v(0,0,0);
       w.anchor.copy(a.joint);
+      // On the cry his eyes lead the turn. Break eye contact while
+      // checking for danger and when signalling the rest of the file.
+      w.fingers=a.f.aidHands?.contactAt;
+      // He checks the stones on the way over. Keep a little of the
+      // gait and breath even as he leans in to take the man's hand.
+      const stride=e.gait||0;
+      const step=.148+.12*sin((now-a.start)*4.28);
+      w.follow=(.882-step*stride)*easing((now-a.start+.039)/.252)*
+         (1-a.look)*(a.phase==='up'?1-easing((now-a.since)/.36):1);
       if(a.placed){
          const release=a.placed*(1-(a.wave||0));
          // Rest the offered hand on his own knee after the signal.
@@ -379,5 +425,5 @@ function makeGardenComrade(T,nav,streets,sight,noise,witness){
      clasp:a.clasp,met:!!a.met,accepted:!!a.accepted,wave:a.wave||0,gap:clasped?l.distanceTo(r):null,
      palms:clasped&&L&&R?L.distanceTo(R):null}
  }
- return {plan,slide,tick,end,drill,gesture,report,call,appeal,glance}
+ return {plan,slide,tick,end,drill,gesture,report,call,appeal,glance,seeRoll}
 }
