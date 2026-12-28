@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 那截白布
+
+```sh
+DT=.04 RETURN_HAND=1198.8 THROUGH=crouch node pace/offline.cjs comradecheck
+DT=.064 TOUCH=1 PORTRAIT=1 RETURN_HAND=1198.8 THROUGH=bind node pace/offline.cjs comradecheck
+DT=.04 RETURN_HAND=1198.8 THROUGH=fire node pace/offline.cjs comradecheck
+```
+
+给布后退出散骑，再从存档回来。分别观察举枪、放低枪口、蹲下、包扎、突然开火的结果，核对接布人、武器和布条记录。
+
 ## 从他身旁过去
 
 ```sh
