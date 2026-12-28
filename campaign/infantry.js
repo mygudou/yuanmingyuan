@@ -330,6 +330,31 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
       const upper=R[n+1].clone().sub(R[n]),lower=R[n+2].clone().sub(R[n+1]);
       limb[n]={a:upper.length(),b:lower.length(),u:upper.normalize(),v:lower.normalize()};
     }
+    // A torn end of the dressing, knotted over his cuff. Attach it
+    // to the forearm, behind the wrist that changes scale as he opens
+    // his hand. His pooled uniform must lose it on its next assignment.
+    let knot;
+    function tie(on){
+       if(!on){if(knot)knot.visible=false;return}
+       if(knot){knot.visible=true;return}
+       const radius=french?.076:.069;
+       knot=new T.Group();knot.name='手腕上的布结';
+       knot.position.copy(limb[5].v).multiplyScalar(limb[5].b-.078);
+       knot.quaternion.setFromUnitVectors(vector(0,1,0),limb[5].v);
+       B[6].add(knot);
+       const cloth=keep(new T.MeshStandardMaterial({color:0xeee5ca,roughness:.98}));
+       const binding=keep(new T.MeshStandardMaterial({color:0x9e784a,roughness:.96}));
+       function piece(g,m,x,y,z,a){
+          const item=new T.Mesh(keep(g),m);
+          item.position.set(x,y,z);item.rotation.z=a;item.receiveShadow=true;knot.add(item)
+       }
+       piece(new T.CylinderGeometry(radius-.002,radius,.08,14),cloth,0,0,0,.059);
+       piece(new T.CylinderGeometry(radius+.0007,radius+.0009,.008,14),binding,0,-.016,0,.059);
+       piece(new T.BoxGeometry(.031,.047,.021),cloth,.006,.001,radius-.004,-.77);
+       piece(new T.BoxGeometry(.041,.018,.011),cloth,-.014,-.021,radius+.005,.65);
+       piece(new T.BoxGeometry(.094,.027,.015),cloth,.033,-.022,radius+.004,-.56);
+       piece(new T.BoxGeometry(.024,.086,.022),cloth,.011,-.039,radius+.013,.08)
+    }
     const axis=vector(),pole=vector(),aim=vector();
     function solve(n,target,bend){
       const h=B[n],k=B[n+1],tip=B[n+2],m=limb[n];
@@ -359,6 +384,7 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
     const loose=vector(),roll=new T.Quaternion(),dropEuler=new T.Euler();
     const old=vector(),inverse=new T.Quaternion(),side=(index%2?1:-1);
     function pose(phase,run,kick,fall,pitch,kneel,cover,step,load,draw,thrust,stun,reaction){
+      tie(reaction?.thread);
       const idle=reaction?.idle??phase;
       face?.(idle,run,kick,fall,draw,thrust,stun,reaction);
       const flinch=reaction?.flinch||0,twist=reaction?.twist||0,buckle=reaction?.buckle||0,land=reaction?.land||0;
@@ -481,7 +507,11 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
           if(!i){
             job.hands(1,wrist);
             bend.set(.85,-.61,-.46);
-            if(job.stay)
+            if(job.overHeart!=null){
+              const a=job.overHeart;
+              orient(roll,dir.set(.17-1.08*a,.27,.824-1.06*a).normalize(),
+                hint.set(.21,.78,-.69)).multiply(origHand[i])
+            }else if(job.stay)
               orient(roll,dir.set(.075,-.34,.92).normalize(),hint.set(-.96,.16,.15)).multiply(origHand[i]);
             else if(job.indicate)
               orient(roll,dir.set(.843*job.indicate,-.212,.453).normalize(),hint.set(0,1,.24)).multiply(origHand[i]);

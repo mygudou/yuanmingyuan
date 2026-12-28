@@ -727,6 +727,65 @@ const GardenPatrol=(()=>{
           insist:q.pass||waiting?1:min(1,max(0,(lead.trigger-1.53)/.48))}
     }
  }
+ // The man who took the roll, on a later visit. He recognises a
+ // face in the open. A short call can draw a glance, but the rest of
+ // the file must actually see his hand to hold their fire.
+ function reunion(q,men,now,dt,{p,quiet,light,see,visible,call}){
+    const lead=men.find(e=>e.number===q.id);
+    const ready=e=>e&&e.hp&&!e.disarmed&&e.departure==null&&!e.stun&&!e.bash&&
+       !e.sighted&&!e.warning&&!e.signal&&!e.fire&&!e.reload&&!e.tarry&&!e.buddy&&
+       !e.duck&&!e.bound&&!e.retreat&&!e.trace&&!e.pathIn?.length&&!e.flank&&
+       !e.ranks&&!e.inquiry&&!e.doorStep&&(!e.street||e.street.opened);
+    const facing=(e,o)=>angle(atan2(o.x-e.x,o.z-e.z)-e.dir);
+    const started=q.from!=null;
+    for(const e of men){
+       if(e.gateSign?.thread)e.gateSign=null;
+       if(e.threadLook)e.threadLook*=exp(-dt*5.3)
+    }
+    if(q.done)return;
+    if(!quiet||p.speed>=3.35||!lead?.hp||lead.disarmed||lead.departure!=null){
+       q.look=0;
+       if(started)q.done=true;
+       return
+    }
+    if(!started){
+       if(!ready(lead)||lead.dist<1.36||lead.dist>11+21*light||abs(facing(lead,p))>.97||
+          lead.drawnTo>now||!lead.clear||!see(lead)){q.look=0;return}
+       q.look=(q.look||0)+dt;
+       if(q.look<.19)return;
+       q.from=now;q.others=new Set();q.far=lead.dist>8.4;
+       call(lead)
+    }
+    // The signal ends. A slow walker who stops to bind a wound or
+    // disappears behind a box still has permission to walk through.
+    const t=now-q.from;
+    for(const e of men){
+       const giving=e===lead;
+       if(!ready(e)||!e.clear)continue;
+       if(!giving&&!q.others.has(e.number)){
+          if(t>1.69||!ready(lead)||!lead.clear||!see(lead)||!see(e))continue;
+          const d=hypot(lead.x-e.x,lead.z-e.z);
+          if(d>13.6)continue;
+          const turn=facing(e,lead);
+          if(t<.092+d*.011)continue;
+          // Follow the call with the head before recognising a palm.
+          // Don't mix a per-frame decay with the opening turn.
+          const look=min(1,(t-.092-d*.011)/.213);
+          e.threadLook=clamp(turn,.912)*look*look*(3-2*look);
+          if(t<.34||abs(turn-e.threadLook)>1.32||!visible(e,lead))continue;
+          q.others.add(e.number)
+       }
+       // As the traveller comes within a few steps, touch the knot
+       // to the chest. Once, even if he walks back and forth.
+       let near;
+       if(giving&&q.far&&t>3.4){
+          if(q.near==null&&e.dist<5.86&&e.dist>1.54&&abs(facing(e,p))<1.02&&see(e))
+             q.near=now;
+          if(q.near!=null&&now-q.near<2.25)near=now-q.near
+       }
+       e.gateSign={giving,thread:true,age:t,elapsed:t,low:.04,insist:1,reply:0,answered:true,near}
+    }
+ }
  // The two hands that cradle the stock cannot also be signalling.
  // Hold it low in the left hand. The right comes up palm out, drops
  // toward the ground, and opens to the side only after a real response.
@@ -742,6 +801,58 @@ const GardenPatrol=(()=>{
        const job=()=>{};
        job.yaw=reply*look+e.side*.305*check;
        job.gaze=.09*look-.084*check;
+       return job
+    }
+    // Show the strip on the cuff. Look down at it, nod once and
+    // sweep the open hand towards the road beyond the gate.
+    if(note.thread){
+       if(note.near!=null){
+          const t=note.near;
+          const lift=curve(t/.49)*(1-curve((t-1.53)/.72));
+          const bow=curve((t-.42)/.41)*(1-curve((t-.99)/.47));
+          const pass=curve((t-1.17)/.48);
+          const job=gun=>{
+             gun.rotation.x+=.56*lift;
+             gun.rotation.y-=.32*lift;
+             gun.position.z-=.049*lift
+          };
+          job.point=lift;job.sweep=.132+.56*pass;job.overHeart=1-pass;
+          job.gaze=.263*bow-.047*lift;job.yaw=.121*lift;
+          job.hands=(side,v)=>{
+             v.x+=(.152+.204*pass-v.x)*lift;
+             v.y+=(1.251-.112*pass-.15*e.cover-v.y)*lift;
+             v.z+=(.277+.093*pass-v.z)*lift
+          };
+          return job
+       }
+       if(age>=2.32){
+          const rest=()=>{};
+          rest.yaw=.17*sin(age*1.27)*curve((age-2.32)/.74);
+          rest.gaze=.033*sin(age*2.09);
+          return rest
+       }
+       const lift=curve(age/.29)*(1-curve((age-1.68)/.63));
+       const wave=curve((age-.79)/.67),show=curve(age/.38)*(1-wave);
+       const nod=curve((age-.82)/.27)*(1-curve((age-1.14)/.31));
+       const job=gun=>{
+          gun.rotation.x+=.44*lift;
+          gun.rotation.y-=.274*lift;
+          gun.position.z-=.036*lift
+       };
+       job.gaze=.262*show+.203*nod;job.yaw=(.156*show+.266*wave)*lift;
+       job.point=lift;job.sweep=.75*wave;job.offer=true;
+       job.contact=(side,wrist,palm)=>{
+          if(side!==1||lift<.65)return;
+          const grip=e.threadPalm??=wrist.clone();
+          e.unit.worldContact(grip.copy(palm||wrist));
+          e.shownAt=age
+       };
+       job.hands=(side,v)=>{
+          if(side<0)return;
+          v.x+=(.384+.218*wave-.162*show-v.x)*lift;
+          v.y+=(1.523-.177*wave-.084*show-.14*e.cover-v.y)*lift;
+          v.z+=(.318-.114*wave+.049*show-v.z)*lift
+       };
        return job
     }
     const wave=curve((elapsed-.08)/.64);
@@ -939,6 +1050,9 @@ const GardenPatrol=(()=>{
     if(e.reload)return '装填';
     if(e.holdFire)return '等同伴让开';
     if(e.warning>0)return '瞄准';
+    if(e.gateSign?.near!=null)return '抚着布结';
+    if(e.gateSign?.thread&&e.gateSign.giving)
+       return e.gateSign.age<.89?'抬起布结':e.gateSign.age<2.32?'点头让行':'守着门口';
     if(e.gateSign?.elapsed>=0){
        if(!e.gateSign.giving)return '放低枪口';
        return e.gateSign.elapsed<1.44?(e.gateSign.back?'示意退后':'示意靠边'):'看着来人'
@@ -987,5 +1101,5 @@ const GardenPatrol=(()=>{
     }
     return side
  }
- return {opening,nextGun,crossingMan,vantage,checkEdge,shoulderAt,brushPast,sleeve,feel,freeElbow,shared,across,watchEnd,lastLook,hail,fileLift,walk,face,stop,nearMiss,duck,commit,connects,recover,circuit,look,position,order,notice,point,attend,relay,gesture,activity}
+ return {reunion,opening,nextGun,crossingMan,vantage,checkEdge,shoulderAt,brushPast,sleeve,feel,freeElbow,shared,across,watchEnd,lastLook,hail,fileLift,walk,face,stop,nearMiss,duck,commit,connects,recover,circuit,look,position,order,notice,point,attend,relay,gesture,activity}
 })();

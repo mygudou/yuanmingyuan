@@ -707,6 +707,9 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stDeskHead,#stPages,#stAtlasActions{padding-inline:var(--pad)}
 #stDeskHead h2{font:clamp(25px,2.1vw,36px)/1.4 var(--f);letter-spacing:.095em}
 #stChapterNo{color:#83552e}
+#stChapterNo[data-rest=here]{color:#255444}
+#stChapterNo[data-rest=before]{color:#8e301d;font-weight:650}
+#stChapterNo[data-rest]{text-align:right;letter-spacing:0;line-height:1.3}
 #stTabs{margin-inline:var(--pad);gap:0;border-bottom:1px solid #26473730}
 #stTabs button{font:16px/1.4 var(--f);letter-spacing:.1em;padding:10px 5px;flex:1;color:#536451;border:0;border-radius:0}
 #stTabs button[aria-pressed=true]{color:var(--red);box-shadow:inset 0 -2px var(--red)}
@@ -2531,6 +2534,8 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
        if(tab.dataset.leaf==='progress')tab.textContent=details.roaming?'附近':'行程';
        if(tab.dataset.leaf==='clues')tab.textContent=details.roaming?'听说':'线索'
     }
+    const stop=el('ChapterNo');
+    delete stop.dataset.rest;
     dataText('Quit',details.roaming?'回首页':'战役首页');
     if(details.roaming){
        dataText('AtlasTitle','散骑');dataText('ChapterNo',details.where);
@@ -2538,6 +2543,14 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
        if(details.ramble?.trial){
           dataText('AtlasTitle','再闯宫门　·　不存档');
           dataText('Return','继续');dataText('Retry','满弹重来')
+       }else if(pause&&details.ramble){
+          const q=details.ramble;
+          const here=details.pausedHere;
+          const danger=!!q.warning||!here;
+          stop.dataset.rest=danger?'before':'here';
+          const name=(q.where||details.where||'上回歇脚处').split(' · ')[0];
+          dataText('ChapterNo',q.warning?(here?'只记在本页 · 别关窗口':'离开不记此处 · 仅本页'):
+             here?name+' · 已记下这里':q.at<0?'离开后不保留进度':'离开会退回'+name+' · '+timeCode(q.at))
        }
     }
     if(details.practice){dataText('AtlasTitle','演武场暂停');dataText('ChapterNo','大宫门');leaf='controls'}
@@ -2548,9 +2561,12 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     chart.setAttribute('aria-label',details.canChart?'三园舆图。方向键移动落点，回车预览去处':'战役路线、行迹和方位');
     const at=details.waitingAt,loc=at&&playerOnMap();
     const where=at?'蹄铁 · 枣红在 '+Math.round(Math.hypot(at[0]-loc[0],at[1]-loc[1]))+' 米外等你':'';
+    const rest=!details.pausedHere&&details.ramble?.restAt;
+    const last=rest?'歇 · 上次歇脚在 '+Math.round(Math.hypot(rest[0]-details.x,rest[1]-details.z))+' 米外':'';
+    if(last)chart.setAttribute('aria-label',chart.getAttribute('aria-label')+'。'+last);
     if(where)chart.setAttribute('aria-label',chart.getAttribute('aria-label')+'。'+where);
     el('MapHint').classList.toggle('hasHorse',!!where);
-    dataText('MapHint',where|| (details.seatMark?(details.canChart?'上下马中 · 从落脚处指路':'先回到战役 · 站稳后可标路'):
+    dataText('MapHint',where||last|| (details.seatMark?(details.canChart?'上下马中 · 从落脚处指路':'先回到战役 · 站稳后可标路'):
       details.canChart?'拖动平移 · 点图选去处':'拖动平移 · 点选地点'));
     updateMarkTray();
     if (pause || mode==='lost' || mode==='brief') locateTask(5.6);
@@ -3019,7 +3035,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     }
     const mark=details.ramble;
     const save=trial?'本局不存档':mark.warning||
-      (mark.at<0?'还没歇过脚':details.time-mark.at<.15?'已记下这里':('上回歇脚　'+timeCode(mark.at)));
+      (mark.at<0?'还没歇过脚':details.pausedHere?'已记下这里':('离开回到上次歇脚处　'+timeCode(mark.at)));
     put(notes,'p',save+'　·　'+(kit.improved?'线膛枪':'鸟枪')+'　备弹 '+details.reserve+'　布 '+kit.cloth+(kit.saddleGun?'　鞍边有枪 · 一发':''),'detail')
  }
   function displayPage() {
@@ -3605,6 +3621,20 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       }
       map.marks.push(bestPoint);
     }
+    // A small red seal belongs to the last actual rest. Suppress it
+    // near a selected destination, the horse or the player arrow.
+    const rest=!details.pausedHere&&details.ramble?.restAt;
+    let seal;
+    if(rest){
+      const [a,b]=mapPoint(...rest);
+      const away=pair=>{
+        const [u,v]=mapPoint(...pair);
+        return Math.hypot(a-u,b-v)>26
+      };
+      if(a>13&&a<w-13&&b>13&&b<h-13&&Math.hypot(a-px,b-py)>26&&
+         (!details.waitingAt||away(details.waitingAt))&&(!pinned||away([pinned.x,pinned.z])&&away([pinned.x,pinned.z-22/k]))&&
+         (!cursor||away(cursor)))seal=[a,b]
+    }
     map.sites=[];
     if(details.canChart){
       ctx.save();
@@ -3623,6 +3653,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
         if(flag&&Math.abs(y-flag[1])<52&&Math.abs(x-flag[0])<92)continue;
         const text=site.lantern||site.name,width=ctx.measureText(text).width+(site.lantern?32:12);
         if(x<width/2+6||x>w-width/2-6)continue;
+        if(seal&&Math.abs(x-seal[0])<width/2+16&&Math.abs(y-seal[1])<28)continue;
         if(map.marks.some(v=>Math.abs(y-v.y)<54&&Math.abs(x-v.x)<width/2+(site.lantern?34:58)))continue;
         if(map.sites.some(v=>Math.abs(y-v.y)<(small?39:47)&&Math.abs(x-v.x)<(width+v.width)/2+17))continue;
         map.sites.push({x,y,width,site});
@@ -3704,6 +3735,15 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
         ctx.fillStyle='#f6ce7a';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#362518';ctx.stroke();
         disk(a,b-19,4,'#994828','#573620')
       }
+    }
+    if(seal){
+      ctx.save();ctx.translate(...seal);ctx.rotate(-.058);
+      ctx.strokeStyle='#481f16';ctx.lineWidth=2;ctx.strokeRect(-11,-11,22,22);
+      ctx.fillStyle='#942e1e';ctx.fillRect(-11,-11,22,22);
+      ctx.strokeStyle='#ffe3aa';ctx.lineWidth=1.3;ctx.strokeRect(-10,-10,20,20);
+      ctx.font='bold 14px "YuanSong","Songti SC",serif';
+      ctx.fillStyle='#fff0ca';ctx.fillText('歇',0,.55);
+      ctx.restore()
     }
     // A little brass shoe sits at the horse, not on the rider's pin.
     // Omit it when zoomed out so far that the two cannot be told apart.

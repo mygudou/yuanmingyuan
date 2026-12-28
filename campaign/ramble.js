@@ -108,6 +108,21 @@ const GardenRamble=(()=>{
    return s.marks==null||Array.isArray(s.marks)&&s.marks.length<=spots.length&&
      s.marks.every(id=>spots.includes(id))&&new Set(s.marks).size===s.marks.length
  }
+ // Only a sleeve that took a roll can recognise the traveller. The
+ // two numbers are from the forecourt, even if he changed districts.
+ // A later casualty here costs that chance. Distant events do not.
+ function ribbon(kit){
+   if(!kit?.reached?.length)return null;
+   const gate=id=>id===0||id===2||id===4;
+   for(let j=kit.reached.length-1;j>=0;j--){
+      const [at,id,cloth]=kit.reached[j],other=kit.fallen[at];
+      if(!cloth||!gate(id)||!(other&1)||!gate(other-1)||other-1===id)continue;
+      if(kit.disarmed?.includes(id)||kit.fallen.some((x,i)=>
+         (x&~1)===id||i>at&&gate(x&~1)))continue;
+      return id
+   }
+   return null
+ }
  function create(events,key){
    const posts=spots.map(id=>{const seq=events.findIndex(e=>e.id===id);return {...events[seq],seq}});
    // Each man can leave one weapon here. A larger expedition should not
@@ -286,9 +301,11 @@ const GardenRamble=(()=>{
              palm==='heard'?'杨九手里攥着块碎瓷。趴到他身边，他能替我扔。':'他把碎瓷扔出去的时候，手也这么抖。':
              palm==='heard'?'挨着他装死，他能帮你把碎瓷扔远点。两把枪空了也可以找他。':
              '两把枪都空了，靠近看看他手里那支。想听他说话，就在他身边装死。'});
+         const cloth=!trial&&ribbon(kit)!=null;
          if([0,1,2].some(i=>occupied(q,kit,i)))out.push({name:'门里的枪声',px:669,py:1208,
-           kind:'哨位',garden:'大宫门',aliases:['缴枪','长枪','联军','卫兵','宫门','打枪'],
-           invitation:'前院有人放哨。想试试那杆长枪，可以从门边绕进去。'});
+           kind:'哨位',garden:'大宫门',aliases:['缴枪','长枪','联军','卫兵','宫门','打枪',...(cloth?['布头','裹伤布','接布','白布','手腕']:[])],
+           invitation:cloth?'接过那卷布的人还在站岗。下回经过，先收枪，停一停，看他比什么手势。':
+             '前院有人放哨。想试试那杆长枪，可以从门边绕进去。'});
          continue
        }
        const roll=GardenAlbum.sheet(q.id,'scroll');
@@ -315,6 +332,17 @@ const GardenRamble=(()=>{
      if(here&&gap(p,here)<43)return here.name;
      const q=gates.find(q=>gap(p,q)<50);
      return q?q.name:'三园'
+   }
+   // Compare with the last complete copy, including a page-only
+   // copy in a private window. An offered strip has no third field
+   // until it has actually arrived in somebody's hand.
+   function brought(kit){
+     if(!record||!from||trial)return '';
+     const old=record.pack;
+     const gun=kit.improved&&!old.improved;
+     const cloth=kit.reached?.some(([who,,held])=>held&&
+        !old.reached?.some(([j,,kept])=>j===who&&kept));
+     return cloth?(gun?'布条和枪':'递出的布'):gun?'线膛枪':''
    }
    function restNeed(){
       // Returning to the same counter already gives access to the cup.
@@ -348,7 +376,8 @@ const GardenRamble=(()=>{
      return {active:!!from,cover:cover(),restNeed:restNeed(),atLu:!!keptPlace(record),westWord:from&&westWord,westGift:!!from&&westGift,westDrop:from&&westDrop?.slice(),sky:air,key:from?.key,place:here?.name,visits:marks.length,skip,reprise,shoulder:from&&shoulder,palm:from&&palm,
        gateLeft:record?[0,1,2].filter(i=>occupied(posts[0],record.pack,i)).length:3,
        trial:trial&&{...trial},sleeve:tied()&&{...sleeve},
-       saved:!!record,at:storedAt,warning:warning||pending}
+       saved:!!record,at:storedAt,where:from&&record&&!trial?loc(record):'',restAt:from&&record&&!trial?[record.x,record.z]:null,
+       warning:warning||pending}
    }
    function sight(p){
      if(here&&gap(p,here)<26&&!marks.includes(here.id))marks.push(here.id)
@@ -414,7 +443,7 @@ const GardenRamble=(()=>{
      if(!from||trial||!skyOK(i)||air===i)return false;
      air=i;return true
    }
-   return {restNeed,canGoBack:p=>!!(from&&returnPlace&&!trial&&atCounter(p)),
+   return {restNeed,brought,canGoBack:p=>!!(from&&returnPlace&&!trial&&atCounter(p)),
      snuff,get shade(){return fallenLamp()},waitSky,get sky(){return from?air:1},get light(){return skies[from?air:1][1]},
      tie,get sleeve(){return tied()},tellWest,tellEast,receive,setDown,get fallen(){return from&&westDrop},get message(){return from&&westWord},get offered(){return !!from&&!trial&&!westGift&&reported(westWord)},
      stoneWord,get palm(){return from&&palm},rememberHorse,inSaddle,get shoulder(){return from&&shoulder},crossing,get trial(){return trial},teaSites,skim,rememberRipple,get reprise(){return from?reprise:null},get skip(){return skip},get oars(){return from?oars:null},get tea(){return tea},open,begin,keep,hearsay,nearby,enter,occupied,sight,loc,store,stop,status,capacity:roster.size,
@@ -961,5 +990,5 @@ const GardenRamble=(()=>{
  function eastern(t,p){
     return !!(t?.result&&t.shots&&p.x>675.6&&p.x<685.5&&p.z>1172&&p.z<1195)
  }
- return {eastWays,eastern,gates,station,valid,create,oldSoldier,bank,view,passage,palm,waterMemory,skies,bearer,nightSight,outsideCoat,carried,blink}
+ return {ribbon,eastWays,eastern,gates,station,valid,create,oldSoldier,bank,view,passage,palm,waterMemory,skies,bearer,nightSight,outsideCoat,carried,blink}
 })();

@@ -724,6 +724,142 @@ module.exports=(engine,api)=>{
    }
    reset()
  }
+ if(process.env.RETURN_HAND){
+    const book='threeGardens.rider.1860.solo.ramble';
+    const read=()=>JSON.parse(api.localStorage.getItem(book));
+    const button=k=>find('st'+k).onclick();
+    const cue=()=>find('stPrompt').textContent;
+    const men=()=>story.encounter().soldiers;
+    const report=txt=>{
+       const q=state();
+       console.log(txt,q.index,q.id,q.elapsed.toFixed(2),q.mode,q.p.hp,q.p.z.toFixed(2),q.shotCount,q.shotHits,q.kit.cloth,q.dressingCue||'-',q.dressing?.stage||'-',
+         men().map(e=>[e.id,e.activity,e.wounded?'伤':'',e.seen?'看':'',e.holding?'停':'',e.aiming?'瞄':'',e.alarm?'!':''].join('')).join(' '),
+         notes()||'',cue())
+    };
+    function visit(){
+       reset();story.actions.quit();button('Ramble');button('Fromgate');
+       play(.53);report('进门');
+       assert(state().ramble.active&&state().mode==='play')
+    }
+    let checked=0;
+    for(const z of process.env.RETURN_HAND.split(' ').map(Number)){
+       visit();
+       forward(true);play(25,q=>q.p.z<=z);forward(false);play(.29);
+       report('停在');
+       const id=Number(process.env.AIM_AT??(2*((3-state().index%3)%3)));
+       press('Aim',true);
+       for(let j=0;j*dt<.45||!state().target&&j*dt<1.7;j++)follow(get(id));
+       report('瞄住');console.log('对上',id,story.encounter().underSight);
+       tap('Fire');step();press('Aim',false);report('打中');
+       const last=read();
+       assert(last&&!last.pack.shots);
+       tap('Escape');assert.equal(state().mode,'pause');
+       const title=find('stChapterNo');
+       console.log('打完就停',title.textContent);
+       assert.equal(title.dataset.rest,'before');
+       assert.match(title.textContent,/离开会退回/);assert.deepEqual(read(),last);
+       story.actions.resume();
+       let thrown=false,catchTime=0;
+       for(let j=0;j*dt<12;j++){
+          const q=step();
+          if(j%11===0)report('看举手');
+          if(!thrown&&q.dressingCue&&q.dressingCue!=='take'&&q.dressingCue!=='alone'){
+             report('抛');tap('KeyU');thrown=true
+          }
+          if(notes()?.some(v=>v[2]&&v[1]!=null)){
+             catchTime+=dt;
+             if(catchTime>.84)break
+          }
+          if(q.mode!=='play'||!q.p.hp)break
+       }
+       report('退开');
+       if(catchTime){
+          if(pad)pad.steer(0,1);else press('KeyS',true);
+          play(6.8,q=>q.p.z>1217||!q.p.hp);
+          if(pad)pad.steer(0,0);else press('KeyS',false);play(.24);
+          report('退回');
+          const kept=read();console.log('歇下来',kept.pack.reached,kept.pack.shots,kept.z);
+          assert.deepEqual(kept.pack.reached,[[0,4,1]]);
+          assert.equal(kept.pack.shots,1);
+          tap('Escape');assert.equal(state().mode,'pause');
+          console.log('歇脚以后',title.textContent);
+          assert.equal(title.dataset.rest,'here');
+          assert.match(title.textContent,/已记下这里/);
+          reset();story.actions.quit();const saved=read();
+          console.log('院外',saved.pack.reached,saved.pack.shots,saved.pack.cloth,saved.z,saved.pack.hp);
+          if(saved.pack.reached?.some(v=>v[2])){
+             visit();
+             forward(true);play(20,q=>q.p.z<1205||!q.p.hp);forward(false);
+             report('第二趟停步');
+             let join=0,turn=0;
+             for(let j=0;j*dt<8.3;j++){
+                const q=step();
+                if(j%9===0||men().some(e=>e.halt?.thread)&&!join){
+                   report('门班');
+                   console.log('谁看见了',men().map(e=>[e.id,e.seen,e.activity,e.dist.toFixed(2),e.halt?.age?.toFixed(3),e.halt?.giving].join('/')).join(' | '))
+                }
+                if(men().some(e=>e.halt?.thread))join+=dt;
+                if(men().filter(e=>e.halt?.thread).length>1)turn+=dt;
+                if(q.mode!=='play'||q.p.hp<=0||turn>1.28)break
+             }
+             console.log('袖口',join,turn,state().p.hp,state().mode);
+             if(turn>1){
+                const what=process.env.THROUGH,entry=state();
+                assert.deepEqual(saved.pack.reached,[[0,4,1]]);
+                assert.equal(entry.shotCount,1);assert.equal(entry.p.hp,saved.pack.hp);
+                assert.equal(entry.kit.cloth,3);
+                assert.equal(men().length,2);assert(men().every(e=>e.halt?.thread));
+                assert.equal(men().find(e=>e.halt?.giving).id,4);
+                console.log('两人都收了枪',entry.relaxed);
+                assert(entry.relaxed>.91);
+                if(what==='bind'){
+                   press('KeyE',true);play(3,q=>q.p.hp>80);press('KeyE',false);
+                   report('包扎');console.log('手还在',men().map(e=>[e.id,e.halt?.age]))
+                }
+                if(what==='fire'){
+                   tap(pad?'SwapGun':'Digit2');play(.9);
+                   const q=state();report('换短铳');
+                   assert.equal(q.weapon,'pistol');assert.equal(q.ammo,1);
+                   assert(men().every(e=>e.halt?.thread));
+                   for(let j=0;j*dt<.64;j++)follow(get(2));
+                   tap('Fire');play(.68);report('让路后开枪');
+                   assert.equal(state().shotCount,2);assert.equal(state().shotHits,2);
+                   assert.equal(state().relaxed,0);
+                   assert(men().every(e=>!e.halt?.thread))
+                }else if(what==='aim'){
+                   press('Aim',true);play(.66);report('举枪');press('Aim',false);
+                   play(.68);report('松开');
+                   assert(men().every(e=>!e.halt?.thread))
+                }else{
+                   if(what==='crouch')tap('KeyC');
+                   if(pad)pad.steer(0,-.49);else press('KeyW',true);
+                   let knot=false;
+                   for(let j=0;j*dt<27;j++){
+                      if(get(4)?.halt?.near>.49)knot=true;
+                      const q=step();
+                      if(j%21===0)report('经过');
+                      if(q.mode!=='play'||q.p.z<1175||q.navBlock>.67)break
+                   }
+                   if(pad)pad.steer(0,0);else press('KeyW',false);
+                   report('身后');play(4.86);report('停在北边');
+                   const end=state();
+                   assert.equal(end.mode,'play');assert(end.p.z<1175);
+                   assert(knot,'走近他时再看一次');
+                   assert.equal(end.kit.cloth,what==='bind'?2:3);
+                   assert.equal(end.p.hp,what==='bind'?100:entry.p.hp);
+                   assert.equal(end.shotCount,1);
+                   assert(men().every(e=>e.halt?.thread))
+                }
+                checked++;console.log('PASS 白布',what,entry.p.hp,state().p.hp,state().shotCount);
+             }
+             break
+          }
+       }
+       reset();story.actions.quit();break
+    }
+    assert.equal(checked,1);
+    return
+ }
  if(process.env.SOLO_CLOTH){
     const z=Number(process.env.STAY_AT||1196);
     for(const order of process.env.SOLO_CLOTH.split(' '))for(const move of (process.env.STEP_BACK||'').split(' '))meet(z,.24,.48,order,false,move);

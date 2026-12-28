@@ -11,6 +11,24 @@ const localStorage={
   setItem(k,v){if(full)throw Error();drive.set(k,v)}
 };
 const g=vm.runInNewContext(text+'\n;GardenRamble',{localStorage});
+// The roll belongs to the hands that took it, not a coat colour.
+{
+  assert.equal(g.ribbon({fallen:[]}),null);
+  for(const a of [0,2,4])for(const b of [0,2,4])if(a!==b){
+     const other=6-a-b;
+     const book={fallen:[a+1],reached:[[0,b,1]]};
+     const loose=patch=>g.ribbon({...book,...patch});
+     assert.equal(loose({}),b);
+     assert.equal(loose({fallen:[a+1,256+b]}),b);
+     assert.equal(loose({fallen:[other,a+1],reached:[[1,b,1]]}),b);
+     for(const patch of [{fallen:[a]},{fallen:[a+1,b]},{fallen:[a+1,b+1]},
+       {fallen:[a+1,other]},{disarmed:[b]},{reached:[[0,b]]},{reached:[[0,null,1]]},
+       {reached:[[0,a,1]]},{fallen:[a+257],reached:[[0,b+256,1]]}])
+       assert.equal(loose(patch),null);
+     assert.equal(loose({}),b)
+  }
+  console.log('接布的那只手，六对衣袖、独自接布、旧档、后来受伤和缴械通过')
+}
 // Light follows a living patrolman. Losing the carrier does not
 // promote one of the distant men or reattach it to a surrendered arm.
 {
@@ -68,6 +86,19 @@ for(const [i,rounds] of [22,18,14].entries()){
   }
 }
 const save=(r,old,t=8)=>r.store(old,old.ride,old.yaw,t,old.weapon,old.pack,old.drops,old.moor||null,old);
+{
+   const r=blank(),q=r.begin('gate',1,pass);
+   assert.equal(r.brought(q.pack),'');
+   assert(save(r,q));assert.equal(r.status().where,'大宫门');
+   const came=patch=>r.brought({...q.pack,...patch});
+   assert.equal(came({improved:true}),'线膛枪');
+   assert.equal(came({reached:[[0,4]]}),'');
+   assert.equal(came({reached:[[0,4,1]]}),'递出的布');
+   assert.equal(came({reached:[[0,null,1]],improved:true}),'布条和枪');
+   const read=blank();read.begin('again',1,pass);
+   assert.equal(read.brought({improved:true,reached:[[0,4,1]]}),'');
+   drive.delete(key);
+}
 const a=blank(),b=blank();
 const walk=a.begin('bridge',1,pass),other=b.begin('gate',1,pass);
 assert.equal(a.capacity,21);

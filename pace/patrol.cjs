@@ -393,6 +393,73 @@ for(const dt of [.008,.016,.04,.064,.078,.1])for(const side of [-1,1]){
    assert(task.gateCall.done&&!q.team.some(e=>e.gateSign),choice);
    assert.equal(q.calls,1);closeDoor++
  }
+ // Come back to the man who took the cloth. A second man may hear
+ // his voice from beyond a wall, but cannot see the knot there.
+ for(const test of ['walk','hidden','light','run','far','turned','gun','shot','lost',
+     'smoke','blocked','other','back','fire','wait','retreat','gone','reload']){
+    const {a,b,c,team,user}=start();
+    const q={id:0};let calls=0,time=3;
+    user.speed=2.19;
+    b.z=1;
+    if(test==='hidden')a.clear=false;
+    if(test==='turned')a.dir=Math.PI;
+    if(test==='run')user.speed=4;
+    if(test==='far')a.dist=38;
+    if(test==='gun')a.sighted={};
+    if(test==='shot')b.sighted={};
+    if(test==='other')b.warning=.38;
+    if(test==='back')b.dir=Math.atan2(a.x-b.x,a.z-b.z)+Math.PI;
+    if(test==='gone')a.departure=0;
+    if(test==='reload')a.reload=.5;
+    const cfg={p:user,quiet:true,light:test==='light'?.3:.735,
+       see:e=>e!==c&&(e!==a||test!=='smoke'),visible:(e,o)=>e===b&&o===a&&test!=='blocked',
+       call:e=>{assert.equal(e,a);calls++}};
+    const tick=t=>{
+       for(let j=0;j*dt<t-.00001;j++){
+          drill.reunion(q,team,time,dt,cfg);time+=dt
+       }
+    };
+    tick(.69);
+    if(['hidden','light','run','far','turned','gun','smoke','gone','reload'].includes(test)){
+       assert.equal(calls,0,test);assert(!team.some(e=>e.gateSign));continue
+    }
+    assert.equal(calls,1);assert(a.gateSign?.thread&&a.gateSign.giving&&!c.gateSign);
+    assert.equal(drill.activity(a,time),'抬起布结');
+    const hand={x:0,y:1,z:.2},first=drill.gesture(a,time);
+    first.hands(1,hand);assert(first.offer&&hand.y>1.32&&hand.x<.31);
+    tick(.98);
+    assert.equal(!!b.gateSign,!['shot','blocked','other','back'].includes(test),test);
+    assert.equal(drill.activity(a,time),'点头让行');
+    const turn=drill.gesture(a,time);turn.hands(1,hand);assert(hand.x>.54);
+    if(test==='lost'||test==='wait'){
+       if(test==='lost'){
+          a.clear=false;tick(1.3);
+          assert(!a.gateSign&&b.gateSign);
+          a.clear=true
+       }
+       tick(25);
+       assert(!q.done&&a.gateSign&&b.gateSign);
+       assert.equal(drill.activity(a,time),'守着门口');
+       user.z=a.dist=4.83;a.dir=Math.PI;tick(.49);assert(q.near==null);
+       a.dir=0;a.clear=false;tick(.48);assert(!a.gateSign);
+       a.clear=true;tick(.91);
+       const shown=q.near;
+       assert.equal(drill.activity(a,time),'抚着布结');
+       const again=drill.gesture(a,time);
+       const wrist={x:0,y:0,z:0};again.hands(1,wrist);
+       assert(again.point>.97&&again.gaze>.21&&wrist.y>1.21&&wrist.y<1.26&&wrist.z>.26&&again.overHeart>.97);
+       assert.equal(drill.activity(b,time),'放低枪口');
+       tick(1.59);user.z=a.dist=18;tick(.51);user.z=a.dist=4.3;tick(1.36);
+       assert.equal(q.near,shown);assert.equal(drill.activity(a,time),'守着门口');
+       cfg.quiet=false
+    }
+    else if(test==='retreat')user.speed=5;
+    else cfg.quiet=false;
+    tick(.26);
+    assert(!team.some(e=>e.gateSign)&&q.done);
+    cfg.quiet=true;user.speed=0;a.clear=true;tick(1);
+    assert.equal(calls,1);assert(!a.gateSign)
+ }
  const {a,b,task,talk}=start();
  a.signal={};b.alarm=false;
  talk(.36,{low:true});assert(!task.gateCall);

@@ -1637,7 +1637,10 @@ function makeEscortFPS(T,field,options={}){
     // before shooting. The aim ray and the ordinary firing stance stay put.
     reading+=((watching?1:0)-reading)*(1-Math.exp(-dt*17));
     if(S>0)weaponMount.position.y-=.048*S*reading;
-    atPeace+=((lowered?1:0)-atPeace)*(1-Math.exp(-dt*(lowered?6:13)));
+    // A hip shot can be fired straight out of the relaxed pose.
+    // Return the rendered muzzle on the actual firing frame.
+    if(fire>0||elapsedShot<.14)atPeace=0;
+    else atPeace+=((lowered?1:0)-atPeace)*(1-Math.exp(-dt*(lowered?6:13)));
     if(atPeace>.001){
       const t=atPeace*free*ready;
       weaponMount.position.y-=.106*t;weaponMount.rotation.x-=.39*t;
