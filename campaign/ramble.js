@@ -60,6 +60,7 @@ const GardenRamble=(()=>{
       !['pistol','rifle'].includes(s.weapon)||s.tea!=null&&!GardenTea.valid(s.tea)||
       s.oars!=null&&!GardenOars.valid(s.oars)||
       s.pool!=null&&!validPool(s.pool)||
+      s.halfDay!=null&&!['read','asked','seen'].includes(s.halfDay)||
       s.sky!=null&&!skyOK(s.sky)||
       s.palm!=null&&!['heard','thrown'].includes(s.palm)||
       s.shoulder!=null&&(![1,2].includes(s.shoulder.said)||typeof s.shoulder.rode!=='boolean')||
@@ -150,7 +151,7 @@ const GardenRamble=(()=>{
        s.pack.fallen.every(v=>roster.has(v&~1))&&
        (s.pack.disarmed||[]).every(v=>roster.has(v))
    }
-   let tea=GardenTea.blank(),oars=GardenOars.blank(),skip=null,reprise=null,shoulder=null,palm=null,air=1;
+   let tea=GardenTea.blank(),oars=GardenOars.blank(),skip=null,reprise=null,shoulder=null,halfDay=null,palm=null,air=1;
    // A second entrance into the same courtyard. The player carries a
    // separate kit for this attempt. Never serialise any part of it, even
    // when taking a boat, switching posts, pausing or having a cup of tea.
@@ -206,6 +207,7 @@ const GardenRamble=(()=>{
      sleeve=old?.sleeve||null;
      westWord=old?.westWord||null;westGift=!!old?.westGift;westDrop=old?.westDrop||null;
      shoulder=old?.shoulder||null;palm=old?.palm||null;air=old?.sky??1;
+     halfDay=old?.halfDay||null;
      shades=old?.shades||[];
      marks=old?.marks||[];strays=old?.strays||[];here=null;storedAt=-1;
      let resume=!!old&&!chosen&&clear(old);
@@ -236,7 +238,7 @@ const GardenRamble=(()=>{
        elapsed,weapon,pack,marks,drops,strays,moor,tea,oars,...(pool?{pool}:{}),...(skip?{skip}:{}),...(reprise?{reprise}:{}),
        ...(tied()&&pack.reserve?{sleeve:{...sleeve}}:{}),
        ...(shades.length?{shades}:{}),...(westWord?{westWord}:{}),...(westGift?{westGift}:{}),...(westDrop?{westDrop}:{}),
-       ...(shoulder?{shoulder}:{}),...(palm?{palm}:{}),...(air===1?{}:{sky:air}),
+       ...(halfDay?{halfDay}:{}),...(shoulder?{shoulder}:{}),...(palm?{palm}:{}),...(air===1?{}:{sky:air}),
        bank:moor?[horse.x,horse.z,Math.atan2(Math.sin(horse.dir),Math.cos(horse.dir))]:null};
      if(!readable(value)){pending='这里暂时记不下脚步';return}
      return write(value)
@@ -450,6 +452,13 @@ const GardenRamble=(()=>{
      if(!from||trial||shoulder||![1,2].includes(said))return;
      shoulder={said,rode:false};return true
    }
+   // Only what the two have said endures. He can set up the net
+   // anew on another visit. A held rod isn't a world save point.
+   function halfLeave(next){
+     if(!from||trial||next!==(!halfDay?'read':halfDay==='read'?'asked':
+           halfDay==='asked'?'seen':'')||!next)return false;
+     halfDay=next;return true
+   }
    function inSaddle(){
      if(!from||trial||!shoulder||shoulder.rode)return '';
      shoulder.rode=true;
@@ -462,6 +471,7 @@ const GardenRamble=(()=>{
    return {restNeed,brought,canGoBack:p=>!!(from&&returnPlace&&!trial&&atCounter(p)),
      snuff,get shade(){return fallenLamp()},waitSky,get sky(){return from?air:1},get light(){return skies[from?air:1][1]},
      tie,get sleeve(){return tied()},tellWest,tellEast,receive,setDown,get fallen(){return from&&westDrop},get message(){return from&&westWord},get offered(){return !!from&&!trial&&!westGift&&reported(westWord)},
+     halfLeave,get halfDay(){return from&&halfDay},
      stoneWord,get palm(){return from&&palm},rememberHorse,inSaddle,get shoulder(){return from&&shoulder},crossing,get trial(){return trial},teaSites,skim,rememberRipple,get reprise(){return from?reprise:null},get skip(){return skip},get oars(){return from?oars:null},get tea(){return tea},open,begin,keep,hearsay,nearby,enter,occupied,sight,loc,store,stop,status,capacity:roster.size,
      get active(){return !!from},get from(){return from},get here(){return here},
      get saved(){return !!record},get warning(){return warning||pending},get when(){return storedAt}}
@@ -928,11 +938,15 @@ const GardenRamble=(()=>{
      pick={...nearest,horse,middle,label,other:live?'歇水':'看旧景',live,fixed,name:live?names[slot]:'旧景',marked:again};
      return pick
    }
+   function noon(){
+      if(!inside||!face)return false;
+      live=true;fixed=centre=false;set(12,true);return true
+   }
    function touch(key){
       if(!pick)return false;
       if(key==='KeyY'){
-         live=!live;fixed=false;
-         if(live)set(12,true)
+         if(!live)return noon();
+         live=fixed=false
       }else if(key==='KeyU'){
          if(fixed&&live&&slot===pick.id){fixed=false;time=4.8}
          else{centre=pick.middle;set(pick.id,!live);fixed=live=true}
@@ -940,7 +954,7 @@ const GardenRamble=(()=>{
       return true
    }
    function status(){return {inside,live,fixed,slot,time,id:pick?.id}}
-   return {begin,step,leave,locate,touch,status,snapshot,get live(){return live},get inside(){return inside}}
+   return {begin,step,leave,locate,touch,noon,status,snapshot,get live(){return live},get inside(){return inside}}
  }
  // A shuttered lantern hangs on the outer strap. It follows the man's
  // turn and his glance. A patch of lit ground, even beside a wall, is

@@ -4879,6 +4879,18 @@ version 0.8.2
    ${kg}
    outgoingLight+=windowBounce*skin*(diffuseColor.rgb*vec3(.239,.259,.286)+vec3(.056,.052,.05)*(shine*4.2+.073*glancing));
    outgoingLight+=diffuseFill*skin*inside106*vec3(.097,.12,.152);
+   // Soft light from the open water and white coping just below
+   // Haiyantang. It reaches the plane facing the water, rolls off
+   // along the bank and follows the ambient light through dusk.
+   vec3 poolOffset=nearQ-vec3(2011.48,1.36,206.42);
+   if(abs(poolOffset.x)<5.2&&abs(poolOffset.z)<8.4&&abs(poolOffset.y)<2.35){
+      vec3 span=poolOffset/vec3(5.2,2.35,8.4);
+      float bank=1.-smoothstep(.163,1.,dot(span,span));
+      vec3 towardPool=normalize(vec3(4.8,-1.03,-.386*poolOffset.z));
+      float facingWater=max(.0,.32+.68*dot(skinWorld,towardPool));
+      vec3 reflectedSky=diffuseFill*vec3(1.62,1.87,2.04);
+      outgoingLight+=bank*skin*(.235+.865*facingWater)*reflectedSky;
+   }
    // A broad falloff under the cap grounds it on the forehead. A soft
    // shoulder protects the skin highlights against hard clipping.
    outgoingLight*=localAbsorb*(1.-.41*browShade);

@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 // Walk and turn through the controls. The only information borrowed
 // from a statue is its actual mouth in the rendered scene.
 module.exports=async(engine,api)=>{
+ if(process.env.PAPER_BOAT)return require('./poolpage.cjs')(engine,api);
  const {story,palace,cam}=engine;
  const {pad,play,look,dt,state,press,tap,find,step,reset}=require('./roam.cjs').pilot(engine,api);
  const d=palace.western.userData,c=d.westClock;

@@ -22,7 +22,7 @@ function makeStoryUI(actions, config = {}) {
   const switchIcon = svg('24 24',path('M3 7h17m-4-4 4 4-4 4M21 17H4m4-4-4 4 4 4'));
   const focusIcon = svg('24 24',path('M3 8V3h5M16 3h5v5M21 16v5h-5M3 16v5h5')+'<circle cx="12" cy="12" r="4"/>');
   const sights = svg('24 24','<circle cx="12" cy="12" r="8"/>'+path('M4 12h5m6 0h5M12 12v8'));
-  const gamepad = (id,icon,label) => '<button id="st'+id+'" type="button">'+icon+'<span>'+label+'</span></button>';
+  const gamepad = (id,icon,label) => '<button id="st'+id+'" type="button">'+icon+'<span'+(id==='Shoot'?' id="stFireWord"':'')+'>'+label+'</span></button>';
 
   root.hidden = true;
   root.innerHTML = `
@@ -537,6 +537,12 @@ body.yuan-mission:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stSecond.charged::after,#stTouch #stSwitch.charged::after{background:radial-gradient(circle at 32% 25%,#ffffe6,#ffc966 47%,#ad5e22);box-shadow:0 0 0 2px #2d200eb8,0 0 6px #e1b04eab}
 #stTouch #stSwitch.partway::after,#stSecond.partway::after{background:conic-gradient(#ffd488 var(--packed),#102e30 var(--packed))}
 #stTouch #stSwitch.nextShot:not(.pressed){border-color:#ffd285;color:#ffe3a6;box-shadow:0 0 0 1px #88632684,inset 0 0 0 2px #f5c57f42}
+#stSecond.quickReply::before,#stTouch #stShoot.quickReply::before{
+  content:'';position:absolute;pointer-events:none;height:2px;bottom:-2px;left:0;right:0;
+  background:linear-gradient(to right,#ffe3a1 var(--reply-left),#151d1cb3 var(--reply-left));
+  border-radius:2px;box-shadow:0 1px 2px #130e06ad
+}
+#stTouch #stShoot.quickReply::before{left:29%;right:29%;bottom:9%}
 #stAmmo .stCaption{justify-content:flex-end}
 #stMax{font-size:16px;letter-spacing:0}
 #stAmmo.loading #stLoad{color:#ffdc94}
@@ -4379,7 +4385,6 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     }
     visibility('Second',canSwap&&!d.question&&!d.canTake);
     dataText('OtherKey',weapon==='rifle'?'2':'1');
-    dataText('Other',second);
     el('Second').classList.toggle('charged',!!d.swap);
     const change=el('Switch');
     const label='换枪，'+(otherStage?second.replace(' · ',' · 空膛，'):second);
@@ -4422,7 +4427,12 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const fullGun=d.weapon==='rifle'?'短铳':d.improved?'线膛枪':'鸟枪';
     const recover=d.loadStop&&d.ammo===0&&d.reserve>0&&(resume||d.cuff)?
       '　'+(mobileReload?'点':'R ')+(resume?'续装':'快装'):'';
-    const waiting=d.boating||busy||d.quietHands||d.canTake&&!reload?'':reload?
+    // A choice at the edge of the screen. Leave the hand, cloth and
+    // wounded soldier visible. Neither key changes its binding.
+    const beside=!!(d.clothShot&&d.follow&&d.swap&&d.drawGrace>0&&
+      !d.onPalm&&!d.drawingSecond&&!d.canTake&&!d.ammo&&!busy&&canSwap&&
+      d.hipTarget&&d.steadyTarget&&!d.melee&&!d.parry&&!reload&&!d.holstered);
+    const waiting=d.boating||busy||d.quietHands||beside||d.canTake&&!reload?'':reload?
       (d.pendingFire?d.loadStep+' · 待发':pair==='spare'?(d.reachingLoad?'取枪':d.loadStep)+'  ·  '+fullGun+'可还击':
         pair==='both'?stage+'  ·  两把':pair==='hold'?pairHint:stage):
       pair==='hold'?pairHint:
@@ -4462,6 +4472,13 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const grace=d.drawGrace>0&&track===waiting&&!counter&&!!d.swap&&waiting.startsWith(d.swap);
     el('Track').classList.toggle('drawGrace',grace);
     if(grace)el('Track').style.setProperty('--draw-left',d.drawGrace.toFixed(3));
+    const reply=beside&&!track;
+    for(const e of [el('Shoot'),el('Second')]){
+       e.classList.toggle('quickReply',reply);
+       if(reply)e.style.setProperty('--reply-left',(100*d.drawGrace).toFixed(2)+'%')
+    }
+    dataText('Other',reply?fullGun+' · 可补射':second);
+    dataText('FireWord',mobileReload&&reply?'补射':'射击');
     el('Track').classList.toggle('kit',kit);
     el('Track').classList.toggle('together',kit&&!!(use||prompt||which));
     dataText('Track',track);

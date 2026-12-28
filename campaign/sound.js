@@ -733,6 +733,12 @@ function makeStorySound() {
         }
         break;
       case 'splash':
+        if(info.paper){
+           hiss(t,1630,.172,.026,x,.67,.012);
+           tone(t,486,722,.072,.013,x,.004);
+           tone(t+.061,685,938,.079,.012,x,.003);
+           break
+        }
         hiss(t,1270,.38,.088,x,.5,.01);
         tone(t,157,62,.15,.054,x,.005);
         for(let j=0;j<5;j++)tone(t+.11+j*.037,480+j*83,804+j*86,.107,.015,x,.011);

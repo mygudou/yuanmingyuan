@@ -7,6 +7,20 @@ module.exports=(engine,api)=>{
  const eye=cam.position.clone(),track=()=>find('stTrack').textContent;
  const scene=()=>story.encounter(),by=id=>scene().soldiers.find(e=>e.id===id);
  const clamp=d=>Math.min(127,Math.max(-127,d));
+ // A clear shot alongside the offer of a dressing uses a smaller
+ // readout. There must still be exactly one working countdown.
+ function beside(){
+    const box=find(pad?'stShoot':'stSecond');
+    if(!box.classList.contains('quickReply'))return 0;
+    const bar=find('stTrack');
+    assert(!track()&&!bar.classList.contains('drawGrace'));
+    assert.match(find(pad?'stFireWord':'stOther').textContent,/补射/);
+    assert(/抛布/.test(find('stPrompt').textContent)||pad&&find('stHand').children.some(
+       e=>!e.hidden&&e.dataset.key==='KeyU'&&/抛布/.test(e.textContent)));
+    const f=parseFloat(box.style.getPropertyValue('--reply-left'))/100;
+    assert(f>0&&f<=1);
+    return f
+ }
  const unit=q=>1-q.ads*(q.fps&&q.weapon==='rifle'?.63:.49);
  function steer(x,z){
     if(pad)return pad.steer(x,z);
@@ -300,7 +314,7 @@ module.exports=(engine,api)=>{
        let t;
        const grace=()=>{
           const bar=find('stTrack');
-          return bar.classList.contains('drawGrace')?Number(bar.style.getPropertyValue('--draw-left')):0
+          return bar.classList.contains('drawGrace')?Number(bar.style.getPropertyValue('--draw-left')):beside()
        };
        // The breastwork would hide his hands at the moment of the
        // strike. Walk round the west end and keep him in view.
@@ -336,7 +350,7 @@ module.exports=(engine,api)=>{
        if(name==='late')assert(delay>2.62);
        assert.equal(t.follow,offer);
        if(offer){
-          assert.match(track(),pad?/再点射击/:/再扣扳机/);
+          if(!beside())assert.match(track(),pad?/再点射击/:/再扣扳机/);
           assert(Math.abs(grace()-(by(2).reload-3.75)/3.75)<.0011)
        }
        if(name==='load')tap('KeyR');
@@ -382,7 +396,7 @@ module.exports=(engine,api)=>{
        assert.equal(scene().underSight,2);
        assert(t.shotCount===1&&!t.ammo&&!t.drawingSecond&&!t.reload&&t.ads<.1&&by(2).aiming);
        assert.equal(t.follow,!legacy);
-       if(!legacy)assert.match(shown,pad?/再点射击/:/再扣扳机/);
+       if(!legacy&&!beside())assert.match(shown,pad?/再点射击/:/再扣扳机/);
        const trace=[stamp()];
        if(manual)tap('KeyR');
        else if(name==='hold')press('Fire',true);
@@ -478,6 +492,96 @@ module.exports=(engine,api)=>{
     }
     return
  }
+ // The partner can leave portrait view while the second musketeer
+ // is still on screen. There is no invisible prompt or automatic throw.
+ if(process.env.CLOTH_EDGE){
+    approach(false,1198.71,-1.71);
+    const hand=()=>find('stHand').children.some(b=>!b.hidden&&b.dataset.key==='KeyU'&&/抛布/.test(b.textContent));
+    const badge=()=>find('stShoot').classList.contains('quickReply');
+    const centre=id=>{
+       for(let i=0;i<16;i++){
+          const q=point(by(id));
+          if(offset(by(id)).d<.016&&(!by(id).hp||q.target))break
+       }
+    };
+    centre(0);tap('Fire');step();
+    const first=play(.3,q=>q.shotCount===1);
+    assert(first.shotHits===1&&first.kit.cloth===3);
+    const up=play(4.3,hand);
+    console.log('窄屏 · 看手',up.elapsed,up.dressingCue,up.yaw,hand(),badge());
+    assert(hand()&&!badge());
+    centre(2);
+    const out=state();
+    console.log('窄屏 · 抬头',out.elapsed,out.dressingCue,out.yaw,hand(),badge(),track());
+    assert(out.target&&!hand()&&!badge()&&out.shotCount===1&&out.kit.cloth===3);
+    assert.match(track(),/补射/);
+    centre(0);
+    const back=play(.62,hand);
+    console.log('窄屏 · 回到手边',back.elapsed,back.dressingCue,back.yaw,hand(),badge(),back.kit.cloth);
+    assert(hand()&&!badge()&&back.kit.cloth===3);
+    tap('KeyU');step();const done=play(1.8);
+    assert.equal(done.kit.cloth,2);
+    assert.equal(done.shotCount,1);assert(!hand()&&!badge());
+    console.log('PASS 竖屏看手、抬头、防误触、回看和递布');
+    reset();return
+ }
+ if(process.env.CLOTH_REPLY){
+   const spare=()=>find(pad?'stShoot':'stSecond');
+   const shown=()=>spare().classList.contains('quickReply');
+   const left=beside;
+   const line=()=>find(pad?'stFireWord':'stOther').textContent;
+   for(const opt of ['shot,1198.71,-1.65','cloth,1198.71,-1.65','side,1198.53,-1.58','sidecloth,1198.53,-1.58']){
+      const [mode,z,bias]=opt.split(',');
+      approach(mode.includes('side'),Number(z),Number(bias));
+      function centre(id){
+         for(let i=0;i<16;i++){
+            const q=point(by(id));
+            if(q.target&&offset(by(id)).d<.016)break
+         }
+      }
+      centre(0);
+      tap('Fire');step();
+      const first=play(.26,q=>q.shotCount===1);
+      assert.equal(first.shotHits,1);assert(!shown());
+      let both=0,wait=0,sign='',last=1,seen='',triple;
+      const cloth=()=>/抛布/.test(find('stPrompt').textContent)||pad&&find('stHand').children.some(e=>
+        !e.hidden&&e.dataset.key==='KeyU'&&/抛布/.test(e.textContent));
+      for(let i=0;i<182;i++){
+         const q=point(by(2));
+         if(!q.follow||q.elapsed-first.elapsed>5.48)break;
+         const text=[q.dressingCue,!!q.target,!!cloth(),!!shown(),by(2).activity,track()].join('/');
+         if(sign!==text){seen+=text+' ';sign=text}
+         if(!cloth())continue;
+         wait++;
+         if(!shown())continue;
+         assert(!track()&&q.target&&q.follow&&!q.ammo&&q.shotCount===1);
+         assert.match(line(),/补射/);
+         const f=left();
+         assert(f>0&&f<=last&&Math.abs(f-(1-(q.elapsed-first.elapsed)/6))<.02);
+         last=f;both++;
+         if(both>=5){triple=q;break}
+      }
+      console.log('手边',opt,first.p.x.toFixed(2),first.p.z.toFixed(2),wait,both,last,seen);
+      assert(triple,mode+' 三人没有同时进入视野');
+      if(mode.includes('cloth')){
+         const before=triple.kit.cloth;
+         tap('KeyU');step();play(1.44);
+         assert.equal(state().kit.cloth,before-1);
+         assert.equal(state().shotCount,1);
+         console.log('给布',state().kit.cloth,before,state().shotCount,shown(),state().dressingCue)
+      }else{
+         tap('Fire');step();play(1.1);
+         assert.equal(state().kit.cloth,triple.kit.cloth);
+         assert.equal(state().shotCount,2);assert.equal(state().shotHits,2);
+         assert.equal(state().weapon,'pistol');
+         console.log('还击',state().shotCount,state().shotHits,state().weapon,shown(),line())
+      }
+      assert(!shown()&&!/补射/.test(line()));
+      reset()
+   }
+   console.log('PASS 布留在左手，另一只手可以拔枪');
+   return
+ }
  function hip(name,clearSky=false){
    const easy=name==='easy',hard=name==='hard',quiet=name==='quiet';
    const old=name==='legacy'||name==='off';
@@ -495,7 +599,7 @@ module.exports=(engine,api)=>{
    };
    const timer=()=>{
       const t=find('stTrack');
-      return t.classList.contains('drawGrace')?Number(t.style.getPropertyValue('--draw-left')):0
+      return t.classList.contains('drawGrace')?Number(t.style.getPropertyValue('--draw-left')):beside()
    };
    if(!quiet&&!hard&&name!=='miss'&&!clearSky)centre(0);
    else if(!quiet){look(0,-119);step()}
