@@ -2,6 +2,12 @@
 
 [回到图册](../../README.md#园中拾影)　·　[在线试玩](https://mygudou.github.io/yuanmingyuan/)　·　[操作指南](../PLAY.md)
 
+## 马背上的红结
+
+<img src="../images/lashing.png" alt="从马背上望向大宫门。木障上挂着红结和铜销，旁边还有三个守兵。" width="100%">
+
+顺子盯着红结中间那只铜环。骑过去，马蹄会落在哪儿？
+
 ## 他还在装药
 
 <img src="../images/flint.png" alt="短铳的硝烟还在散。第一支线膛枪落在木障旁，右下角提示长按 R 装两把。" width="100%">

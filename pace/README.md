@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 看清第二杆枪
+
+```sh
+node pace/musket.cjs
+DT=.04 OPEN_PACK=1 node pace/offline.cjs fightcheck
+DT=.064 TOUCH=1 PORTRAIT=1 HEAR_NEXT='turn stay shoulder' node pace/offline.cjs rearmcheck
+```
+
+实走大宫门，检查装药时的视野、两人先后举枪、枪手换位、回看来处、手动转身与绕开地上落枪前的木箱。
+
 ## 马背上的红结
 
 ```sh
