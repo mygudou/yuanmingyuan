@@ -53,8 +53,18 @@
   async function openFiles(plan) {
     if (!plan.digests) return null;
     const directory = new URL('./', location.href);
-    const cache = await attempt(() => caches.open('three-gardens-v1:' + directory.pathname));
-    if (!cache) return null;
+    // Missing the first deadline must not discard a working store for
+    // this entire visit. Network transfers can start while it wakes up.
+    let cache, grace;
+    const opening = (async () => {
+      try {
+        cache = await caches.open('three-gardens-v1:' + directory.pathname);
+        return cache;
+      } catch {
+        return null;
+      }
+    })();
+    if (await attempt(() => opening) === null) return null;
     const keys = new Map();
     for (const [path, id] of Object.entries(plan.digests)) {
       if (/^[0-9a-f]{64}$/.test(id)) keys.set(path, new URL('.garden/' + id, directory).href);
@@ -67,19 +77,26 @@
     const readTime = path => Math.min(7200, 3400 + Math.ceil(plan.sizes[path] / 2000));
     return {
       async list() {
-        present = await attempt(async () => {
+        if (!cache) return;
+        const index = (async () => {
           const urls = new Set((await cache.keys()).map(entry => entry.url));
           return new Set([...keys].filter(([, url]) => urls.has(url)).map(([path]) => path));
-        }, 5400);
+        })().catch(() => null);
+        present = await attempt(() => index, 5400);
+        if (present === undefined) present = await attempt(() => index, 2300);
         return present;
       },
       async get(path) {
         const key = keys.get(path);
-        if (!key || stalled >= 3 || (present && !present.has(path))) return null;
-        const data = await attempt(async () => {
+        if (!cache || !key || stalled >= 3 || (present && !present.has(path))) return null;
+        const reading = (async () => {
           const response = await cache.match(key);
           return response ? new Uint8Array(await response.arrayBuffer()) : null;
-        }, readTime(path));
+        })().catch(() => null);
+        let data = await attempt(() => reading, readTime(path));
+        // Give a confirmed file one more slice of time, without issuing
+        // a second match or penalising misses on an empty disk.
+        if (data === undefined && present?.has(path)) data = await attempt(() => reading, 2300);
         if (data === undefined) stalled++;
         if (!data) return null;
         if (data.byteLength === plan.sizes[path] && await digest(data) === plan.digests[path]) return data;
@@ -88,6 +105,8 @@
       },
       async put(path, bytes) {
         if (!writable || late.size >= 12 || !keys.has(path)) return;
+        if (!cache) await (grace ??= attempt(() => opening, 1250));
+        if (!cache) return;
         // A timeout cannot cancel Cache.put. Count only writes that are
         // still outstanding. One busy batch (six writes) leaves room for
         // the next, but a stuck disk never accumulates the whole game.
@@ -106,6 +125,7 @@
         }
       },
       async prune() {
+        if (!cache) return;
         // Keep a partial download until a complete new game is verified.
         const live = new Set(keys.values());
         await attempt(async () => {

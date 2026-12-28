@@ -75,7 +75,7 @@ class Reader{
     this.result='data:;base64,'+Buffer.from(await blob.arrayBuffer()).toString('base64');this.onload()
   }
 }
-async function visit(cache,build,{fault=()=>'',failure=false,origin=site,connection,traffic,timers,expire,noGzip=false,decode=TextDecoder,clock=performance}={}){
+async function visit(cache,build,{fault=()=>'',failure=false,origin=site,connection,traffic,timers,expire,beforeOpen,noGzip=false,decode=TextDecoder,clock=performance}={}){
   const {files,html,plan}=build,calls=[],errors=[],nodes={};
   let written;
   const get=id=>nodes[id]??={};
@@ -89,6 +89,7 @@ async function visit(cache,build,{fault=()=>'',failure=false,origin=site,connect
     },clearTimeout,location:new URL(origin),console:{error:e=>errors.push(String(e))},
     caches:{open:async key=>{
       if(!cache)throw Error('blocked');
+      if(beforeOpen)await beforeOpen();
       assert.equal(key,'three-gardens-v1:'+new URL(origin).pathname);return cache
     }},
     document:{getElementById:get,querySelector:get,open(){},close(){},write(x){written=x}},
@@ -153,6 +154,49 @@ function packed(name='看见荷花',transform) {
 }
 // A busy disk can miss the deadline for an entire batch and finish the
 // writes a little later. Do not abandon the next 170 files on that account.
+// CacheStorage may wake up while the first files are in flight.
+// Test delayed success and a permanently unavailable store with
+// simulated deadlines. The barrier opens only after real fetch calls.
+async function reopen() {
+  const build=packed('海晏堂'),count=Object.keys(build.plan.sizes).length;
+  const disk=memory(),timers=[];
+  let start,opened=0,released=false;
+  const blocked=new Promise(res=>{start=res});
+  const deadline={beforeOpen(){opened++;return blocked},expire:ms=>ms===1800,timers};
+  const first=await visit(disk,build,{...deadline,fault(){
+    assert(opened);released=true;start();return ''
+  }});
+  assert(released&&first.length>0);
+  assert.equal(opened,1);
+  assert.equal(disk.rows.size,count,'存储晚于第一批请求恢复时，未写全缓存');
+  assert.equal((await visit(disk,build)).length,0,'重开时不应取回任何游戏段');
+  const stuck=memory();
+  let expiries=0;
+  const cold=await visit(stuck,build,{
+    beforeOpen:()=>new Promise(()=>{}),
+    expire(ms){if(ms<=8100){expiries++;return true}return false}
+  });
+  assert.equal(cold.length,first.length);assert(!stuck.rows.size);
+  assert(expiries<=2,'存储一直不可用时只等一次补写机会');
+  // The index (or a known local file) can arrive just after the
+  // normal deadline. Keep the in-flight operation, no duplicate read.
+  let stems=0;
+  const normal={...disk,async keys(){stems++;return disk.keys()}};
+  const retry=await visit(normal,build,{expire:ms=>ms===5400});
+  assert.equal(stems,2);
+  assert.equal(retry.length,0,'索引晚到时不应重取整包');
+  const hits=new Map();
+  const slower={...disk,async match(k){
+    hits.set(k,(hits.get(k)||0)+1);
+    return disk.match(k)
+  }};
+  const late=await visit(slower,build,{expire:ms=>ms>=3400&&ms<5400});
+  assert.equal(late.length,0,'有记录的读取结果迟到时不重复下载');
+  assert.equal(hits.size,count);
+  assert([...hits.values()].every(n=>n===1),'同一份缓存只发起一次读取');
+  console.log('缓存延迟打开、索引和读取晚到、完全无响应验证通过')
+}
+
 async function lateWrites(){
   const build=sample('纸鸢'),items=build.plan.sources;
   for(let i=0;i<39;i++){
@@ -199,6 +243,7 @@ async function lateWrites(){
   console.log('一批慢写后继续保存，复访不重下，磁盘挂起或拒绝写入仍可进园');
 }
 async function bundles() {
+  await reopen();
   await lateWrites();
   const a=packed(),disk=memory(),scripts='web/chapters.bin',bits='web/ornaments.bin';
   const names=calls=>calls.map(x=>x.file).sort();
