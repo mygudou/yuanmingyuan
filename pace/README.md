@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 稳住这一枪
+
+```sh
+node pace/strength.cjs
+DT=.04 FALL_RED=still node pace/offline.cjs clothcheck
+DT=.064 TOUCH=1 PORTRAIT=1 FALL_RED=manual node pace/offline.cjs clothcheck
+```
+
+对照第一人称站稳时中枪、连续受击、压枪微调、手动关闭辅助和险境模式。再到宫门前捡三支枪，核对舆图上每个方向和剩余弹药。
+
 ## 从前院到东阶
 
 ```sh
