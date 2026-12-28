@@ -111,6 +111,22 @@ const GardenRamble=(()=>{
  // Only a sleeve that took a roll can recognise the traveller. The
  // two numbers are from the forecourt, even if he changed districts.
  // A later casualty here costs that chance. Distant events do not.
+ // Keep the remnant with this particular long gun. A soldier
+ // taking it for somebody else still has the cloth on his cuff.
+ function onStock(kit){
+    if(!kit?.improved||kit.stockOwner==null||!kit.reached?.length)return false;
+    const man=kit.stockOwner;
+    return (man===0||man===2||man===4)&&kit.reached.some(([at,other,cloth])=>
+       other===null&&cloth===1&&kit.fallen[at]===man+1)
+ }
+ function aloneAtGate(kit){
+    if(!kit?.reached?.length)return null;
+    for(let j=kit.reached.length-1;j>=0;j--){
+       const [at,other,cloth]=kit.reached[j],man=kit.fallen[at];
+       if(other===null&&cloth===1&&(man===1||man===3||man===5))return man-1
+    }
+    return null
+ }
  function ribbon(kit){
    if(!kit?.reached?.length)return null;
    const gate=id=>id===0||id===2||id===4;
@@ -990,5 +1006,5 @@ const GardenRamble=(()=>{
  function eastern(t,p){
     return !!(t?.result&&t.shots&&p.x>675.6&&p.x<685.5&&p.z>1172&&p.z<1195)
  }
- return {ribbon,eastWays,eastern,gates,station,valid,create,oldSoldier,bank,view,passage,palm,waterMemory,skies,bearer,nightSight,outsideCoat,carried,blink}
+ return {onStock,aloneAtGate,ribbon,eastWays,eastern,gates,station,valid,create,oldSoldier,bank,view,passage,palm,waterMemory,skies,bearer,nightSight,outsideCoat,carried,blink}
 })();

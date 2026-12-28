@@ -186,3 +186,62 @@ console.log('脚步与搜寻，六档帧率、墙角、马嘶和碎瓷、再次�
  }
  console.log('灭灯后再投，左右两边、远近、过期、枪声、遮挡、中断与摇头',passes,'次搜寻和 24 次改派通过')
 }
+
+// One gap in the file. The second man holds his own post.
+// Looking round the crate must not reveal a gun through smoke.
+for(const dt of [1/60,.04,.064,.1])for(const trial of ['open','dark','behind','wall','gone','late','blink','taken','fight']){
+ const mk=(number,x)=>Object.assign(man(x,number/2),{
+    number,street:{opened:false,q:{px:x+1,pz:0,s:0,c:1}}
+ });
+ const post=mk(2,7),scout=mk(4,-1),team=[post,scout];
+ const group=make(nav,streets),note={id:0},original=scout.street;
+ const walk=(e,x,z,v,t,r)=>drill.walk(e,x,z,v,t,nav,streets,team,player,r);
+ const tip={x:0,z:trial==='behind'?-5.6:8.5,y:.192};
+ let time=0,seen=0,stoop=0,withdraw=false,watch=false,go=false,back=false;
+ let taken=trial==='gone';
+ for(let i=0;i*dt<19;i++){
+    time+=dt;
+    group.rounds(note,team,time);
+    assert(!post.inquiry&&post.x===7&&post.z===0);
+    if(scout.inquiry?.kind==='rounds'&&scout.inquiry.phase==='inspect')watch=true;
+    if(!taken&&!seen){
+       const test=()=>trial==='blink'?i%2===1:trial==='late'?time>2.2:trial!=='wall';
+       const e=group.flutter(note,team,tip,time,dt,trial==='dark'?.18:1,test);
+       if(e){
+          assert.equal(e,scout);seen=time;
+          assert(watch&&(!post.inquiry));
+          if(trial==='late')assert(time>2.34)
+       }
+    }
+    const q=scout.inquiry;
+    if(q?.kind==='cloth'){
+       if(q.phase==='approach'&&scout.z>2){
+          go=true;
+          if(trial==='taken'){taken=true;group.home(scout,q,time)}
+          if(trial==='fight')scout.alarm=true
+       }
+       if(q.phase==='inspect')stoop=Math.max(stoop,scout.stoop||0);
+       if(q.phase==='return')back=true
+    }
+    const prev={x:scout.x,z:scout.z};
+    if(q)group.tick(scout,time,dt,walk);
+    assert(reach(scout,prev)<=2.18*dt);
+    if(!scout.inquiry){
+       group.rounds(note,team,time);
+       assert(!scout.inquiry&&!post.inquiry);
+       withdraw=true;break
+    }
+ }
+ assert(watch&&withdraw,trial);
+ if(trial==='fight'){
+    assert(go&&seen&&!scout.inquiry&&!scout.street&&scout.alarm);
+    continue
+ }
+ assert.equal(scout.street,original,trial);
+ assert(reach(scout,{x:-1,z:0})<.2);
+ if(['open','late','taken'].includes(trial)){
+    assert(seen&&go&&back,trial);
+    assert(trial==='taken'?stoop===0:stoop>.7)
+ }else assert.equal(seen,0,trial)
+}
+console.log('空岗、枪带、退回原岗和中途开火，36 组视线和行动通过')

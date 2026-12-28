@@ -53,6 +53,66 @@ function riderLinen(T,parent,own){
  return {wrap,hide(){linen.visible=false}}
 }
 
+// A short, worn end of the patient's bandage. Keep the weave
+// attached to the lower sling eye when the stock swings up. The
+// camera and the field gun point along opposite local Z axes.
+function riderFray(T,parent,keep,first){
+  const {sin,cos,PI,min,max}=Math;
+  const geo=keep(new T.BufferGeometry()),points=[],colors=[],faces=[];
+  const linen=new T.Color(0xded2b6),light=new T.Color(0xf6ecd3),dark=new T.Color(0xbda882);
+  const vertex=(x,y,z,t)=>{
+     const j=points.length/3;
+     points.push(x,y,z);colors.push(t.r,t.g,t.b);return j
+  };
+  const quad=(a,b,c,d)=>faces.push(a,b,c,a,c,d);
+  const dx=first?.028:.039,dy=first?.037:.043,side=first?-1:1;
+  for(let n=0;n<=32;n++){
+     const a=n*PI/16,x=sin(a)*dx,y=cos(a)*dy;
+     for(let j=0;j<=4;j++){
+        const r=1+.035*sin(a*3.6+j*.8)+.019*cos(j*PI);
+        const k=vertex(r*x,r*y,.010*sin(a+.21)+.012*(j-2),j===4?dark:j===0?light:linen);
+        if(n&&j)quad(k-6,k-5,k,k-1)
+     }
+  }
+  // The knot lies to the side of the barrel. Its last threads
+  // lift a little independently but share a hem with the cloth.
+  const base=points.length/3,w=9;
+  for(let j=0;j<=11;j++)for(let i=0;i<w;i++){
+     const k=vertex(0,0,0,(i+j)%6===0?light:i===7?dark:linen);
+     if(j&&i&&(j<11||i%2))quad(k-w-1,k-w,k,k-1)
+  }
+  const attr=new T.Float32BufferAttribute(points,3);
+  geo.setAttribute('position',attr);
+  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  geo.setIndex(faces);
+  const mat=keep(new T.MeshStandardMaterial({roughness:.95,vertexColors:true,side:T.DoubleSide}));
+  const end=new T.Mesh(geo,mat);
+  end.name='长枪 · 枪带上的布角';
+  end.position.set(0,first?-.05:-.016,first?-.762:.823);
+  end.frustumCulled=false;parent.add(end);
+  return (show,t,pace,fire,pitch,load)=>{
+     end.visible=show;
+     if(!show)return;
+     const walk=min(1,pace),lift=min(1,max(0,fire));
+     const pull=max(-.75,min(.75,pitch))-.61*sin(PI*load);
+     let y=.007,z=0;
+     for(let j=0;j<=11;j++){
+        const u=j/11;
+        const a=.32+u*(.24*sin(t*3.2-u)+.145*sin(t*6.3-2*u)+
+          walk*.27*sin(t*7.8-1.78*u)+lift*.94+pull*.78);
+        if(j){y-=.012*cos(a);z+=.012*sin(a)}
+        for(let i=0;i<w;i++){
+           const across=i*.125-.5;
+           const fold=.004*sin(across*10+u*4)+.002*sin(9*u);
+           const short=j===11?(i<=1?.011:i<=3?.004:i<=5?.008:.002):0;
+           const x=dx+.002+.017*sin(1.36*u)+fold+u*(.006+.009*sin(t*2.77-u));
+           attr.setXYZ(base+j*w+i,side*x,y+short+.013*across*sin(a),side*(z+.039*across*cos(a)))
+        }
+     }
+     attr.needsUpdate=true;geo.computeVertexNormals()
+  }
+}
+
 // Camera-space view models for 最后一骑. Local -Z points down the sight line.
 // Only the depth buffer is cleared, preserving the garden's post-processed colour.
 function makeEscortFPS(T,field,options={}){
@@ -660,7 +720,7 @@ function makeEscortFPS(T,field,options={}){
     }
     if(tally)tally.visible=visible
   }
-  let service=null;
+  let service=null,gunTie;
   const fieldGun=()=>service??(service=weapon(false,true));
   // Borrow the garden's articulated fingers, hand shader and nail details.
   function arm(side){
@@ -1539,7 +1599,7 @@ function makeEscortFPS(T,field,options={}){
     }
   }
   const baseIron=V(),movedIron=V();
-  function render(renderer,{packetSign=0,toss=null,frontSight=null,dt=.016,time=0,move=0,ride=false,duck=0,weapon="rifle",aim=0,pitch=0,fire=0,reload=0,raise=1,dodge=0,bash=0,parry=0,elapsedShot,confirm=0,improved=false,stockOwner=null,exchanged=false,escort=null,beg=null,holster=false,folio=null,watching=false,lowered=false,wall=null,present=null,belt=0}={}){
+  function render(renderer,{packetSign=0,toss=null,frontSight=null,dt=.016,time=0,move=0,ride=false,duck=0,weapon="rifle",aim=0,pitch=0,fire=0,reload=0,raise=1,dodge=0,bash=0,parry=0,elapsedShot,confirm=0,improved=false,stockOwner=null,fray=false,exchanged=false,escort=null,beg=null,holster=false,folio=null,watching=false,lowered=false,wall=null,present=null,belt=0}={}){
     const gun=weapon==="pistol"?pistol:improved?fieldGun():rifle;
     if(gun.pistol)improved=false;
     if(previous&&previous!==gun)draw=0;
@@ -1547,6 +1607,8 @@ function makeEscortFPS(T,field,options={}){
     pistol.root.visible=gun===pistol;rifle.root.visible=gun===rifle;
     if(service)service.root.visible=gun===service;
     if(gun===service)gun.mark(stockOwner);
+    if(gun===service&&fray&&!gunTie)gunTie=riderFray(T,service.root,use,true);
+    if(gunTie)gunTie(gun===service&&fray,time,move,fire,pitch,reload);
     gripMarks(gun===pistol&&!!exchanged);
     const W=renderer.getSize(screen);eye.aspect=W.x/max(1,W.y);
     const slim=1-range(eye.aspect,.55,1.46);

@@ -11,6 +11,29 @@ const localStorage={
   setItem(k,v){if(full)throw Error();drive.set(k,v)}
 };
 const g=vm.runInNewContext(text+'\n;GardenRamble',{localStorage});
+{
+  assert.equal(g.aloneAtGate({}),null);
+  for(const a of [0,2,4]){
+     const person={fallen:[486,a+1],reached:[[1,null,1]]};
+     const read=mod=>g.aloneAtGate({...person,...mod});
+     assert.equal(read({}),a);
+     const rifle={...person,improved:true,stockOwner:a};
+     assert(g.onStock(rifle));
+     assert(g.onStock(JSON.parse(JSON.stringify(rifle))));
+     assert(g.onStock({...rifle,fallen:[486,a+1,9],reached:[[1,null,1],[2,null,1]]}));
+     for(const change of [{improved:false},{stockOwner:(a+2)%6},{stockOwner:null},
+          {stockOwner:undefined},{fallen:[486,a]},{fallen:[486,a+257]},
+          {reached:[[1,null]]},{reached:[[1,(a+2)%6,1]]},{reached:[]},{reached:undefined}])
+        assert(!g.onStock({...rifle,...change}));
+     assert(g.onStock(rifle));
+     assert.equal(read({fallen:[486,a+1,1,514],reached:[[1,null,1],[3,null,1]]}),a);
+     for(const row of [[0,null,1],[1,null],[1,2,1],[1,4],[1,null,0]])
+        assert.equal(read({reached:[row]}),null);
+     assert.equal(read({fallen:[486,a]}),null);
+     assert.equal(read({fallen:[486,a+257]}),null)
+  }
+  console.log('三支长枪与布角，查看旧档、接布的人、拿错枪和未认出枪主通过')
+}
 // The roll belongs to the hands that took it, not a coat colour.
 {
   assert.equal(g.ribbon({fallen:[]}),null);

@@ -37,7 +37,14 @@ function makeGardenSalvage(T,actors,nav,streets){
  function acquire(){
    let prop=pool.find(a=>!a.root.visible&&!items.some(d=>d.prop===a));
    if(!prop){prop=actors.fieldArm();pool.push(prop)}
+   prop.scrap?.(false);
    return prop
+ }
+ function fray(id,time){
+   const d=droppedBy(id);
+   if(!d?.landed||!d.prop.root.visible)return null;
+   d.white=true;
+   return d.prop.scrap(true,time)
  }
  function snapshot(){
    return items.map(({id,x,z,angle,side})=>[id,x,z,Math.atan2(sin(angle),cos(angle)),side])
@@ -228,6 +235,7 @@ function makeGardenSalvage(T,actors,nav,streets){
        pouch.visible=a===1;
        d.landed=b===1
      }
+     if(d.white)d.prop.scrap(true,time);
      gleam.visible=d.landed&&dist<26;
      if(gleam.visible){
        const shine=flash?Math.max(0,sin(age*3.43))**7:.25;
@@ -297,5 +305,5 @@ function makeGardenSalvage(T,actors,nav,streets){
    }
    return selected
  }
- return {reset,spill,remove,nearest,snapshot,place,within,around,tick,sites,has,droppedBy,report:()=>items.map(({id,x,y,z,landed})=>({id,x,y,z,landed}))}
+ return {fray,reset,spill,remove,nearest,snapshot,place,within,around,tick,sites,has,droppedBy,report:()=>items.map(({id,x,y,z,landed,white})=>({id,x,y,z,landed,...(white?{white:true}:{})}))}
 }

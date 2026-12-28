@@ -198,7 +198,36 @@ function makeStoryActors(T,scene,glbData,config={}){
     const gleam=new T.Sprite(keep(new T.SpriteMaterial({map:glow,color:0xffca72,transparent:true,
       depthWrite:false,blending:T.AdditiveBlending,toneMapped:false})));
     root.add(gleam);gleam.position.set(0,.021,.21);
-    root.visible=false;return {root,barrel,pouch,gleam}
+    // A frayed remnant caught in the brass sling eye. Its two folds
+    // share the same hinge so the white edge stays attached in a gust.
+    let fold,tail,tip;
+    function scrap(on,time){
+       if(!on){if(fold)fold.visible=false;return null}
+       if(!fold){
+          fold=group(root,'铜扣上的布角',.072,.142,.017);
+          part(fold,'沾了灰的布边',({box})=>{
+             box(0xddd2b7,-.004,.013,0,.094,.036,.049,0,.175,-.23);
+             box(0xf8efd9,.068,.024,0,.141,.013,.088,.06,0,.14);
+             box(0xb09269,.11,.021,-.035,.058,.009,.007,0,0,.14)
+          });
+          tail=group(fold,'掀起的一角',.135,.034,.003);
+          part(tail,'裹伤布的经纬',({box})=>{
+             box(0xf5ebd3,.064,0,0,.136,.012,.088);
+             for(let j=0;j<7;j++){
+                const l=.011+.012*(j%4);
+                box(0xf5ebd3,.129+l*.5,0,-.036+j*.012,l,.008,.009,0,.065*j-.16)
+             }
+          });
+          tip=new T.Vector3()
+       }
+       fold.visible=true;
+       const pulse=max(0,sin(time*2.46+.27))**2;
+       fold.rotation.z=.01+.32*pulse;
+       tail.rotation.z=-.52+.69*pulse+.129*sin(time*8.1-.79);
+       tail.rotation.x=.04+.119*sin(time*5.29);
+       return tail.localToWorld(tip.set(.117,0,0))
+    }
+    root.visible=false;return {root,barrel,pouch,gleam,scrap}
   }
   // One lamp for the man on duty. It can change owners when the rider
   // changes courtyards. Keep the pool in world space, off the soldier's
@@ -429,7 +458,7 @@ function makeStoryActors(T,scene,glbData,config={}){
   function gun(){
     const root=group(stage,"小太监 · 火器"),long=rifle(root,true),
       short=shortArm(root);
-    let barrel=long,service=null,loading=0,resting=0,readyAtBelt=0;
+    let barrel=long,tie,service=null,loading=0,resting=0,readyAtBelt=0;
     short.visible=short.userData.notches.visible=false;
     const grip=V(),axis=V(),along=V(),inverse=new T.Matrix4(),q=new T.Quaternion(),local=new T.Quaternion();
     function bind(...actors){
@@ -515,7 +544,7 @@ function makeStoryActors(T,scene,glbData,config={}){
     }
     const ramp=(x,a,b)=>ease(max(0,min(1,(x-a)/(b-a))));
     const windowed=(x,a,b,c,d)=>ramp(x,a,b)*(1-ramp(x,c,d));
-    function pose({fire=0,pitch=0,time=0,move=0,reload=0,weapon="rifle",improved=false,exchanged=false,bash=0,parry=0,bore=null,rest=0,reach=0}={}){
+    function pose({fire=0,pitch=0,time=0,move=0,reload=0,weapon="rifle",improved=false,fray=false,exchanged=false,bash=0,parry=0,bore=null,rest=0,reach=0}={}){
       loading=reload;resting=rest;readyAtBelt=reach;
       short.visible=weapon==="pistol";
       short.userData.notches.visible=!!exchanged;
@@ -523,6 +552,8 @@ function makeStoryActors(T,scene,glbData,config={}){
       long.visible=!short.visible&&!improved;
       if(service)service.visible=!short.visible&&improved;
       barrel=short.visible?short:improved?service:long;
+      if(fray&&barrel===service&&!tie)tie=riderFray(T,service,keep,false);
+      if(tie)tie(fray&&barrel===service,time,move,fire,pitch,reload);
       const load=sin(PI*loading);
       barrel.rotation.set(-pitch-(!short.visible?.118:.206)*fire*fire+.013*move*cos(time*8.3)-.52*load,
         .39*load,-.61*load,"XYZ");

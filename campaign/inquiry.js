@@ -95,6 +95,48 @@ function makeGardenInquiry(nav,streets,answer){
    // stretch a pair when both have the same sound between them.
    return d<11||d<22&&between(e,mate,spot)
  }
+ function freeToLook(e,now){
+    return e.hp>0&&!e.disarmed&&e.approach!=='waiting'&&e.departure==null&&!e.bash&&!e.stun&&
+       !e.alarm&&!e.warning&&!e.fire&&!e.signal&&!e.sighted&&!e.reload&&
+       e.role!=='looting'&&!e.pathIn?.length&&!e.inspectBody&&!e.buddy&&!e.bound&&
+       !e.trace&&!e.ranks&&!e.tarry&&!e.gateSign&&!e.flank&&!e.duck&&!e.retreat&&
+       !(e.drawnTo>now)&&!e.turnTail&&!e.doorStep
+ }
+ // A missing man leaves a stretch of the road unwatched. Once
+ // per visit, step out of cover to check it, even if the gun was
+ // taken. Only the position of the post is known at this point.
+ function rounds(note,team,now){
+    if(note.checked)return;
+    const men=team.filter(e=>e.number<=4&&e.street&&!e.street.opened&&
+       !e.inquiry&&freeToLook(e,now));
+    const man=men.find(e=>note.id+e.number===4)||men[0];
+    if(!man)return;
+    const {px,pz,s,c}=man.street.q;
+    issue([man],'rounds',{x:px+.95*s,z:pz+.95*c},now);
+    if(man.inquiry?.kind==='rounds')note.checked=true
+ }
+ // A scrap on the ground is seen, never heard through a wall.
+ // Send only the first man who watched it for long enough. The
+ // other guard remains on his existing watch, free to intervene.
+ function flutter(note,team,tip,now,dt,light,clear){
+    let man=null,best=4.9+7.1*light;
+    for(const e of team){
+       const q=e.inquiry;
+       if(!freeToLook(e,now)||e.street&&!e.street.opened||
+          q&&(q.kind!=='rounds'||q.phase!=='inspect'||now-q.time<.24))continue;
+       const dx=tip.x-e.x,dz=tip.z-e.z,d=hypot(dx,dz);
+       if(d>best||d<.61||Math.abs(tip.y-e.y)>1.12||
+          Math.abs(angle(atan2(dx,dz)-e.dir-(e.beatYaw||0)))>1.332||!clear(e,tip))continue;
+       man=e;best=d
+    }
+    note.watch=man&&man===note.who?note.watch+dt:0;note.who=man;
+    if(!man||note.watch<.145)return;
+    issue([man],'cloth',tip,now,null,clear);
+    if(man.inquiry?.kind==='cloth'){
+       man.inquiry.fray=note.id;
+       return man
+    }
+ }
  function issue(list,kind,spot,now,fixed,visible,bearer){
    const people=[];
    for(const e of list){
@@ -182,7 +224,7 @@ function makeGardenInquiry(nav,streets,answer){
    e.blocked=0;q.guide=null
  }
  function inspect(e,q,now){
-   q.close=q.kind==='china'&&hypot(e.x-q.x,e.z-q.z)<3.32;
+   q.close=(q.kind==='china'||q.kind==='cloth')&&hypot(e.x-q.x,e.z-q.z)<3.32;
    q.sill=q.door&&q.door.angle===0&&hypot(e.x-q.x,e.z-q.z)<2.28;
    change(e,q,'inspect',now);
    // A detour around the fallen can use up the walker's entire
@@ -555,6 +597,11 @@ function makeGardenInquiry(nav,streets,answer){
    const scout=pack.find(e=>e.hp&&e.inquiry?.lead&&!e.alarm&&visible(e));
    if(!scout)return '';
    const q=scout.inquiry;
+   if(q.kind==='rounds')return q.phase==='return'?'他回箱后了':'他出来看了看空岗';
+   if(q.kind==='cloth'){
+      if(q.phase==='inspect')return q.close?'他在低头看枪带':'他朝布条那边张望';
+      return q.phase==='return'?'他往回走了':q.phase==='look'?'那截布动了':'他往枪边去了'
+   }
    if(scout.doorStep)return scout.doorStep.look!=null?'他回头看了看':'他转身让开了门';
    if(q.phase==='approach'){
      const watch=pack.some(e=>e!==scout&&e.hp&&e.inquiry?.phase==='watch'&&visible(e));
@@ -566,5 +613,5 @@ function makeGardenInquiry(nav,streets,answer){
    if(q.phase==='inspect')return q.again?'他认出了刚才那声马嘶':q.sill?'他在门缝前听动静':q.kind==='portal'?'他在往门口看':q.close?'他正低头找碎瓷':'他在四下张望';
    return q.phase==='return'?'他要回去了':''
  }
- return {cancel,issue,tick,gesture,read,home,returning,behind,atWork,edge}
+ return {cancel,issue,rounds,flutter,tick,gesture,read,home,returning,behind,atWork,edge}
 }

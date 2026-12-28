@@ -1515,6 +1515,22 @@ body[data-rider-type] #storyUI #stPrompt{font-size:calc(clamp(13px,1.32vw,17px) 
 /* During a reply, carry/first aid joins the touch actions. Leave the
    held prompt mounted so an existing pointer can still finish its press. */
 #storyUI:not(.touch) #stWhisper:not([hidden])~#stPrompt{top:85%;padding:6px 15px}
+/* Let a standing offer share the health corner. The countdown
+   uses the same rectangle, including the first frame of a click.
+   Keep the central hold target on touch and on very short screens. */
+#storyUI.touch #stPlay #stPrompt.nextToHealth{
+ width:var(--dressing-width,max-content);box-sizing:border-box
+}
+@media(min-width:700px) and (min-height:600px){
+ #storyUI:not(.touch) #stPlay #stPrompt.nextToHealth{
+    top:auto;left:calc(var(--edge) + env(safe-area-inset-left));
+    bottom:calc(var(--vEdge) + env(safe-area-inset-bottom) + 57px);
+    transform:none;padding:7px 9px;width:14.8em;min-height:36px;
+    font-size:calc(clamp(14px,1.1vw,17px) * var(--rider-size,1));
+    letter-spacing:.035em;border-color:#d9c18685;box-sizing:border-box;
+    box-shadow:0 2px 8px #120f0b2b
+ }
+}
 #storyUI.touch #stWhisper:not([hidden])+#stHand:has(button[data-key=KeyE]:not([hidden]))~#stPrompt{visibility:hidden}
 #storyUI.touch #stWhisper:not([hidden])+#stHand button{min-width:43px;padding:6px 8px}
 @media(orientation:portrait){
@@ -2097,6 +2113,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     el('LeftFire').hidden=true;
     palmId=null;
     clearChoice();
+    clearDressingWidth();
     stickId = lookId = interactionId = roadFinger = null;
     pad.lastElementChild.style.transform = '';
     pad.classList.remove('pressed');
@@ -2425,10 +2442,18 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
   }
   trackPointer(el('PickNear'),e=>pressChoice(e,el('PickNear')),driftChoice,takeChoice);
   el('PickNear').onclick=e=>{if(!e.detail&&pairedPick&&claimKey)actions.takeWord(claimKey)};
+  // One measurement when the finger lands. A shorter countdown
+  // cannot move the edge of the target out from under the thumb.
+  function clearDressingWidth(){
+     el('Prompt').style.removeProperty('--dressing-width')
+  }
   trackPointer(el('Prompt'),e=>{
     if(claimKey&&!pairedPick)return pressChoice(e,el('Prompt'));
     if(!lastUse||interactionId!==null||choiceFinger)return false;
     interactionId=e.pointerId;
+    const button=el('Prompt');
+    if(root.classList.contains('touch')&&button.classList.contains('nextToHealth'))
+       button.style.setProperty('--dressing-width',button.getBoundingClientRect().width+'px');
     hold('KeyE',true)
   },driftChoice,e=>{
     if(choiceFinger?.id===e.pointerId)return takeChoice(e);
@@ -4059,6 +4084,14 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const which=nearby&&(!use||dual)?nearby:'';
     if(prompt!==lastPrompt||use!==lastUse||which!==claimKey||dual!==pairedPick)
        renderPrompt(prompt,use,which,dual);
+    // Only a single-purpose dressing. A tap for a dropped gun
+    // and a hold on the same key remain next to the weapon.
+    const nearHealth=el('Prompt').classList;
+    const dressingOnly=!which&&!dual&&(/^(停步|烟里|马背上)按住 E 包扎\s*·\s*布条 \d+$/.test(prompt)||
+       !!d.binding&&nearHealth.contains('nextToHealth')&&/^扎紧伤口/.test(prompt));
+    if((!dressingOnly||!d.binding&&interactionId===null)&&nearHealth.contains('nextToHealth')&&
+       el('Prompt').style.getPropertyValue('--dressing-width'))clearDressingWidth();
+    nearHealth.toggle('nextToHealth',dressingOnly);
     const readingPrint=d.onTrail&&d.crouch&&!root.classList.contains('touch')&&use;
     el('Prompt').classList.toggle('binding',(d.binding||readingPrint)&&interactionId===null);
     const progress = Math.round(bound(d.interactionProgress||0,0,1)*100)+'%';

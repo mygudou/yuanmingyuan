@@ -751,6 +751,73 @@ module.exports=(engine,api)=>{
        for(let j=0;j*dt<.45||!state().target&&j*dt<1.7;j++)follow(get(id));
        report('瞄住');console.log('对上',id,story.encounter().underSight);
        tap('Fire');step();press('Aim',false);report('打中');
+       if(process.env.FRAY){
+          let solo=false,given=false;
+          for(let j=0;j*dt<6.74;j++){
+             const q=step();
+             if(j%9===0)report('伸手');
+             if(!solo&&q.dressingCue==='alone'){
+                tap('KeyU');solo=true
+             }
+             if(notes()?.some(r=>r[2]&&r[1]==null)){
+                given=true;report('已接到');
+                tap('KeyG');play(.92);
+                break
+             }
+          }
+          assert(given&&solo,'应由倒地的人亲手接住布');
+          if(pad)pad.steer(0,1);else press('KeyS',true);
+          play(8.9,q=>q.p.z>1212||!q.p.hp);
+          if(pad)pad.steer(0,0);else press('KeyS',false);
+          if(!state().crouch)tap('KeyC');
+          play(2.2);play(7.8,q=>!q.combat||!q.p.hp);report('院外');
+          const saved=state().p;
+          reset();story.actions.quit();const record=read();
+          console.log('退到',record.z,record.pack.reached,record.drops);
+          assert.equal(saved.hp,record.pack.hp);
+          assert(Math.abs(saved.z-record.z)<.6&&record.z>1210);
+          assert.deepEqual(record.pack.reached,[[0,null,1]]);
+          visit();
+          assert.equal(state().p.hp,saved.hp);
+          assert.equal(state().kit.cloth,3);
+          const hands=new Set(),rush=process.env.FRAY==='rush';
+          let first,back,look,moving,stop=false,atHome=false,heard=false;
+          forward(true);
+          for(let i=0;i*dt<21;i++){
+             const q=step();
+             const s=story.encounter(),invest=s.soldiers.find(e=>e.inquiry?.kind==='cloth');
+             if(invest)hands.add(invest.id);
+             assert(s.soldiers.filter(e=>e.inquiry?.kind==='cloth').length<=1);
+             assert.equal(s.drops.filter(o=>o.id===0&&o.white).length,1);
+             if(q.combat)heard=true;
+             if(!stop&&q.p.z<Number(process.env.SURVEY||1207.15)){
+                forward(false);stop=true;
+                if(!q.crouch&&!rush)tap('KeyC');
+                report('停在门外')
+             }
+             if(stop&&q.crouch&&q.p.z>1199.2&&!moving){
+                if(pad)pad.steer(0,-.78);else press('KeyW',true)
+             }else if(stop){
+                if(pad)pad.steer(0,0);else press('KeyW',false)
+             }
+             if(invest?.inquiry.phase!==first)report('白布');
+             first=invest?.inquiry.phase;
+             if(first==='approach')moving=true;
+             if(first==='inspect'&&invest.stoop>.57)look=true;
+             if(first==='return')back=true;
+             if(back&&!invest){atHome=true;report('回岗');break}
+             if(!q.p.hp||q.mode!=='play')break
+          }
+          console.log('近前',moving,look,back,state().p.hp);
+          if(rush)assert(heard&&!look,'先看见路中人，就应警戒');
+          else{
+             assert(moving&&look&&back&&atHome&&!heard);
+             assert.equal(hands.size,1);
+             assert.equal(state().p.hp,record.pack.hp)
+          }
+          console.log('PASS 空岗和那支枪',dt,!!pad,process.env.FRAY);
+          checked++;break
+       }
        const last=read();
        assert(last&&!last.pack.shots);
        tap('Escape');assert.equal(state().mode,'pause');

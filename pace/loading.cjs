@@ -69,6 +69,44 @@ module.exports=function inspect(engine,{document}){
        gun.render(renderer,{...field,weapon:'pistol'});
        assert.equal(count(),0)
     }
+    // Test the same service gun with and without the strip. The
+    // upper seam is steady under the sight line, while the ragged
+    // hem moves when carrying, lifting and firing in either aspect.
+    {
+       const props={weapon:'rifle',improved:true,stockOwner:0,fray:true,aim:1};
+       const name='长枪 · 枪带上的布角',ray=new engine.Raycaster();
+       let band,base,end,moves=0;
+       for(let i=0;i<72;i++){
+          const t=i/30;
+          gun.render(renderer,{...props,dt:i?1/30:.42,time:t,move:(i%8)/8,pitch:.39*Math.sin(3*t),
+             elapsedShot:9});
+          scene.updateMatrixWorld(true);cam.updateMatrixWorld(true);
+          const tie=scene.getObjectByName(name);
+          assert(tie?.visible&&tie.parent.name==='线膛枪'&&tie.parent.visible);
+          const a=tie.geometry.attributes.position;
+          const p=cam.position.clone(),tip=p.clone().fromBufferAttribute(a,a.count-1);
+          if(!band){band=tie;base=p.clone().fromBufferAttribute(a,0);end=tip}
+          assert.equal(band,tie);
+          assert(base.distanceTo(p.fromBufferAttribute(a,0))<1e-6);
+          if(tip.distanceTo(end)>.014)moves++;
+          for(let j=0;j<a.count;j++){
+             p.fromBufferAttribute(a,j);
+             assert(Number.isFinite(p.lengthSq())&&p.y+tie.position.y<-.005);
+          }
+          for(const x of [-.01,0,.01]){
+             ray.setFromCamera({x,y:.1},cam);
+             assert(!ray.intersectObject(tie,false).length,'白布挡住照门')
+          }
+       }
+       assert(moves>8);
+       for(const extra of [{fray:false},{improved:false},{weapon:'pistol'}]){
+          gun.render(renderer,{...props,dt:.21,...extra});
+          assert(!band.visible);
+          gun.render(renderer,{...props,dt:.21});
+          assert(band.visible&&scene.getObjectByName(name)===band)
+       }
+       console.log('枪上那截布',slim?'竖屏':'横屏','216 条视线','尾端离开原处 14 毫米以上',moves)
+    }
     for(const type of ['rifle','improved','pistol','ride']){
       const ride=type==='ride',weapon=ride||type==='pistol'?'pistol':'rifle';
       const props={improved:type==='improved',weapon,ride,escort:ride?escort:null};
