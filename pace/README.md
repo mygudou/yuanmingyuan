@@ -2,6 +2,17 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 燕子过福海
+
+```sh
+node pace/swallow.cjs
+node pace/twoboats.cjs
+DT=.04 PAPER_BIRD=1 node pace/offline.cjs doorcheck
+DT=.064 TOUCH=1 PORTRAIT=1 PAPER_BIRD=1 node pace/offline.cjs doorcheck
+```
+
+沿堤找到纸燕。分段放线、系住、牵起、收回和接线头。登船前后都能改主意。检查递到一半收回、接桨离开、看纸燕时回头、过渡后读档，确认已经听过的回答不会重播。
+
 ## 等他扣扳机
 
 ```sh
