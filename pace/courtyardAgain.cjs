@@ -172,6 +172,8 @@ module.exports=(engine,api)=>{
  select(gun.x,gun.z,'落下的线膛枪');
  walk(q=>!q.chart,43);log('去捡');assert(front().withinReach!=null);
  tap('Digit1');play(1.05);log('捡起');assert(state().kit.improved&&state().stock>stock);check();
+ if(process.env.ASK_BOTH)return require('./askBoth.cjs')(engine,P,check);
+ if(process.env.PAST_POST)return require('./atColumn.cjs')(engine,P,check);
  if(process.env.EAST){
     // Leave the usual gate clear. Come back from the other side and
     // actually choose the eastern yard on the map.

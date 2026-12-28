@@ -527,3 +527,55 @@ console.log('举手',replies,'组，行走、迟答、遮挡、烟幕、失去�
   assert.equal(drill.nextGun([crossed]),crossed);
   assert.equal(drill.nextGun([]),null)
 }
+
+// Friendly gunfire is a direction, never a target. Check both sides,
+// a recent report followed by running, a quiet crossing and a lure.
+{
+   const post=()=>({hp:100,east:true,dir:-1.57,move:1,strafe:.5,pace:2.5,x:690,z:1173,
+      warning:0,alarm:false,approach:'screened'});
+   const shot={...post(),x:691,z:1192};
+   for(const dt of [.008,.016,.033,.04,.064,.09]){
+      for(const side of [-1,1]){
+         const man=post(),noise={...shot,x:man.x+9*side};
+         const q={x:man.x-5*side,z:1180,speed:4.86};
+         assert(!drill.rushPast(man,q,1));
+         drill.reportAcross([noise,man],noise,1);
+         assert(man.listenAcross&&!noise.listenAcross);
+         assert(!drill.listenAcross(man,1.06,dt));
+         const bearing=Math.atan2(noise.x-man.x,noise.z-man.z);
+         noise.x+=18;noise.z-=22;
+         for(let age=.34;age<1.44;age+=dt){
+            const a=man.dir;
+            assert(drill.listenAcross(man,1+age,dt));
+            assert(Math.abs(man.dir-a)<=3.52*dt+.00001);
+            assert(!man.alarm&&!man.warning&&!man.move&&!man.strafe&&!man.pace)
+         }
+         assert.equal(drill.activity(man,2.21),'回望枪声');
+         assert(Math.cos(man.dir-bearing)>.997&&!drill.listenAcross(man,2.7,dt));
+         assert(!drill.rushPast(man,{...q,speed:2.34},3));
+         assert(!drill.rushPast(man,{...q,z:1185},3));
+         assert(drill.rushPast(man,q,3));
+         const to=Math.atan2(q.x-man.x,q.z-man.z);
+         q.x=man.x; q.z=man.z-6;
+         assert(!drill.rushPast(man,q,3.61));
+         for(let time=3.14;time<4.45;time+=dt)assert(drill.listenAcross(man,time,dt));
+         assert(Math.cos(man.dir-to)>.997&&!man.alarm&&!man.move);
+         assert.equal(drill.activity(man,4.03),'听脚步');
+         assert(!drill.listenAcross(man,4.51,dt));
+         assert(!drill.rushPast(man,q,4.73));
+         assert(!drill.rushPast(man,q,13));
+         assert.equal(man.x,690);assert.equal(man.z,1173)
+      }
+   }
+   for(const tag of [{alarm:true},{east:false},{z:1150},{hp:0},{reload:1},{departure:0},
+       {drawnTo:8},{warning:.31},{signal:true},{trace:true},{alertUntil:18},{tarry:true}]){
+      const guard={...post(),...tag};
+      drill.reportAcross([shot,guard],shot,1);
+      assert(!guard.listenAcross)
+   }
+   const guard=post();
+   drill.reportAcross([shot,guard],shot,1);guard.alarm=true;
+   assert(!drill.listenAcross(guard,1.8,.04));
+   assert(!guard.listenAcross);
+   console.log('东朝房听同伴开枪，再听近处急跑。左右两侧、六组时步、十二种有事在身，听声不认人。')
+}

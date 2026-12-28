@@ -68,6 +68,46 @@ const GardenPatrol=(()=>{
     if(age>.14)face(e,q.look,dt,3.9);
     return true
  }
+ // The two men coming round the duty room cannot see through the
+ // building. A shot from the other end is a reason to look, not a
+ // sighting of the rider. Remember the origin even if its owner goes.
+ function listening(e,now){
+    return e.east&&e.hp>0&&!e.alarm&&!e.warning&&!e.bash&&!e.stun&&!e.fire&&
+       !e.reload&&!e.doubt&&!e.tarry&&!e.buddy&&!e.strideOut&&!e.signal&&
+       !e.inquiry&&!e.trace&&!e.relief&&!e.disarmed&&e.departure==null&&
+       !(e.alertUntil>now||e.drawnTo>now)&&e.approach!=='waiting'
+ }
+ function reportAcross(team,source,now){
+    if(!source.east)return;
+    for(const e of team){
+       if(e===source||!listening(e,now))continue;
+       const d=hypot(source.x-e.x,source.z-e.z);
+       if(d>31)continue;
+       e.earOpen=now+12;
+       if(e.listenAcross&&e.listenAcross.until>now)continue;
+       const start=now+.16+d*.005;
+       e.listenAcross={x:source.x,z:source.z,start,until:start+1.26,boots:false}
+    }
+ }
+ function rushPast(e,source,now){
+    if(!(e.earOpen>now)||!listening(e,now)||source.speed<3.68||
+       e.rushUntil>now||
+       hypot(source.x-e.x,source.z-e.z)>10.35)return false;
+    // A burst of running gives a single bearing. No following through
+    // the wall or steering towards the traveller after he stops.
+    e.rushUntil=now+1.88;
+    e.listenAcross={x:source.x,z:source.z,start:now+.107,until:now+1.49,boots:true};
+    return true
+ }
+ function listenAcross(e,now,dt){
+    const q=e.listenAcross;
+    if(!q)return false;
+    if(!listening(e,now)||now>=q.until){e.listenAcross=null;return false}
+    if(now<q.start)return false;
+    stop(e);e.blocked=0;
+    face(e,atan2(q.x-e.x,q.z-e.z),dt,3.52);
+    return true
+ }
  function stop(e){
     e.move=e.strafe=e.pace=0;e.waitStep=false
  }
@@ -1011,6 +1051,8 @@ const GardenPatrol=(()=>{
        }
        return '放低枪口'
     }
+    if(e.listenAcross&&time>=e.listenAcross.start&&time<e.listenAcross.until)
+       return e.listenAcross.boots?'听脚步':'回望枪声';
     if(e.checkFire)return '等同伴放枪';
     if(e.checkLane&&e.warning)return '收枪让人';
     if(e.checkStep>time&&e.alarm&&e.clear&&!e.stun&&!e.bash&&!e.reload)return '收枪转身';
@@ -1040,6 +1082,7 @@ const GardenPatrol=(()=>{
     if(e.bound)return e.bound.kind==='rush'?'逼近':'换位';
     if(e.street?.returning)return '退回掩体';
     if(e.street?.collect>0)return '藏在障后';
+    if(e.strideOut)return '绕柱';
     if(e.street?.shelter)return e.street.shelter.walking?'贴到木障后':'收枪起身';
     if(e.street?.study>0)return '瞥见侧面';
     if(e.doorStep)return e.doorStep.look!=null?'回看门缝':'让开门扇';
@@ -1104,5 +1147,5 @@ const GardenPatrol=(()=>{
     }
     return side
  }
- return {reunion,opening,nextGun,crossingMan,vantage,checkEdge,shoulderAt,brushPast,sleeve,feel,freeElbow,shared,across,watchEnd,lastLook,hail,fileLift,walk,face,stop,nearMiss,duck,commit,connects,recover,circuit,look,position,order,notice,point,attend,relay,gesture,activity}
+ return {reportAcross,rushPast,listenAcross,reunion,opening,nextGun,crossingMan,vantage,checkEdge,shoulderAt,brushPast,sleeve,feel,freeElbow,shared,across,watchEnd,lastLook,hail,fileLift,walk,face,stop,nearMiss,duck,commit,connects,recover,circuit,look,position,order,notice,point,attend,relay,gesture,activity}
 })();

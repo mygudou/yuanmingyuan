@@ -3,6 +3,30 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const load=name=>fs.readFileSync(path.join(__dirname,'../campaign/'+name+'.js'),'utf8');
 const {rules,prefs}=vm.runInNewContext(load('musket')+'\n'+load('options')+'\n;({rules:GardenMusket,prefs:makePreferences("test").values})',{window:{}});
 assert.equal(prefs.assist,0);
+for(const [w,h,r] of [[320,568,74],[844,390,74],[900,832,83.2],[1680,1140,108]]){
+   for(const lift of [0,.5,1]){
+      const painted=(2.26-.42*lift+1.45)*r/108;
+      assert(Math.abs(rules.dot(lift,w,h)-painted)<1e-10)
+   }
+}
+// Keep the sign relative to the screen. A low post, wall in front,
+// rifle firing past the other side and a wide miss are all silent.
+for(const angle of [0,.71,1.4,3.11,4.34]){
+ const x=Math.cos(angle),z=Math.sin(angle);
+ const spot=(right,depth,y=1.35)=>({x:34+x*right+z*depth,y,z:-19+z*right-x*depth});
+ for(const side of [-1,1]){
+    const eye=spot(0,0),end=spot(0,49),from=spot(.04*side,1),man=spot(side*1.48,28);
+    assert.equal(rules.passedSide(eye,from,end,man),-side);
+    assert.equal(rules.passedSide(eye,from,spot(0,27),man),0);
+    assert.equal(rules.passedSide(eye,from,spot(0,29),man),0);
+    assert.equal(rules.passedSide(eye,from,spot(0,49,3.62),man),0);
+    assert.equal(rules.passedSide(eye,spot(side*5,2),end,man),0);
+    assert.equal(rules.passedSide(eye,from,end,spot(side*1.07,28)),0);
+    assert.equal(rules.passedSide(eye,from,end,spot(side*1.48,19)),0);
+    assert.equal(rules.passedSide(eye,from,end,spot(side*2.27,44)),0);
+    assert.equal(rules.passedSide(eye,from,eye,man),0)
+ }
+}
 // The early part of the shot is still recoil. Reaching for the short
 // gun can only remove time after that. A long wait cannot remove it all.
 for(const t of [-2,0,.03,.16,.18])assert.equal(rules.reachForPistol(t),0);

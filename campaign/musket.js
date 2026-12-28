@@ -28,6 +28,27 @@ const GardenMusket=Object.freeze({
    }
    return {from:tip,aim,blocked}
  },
+ // Read a miss only after the ball has stopped. Both the sight
+ // and the path out of the hand must pass the same side of a coat.
+ // Never enlarge a hit, grant a turn or move a shot to get this sign.
+ passedSide(eye,from,end,coat){
+   function across(o,sight){
+      const x=end.x-o.x,z=end.z-o.z,span=Math.hypot(x,z);
+      if(span<1)return 0;
+      const dx=coat.x-o.x,dz=coat.z-o.z;
+      const along=(dx*x+dz*z)/span;
+      if(along<16||along>48||span-along<1.5)return 0;
+      const y=o.y+(end.y-o.y)*along/span;
+      if(Math.abs(y-coat.y)>.7)return 0;
+      const side=(z*dx-x*dz)/span,gap=Math.abs(side);
+      if(sight){
+         if(gap<1.16||gap>1.68||Math.hypot(gap,y-coat.y)>along*.058)return 0
+      }else if(gap<.53||gap>1.88)return 0;
+      return Math.sign(side)
+   }
+   const dot=across(eye,true);
+   return dot!==0&&dot===across(from,false)?dot:0
+ },
  // With the sights still up, start reaching for the pistol during
  // the long gun's recoil. The trigger only pays for the stroke left.
  // This has no knowledge of crosshair, enemy, speed or direction.
@@ -116,6 +137,9 @@ const GardenMusket=Object.freeze({
    return close-Math.max(0,56-(base-close))*narrow*(1-breath)
  },
  sightElevation:fov=>Math.atan(.10*Math.tan(fov*Math.PI/360)),
+ // Outer edge of the central dot, in CSS pixels. Keep the dark
+ // rim and canvas scale in sync with drawBoreSight and stReticle.
+ dot:(lift,w,h)=>(2.26-.42*lift+1.45)*Math.min(108,Math.max(74,.10*Math.min(w,h)))/108,
  // World-space silhouette. Give the tunic, sleeves and shako their full
  // width. Small input tolerance has a hard cap, even at the far gate.
  body(off,dy,height,range,assist,touch,difficulty){

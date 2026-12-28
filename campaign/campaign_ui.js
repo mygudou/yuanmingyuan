@@ -2973,15 +2973,15 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const source=actions.chartSites(),kit=details.book;
     const trial=details.ramble?.trial;
     if(trial&&!hearsay){
+       const volley=(seconds,shots,hits,spared)=>(seconds!=null?timeCode(seconds)+'　·　':'')+
+          '开枪 '+shots+' 发　命中 '+hits+' 发'+(spared?'　缴枪 '+spared+' 支':'');
        put(notes,'h4',trial.result||'前院有三名守兵');
-       put(notes,'p',trial.result?
-         timeCode(trial.elapsed)+'　·　开枪 '+trial.shots+' 发　命中 '+trial.hits+' 发'+(trial.spared?'　缴枪 '+trial.spared+' 支':''):
+       put(notes,'p',trial.result?volley(trial.elapsed,trial.shots,trial.hits,trial.spared):
          '一杆鸟枪，一把短铳，都上了膛。朝前穿过院子，或设法让三个人放下枪。');
        if(trial.showEast){
           const done=trial.east==='quiet';
-          put(notes,'h4',done?'东朝房也静了':'东朝房 · 石阶');
-          if(trial.east)put(notes,'p',(done?timeCode(trial.eastTime)+'　·　':'')+
-             '开枪 '+trial.eastShots+' 发　命中 '+trial.eastHits+' 发');
+          put(notes,'h4',!done?'东朝房 · 石阶':trial.eastSpared===2?'东朝房 · 两人都交了枪':'东朝房也静了');
+          if(trial.east)put(notes,'p',volley(done?trial.eastTime:null,trial.eastShots,trial.eastHits,trial.eastSpared));
           if(!done)put(notes,'p',trial.east?'有人从房后过来。可以交手，也能撤走。':
              '想接着打，从院里往东走。也可以带上捡到的枪。','detail')
        }
