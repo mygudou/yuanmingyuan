@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 从他身旁过去
+
+```sh
+DT=.04 ROAD_BEAT=opening LAMP_RUN=lane node pace/offline.cjs skycheck
+DT=.064 TOUCH=1 PORTRAIT=1 SOLO_CLOTH=solo STEP_BACK="r1.1 l1.1 evade r1.1g" node pace/offline.cjs comradecheck
+DT=.04 BELT_STEP=1 node pace/offline.cjs rearmcheck
+```
+
+从风灯落地走到门内，检查发觉、回头和让路的先后。抛布前侧移、闪避，观察捏在手里的白布。打空长枪后不举枪补射，检查拔枪时的放慢和取消。
+
 ## 他自己按住了
 
 ```sh
