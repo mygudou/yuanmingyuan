@@ -2,6 +2,37 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 一声就应了
+
+```sh
+node pace/sole.cjs
+node pace/stepcheck.cjs
+node pace/spincheck.cjs
+node pace/shelterlook.cjs
+DT=.04 TOGGLE_PIN=low,first,third,away,sky node pace/offline.cjs cordcheck
+node pace/patrol.cjs
+node pace/answerpost.cjs
+node pace/musket.cjs
+DT=.04 CLOSE_COAT=1 node pace/offline.cjs clothcheck
+DT=.064 TOUCH=1 PORTRAIT=1 WATCH_LINE=1 node pace/offline.cjs firelanecheck
+node pace/cloudwatch.cjs
+DT=.04 POWDER_POST=1 node pace/offline.cjs clothcheck
+DT=.064 TOUCH=1 PORTRAIT=1 POWDER_POST=1 node pace/offline.cjs clothcheck
+DT=.04 SMOKE_WRAP=1 node pace/offline.cjs clothcheck
+DT=.064 TOUCH=1 PORTRAIT=1 SMOKE_WRAP=1 node pace/offline.cjs clothcheck
+node pace/stealth.cjs
+node pace/restpost.cjs
+DT=.04 EAST=1 BARREL_REST=rest node pace/offline.cjs againcheck
+DT=.064 TOUCH=1 PORTRAIT=1 EAST=1 BARREL_REST=rest node pace/offline.cjs againcheck
+DT=.04 EAST=1 BARREL_REST=coat node pace/offline.cjs againcheck
+DT=.064 TOUCH=1 PORTRAIT=1 EAST=1 BARREL_REST=coat node pace/offline.cjs againcheck
+node pace/bridgecall.cjs
+DT=.04 BRIDGE_CALL=walking,run,gate,leave,shot,break,ride node pace/offline.cjs roamcheck
+DT=.064 TOUCH=1 PORTRAIT=1 BRIDGE_CALL=walking,run,gate,leave,shot,break,ride node pace/offline.cjs roamcheck
+```
+
+对照直行、吹哨后绕行、转回原路和中途开枪。再查木障前的脚步、同伴穿过射线时后排收枪、烟里答话和包扎。分别瞄东朝房竖起的枪管、衣襟和挡在前头的柱子，核对落枪归属。
+
 ## 半日假
 
 ```sh

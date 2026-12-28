@@ -2,6 +2,12 @@
 
 [回到图册](../../README.md#园中拾影)　·　[在线试玩](https://mygudou.github.io/yuanmingyuan/)　·　[操作指南](../PLAY.md)
 
+## 半日假
+
+<img src="../images/half-day.png" alt="海晏堂池沿，阿衡的长竿上挂着一张网，网里有一只红角纸船。他念出纸上的半日假。" width="100%">
+
+“歇半日，领衡儿看十二道水。”阿衡认得他爹的字。
+
 ## 看清第二杆枪
 
 <img src="../images/secondbarrel.png" alt="顺子正装药，照门落到画面下沿。右面木障后又抬起一支枪，来枪方向在那个人头顶。" width="100%">
