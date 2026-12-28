@@ -2723,8 +2723,7 @@ function createCampaign(T,engine,modelBytes,map){
          return mobile?'点「蹲伏」　·　沿河去桥脚':'按 C 蹲伏　·　沿河去桥脚'
       }
    }
-   if(navBlock>.39&&!pickGun&&!threat&&!ready&&!melee&&!held('Aim')&&!held('Fire')&&
-      !reload&&!evade&&!guarding()&&canGather()&&(!pack.improved||stock<24||!clip.rifle)){
+   if(!pickGun&&!threat&&!melee){
      const help=aroundDrop();
      if(help)return help
    }
@@ -5118,6 +5117,22 @@ function wardrobe(king,rider){
       !veil.pose&&!saddleLine.active&&!gunRest.active&&!gunRest.preparing&&!gunRest.waiting&&
       !ford.active&&!ferry.active&&!(range.active&&range.wait)&&!reload
  }
+ // A player who turns towards a shot on a phone may need two swipes.
+ // Let the first rammer beat end the reply, even if he spent part
+ // of that time taking cover. Never remember a target or sight line.
+ // Slowing time still uses the shorter instant of an incoming shot.
+ const rammerBeat=3.75;
+ function returningFire(e){
+    if(e.warning>0)return e.clear;
+    // His post marks him blind while he reloads behind timber. Our
+    // view from a flank may still have a shot. traceSight has checked
+    // the visible point. Test the two segments from our own hand too.
+    if(!(e.reload>rammerBeat)||e.fired==null||!aimPoint||!e.unit.root.visible||
+       e.masked>clock||e.tarry||e.doubt||e.yieldTime||
+       e.truce?.accepted&&e.truce.shot===e.fired)return false;
+    const src=wallEye.set(p.x,eye(),p.z),tip=shotOrigin(wallFrom);
+    return !vfx.blocked(tip,aimPoint)&&shotReach(src,tip)>=src.distanceTo(tip)-.018&&clearShot(tip,aimPoint)
+ }
  // Aimed, lowered, then a fresh trigger on the man returning fire.
  // Use only the current sight. A passer-by, a surrendered man or
  // timber under the dot must never turn an empty click into a shot.
@@ -5127,13 +5142,17 @@ function wardrobe(king,rider){
       !held('Aim')&&ads<.24&&!clip[weapon]&&otherLoaded()&&!draw&&!reload&&!twoLoads&&
       !deferredLoad&&!secondPress&&!held('KeyR')&&!boreObstructed&&e?.unit&&e.hp>0&&
       !e.disarmed&&e.departure==null&&!e.buddy&&!e.holdFire&&!e.stun&&e.dist<26&&
-      e.alarm&&e.clear&&(e.warning>0||e.reload>0&&clock-e.fired<.51)&&freeToLoad())
+      e.alarm&&freeToLoad()&&returningFire(e))
  }
  function mayDrawSecond(){
     return !!(secondGun&&!clip[weapon]&&(otherLoaded()||slingFollow())&&canFollow())||atGunpoint()
  }
  function drawGrace(){
-    if(!secondGun&&atGunpoint())return 0;
+    if(!secondGun&&atGunpoint()){
+       // The thin line follows his hands. It stops while he ducks away
+       // from a shot, and goes away when the rammer reaches the ball.
+       return target.warning>0?0:clamp((target.reload-rammerBeat)/rammerBeat,0,1)
+    }
     if(hipUntil>clock&&mayDrawSecond())return (hipUntil-clock)/hipSpan;
     return readyAgain()?(loweredUntil-clock)/raiseSpan:0
  }
@@ -6039,8 +6058,8 @@ function wardrobe(king,rider){
        }
     }else interact=max(0,interact-dt*1.7)
  }
- function roadFree(x,z,y,ride,low,guard){
-    return field.free(x,z,ride)&&passage.free(x,z,ride)&&crossingWatch.free(x,z,y,ride,low,guard)
+ function roadFree(x,z,y,ride,low,guard,step=true){
+    return field.free(x,z,ride)&&passage.free(x,z,ride)&&crossingWatch.free(x,z,y,ride,low,guard,step)
  }
  // These probes are read-only. Do not call crossingWatch.free here:
  // probing a doorway must never trip its string or pass a sentry.
@@ -6288,21 +6307,30 @@ function wardrobe(king,rider){
  // This cue lasts only while pushing at the obstacle. Stop pushing
  // and the dressing or feint prompt is back on the very next step.
  let atFoot=null;
- function aroundDrop(){
+ function aroundDrop(near=''){
+   if(!(navBlock>.39)||ready||held('Aim')||held('Fire')||reload||evade||guarding()||
+      !canGather()||pack.improved&&stock>=24&&clip.rifle)return '';
    const d=salvage.nearest(p,3.6,false);
    if(!d||vfx.inside(p))return '';
    const radius=pack.improved?2.45:2.95;
-   if(atFoot?.d!==d||atFoot.radius!==radius||atFoot.time>clock||clock-atFoot.time>.21||
+   if(atFoot?.d!==d||atFoot.radius!==radius||atFoot.near!==!!near||atFoot.time>clock||clock-atFoot.time>(near?.107:.21)||
         hypot(atFoot.x-p.x,atFoot.z-p.z)>.09||abs(norm(yaw-atFoot.a))>.08){
-      const free=(x,z,y)=>roadFree(x,z,y,false,crouch,false)&&
-           !(lastStand&&z<houseNight.Z-2.26)&&!GardenPatrol.shoulderAt(p,x,z,foes,.734);
-      const side=salvage.around(p,d,yaw,radius,free);
-      atFoot={d,x:p.x,z:p.z,a:yaw,time:clock,radius,side}
+      const terrain=(x,z,y)=>roadFree(x,z,y,false,crouch,false,false)&&!(lastStand&&z<houseNight.Z-2.26);
+      const clear=(x,z,y)=>terrain(x,z,y)&&!GardenPatrol.shoulderAt(p,x,z,foes,.734);
+      const side=salvage.around(p,d,yaw,radius,clear);
+      // If the route works on bare paving but not with the people
+      // present, give the reason to wait. Never direct a step into a man.
+      const blocked=!!(near&&!side&&salvage.around(p,d,yaw,radius,terrain));
+      atFoot={d,x:p.x,z:p.z,a:yaw,time:clock,radius,side,near:!!near,blocked}
    }
-   if(!atFoot.side)return '';
+   if(!atFoot.side)return near&&atFoot.blocked?near+'有人　·　先避开再'+(pack.improved?'补弹':'拾枪'):'';
    const left=atFoot.side<0,key=storyUI.touching?'':left?'按 A ':'按 D ';
-   if(abs(atFoot.side)===2)return '先退半步　·　'+(left?'从左边':'从右边')+(pack.improved?'补弹':'拾枪');
-   return (pack.improved?'补弹':'拾枪')+'　·　'+key+(left?'往左绕':'往右绕')
+   const item=pack.improved?'补弹':'拾枪',back=abs(atFoot.side)===2;
+   const round=left?'往左绕':'往右绕',from=(left?'从左边':'从右边')+item;
+   // Keep the warning first. A man who just passed a shoulder should
+   // not erase the way to the musket. Never suggest going through him.
+   if(near)return near+'有人　·　'+(back?'退半步'+from:item+'要'+round);
+   return back?'先退半步　·　'+from:item+'　·　'+key+round
  }
  function obstructionTip(road){
    const toward=sin(yaw),forward=-cos(yaw);
@@ -7430,7 +7458,7 @@ function wardrobe(king,rider){
        if(e.relief&&(!scout||e.stun||e.bash||e.signal||e.inquiry||e.trace||e.street||e.retreat))relief.finish(e,clock);
        // Posts and free patrolmen both load, but their hands advance
        // on different branches. Emit this beat once per actual discharge.
-       if(e.reload>0&&e.reload<=3.75&&e.rammed!==e.fired){
+       if(e.reload>0&&e.reload<=rammerBeat&&e.rammed!==e.fired){
          e.rammed=e.fired;ear.play('rammer',e,p,yaw,clock)
        }
        if(!scout&&e.trace)cornerWatch.cancel(e);
@@ -8606,6 +8634,10 @@ function wardrobe(king,rider){
    const side=GardenMusket.direction(angle);
    if(!canReachStock(e)){
       if(rushing)return side+(ride?'　·　策马离开':'　·　转身格挡');
+      // 'rushing' ends on contact. 'threat' also includes the recovery.
+      // During that backswing a real opening at the box can matter.
+      const hint=aroundDrop(side);
+      if(hint)return hint
       return side+'　·　'+(e.retreat?.to?'有人退开':e.reload?'有人装弹':'有人在近处')
    }
    if(rushing)return '按住右键格挡　·　B 反击';
@@ -9745,6 +9777,7 @@ function wardrobe(king,rider){
  applyComfort();
  const actions={takeWord,goOutside,waitSky,previewRoad,chooseRoad,chartSites:()=>ferry.ashore?waterSites():guide.sites.concat(west.sites,theatre.sites,keeper.site(),bundles.sites(),pictureSites(),droppedSites(),waterSites(),ramble.teaSites(),ramble.hearsay(pack)),reply,recentWords,useTouch,saveIssue:()=>ledger.issue,get latched(){return switches.keys},get toggle(){return !!options.toggle},get gunHints(){return !!options.gunHints},
    get difficulty(){return options.difficulty},aimFor:preferences.aimFor,
+   get handLayout(){return options.handLayout},
    chooseDifficulty:n=>mode==='intro'&&preferences.chooseDifficulty(n),
    releaseTaps:()=>switches.clear(),practise,showLine:()=>GardenRoad.aids(options).line,tour:visit,replayShot:id=>{if(mode==='intro'&&id!=='watch')runShot(id)},recover,options:parent=>{
    transfer.mount(parent,mode==='intro');

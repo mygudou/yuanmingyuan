@@ -42,5 +42,27 @@ for(const start of [0,1]){
 const old=load({difficulty:0})(),damaged=load({difficulty:2,comfort:{road:[1,2,3],aim:['1',1]}})();
 assert.equal(old.values.assist,1);
 damaged.chooseDifficulty(1);assert(!damaged.values.assist&&!damaged.values.aid);
+// Only the labels after the heading are valid choices. A damaged
+// preference must not make the extra actions or crosshair disappear.
+for(const value of [-4,-1,null,3,4,'1',.2]){
+   const from=load({handLayout:value})(),other=load({assist:-1,difficulty:-1})();
+   assert.equal(from.values.handLayout,0);
+   assert.equal(other.values.difficulty,1);assert.equal(other.values.assist,0)
+}
+for(const start of [0,1,2]){
+   const read=load({handLayout:start,difficulty:2});
+   const p=read(),buttons={};
+   p.options({append(el){el.append=b=>{buttons[el.textContent]=b}}},()=>{});
+   const button=buttons['触屏随身动作'];
+   for(let step=0;step<4;step++){
+      assert(!button.disabled);
+      const v=(step+start)%3;
+      assert.equal(p.values.handLayout,v);
+      assert.equal(read().values.handLayout,v);
+      assert(button.textContent.startsWith(['练枪时收起','开场收起','全部展开'][v]));
+      button.onclick();buttons['交战强度'].onclick()
+   }
+}
+assert.equal(old.values.handLayout,0);
 const guest=load(null,true)();assert(guest.chooseDifficulty(0));assert(guest.values.assist);
 console.log('PASS 从首页和设置切换交战强度，同步默认值，保留两档瞄准习惯和路线提示。32 种组合，含重开、旧版、损坏和仅限本页。');

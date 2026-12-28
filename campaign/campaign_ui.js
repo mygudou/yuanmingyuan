@@ -236,7 +236,9 @@ function makeStoryUI(actions, config = {}) {
       <div id="stCrosslake" role="status" aria-live="polite" hidden><b id="stSpokenBy"></b><span id="stSpeech"></span></div>
       <div id="stWaterHour" hidden><span></span><i></i></div>
       <div id="stHeartwood" role="img" hidden></div>
-      <div id="stHand" data-story-control aria-label="可用动作"></div>
+      <div id="stHand" data-story-control aria-label="可用动作">
+        <button type="button" id="stMoreHands" data-story-control aria-expanded="false" hidden>更多</button>
+      </div>
       <div id="stToast" role="status"></div>
       <canvas id="stReticle" width="216" height="216" aria-hidden="true" hidden></canvas>
       <div id="stTargetSlip" hidden>
@@ -351,6 +353,24 @@ body #hud,body #map,body #panel,body #paused,body #converse,body #mount118-tip,b
 }
 #stHand{position:absolute;display:none;bottom:calc(2.1vh + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);gap:6px;pointer-events:auto;z-index:9}
 #storyUI.touch #stHand{display:flex}
+#storyUI.touch #stHand #stMoreHands{order:90;min-width:55px;min-height:41px;padding:7px 10px;gap:6px;font:600 14px var(--f);background:#102a26d6;border-color:#e9d3a592;border-radius:6px;color:#fff1cc}
+#storyUI.touch #stHand #stMoreHands::after{content:"";display:block;height:7px;width:7px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:translateY(-2px) rotate(45deg)}
+#storyUI.touch #stHand #stMoreHands[aria-expanded=true]::after{transform:translateY(2px) rotate(225deg)}
+#storyUI.touch #stHand #stMoreHands[aria-expanded=true]{color:#e3c695;background:#1a231fea}
+#storyUI.touch #stHand #stMoreHands[hidden]{display:none}
+/* Reserve a fixed place for the right thumb. A warning can remove
+   the order to the horse even while the player is touching this row.
+   Leave the gap between controls clear for camera pans. */
+#storyUI.touch #stHand.pocket{
+ box-sizing:border-box;width:min(94vw,342px);max-width:94vw;min-height:41px;
+ flex-wrap:wrap;justify-content:flex-end;align-items:center;padding-right:70px;pointer-events:none
+}
+#storyUI.touch #stHand.pocket button{pointer-events:auto}
+#storyUI.touch #stHand.pocket #stMoreHands{position:absolute;bottom:0;right:0}
+@media(max-width:660px){
+ #storyUI.touch #stHand.pocket{width:min(94vw,278px);padding-right:68px}
+ #storyUI.touch #stHand.pocket #stMoreHands{top:0;bottom:auto}
+}
 #storyUI.touch.feeding #stHand{visibility:hidden}
 #storyUI #stHand button{padding:8px 13px;color:#fff3cc;background:#1d2b28e6;border:1px solid #d5bb88a6;border-radius:6px;min-height:40px;touch-action:none;white-space:nowrap}
 #storyUI.touch[data-split="1"] #stHand{width:min(77vw,810px);justify-content:space-between;pointer-events:none}
@@ -2291,6 +2311,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       fade.onfinish=()=>{if(dissolve===fade)releaseStill()}
     }else releaseStill();
     mode = next;
+    if(mode==='intro'||mode==='failed'||mode==='brief')openedHands=false;
     resetPointers();
     clearTimeout(timer);
     lastToast = '';
@@ -3955,9 +3976,33 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     ctx.fillStyle='#a7f7ff';ctx.fill();ctx.strokeStyle='#f3ffff';ctx.lineWidth=1.5;ctx.stroke();
     ctx.restore();
   }
-  const handKeys=new Map();
-  function handControls(entries){
+  const handKeys=new Map(),moreHands=el('MoreHands');
+  const secondaryHands={KeyH:'低头',KeyJ:'投瓷片',KeyN:'马嘶',Digit5:'留马'};
+  let openedHands=false,layoutHands=-1;
+  moreHands.onclick=()=>{
+    if(mode!=='play'||moreHands.hidden)return;
+    for(const b of handKeys.values())if(b.dataset.pointer)return;
+    openedHands=!openedHands
+  };
+  function handControls(entries,play){
     if(!root.classList.contains('touch'))return;
+    const layout=actions.handLayout;
+    if(layoutHands!==layout){layoutHands=layout;openedHands=false}
+    const packable=play&&(layout===1||layout===0&&play.retracing)&&!play.boating&&!play.atShore&&
+       !play.conceal&&!play.guarding&&!play.question&&!play.practice&&
+       !play.melee&&!play.parry&&!(play.counter>0);
+    let count=0;
+    if(packable)for(const [key,label] of entries)if(secondaryHands[key]===label)count++;
+    const grouped=count>=2;
+    moreHands.hidden=!grouped;
+    moreHands.parentNode.classList.toggle('pocket',grouped);
+    if(grouped){
+       const value=String(openedHands);
+       if(moreHands.getAttribute('aria-expanded')!==value){
+          moreHands.setAttribute('aria-expanded',value);
+          moreHands.textContent=openedHands?'收起':'更多'
+       }
+    }
     for(const [code,label] of entries)if(!handKeys.has(code)){
       const b=document.createElement('button');b.type='button';b.dataset.storyControl='';b.dataset.key=code;b.textContent=label;
       el('Hand').append(b);handKeys.set(code,b);
@@ -3990,7 +4035,10 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       // A retiring button still owns its finger until pointerup. It
       // must not displace the next grip or survive the final caption.
       b.classList.toggle('retiring',!label&&!!b.dataset.pointer);
-      b.hidden=!label&&!b.dataset.pointer
+      // Only hide the ordinary action, never an encounter-specific
+      // action on the same key (diving, throwing to a friend, etc.).
+      const folded=grouped&&!openedHands&&!!label&&secondaryHands[key]===label;
+      b.hidden=(!label||folded)&&!b.dataset.pointer
     }
   }
   let heldStamp='';
@@ -4105,7 +4153,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
   }
   function update(d) {
     if (mode !== 'play') return;
-    handControls(d.hand||[]);showHeld();
+    handControls(d.hand||[],d);showHeld();
     conversation(d.question);waterVoice(d);hourMark(d.clockKey);
     root.dataset.mini=d.mini?'1':'0';root.dataset.cover=d.conceal||'';root.classList.toggle('shortBreath',d.breath>6);
     root.classList.toggle('onFuhai',!!d.boating);

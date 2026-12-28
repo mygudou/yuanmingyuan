@@ -248,6 +248,74 @@ module.exports=(engine,api)=>{
  }
  // The long gun is empty. Drop the right button, find the second
  // musketeer with the bare dot and press the left button once more.
+ if(process.env.RETURN_FIRE){
+    for(const name of process.env.RETURN_FIRE.split(' ')){
+       const legacy=name==='legacy',shoulder=name==='shoulder',away=name==='away',over=name==='over';
+       if(legacy)keytext('followShot',/再瞄/);
+       enter(shoulder,1197,-1.5);
+       const first=state();
+       press('Aim',false);
+       const start=play(7,()=>by(2).shot>0);
+       console.log('第一个还手的人',name,first.elapsed,start.elapsed,by(2).hp,by(2).reload,by(2).activity,by(2).seen);
+       assert(by(2).shot>0&&by(2).reload>0,'等第二个人开枪');
+       let t;
+       const grace=()=>{
+          const bar=find('stTrack');
+          return bar.classList.contains('drawGrace')?Number(bar.style.getPropertyValue('--draw-left')):0
+       };
+       // The breastwork would hide his hands at the moment of the
+       // strike. Walk round the west end and keep him in view.
+       if(over){
+          steer(-1,0);play(4.2,v=>first.p.x-v.p.x>=7);steer(0,0);play(.19);
+          let previous,crossed=false;
+          for(let n=0;n*dt<7;n++){
+             t=point(by(2));
+             const row=[by(2).reload,scene().underSight,t.follow,grace(),track()];
+             if(previous&&previous[0]>3.75&&row[0]<=3.75){
+                console.log('压弹那一拍',JSON.stringify([previous,row]));
+                assert(previous[1]===2&&row[1]===2&&previous[2]&&!row[2]);
+                assert(Math.abs((previous[0]-3.75)/3.75-previous[3])<.0011&&!row[3]);
+                crossed=true;break
+             }
+             previous=row
+          }
+          assert(crossed)
+       }else{
+          play(name==='late'?2.78:.96);
+          for(let i=0;i*dt<.85;i++){
+             t=point(by(2));
+             if(scene().underSight===2&&offset(by(2)).d<.006)break
+          }
+       }
+       if(away){look(-126,-68);t=step()}
+       const delay=t.elapsed-start.elapsed,offer=!legacy&&!away&&!over;
+       console.log('烟后',name,delay.toFixed(3),t.p.hp,scene().underSight,t.follow,
+          by(2).activity,by(2).reload,offset(by(2)).d.toFixed(4),track());
+       assert(t.p.hp>0&&!t.ammo&&t.shotCount===1&&!t.drawingSecond&&!t.reload&&t.ads<.1);
+       assert(away?scene().underSight==null:scene().underSight===2);
+       assert(by(2).reload>0&&delay>.9&&over===(by(2).reload<=3.75));
+       if(name==='late')assert(delay>2.62);
+       assert.equal(t.follow,offer);
+       if(offer){
+          assert.match(track(),pad?/再点射击/:/再扣扳机/);
+          assert(Math.abs(grace()-(by(2).reload-3.75)/3.75)<.0011)
+       }
+       if(name==='load')tap('KeyR');
+       else if(name!=='wait')tap('Fire');
+       if(name==='cancel')look(120,0);
+       const end=play(.65);
+       console.log('还手',name,end.p.hp,end.weapon,end.shotCount,end.shotHits,end.stock,end.reload);
+       assert(!end.drawingSecond&&first.stock===end.stock);
+       if(name==='wait')assert(!end.reload&&end.shotCount===1&&end.weapon==='rifle');
+       else if(!offer||name==='load')assert(end.reload>0&&end.shotCount===1&&end.weapon==='rifle');
+       else if(name==='cancel')assert(end.shotCount===1&&end.weapon==='pistol'&&end.ammo);
+       else assert(!end.reload&&end.shotCount===2&&end.shotHits===2&&end.weapon==='pistol'&&!end.ammo);
+       console.log('PASS 烟后回枪',pad?'触屏':'键鼠',name,delay.toFixed(3),end.shotHits);
+       reset();
+       if(legacy)keytext('followShot',/连点/)
+    }
+    return
+ }
  if(process.env.BARE_DOT){
     const line=id=>{
        const q=state(),e=by(id),o=cam.position,[x,y]=q.steadySight;

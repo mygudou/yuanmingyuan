@@ -483,7 +483,9 @@ function makeGardenStart(T,scene,nav,sound,person){
    }else r.snag=0;
    r.blocked=false
  }
- function free(x,z,h,ride,low,guard=false){
+ // A route preview must not pass a barrier, tighten a string or
+ // wake the sentry. Only the traveller's own step can leave a trace.
+ function free(x,z,h,ride,low,guard=false,step=true){
    if(!r||r.forward>1.54||r.forward< -5)return true;
    const f=along(x,z),d=across(x,z);
    const {n,c,move}=r;
@@ -494,17 +496,18 @@ function makeGardenStart(T,scene,nav,sound,person){
    if(n===1)ok=!ride&&low&&foot<.33&&abs(d)<c.half-.13;
    if(n===3)ok=!ride&&low&&d>.39&&foot<.39;
    if(n===7){
-     r.safe=r.under||r.art.pole.position.y>1.68;
+     const safe=r.under||r.art.pole.position.y>1.68;
+     if(step)r.safe=safe;
      // Hitting the low string wakes the sentry. Wait a beat or wrap it.
-     ok=low&&r.safe&&!ride&&foot<.48;
+     ok=low&&safe&&!ride&&foot<.48;
    }
    if(n===13)ok=!ride&&(low&&d>.83||foot>.84&&d>.52);
    if(n===16)ok=!ride||foot<.61&&(low||guard);
    if(n===22){
      ok=r.under||r.checked&&!r.lit&&r.phase>3.53&&abs(d)<c.half-.32;
-     if(ok&&f> -3.37)r.under=true
+     if(step&&ok&&f> -3.37)r.under=true
    }
-   if(!ok)r.blocked=true;
+   if(step&&!ok)r.blocked=true;
    return ok
  }
  // Leave time to cover the gap to the rope, even on a slow approach.
