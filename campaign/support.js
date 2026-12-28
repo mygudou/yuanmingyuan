@@ -60,6 +60,16 @@ function makeGardenSupport(){
     if(dx||dy)burn=.145;
     wait=.195;age=0;id=null
  }
+ // Share the lens, angular limit and stock travel with the first-shot
+ // prompt. Looking at empty space must never promise a steady shot.
+ function reach(pick,h,v,easy){
+    if(!pick)return 0;
+    const r=hypot(pick.x,pick.y);
+    if(!(r>0&&r<=tan((easy?3.18:2.82)*radians)))return 0;
+    const travel=min(pick.limit??Infinity,tan((easy?2.31:2.05)*radians),
+       max(0,r-.156/max(pick.range,5)));
+    return min(travel/r,.182/max(.001,abs(pick.x*h)),.205/max(.001,abs(pick.y*v)))
+ }
  function step(dt,h,v,enabled,pick,easy,drift=0){
     if(!Number.isFinite(dt)||dt<=0)return sight;
     wait=max(0,wait-dt);
@@ -76,10 +86,8 @@ function makeGardenSupport(){
        age+=dt;
        // Check the angle and the screen distance. A narrow phone in
        // portrait mode must not pull in somebody from off screen.
-       const top=easy?2.31:2.05,r=hypot(pick.x,pick.y);
-       if(age>.083&&r>0&&r<=tan((easy?3.18:2.82)*radians)){
-          const travel=min(pick.limit??Infinity,tan(top*radians),max(0,r-.156/max(pick.range,5)));
-          const amount=min(travel/r,.182/max(.001,abs(pick.x*h)),.205/max(.001,abs(pick.y*v)));
+       if(age>.083){
+          const amount=reach(pick,h,v,easy);
           const ramp=min(1,(age-.083)/.092);
           x=pick.x*amount*ramp;y=pick.y*amount*ramp
        }
@@ -92,6 +100,6 @@ function makeGardenSupport(){
     if(!x&&!y&&hypot(dx,dy)<.00011)dx=dy=0;
     return output(h,v)
  }
- return {sight,reset,manual,shot,step,note,remembers,follow,present}
+ return {sight,reset,manual,shot,step,note,remembers,follow,present,reach}
 }
 

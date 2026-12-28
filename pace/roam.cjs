@@ -75,6 +75,108 @@ function pilot({story,inputDevice},{document,innerWidth,innerHeight,localStorage
 module.exports=function roam(engine,api){
  const {story}=engine,{localStorage}=api;
  const {start,play,press,tap,walk,reset,state,select,step,dt,pad,find}=pilot(engine,api);
+ if(process.env.BRIDGE_CALL){
+    const read=()=>story.encounter(),fixed=x=>+x.toFixed(3);
+    const delta=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
+    const forward=(on,sprint)=>{
+       if(pad&&sprint)pad.steer(0,on?-1:0);
+       else{press('KeyW',on);if(!pad)press('ShiftLeft',on&&sprint)}
+    };
+    function still(mode){
+       const entered=start();tap('KeyX');step();
+       const a=read().bridgeCall;
+       assert.equal(state().fork?.id,4);
+       assert(a&&!a.answered&&a.answerAt-a.from>.63);
+       if(mode==='leave'){tap('KeyX');step();assert.notEqual(state().fork?.id,4)}
+       if(mode==='shot'){tap('Fire');step();assert.equal(state().shotCount,1)}
+       let look=0,turn=0,watch=0,first=null,last=null,home=0,meters=0,replied=0,after;
+       let fired=false,lastTime=0;
+       for(let k=0;k*dt<18.8;k++){
+          if(mode==='break'&&!fired&&last?.bridgeEar==='walk'){
+             tap('Fire');fired=true
+          }
+          const s=step(),q=read(),reply=q.bridgeCall;
+          assert.equal(reply.from,a.from);
+          if(!reply.answered)assert(!q.soldiers.some(e=>e.bridgeEar));
+          else if(!replied)replied=s.elapsed;
+          const all=q.soldiers.filter(e=>e.bridgeEar);
+          assert(all.length<=1,'两边都放弃了岗位');
+          const e=all[0];
+          if(fired&&s.shotCount){assert(!e);break}
+          if(mode==='shot'&&replied&&s.elapsed-replied>.88)break;
+          if(e){
+             assert(reply.answered&&reply.listener===e.id&&!e.aiming);
+             // He keeps walking for the sound travel time. Measure
+             // the pause from the moment he actually starts listening.
+             if(e.bridgeEar==='wait')continue;
+             if(!first){first=e;home=e.dir}
+             assert.equal(first.id,e.id);
+             if(e.bridgeEar==='ear'){assert.equal(e.dir,home);look=Math.max(look,Math.abs(e.bridgeTurn))}
+             if(e.bridgeEar!=='back')turn=Math.max(turn,delta(e.dir,home));
+             if(last){
+                const dx=e.x-last.x,dz=e.z-last.z,d=Math.hypot(dx,dz);
+                assert(d<1.74*(s.elapsed-lastTime)+.003);
+                if(d>.0001)assert(delta(e.dir,Math.atan2(dx,dz))<.19);
+                meters+=d
+             }
+             if(e.bridgeEar==='watch'){
+                assert(delta(e.dir,Math.atan2(reply.x-e.x,reply.z-e.z))<.087);
+                watch+=dt
+             }
+             last=e;lastTime=s.elapsed
+          }else if(last){after=q.soldiers.find(e=>e.id===last.id);break}
+       }
+       assert(replied-entered.elapsed>=a.answerAt-a.from-.068);
+       if(mode==='shot'){assert(!first);return}
+       if(mode==='break'){assert(fired&&state().shotCount===1);return}
+       assert(first&&after&&last);
+       console.log('偏头、转身、距离、望桥',first.id,fixed(look),fixed(turn),fixed(meters),fixed(watch));
+       assert(look>.34&&turn>.56&&watch>4.73&&meters>10&&meters<12.05);
+       assert.equal(state().shotCount,0);assert.equal(state().p.hp,100);
+       if(mode!=='leave')tap('KeyX');
+       step();assert.notEqual(state().fork?.id,4);
+       tap('KeyX');play(1.48);assert.equal(state().fork?.id,4);
+       assert.equal(read().bridgeCall.from,a.from);
+       assert(!read().soldiers.some(e=>e.bridgeEar))
+    }
+    function road(kind,sprint=!pad){
+       start();
+       if(kind==='call')tap('KeyX');
+       forward(true,sprint);
+       let here=0,person=-1,gate=0,aim=0,meters=0,reply=0;
+       for(let i=0;i*dt<18.4;i++){
+          const s=step(),q=read(),e=q.soldiers.find(o=>o.id===4);
+          if(e?.bridgeEar==='walk')meters+=dt;
+          if(q.bridgeCall?.answered)reply++;
+          const lead=q.soldiers.find(o=>o.activity==='打手势'||o.activity==='示意停步');
+          if(lead&&!here){here=s.p.z;person=lead.id}
+          if(!gate&&q.soldiers.some(o=>o.activity==='示意停步'))gate=s.p.z;
+          if(!aim&&q.soldiers.some(o=>o.aiming))aim=s.p.z;
+          if(kind==='late'&&here&&!q.bridgeCall&&!s.fork)tap('KeyX');
+          if(s.p.z<1185.5||s.mode!=='play')break
+       }
+       forward(false,sprint);
+       console.log('进院',sprint?'冲刺':'步行',kind,person,fixed(here),fixed(gate),fixed(aim),fixed(meters),state().p.hp);
+       if(kind==='late')assert(!meters&&here);
+       if(kind==='call')assert(reply&&meters>2.2);
+       return {here,gate,aim}
+    }
+    for(const mode of process.env.BRIDGE_CALL.split(',')){
+      if(mode==='road'||mode==='walking'||mode==='run'){
+         const sprint=mode==='road'?!pad:mode==='run';
+         const a=road('alone',sprint),b=road('call',sprint);
+         assert(a.here&&b.here&&a.here-b.here>6,'没争取到绕行的空当');
+         if(mode==='road')road('late',sprint)
+      }else if(mode==='ride'){
+         start();tap('KeyX');play(.36);
+         const d=walk(s=>s.tied,90);
+         assert.equal(state().p.hp,100);assert.equal(state().shotCount,0);
+         tap('KeyX');play(1.35);assert(state().firstRide&&state().horse.owned);
+         console.log('应哨、过门、解缰',fixed(d))
+      }else still(mode)
+    }
+    console.log('PASS 宫门短哨',pad?'触屏':'键鼠',process.env.BRIDGE_CALL);return
+ }
  start();tap('KeyX');play(.5);assert.equal(state().fork?.id,4);
  const lake=select(1402,676,'福海');
  assert(lake.edge&&lake.gap>100&&lake.distance>600);assert.equal(state().fork?.id,4);

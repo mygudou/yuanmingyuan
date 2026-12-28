@@ -44,3 +44,31 @@ for(const mirror of [-1,1])for(const radius of [2.45,2.95]){
 }
 console.log('PASS 枪在箱后',side,'次身侧绕行，其中先退半步',back,blocked,'次封死或背过身，无隔箱拾取')
 
+// A surrender on the far side of a board. Only the known route may
+// probe this far. The rifle and reach must stay where they were.
+let farther=0;
+for(const sign of [-1,1])for(let j=0;j<24;j++)for(const gap of [4.6,5.2,5.8,6.32]){
+  const yaw=j*Math.PI/12,c=Math.cos(yaw),s=Math.sin(yaw);
+  const spot=(x,z)=>({x:x*c*sign-z*s,z:x*s*sign+z*c,y:0});
+  const coords=(x,z)=>[(x*c+z*s)*sign,-x*s+z*c];
+  const box={free(x,z,r){
+     const [u,w]=coords(x,z);
+     return u>.91+r||u< -3.44-r||w>-.389+r||w< -1.39-r
+  }};
+  const rack=arm({Vector3:Part,Quaternion:Part,Euler:Part},hands,nav,box);
+  const p=spot(0,0),q=spot(.55,-gap);
+  rack.place([[3,q.x,q.z,.39,-1]],p,0);
+  const d=rack.nearest(p,6.9,false),open=()=>true;
+  assert(d&&!rack.within(p,d,2.95));
+  assert.equal(rack.around(p,d,yaw,2.95,open),0);
+  assert.equal(rack.around(p,d,yaw,2.95,open,true),sign);
+  const closed=(x,z)=>coords(x,z)[0]<1.027;
+  assert.equal(rack.around(p,d,yaw,2.95,closed,true),0);
+  assert.equal(rack.around(p,d,yaw+Math.PI,2.95,open,true),0);
+  assert(!rack.within(p,d,2.95));
+  assert(rack.within(spot(1.46,-gap+2.41),d,2.95));
+  assert(rack.remove(d));
+  assert.equal(rack.around(p,d,yaw,2.95,open,true),0);
+  farther++
+}
+console.log('PASS 看见交枪后，两侧指路、通道被堵、离开和走近',farther,'组')

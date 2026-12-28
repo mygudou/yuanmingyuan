@@ -941,13 +941,38 @@ const GardenPatrol=(()=>{
        const x=o.x-e.x,z=o.z-e.z,run=(x*dx+z*dz)/d;
        if(run<=.36||run>=near)continue;
        const side=abs(x*dz-z*dx)/d;
-       const width=e.checkLane?.who===o.number ? .69:.563;
+       const width=(e.checkLane?.who===o.number||e.waitForLane?.who===o.number) ? .69:.563;
        if(side>=width)continue;
        const y=e.y+1.46+(height-e.y-1.46)*run/d-o.y;
        if(y<.08||y>2.025-(o.knee||0)*.46-(o.stoop||0)*.3)continue;
        near=run;seen=o
     }
     return seen
+ }
+ // A man may already be in the lane on the frame a firing order
+ // goes out. Don't flash an unblocked warning for that single frame.
+ function shoulderArms(e,team,mark,height,span,now){
+    e.acrossSight=e.sighted=null;
+    e.warning=e.trigger=span;
+    const other=crossingMan(e,team,mark,height);
+    e.checkLane=other?{start:now,who:other.number}:null
+ }
+ // After a long hold he has lowered the gun. Give the order back
+ // only after a clear beat, including when two men follow one another.
+ function waitForLane(e,team,mark,height,now){
+    const pause=e.waitForLane;
+    if(!pause)return;
+    if(!e.hp||!e.alarm||!e.clear||e.departure!=null||e.disarmed||e.bash||e.reload||
+       e.stun||e.tarry||e.buddy||e.dist<3.24||e.giver||e.retired){
+       e.waitForLane=null;return
+    }
+    const other=crossingMan(e,team,mark,height);
+    if(other){pause.who=other.number;pause.open=null}
+    else{
+       pause.open??=now;
+       if(now-pause.open>=.22){e.waitForLane=null;return}
+    }
+    e.trigger=max(1.35,e.trigger)
  }
  // Draw the most immediate warning. A loaded gun behind a
  // passing coat has lower priority than any gun with a free lane.
@@ -962,7 +987,7 @@ const GardenPatrol=(()=>{
     return clear||waiting
  }
  function fileLift(e,now){
-    if(e.checkLane&&e.warning&&!e.fire)return .08;
+    if((e.checkLane&&e.warning||e.waitForLane)&&!e.fire)return .08;
     if(e.warning||e.fire)return 1;
     if(e.checkStep>now)return .09+.35*Math.max(0,1-(e.checkStep-now)/.68);
     if(e.gateSign?.giving)return .06+.5*(1-e.gateSign.insist);
@@ -1040,7 +1065,36 @@ const GardenPatrol=(()=>{
    }
    return false
  }
+ // At the firing step the reload counter starts on discharge, but the
+ // soldier cannot actually load until he has gone back behind the panel.
+ // Show that first turn during recoil. At close range he gives up the post.
+ function returningToPost(e){
+   const f=e.street;
+   return !!f&&(!!f.returning||!!(f.opened&&e.fire>0&&e.reload>0&&
+     e.dist>=6.8&&e.dist<=64&&!(e.flank>0)&&!e.bash&&!e.stun))
+ }
+ // A rifleman may cross the last few inches between losing the dot
+ // and disappearing behind the wood. Keep only a short observation.
+ function lostAtPost(seen,now,p,yaw,pitch){
+    const e=seen.man,t=now-seen.time;
+    return t>=0&&t<=.31&&e.hp>0&&e.departure==null&&!e.disarmed&&
+      !(e.masked>now)&&!e.retired&&e.approach!=='waiting'&&
+      hypot(seen.x-p.x,seen.z-p.z)<.52&&hypot(e.x-seen.ex,e.z-seen.ez)<.93&&
+      abs(angle(yaw-seen.yaw))<.062&&abs(pitch-seen.pitch)<.049
+ }
+ function shelterLook(e,time,lane){
+    const t=time-e.fired;
+    if(!(t>.024&&t<.56)||!returningToPost(e))return lane;
+    const p=e.street.q?.hide;
+    if(!p||hypot(p.x-e.x,p.z-e.z)<.18)return lane;
+    const turn=angle(atan2(p.x-e.x,p.z-e.z)-e.dir);
+    const k=min(1,(t-.024)/.086,(.56-t)/.24);
+    return lane+(max(-.54,min(.54,turn))-lane)*k
+ }
  function activity(e,time){
+    if(e.bridgeEar&&e.hp&&!e.alarm&&!e.stun&&e.bridgeEar.phase!=='wait')
+       return e.bridgeEar.phase==='back'?'回头看门':e.bridgeEar.phase==='walk'?'循声走向桥头':
+          e.bridgeEar.phase==='watch'?'望向拴马处':'侧耳听马';
     if(e.giver)return e.raised>.35?'举手':'已缴械';
     if(e.departure!=null&&e.disarmed)return time-e.departure<1.09?'举手':'空手撤走';
     if(e.departure!=null&&e.muster&&time-e.muster.start<e.muster.leave)return e.muster.call?'招手收队':'回看同伴';
@@ -1084,7 +1138,7 @@ const GardenPatrol=(()=>{
     if(e.attention?.until>time)return '回望';
     if(e.trace)return ({guard:'封住缺口',listen:'停步',round:'绕侧',look:'探看',back:'回防'})[e.trace.stage];
     if(e.bound)return e.bound.kind==='rush'?'逼近':'换位';
-    if(e.street?.returning)return '退回掩体';
+    if(returningToPost(e))return '退回掩体';
     if(e.street?.collect>0)return '藏在障后';
     if(e.strideOut)return '绕柱';
     if(e.street?.shelter)return e.street.shelter.walking?'贴到木障后':'收枪起身';
@@ -1096,8 +1150,11 @@ const GardenPatrol=(()=>{
     if(e.inquiry?.rear?.bearing!=null)return '回身守路';
     if(e.inquiry)return ({look:'侧耳',watch:'留守',inspect:e.inquiry.sill?'侧耳':e.inquiry.close?'察看':'张望',approach:'探路',report:e.inquiry.answerAt==null?'回看同伴':'摇头',return:'归队'})[e.inquiry.phase];
     if(e.street?.lookAcross)return '探看另一侧';
-    if(e.street?.moving&&!e.street.opened)return e.street.other?'换边出掩体':'出掩体';
+    if(e.street&&(e.street.moving&&!e.street.opened||
+       e.street.opened&&time<e.setFeet&&!e.clear&&!e.reload&&!e.warning&&!e.holdFire))
+       return e.street.other?'换边出掩体':'出掩体';
     if(e.reload)return '装填';
+    if(e.waitForLane)return '收枪让人';
     if(e.holdFire)return '等同伴让开';
     if(e.warning>0)return '瞄准';
     if(e.gateSign?.near!=null)return '抚着布结';
@@ -1108,6 +1165,7 @@ const GardenPatrol=(()=>{
        return e.gateSign.elapsed<1.44?(e.gateSign.back?'示意退后':'示意靠边'):'看着来人'
     }
     if(e.gateSign?.giving)return '示意停步';
+    if(e.regard&&abs(e.callYaw)>.19&&e.alarm&&e.clear)return '回看同伴';
     if(e.firstSpan&&e.fired==null&&e.alarm&&e.clear&&e.trigger>2.1)return '戒备';
     if(e.alarm&&e.clear)return '举枪';
     if(e.notice>.1)return '起疑';
@@ -1151,5 +1209,5 @@ const GardenPatrol=(()=>{
     }
     return side
  }
- return {reportAcross,rushPast,listenAcross,reunion,opening,nextGun,crossingMan,vantage,checkEdge,shoulderAt,brushPast,sleeve,feel,freeElbow,shared,across,watchEnd,lastLook,hail,fileLift,walk,face,stop,nearMiss,duck,commit,connects,recover,circuit,look,position,order,notice,point,attend,relay,gesture,activity}
+ return {reportAcross,rushPast,listenAcross,reunion,opening,nextGun,crossingMan,shoulderArms,waitForLane,vantage,checkEdge,shoulderAt,brushPast,sleeve,feel,freeElbow,shared,across,watchEnd,lastLook,hail,fileLift,walk,face,stop,nearMiss,duck,commit,connects,recover,circuit,look,position,order,notice,point,attend,relay,gesture,shelterLook,lostAtPost,activity}
 })();

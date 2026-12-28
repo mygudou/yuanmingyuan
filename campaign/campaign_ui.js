@@ -494,7 +494,22 @@ body:has(#storyUI[data-mode=play]) #world{cursor:none!important}
 #stPause{width:43px;height:43px;padding:0;border-radius:50%;border:1px solid #f5d49b9c;background:#0e2622a6}
 #stSmoke{position:absolute;left:var(--pad,20px);margin-left:8px;top:calc(50% - 22px);width:52px;height:42px;font-size:13px;color:#fee9b6;text-shadow:0 1px 5px #000;background:#132b29a6;border:1px solid #eed99488;border-radius:19px;padding:0}
 #storyUI:not(.touch) #stSmoke{left:calc(50% + 135px);top:auto;bottom:22px;background:none;border:none;margin:0;width:84px;height:27px;opacity:.8}
-#storyUI:not(.touch) #stSmoke:before{content:'G　'}
+#storyUI:not(.touch) #stSmoke:not(.waiting):before{content:'G　'}
+#stSmoke.waiting{font-variant-numeric:tabular-nums}
+#storyUI.touch #stSmoke.waiting{font-size:12px;letter-spacing:0;white-space:pre-line;line-height:1.19}
+#storyUI #stSmoke.inAir{color:#fff4d5;opacity:1;--plume:#fcda94}
+#storyUI #stSmoke.inAir.inside{color:#c1ffed;--plume:#9ae4cd}
+#storyUI.touch #stSmoke.inAir{border-color:#fed69940;border-radius:50%;background:#142d2ce3}
+#storyUI.touch #stSmoke.inAir::after{content:'';position:absolute;inset:0;pointer-events:none;
+ background:conic-gradient(var(--plume) var(--drift),#eac88a28 0);
+ border-radius:inherit;mask:radial-gradient(closest-side,transparent 87%,#000 91%)}
+#storyUI:not(.touch) #stSmoke.inAir::after{content:'';position:absolute;pointer-events:none;
+ bottom:0;left:15%;width:70%;height:2px;background:linear-gradient(to right,var(--plume) var(--drift),#fee4b142 0)}
+#storyUI #stSmoke.care{
+ background:#f5d7a2;color:#142a26;text-shadow:none;opacity:1;
+ box-shadow:0 0 0 2px #463824,0 0 0 4px #fce5b8c7
+}
+#storyUI:not(.touch) #stSmoke.care{border-radius:5px}
 @media(max-width:1050px){#storyUI:not(.touch) #stSmoke{display:none}}
 #stPause:hover{background:#0e2622df}
 #stPause svg{width:21px;height:21px}
@@ -2154,7 +2169,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
   }
   let mode = 'idle', lastPrompt = '', lastToast = '', lastUse = false, timer, lastAmmo;
   const pulse = code => { actions.press(code,true); actions.press(code,false); };
-  const holdKeys = new Set();
+  const holdKeys = new Set(), tapFingers = new Map();
   function hold(code, down, source) {
     if (holdKeys.has(code) === down) return;
     if (down) holdKeys.add(code);
@@ -2218,6 +2233,8 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     stickId = lookId = interactionId = roadFinger = null;
     pad.lastElementChild.style.transform = '';
     pad.classList.remove('pressed');
+    for (const button of tapFingers.keys())button.classList.remove('pressed');
+    tapFingers.clear();
     for (const id of Object.keys(pressButtons)) {
       el(id).classList.remove('pressed');
       delete el(id).dataset.finger;
@@ -2505,10 +2522,41 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     if(details.roaming&&!details.ramble?.trial){actions.quit();el('Ramble').onclick();return}
     actions.retry()
   };
-  el('TransitPause').onclick=el('Pause').onclick = () => pulse('Escape');
+  el('TransitPause').onclick = () => pulse('Escape');
   el('CutShort').onclick=()=>pulse('Space');
-  el('Smoke').onclick=()=>pulse('KeyG');
-  el('FreeMap').onclick=()=>pulse('KeyM');
+  // Chrome may omit a click for a second finger while the first
+  // stays on the sight or stick. Commit on its own pointer-up. Sliding
+  // away, losing capture or leaving play must keep the charge intact.
+  function fieldTap(node,code){
+    function release(){
+       node.classList.remove('pressed');tapFingers.delete(node)
+    }
+    const far=(e,f)=>Math.hypot(e.clientX-f.x,e.clientY-f.y)>18;
+    trackPointer(node,e=>{
+       if(e.pointerType!=='touch'||node.hidden||node.disabled||tapFingers.has(node))return false;
+       tapFingers.set(node,{id:e.pointerId,x:e.clientX,y:e.clientY});
+       node.classList.add('pressed')
+    },e=>{
+       const f=tapFingers.get(node);
+       if(f&&e.pointerId===f.id&&far(e,f))release()
+    },e=>{
+       const f=tapFingers.get(node);
+       if(!f||e.pointerId!==f.id)return;
+       release();
+       if(e.type==='pointerup'&&mode==='play'&&!node.hidden&&!node.disabled&&!far(e,f))pulse(code)
+    });
+    // Retain real mouse and assistive activation. Avoid the click
+    // some browsers synthesize immediately after the same touch.
+    node.onclick=e=>{
+       if(!e?.detail||e.pointerType!=='touch'&&!e.sourceCapabilities?.firesTouchEvents&&performance.now()>=touchUntil)pulse(code)
+    }
+  }
+  fieldTap(el('Smoke'),'KeyG');
+  // Pausing must also work with movement or the sight still held.
+  // The transition out of play resets the other fingers. A later
+  // pointer-up from them must never start a fresh movement.
+  fieldTap(el('Pause'),'Escape');
+  fieldTap(el('FreeMap'),'KeyM');
   trackPointer(el('ReadRoad'),e=>{
     if(roadFinger!==null)return false;
     roadFinger=e.pointerId;hold('KeyK',true)
@@ -2518,8 +2566,8 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
   });
   el('ReadRoad').onclick=e=>{if(!e?.detail)pulse('KeyK')};
   el('ReadRoad').title='轻按看风向，长按转头一次';
-  el('View').onclick = () => pulse('KeyV');
-  el('Switch').onclick = () => pulse('SwapGun');
+  fieldTap(el('View'),'KeyV');
+  fieldTap(el('Switch'),'SwapGun');
   let interactionId=null,roadFinger=null,claimKey='',pairedPick=false,choiceFinger=null;
   const claimButton=()=>el(pairedPick?'PickNear':'Prompt');
   function clearChoice(){
@@ -3404,7 +3452,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       const choose=(key,btn)=>touch?btn:key;
       groups.push(
        ['辨路',[
-         ['宫门外听见马嘶',choose('按 X 寻马，再按 X 回原路','点「寻马」或「原路」')],
+         ['在宫门吹哨找马',choose('按 X 寻马，再按 X 回原路','点「寻马」或「原路」')],
          ['遇见枣红',choose('走到马身旁按 E 或 X 解缰','走到马身旁点「解缰」')],
          ['听见两声短哨',choose('按 U 循声找人，再按 U 回西路','点「回哨」找人，点「西行」回原路')],
          ['看地上的印子',choose('按 K 看落叶，长按向前路看一眼','点「辨路」看落叶，长按看前路')],
@@ -4196,12 +4244,25 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const noise=!reading&&d.noise||'';
     el('Noise').hidden=!noise;
     dataText('Noise',noise);
-    const smokeText=d.smoke>0?Math.ceil(d.smoke)+'秒':'烟幕';
-    if(el('Smoke').textContent!==smokeText){
-       dataText('Smoke',smokeText);
-       el('Smoke').setAttribute('aria-label',d.smoke>0?'烟药还需'+smokeText:'施放烟幕')
+    const smokeButton=el('Smoke'),plume=d.plume||'',wait=Math.ceil(d.smoke||0);
+    // A nine-second cloud and the next charge are different clocks.
+    // The ring follows the smoke. Only the cooldown says when to cast.
+    const smokeText=plume||(wait?'再等'+(root.classList.contains('touch')?'\n':' ')+wait+'秒':'烟幕');
+    dataText('Smoke',smokeText);
+    const access=(plume?plume+'。':'')+(wait?'再等 '+wait+' 秒能放烟':'施放烟幕');
+    if(smokeButton.getAttribute('aria-label')!==access){
+       smokeButton.setAttribute('aria-label',access);smokeButton.title=access
     }
-    el('Smoke').hidden=!!d.practice||!!d.boating||!!d.guarding||!root.classList.contains('touch')&&!d.nearby&&!d.smoke;
+    smokeButton.classList.toggle('waiting',!!wait);
+    smokeButton.classList.toggle('inAir',!!plume);
+    smokeButton.classList.toggle('inside',plume==='烟中');
+    if(plume){
+       const drift=Math.min(100,Math.ceil(d.drift*100/9))+'%';
+       if(smokeButton.style.getPropertyValue('--drift')!==drift)smokeButton.style.setProperty('--drift',drift)
+    }
+    el('Smoke').classList.toggle('care',!!d.smokeCare);
+    el('Smoke').hidden=!!d.practice||!!d.boating||!!d.guarding||
+       !root.classList.contains('touch')&&!d.nearby&&!d.smoke&&!d.smokeCare;
     dataText('Act',d.roaming?(d.retracing?'再闯 · 不存档':'散骑　·　'+d.where):d.practice?'演武场':chapterTag(d.chapter) + ' · ' + chapters[chapterNo(d.chapter)].name);
     const free=pick;
     root.classList.toggle('unbound',!!free);
@@ -4285,6 +4346,8 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     // First the chase, then the man offering his pistol. The distant
     // gun stays where it fell. Never hide an actual pickup, the next
     // reload stage, or a warning that someone is about to shoot.
+    if(lastToast==='G 放烟　·　烟里能包扎'&&(!d.smokeCare||use||d.thumb?.key==='smoke-care'||
+       prompt.startsWith('G 放烟')))toast('');
     const chase=lastToast.startsWith('枪声引来追兵');
     if(d.lending&&chase)toast('');
     if(!use&&!d.interaction&&!d.catching&&!d.thumb?.key&&!d.ammo&&!d.swap&&

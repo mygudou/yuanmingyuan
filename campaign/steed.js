@@ -480,3 +480,108 @@ function makeBridgeTie(T,horse){
  }
  return {root,pose}
 }
+
+// At the gate, one whistle can draw an answer from the tethered mare.
+// The sentry hears a point on the bridge. He never learns the caller's
+// position. A shot or another order takes precedence over the glance.
+const GardenBridgeCall=(()=>{
+ const {atan2,sin,cos,min,max,abs,hypot}=Math;
+ const turn=a=>atan2(sin(a),cos(a));
+ function start(now,p,mare,nextVoice=0){
+   const distance=hypot(mare.x-p.x,mare.z-p.z);
+   if(distance>114||distance<18)return null;
+   return {from:now,answerAt:max(now+.65+distance/326,nextVoice-1.12),x:mare.x,z:mare.z,answered:false,listener:null}
+ }
+ function free(e,now){
+   return !!(e.hp&&e.unit&&e.approach!=='waiting'&&e.departure==null&&
+      !(e.alertUntil>now)&&!(e.searchTime>now)&&!(e.notice>.13)&&
+      !e.alarm&&!e.disarmed&&!e.warning&&!e.bash&&!e.fire&&!e.stun&&!e.signal&&
+      !e.reload&&!e.inquiry&&!e.trace&&!e.buddy&&!e.bound&&!e.relief&&!e.exam&&
+      !e.ranks&&!e.echo&&!e.lookBack&&!e.tarry&&!e.holdFire&&
+      !e.street&&!e.checkFire&&!e.passing&&!e.muster&&!e.thread&&
+      !e.gateSign&&!e.attention&&!e.listenAcross&&!e.pathIn?.length)
+ }
+ function answer(q,men,now,quiet){
+   if(!q||q.answered||now<q.answerAt)return false;
+   q.answered=true;
+   if(!quiet||men.some(e=>e.hp&&(e.alarm||e.inquiry||e.bash||e.warning||e.signal||e.ranks)))return true;
+   let nearest=null,best=69;
+   for(const e of men){
+      if(!free(e,now))continue;
+      const d=hypot(q.x-e.x,q.z-e.z);
+      if(d<best){best=d;nearest=e}
+   }
+   if(nearest){
+      const e=nearest;
+      q.listener=e.number;
+      e.bridgeEar={x:q.x,z:q.z,start:now+.085+best/326,home:null,phase:'wait'};
+   }
+   return true
+ }
+ // The two sentries on duty keep the door. A man already on his
+ // rounds may walk up the same line he heard, if he can see the
+ // rail from there. He checks a real point, never the player.
+ function look(e,glance,dt){
+   const yaw=e.bridgeTurn||0;
+   e.bridgeTurn=yaw+(max(-.685,min(.685,glance))-yaw)*(1-Math.exp(-dt*12));
+   if(abs(e.bridgeTurn)<.0005)e.bridgeTurn=0
+ }
+ function clear(e){e.bridgeEar=null}
+ function listen(e,now,dt,drill,post,walk){
+   const q=e.bridgeEar;
+   if(!q)return false;
+   if(!free(e,now)||e.dist<5.2){clear(e);return false}
+   const t=now-q.start;
+   if(t<0)return false;
+   if(q.home==null){
+      q.home=e.dir;
+      q.post=e.patrol?.length>1?post(e,q):null;
+      // End the search if the path to the east rail does not open.
+      if(q.post)q.limit=2.47+hypot(q.post.x-e.x,q.post.z-e.z)/1.71;
+      q.until=now+2.94;
+      e.blocked=0;e.stance=null
+   }
+   const to=atan2(q.x-e.x,q.z-e.z);
+   e.onBeat=false;
+   if(t<.25){
+      drill.stop(e);q.phase='ear';
+      look(e,turn(to-e.dir),dt);
+      return true
+   }
+   if(q.post&&!q.reached){
+      const {x,z}=q.post;
+      if(q.phase!=='walk'&&t<1.36&&abs(turn(to-e.dir))>.067){
+         drill.stop(e);q.phase='turn';
+         drill.face(e,to,dt,2.9);look(e,turn(to-e.dir),dt);
+         return true
+      }
+      q.phase='walk';
+      if(t<q.limit&&e.blocked<.28&&!walk(e,x,z,1.71,dt,.11)){
+         look(e,turn(to-e.dir),dt);
+         return true
+      }
+      q.reached=true;
+      q.view=hypot(x-e.x,z-e.z)<.28;
+      q.stood=now;
+      q.until=now+(q.view?4.92:.86);
+      e.blocked=0
+   }
+   const back=now>=q.until;
+   // Check the rail from left to right. A traveller who crosses his
+   // line of sight can still be seen, including while he is looking.
+   const next=e.patrol?.[e.direction];
+   const shift=q.view?(now-q.stood-.72)/3.57:0;
+   const sweep=shift>0&&shift<1?sin(shift*Math.PI*2)*sin(shift*Math.PI):0;
+   const goal=!back?to+.096*sweep:q.reached&&next&&e.scan<=now?
+      atan2(next[0]-e.x,next[1]-e.z):q.home;
+   if(back&&(now>=q.until+1.44||abs(turn(goal-e.dir))<.028)){
+      clear(e);return false
+   }
+   drill.stop(e);
+   q.phase=back?'back':q.view?'watch':'turn';
+   drill.face(e,goal,dt,back?2.6:2.9);
+   look(e,turn(goal-e.dir)+sweep*.57,dt);
+   return true
+ }
+ return {start,answer,listen,clear,look}
+})();

@@ -579,3 +579,60 @@ console.log('举手',replies,'组，行走、迟答、遮挡、烟幕、失去�
    assert(!guard.listenAcross);
    console.log('东朝房听同伴开枪，再听近处急跑。左右两侧、六组时步、十二种有事在身，听声不认人。')
 }
+
+{
+ // A pair in a narrow doorway. After abandoning one blocked aim the
+ // sentry must not cock a second time between two passing shoulders.
+ let rows=0,steps=0;
+ for(let k=0;k<32;k++)for(const dt of [.008,.016,.027,.04,.064,.078]){
+    const angle=k*Math.PI/16,s=Math.sin(angle),c=Math.cos(angle);
+    const pos=(f,l)=>({x:514+f*s+l*c,z:318+f*c-l*s,y:0});
+    const g={...pos(0,0),hp:100,number:4,clear:true,alarm:true,dist:16};
+    const p=pos(16,0),a={...pos(2.41,.31),hp:100,number:0};
+    const b={...pos(4.12,1.2),hp:100,number:2},all=[g,b,a];
+    drill.shoulderArms(g,all,p,1.46,1.53,3);
+    assert.equal(g.checkLane?.who,0);
+    assert.equal(drill.activity(g,3),'收枪让人');
+    assert.equal(drill.fileLift(g,3),.08);
+    g.waitForLane={who:g.checkLane.who,open:null};
+    g.checkLane=null;g.warning=0;g.trigger=1.35;
+    let now=4.3;
+    const beat=()=>{
+       g.trigger-=dt;now+=dt;
+       drill.waitForLane(g,all,p,1.46,now);
+       if(g.waitForLane){
+          assert.equal(g.warning,0);
+          assert(g.trigger>=1.35);
+          assert.equal(drill.nextGun(all),null);
+          assert.equal(drill.activity(g,now),'收枪让人');
+          assert.equal(drill.fileLift(g,now),.08)
+       }
+       steps++
+    };
+    for(let t=0;t<1.8;t+=dt){
+       Object.assign(a,pos(2.41,.60+.075*Math.sin(39*t)));
+       beat();assert.equal(g.waitForLane?.who,0)
+    }
+    Object.assign(a,pos(2.41,.99));
+    beat();assert(g.waitForLane?.open);
+    Object.assign(b,pos(4.12,.33));beat();
+    assert.equal(g.waitForLane?.who,2);
+    assert.equal(g.waitForLane.open,null);
+    const removed=[{hp:0},{retired:true},pos(-1.25,0),pos(5,.9)];
+    Object.assign(b,removed[k%removed.length]);
+    beat();
+    const clear=now;
+    while(g.waitForLane&&now-clear<1)beat();
+    assert(now-clear>=.22&&now-clear<.22+dt+1e-8);
+    drill.shoulderArms(g,all,p,1.46,1.53,now);
+    assert(!g.checkLane&&g.warning===1.53&&g.trigger===1.53);
+    assert.equal(drill.activity(g,now),'瞄准');
+    for(const patch of [{alarm:false},{clear:false},{dist:2.99},{hp:0},{retired:true},{disarmed:true},{reload:1},{stun:1},{departure:0}]){
+       const x={...g,...patch,waitForLane:{who:0,open:null}};
+       drill.waitForLane(x,all,p,1.46,now);
+       assert.equal(x.waitForLane,null)
+    }
+    rows++
+ }
+ console.log('门内两人相继走过，首帧收枪、留肩、稳住后再抬枪',rows,'组',steps,'帧')
+}

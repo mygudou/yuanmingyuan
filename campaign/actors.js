@@ -39,6 +39,36 @@ function gardenGuardStance(imported){
     }
     return {kneePhase,drill,chest,torsoShift}
 }
+// A loader drops the butt to his hip and stands the gun up during
+// the drill. Give the lock and muzzle room before he swings it out.
+// This is a visual pose. The regular sight still tests real metal.
+function gardenLoadRest(e,progress,dt,men,room){
+  const old=e.stockRest||0;
+  if(!old&&(!e.reload||progress<=.18||progress>=.82))return;
+  const {min,max,abs,sin,cos}=Math;
+  let want=0;
+  if(progress>.18&&progress<.82&&e.hp&&e.reload&&e.knee>.47&&
+     !e.disarmed&&!e.doubt&&!e.retreat&&!e.buddy&&!e.bash&&!e.fire&&!e.stun&&
+     !e.bounding&&!e.bound&&!e.street?.returning&&!e.holdFire&&
+     !e.relief&&!e.giver&&!e.ranks&&e.departure==null&&e.shedAt==null&&
+     !(e.move>.13||e.gait>.14||abs(e.strafe)>.14)){
+    const s=sin(e.dir),c=cos(e.dir);
+    // Include the approach to the tip. Leave room for a second soldier's
+    // sleeve even if his feet lie just beyond the edge of the sweep.
+    const close=men.some(o=>{
+       if(o===e||!o.hp||abs(o.y-e.y)>1.42)return false;
+       const dx=o.x-e.x,dz=o.z-e.z;
+       const x=dx*c-dz*s,z=dx*s+dz*c;
+       return x>-.36&&x<1.56&&z>-.24&&z<1.94&&x*x+z*z<3.68
+    });
+    if(!close&&room(e,s,c)){
+       const w=min(1,(progress-.18)/.14,(.82-progress)/.15);
+       want=w*w*(3-2*w)
+    }
+  }
+  const limit=dt*(want>old?2.18:4.2);
+  e.stockRest=max(old-limit,min(old+limit,want))
+}
 function makeGardenCoats(T,keep,reach=1.826){
   const {min,max}=Math;
   // A man who walked past the player can step inside the chase camera.
@@ -751,7 +781,7 @@ function makeStoryActors(T,scene,glbData,config={}){
       // A wounded man braces on his elbows. Do not lever the entire
       // skeleton off the ground around an ankle as the shoulders rise.
       const pull=wounded&&!work?.prone?ramp(trauma,.78,1.17)*(1-ramp(trauma,4.8,6.14))*(.64+.36*sin(time*4.2)):0;
-      Object.assign(reaction,{flinch,buckle,twist,fall,land,side:handed,plead,work,pull,thread:!!who?.thread,checking:who?.lookBack||who?.turnTail||null,glance:max(-.95,min(.95,(who?.hailYaw||0)+(who?.peerYaw||0)+(who?.callYaw||0)+(who?.threadLook||0))),
+      Object.assign(reaction,{flinch,buckle,twist,fall,land,side:handed,plead,work,pull,thread:!!who?.thread,checking:who?.lookBack||who?.turnTail||null,glance:max(-.95,min(.95,(who?.hailYaw||0)+(who?.peerYaw||0)+(who?.bridgeTurn||0)+(who?.callYaw||0)+(who?.threadLook||0))),
         callNod:(who?.callNod||0)+(who?.peerNod||0),callJaw:max(who?.callJaw||0,who?.peerJaw||0)});
       const strideAllowed=terrain&&who&&down===0&&trauma>.38&&bash<.01&&stun<.01;
       if(boots&&!strideAllowed)boots.clear();
@@ -765,6 +795,7 @@ function makeStoryActors(T,scene,glbData,config={}){
       cover*=1-kneel;cover*=1-fall;
       const planted=1-ramp(down,0,.32);
       const load=kneel*sin(reload*PI)**2,step=strafe*planted*(1-kneel);
+      const rest=reaction.stockRest=(who?.stockRest||0)*kneel*(1-fall);
       const run=move*planted*(1-kneel)*(1-abs(step))*(1-cover*.83);
       const thrust=ease(max(0,min(1,(bash-.62)/.12,(1-bash)/.23)))*(1-fall)*(1-stun);
       const draw=ease(max(0,min(1,bash/.47,(.74-bash)/.17)))*(1-fall)*(1-stun);
@@ -809,7 +840,11 @@ function makeStoryActors(T,scene,glbData,config={}){
       barrel.rotation.set(-pitch+.25*run-.124*kick+.29*fall+nod,.031+.37*run+sign*.72*fall,.015*run);
       barrel.position.y-=.181*kneel+.129*cover;
       barrel.rotation.x-=.37*kneel+.24*load-.19*cover;
-      barrel.rotation.y+=.426*kneel;
+      barrel.rotation.y+=.426*kneel+.102*rest;
+      barrel.position.y-=.161*rest;
+      barrel.position.z+=.103*rest;
+      barrel.rotation.x+=(-1.152+nod-barrel.rotation.x)*rest;
+      head.rotation.y+=.159*rest;
       barrel.rotation.z-=.47*load+.17*draw-.12*stun;
       barrel.position.z+=.133*thrust-.107*draw;
       barrel.rotation.x+=.39*draw-.115*thrust-.35*stun;

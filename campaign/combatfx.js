@@ -14,6 +14,23 @@ function makeGardenSmoke(){
    r2=t<.19||age<.3?0:radius*radius
  }
  function inside(p){return r2>0&&(p.x-x)**2+(p.z-z)**2<r2}
+ // Read the same circle the patrol and trigger use. Players can
+ // walk out long before the smoke clears. This never consults enemies.
+ function read(p,yaw){
+   if(!age)return '';
+   if(!r2)return age>8?'起烟':'';
+   const dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz);
+   if(inside(p)){
+      if(age<=1.64)return '将散';
+      return (d+.54)**2>=r2?'烟边':'烟中'
+   }
+   if(d>7.5||age<.82)return '';
+   if(age>8.58)return '起烟';
+   const s=Math.sin(yaw),c=Math.cos(yaw);
+   const across=c*dx+s*dz,forward=s*dx-c*dz;
+   return Math.abs(across)>Math.abs(forward)?
+      across>0?'烟在右':'烟在左':forward>0?'烟在前':'烟在后'
+ }
  function blocked(a,b){
    if(!r2)return false;
    const dx=a.x-b.x,dz=a.z-b.z,t=min(1,max(0,((x-b.x)*dx+(z-b.z)*dz)/max(.0001,dx*dx+dz*dz)));
@@ -22,7 +39,7 @@ function makeGardenSmoke(){
  return {
    cast(at){x=at.x;z=at.z;age=9;r2=0},clear(){age=r2=0},
    get x(){return x},get z(){return z},get age(){return age},
-   tick,blocked,inside
+   tick,blocked,inside,read
  }
 }
 // One translucent mesh. Camera-facing curls stay in world space and
@@ -250,5 +267,5 @@ function makeBattleEffects(T,scene,nav,cam,sound,options={}){
    }else if(smoke.visible){smoke.hide();veil.style.opacity=0}
  }
  function reset(){az=shock=0;bank.clear();for(const a of group.children)a.visible=false;screen.hidden=true;veil.style.opacity=0}
- return {impact,graze:(hit,source)=>impact(hit,.61,source,seed),warn,deploy,shine:(foes,span,dark,clear)=>shine(foes,span,dark,clear,bank.blocked),blocked:bank.blocked,inside:bank.inside,tick,reset,get smoke(){return bank.age}}
+ return {impact,graze:(hit,source)=>impact(hit,.61,source,seed),warn,deploy,shine:(foes,span,dark,clear)=>shine(foes,span,dark,clear,bank.blocked),blocked:bank.blocked,inside:bank.inside,read:bank.read,tick,reset,get smoke(){return bank.age}}
 }

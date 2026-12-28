@@ -60,8 +60,13 @@ function makeGardenFootwork(){
        for(const f of shoes){
          if(!moving&&!finish){f.x=.151*f.sign;f.z=.154*f.sign;f.y=f.pitch=f.turn=0}
          plant(f,f.x,f.z,yaw-turn);f.dir+=f.turn;
-         if(f.y>.008&&f.y>shoes[1-rock.next].y)rock.next=f.sign===1?0:1
+         if(f.y>.008&&f.y>shoes[rock.next].y)rock.next=f.sign===1?0:1
        }
+       // A turn can begin halfway through a stride. Continue the
+       // higher boot's descent instead of snapping it to the stones.
+       const first=shoes[rock.next];
+       rock.height=max(0,p.y+first.y*scale-first.py);
+       rock.tilt=first.pitch;
        moving=false;finish=pace=0;
      }
      const r=rock;
@@ -76,12 +81,12 @@ function makeGardenFootwork(){
        if(settle&&max(err,debt(stay))<.001){
          rock=null;gait.weight=0;return null
        }
-       if(settle||err+min(.33,twist*.08)>.29){
+       if(settle||r.height>.002||err+min(.33,twist*.08)>.29){
          const swift=ease(min(1,twist/3.4));
          r.free=free;r.duration=.181-.078*swift;r.time=0;
-         r.x=free.px;r.z=free.pz;r.y=free.py;r.dir=free.dir;
+         r.x=free.px;r.z=free.pz;r.y=free.py+r.height;r.dir=free.dir;
          r.anticipate=max(-.49,min(.49,turn/dt*.099));
-         r.lift=.048*min(1,.19+err*2+twist*.27);
+         r.lift=max(0,.048*min(1,.19+err*2+twist*.27)-.65*r.height);
          r.width=.151+.02*swift;
          r.reach=.154-.128*swift;
          free.pinned=false
@@ -98,8 +103,8 @@ function makeGardenFootwork(){
        free.py=r.y+(free.py-r.y)*blend;
        const aim=r.dir+angle(dir-r.dir)*blend;
        free.dir=lastDir+max(-19*dt,min(19*dt,angle(aim-lastDir)));
-       hold(free);free.y+=r.lift*arc;free.pitch=r.lift*arc*1.67;
-       if(u===1){r.free=null;r.next=1-r.next}
+       hold(free);free.y+=r.lift*arc;free.pitch=r.lift*arc*1.67+r.tilt*(1-blend);
+       if(u===1){r.free=null;r.next=1-r.next;r.height=r.tilt=0}
      }
      gait.phase=r.next*PI;gait.weight=1;
      return gait
@@ -140,7 +145,7 @@ function makeGardenFootwork(){
        if(f===carried){
          f.pinned=false;f.sx=f.x;f.sy=f.y;f.sz=f.z;f.angle=f.turn;f.leaving=f.pitch
        }else{plant(f,f.x,f.z);f.dir+=f.turn;f.leaving=null}
-       f.age=0;f.prev=(cycle+(f.sign===1?0:.5))%1
+       f.restart=!!carried;f.age=0;f.prev=(cycle+(f.sign===1?0:.5))%1
      }
    }
    finish=0;
@@ -161,7 +166,7 @@ function makeGardenFootwork(){
      if(crossed||f.pinned&&u<duty){
        if(!f.pinned){
          const z=.067*sign*(1-walk)+(.5*stroke-u*2*length)*walk;
-         plant(f,width*sign,z);
+         plant(f,width*sign,z);f.restart=false;
          if(walk>.55)gait.contact=f
        }
        hold(f);
@@ -175,16 +180,30 @@ function makeGardenFootwork(){
        f.sx=f.x;f.sy=f.y;f.sz=f.z;f.angle=f.turn
      }
      f.age+=dt;
-     const blend=ease(min(1,f.age/.11+w*w*.32));
-     const z=.067*sign*(1-walk)+(stroke*(ease(w)-.5)-.035*sin(PI*2*w))*walk;
-     const x=sign*(width+.019*arc);
-     f.x=f.sx+(x-f.sx)*blend;
-     f.z=f.sz+(z-f.sz)*blend;
+     const blend=ease(min(1,f.age/(f.restart?.11:.074)+w*w*.32));
+     // The ankle is still travelling back relative to the coat at
+     // heel strike. Match that velocity at both ends of the free step,
+     // so the sole reaches the flagstone with no forward speed.
+     // The first step after a pivot starts with feet almost level.
+     // Ease it into the stride before using the full backswing.
+     const swing=f.restart?.19:2*length*(1-duty);
+     const drift=ease(w)+(f.restart?0:.81)*w*w*(1-w)*(1-w)*(2*w-1);
+     const z=.067*sign*(1-walk)+(stroke*(drift-.5)+swing*(drift-w))*walk;
+     const x=sign*(width+.019*arc*arc);
+     // Blend out of a fixed footprint, not a point carried with the
+     // hips. A foot already raised in a pivot keeps its own arc.
+     let fromX=f.sx,fromZ=f.sz;
+     if(blend<1&&!f.restart){
+       const ax=(f.px-p.x)/scale,az=(f.pz-p.z)/scale;
+       fromX=ax*c-az*s;fromZ=ax*s+az*c
+     }
+     f.x=fromX+(x-fromX)*blend;
+     f.z=fromZ+(z-fromZ)*blend;
      f.turn=f.angle*(1-blend);
      const lift=min(.17,.062+pace*.039);
      const y=ground(p.x+(x*c+z*s)*scale,p.z+(z*c-x*s)*scale);
      const blendUp=f.leaving==null?1:ease(min(1,f.age/.076));
-     f.y=f.sy+(y-f.sy)*blend+arc*arc*lift*blendUp;
+     f.y=f.sy+(y-f.sy)*blend+arc*(arc+.32*(1-arc))*lift*blendUp;
      f.pitch=(f.leaving||0)*(1-blendUp)+blendUp*arc*(.08+walk*(.11+.14*cos(PI*w)))
    }
    return gait

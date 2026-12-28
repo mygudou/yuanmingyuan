@@ -220,6 +220,13 @@ for(const fps of [20,24,30,60,90,144,240])for(const wide of [.42,.63,1,1.778,2.1
  for(const easy of [false,true])for(const angle of [-3.22,-2.68,1.76,2.93,3.25]){
     const a=makeSupport(),coat={id:0,x:Math.tan(angle*Math.PI/180),y:0,range:22};
     const legal=Math.abs(angle)<(easy?3.18:2.82);
+    const offer=a.reach(coat,h,v,easy);
+    assert.equal(offer>0,legal);
+    assert(offer>=0&&offer<=1&&Math.abs(offer*coat.x*h)<=.1820001);
+    assert.equal(a.reach(null,h,v,easy),0);
+    assert.equal(a.reach({...coat,limit:0},h,v,easy),0);
+    assert.equal(a.reach({...coat,x:0},h,v,easy),0);
+    assert.equal(a.sight.x,0);
     const go=(active=true,m=coat)=>a.step(dt,h,v,active,m,easy);
     for(let tick=0;tick<fps*.66;tick++){
        const last=a.sight.x,now=go();
@@ -230,6 +237,7 @@ for(const fps of [20,24,30,60,90,144,240])for(const wide of [.42,.63,1,1.778,2.1
     }
     if(legal){
        assert(Math.abs(a.sight.x)>.019&&Math.sign(a.sight.x)===Math.sign(angle));
+       assert(Math.abs(a.sight.x-offer*coat.x*h)<.0002,'提示可达的落点与实际稳枪应一致');
        const current=a.sight.x;a.shot();
        for(let t=0;t<.123;t+=dt){go(false);assert.equal(a.sight.x,current)}
        for(let i=0;i<fps*.52;i++)go(false);

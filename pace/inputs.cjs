@@ -40,7 +40,8 @@ module.exports=function inputs(api,html) {
        if(!on)dispatch('pointerup',{button:buttons[code],pointerType:'mouse',target})
      }else{
        if(on)counters.keys++;
-       const e=dispatch(on?'keydown':'keyup',{code,target,repeat:false});
+       const shiftKey=held.has('ShiftLeft')||held.has('ShiftRight');
+       const e=dispatch(on?'keydown':'keyup',{code,target,repeat:false,shiftKey});
        assert.ok(e.defaultPrevented&&e.stopped,code)
      }
    }
@@ -72,7 +73,7 @@ module.exports=function inputs(api,html) {
      dispatch('pointer'+phase,ev);
      button.fire({...ev,type:'pointer'+phase,preventDefault(){},stopPropagation(){}})
    }
-   function mouseOutside(){dispatch('pointerout',{pointerType:'mouse',target,relatedTarget:null})}
+   function mouseOutside(clientX){dispatch('pointerout',{pointerType:'mouse',target,clientX,relatedTarget:null})}
    function release(){for(const key of held)keyEvent(key,false);for(const k of requested)press(k,false)}
    let layout,mode;
    function context(s){

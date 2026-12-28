@@ -69,9 +69,13 @@ module.exports=(engine,api)=>{
      console.log('到跟前',kind,q.mode,q.fps,fmt(length()),fmt(q.p.x),fmt(q.p.z),fmt(q.yaw),q.p.hp,find('stPrompt').textContent,find('stButt').textContent,men());
      assert.equal(q.mode,'play');assert(length()<1.68);
      assert.match(find('stPrompt').textContent,/砸红结/);
+     if(pad)assert.equal(find('stButt').textContent,'砸红结');
      assert.equal(q.fps,kind!=='third');
      assert(q.sentries.every(s=>s[1]!=='timber'));
      const who=men().map(m=>m[4]);
+     // A slow crouched approach can finish the parley before the strike.
+     // Men already on the road out cannot investigate this new sound.
+     const gone=scene().soldiers.length>0&&scene().soldiers.every(m=>m.leaving&&!m.hp);
      tap('KeyB');step();
      assert(!row().cut);
      if(kind==='away'){for(let j=0;j<5;j++)look(-122,0)}
@@ -89,7 +93,11 @@ module.exports=(engine,api)=>{
      for(const [, ,where] of ears){
        assert(where&&Math.hypot(where[0]-b.x,where[1]-b.z)<.68,'找木障的落点');
      }
-     if(low)assert(ears.length>0,'蹲行时有岗哨被木障声惊动');
+     if(low&&gone){
+        assert.equal(ears.length,0,'离岗后不再回头查木障');
+        assert(scene().soldiers.every(m=>m.leaving&&!m.hp&&m.activity==='撤走'));
+        console.log('木障落地前已经放行，守兵仍在撤走')
+     }else if(low)assert(ears.length>0,'蹲行时有岗哨被木障声惊动');
      play(.62);
      assert(row().height<.78);
      const k=state();

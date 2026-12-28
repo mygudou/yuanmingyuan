@@ -30,6 +30,34 @@ assert(sense.hears('gun',98,.4)&&sense.hears('china',21,.4));
 {
  const cloud=vm.runInNewContext(readFileSync(path.join(__dirname,'../campaign/combatfx.js'),'utf8')+'\nmakeGardenSmoke()');
  const base={x:0,z:3},shore={x:0,z:22},player={x:0,z:0},past={x:0,z:8};
+ // The icon tracks the actual drifting footprint, even when the
+ // player turns or crosses the shrinking edge at a very low frame rate.
+ for(const dt of [.008,.026,.04,.064,.078]){
+    cloud.cast(base);
+    assert.equal(cloud.read(player,0),'起烟');
+    let inside=0,rim=0,fade=0;
+    for(let i=1;i*dt<=9.4;i++){
+       cloud.tick(dt);
+       for(const d of [0,1.4,2.97,3.45,3.8,5.64,8.24]){
+          const p={x:cloud.x+d,z:cloud.z};
+          const label=cloud.read(p,0);
+          assert.equal(['烟中','烟边','将散'].includes(label),cloud.inside(p));
+          if(label==='烟中')inside++;
+          if(label==='烟边')rim++;
+          if(label==='将散')fade++;
+          if(d>8&&i*dt>.41)assert.equal(label,'')
+       }
+       if(cloud.age>1&&cloud.age<8.5){
+          const west={x:cloud.x-5,z:cloud.z};
+          assert.equal(cloud.read(west,0),'烟在右');
+          assert.equal(cloud.read(west,Math.PI),'烟在左');
+          assert.equal(cloud.read(west,Math.PI/2),'烟在前');
+          assert.equal(cloud.read(west,-Math.PI/2),'烟在后')
+       }
+    }
+    assert(inside&&rim&&fade);assert.equal(cloud.read(base,0),'');
+    cloud.clear();assert.equal(cloud.read(base,0),'')
+ }
  cloud.cast(base);
  assert(!cloud.blocked(player,shore));cloud.tick(.34);
  assert(cloud.blocked(player,shore));

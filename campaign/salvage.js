@@ -257,7 +257,7 @@ function makeGardenSalvage(T,actors,nav,streets){
  // A gun within arm's length can be just behind a corner. Follow
  // each open side with the same foot clearance as a walking player.
  // Offer a side only if an actual reach is possible from there.
- function around(p,d,yaw,r,free){
+ function around(p,d,yaw,r,free,approach=false){
    if(!d?.landed||!items.includes(d)||abs(p.y-d.y)>.62||within(p,d,r))return 0;
    const fx=sin(yaw),fz=-cos(yaw),dx=d.x-p.x,dz=d.z-p.z;
    if(dx*fx+dz*fz<.62*hypot(dx,dz)||streets.free(p.x+.22*fx,p.z+.22*fz,.38))return 0;
@@ -267,19 +267,23 @@ function makeGardenSalvage(T,actors,nav,streets){
       if(!Number.isFinite(h)||abs(h-v.y)>.19)return false;
       v.x=x;v.z=z;v.y=h;return true
    };
+   // A surrendered musket may have slid along the other face of the
+   // barricade. For a known drop, allow a short walk beyond the corner.
+   // Check every step and then the real reach, still at the usual radius.
+   const width=approach?29:23,depth=approach?39:13;
    const side=(dir,back)=>{
       const v={x:p.x,y:p.y,z:p.z};
       if(back)for(let j=0;j<4;j++){
-         if(!room(v,v.x-fx*.105,v.z-fz*.105))return 60;
+         if(!room(v,v.x-fx*.105,v.z-fz*.105))return Infinity;
       }
       const u=-fz*dir*.105,w=fx*dir*.105;
-      let best=60;
-      for(let i=1;i<=23&&i<best;i++){
+      let best=Infinity;
+      for(let i=1;i<=width&&i<best;i++){
          if(!room(v,v.x+u,v.z+w)&&!(abs(u)>.04&&room(v,v.x+u,v.z))&&
             !(abs(w)>.04&&room(v,v.x,v.z+w)))break;
          const probe={...v};
          if(within(probe,d,r))return min(i,best);
-         for(let j=1;j<=13&&i+j<best;j++){
+         for(let j=1;j<=depth&&i+j<best;j++){
             if(!room(probe,probe.x+fx*.105,probe.z+fz*.105))break;
             if(within(probe,d,r)){best=i+j;break}
          }
@@ -288,7 +292,7 @@ function makeGardenSalvage(T,actors,nav,streets){
    };
    for(const back of [false,true]){
       const l=side(-1,back),right=side(1,back);
-      if(min(l,right)===60)continue;
+      if(!Number.isFinite(min(l,right)))continue;
       const sign=l<right||l===right&&dx*(-fz)+dz*fx<0?-1:1;
       return (back?2:1)*sign
    }

@@ -476,9 +476,9 @@ function makeStreets(T,layer,nav,path,veranda){
     // the traveller is still there or not. Never look through the panel.
     const check=f.moving||f.returning||f.shots&&!f.opened||f.opened&&clock<e.setFeet;
     const side=q.s*cos(e.dir)-q.c*sin(e.dir);
-    const glance=f.study>0?max(-.68,min(.68,f.lookFrom)):
+    const lane=f.study>0?max(-.68,min(.68,f.lookFrom)):
       f.shelter?q.side*.19:f.lookAcross?q.side*.52:check&&!e.fire?max(-.57,min(.57,side*.79)):0;
-    const was=f.peekYaw||0;
+    const glance=GardenPatrol.shelterLook(e,clock,lane),was=f.peekYaw||0;
     f.peekYaw=was+max(-3.18*dt,min(3.18*dt,(glance-was)*(1-Math.exp(-dt*12))));
     if(f.opened)return false;
     e.dist=dist;e.clear=false;e.check=0;

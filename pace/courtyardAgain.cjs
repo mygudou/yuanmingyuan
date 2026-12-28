@@ -219,6 +219,7 @@ module.exports=(engine,api)=>{
     assert(front().soldiers.filter(e=>e.hp).every(e=>e.x>693));
     hit();play(.62);log('四发');
     tap('KeyR');play(6,q=>q.ammo&&!q.reload);
+    if(process.env.BARREL_REST)return require('./stockrest.cjs')(engine,P,check);
     hit();play(2.14);log('第五发');
     const end=state(),trial=end.ramble.trial;
     console.log('前院、东阶',trial.shots,trial.hits,n(trial.elapsed),trial.eastShots,trial.eastHits,n(trial.eastTime),end.stock);

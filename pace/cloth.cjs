@@ -23,6 +23,173 @@ module.exports=(engine,api)=>{
     const {x,y}=offset(e),k=unit(state());
     look(clamp(x/(.00255*k)),clamp(y/(.00226*k)));return step()
  }
+ if(process.env.POWDER_POST){
+    reset();story.actions.quit();find('stRamble').onclick();find('stFromgate').onclick();
+    play(.82);
+    steer(0,-1);play(19,s=>s.p.z<1201.12);steer(0,0);play(.15);
+    const warning=()=>scene().soldiers.find(e=>e.aiming>.61);
+    const before=play(9,()=>warning());
+    assert(warning()&&before.p.hp===100&&!before.smoke);
+    tap('KeyG');const cloud=state().smoke;
+    assert(cloud>20);
+    let first='',ask=0,answer=0,covered=0,guard=0,flank=0,ready=0,given=0,fire=0;
+    for(let i=0;i<Math.ceil(16/dt);i++){
+       const q=step(),r=scene(),t=cloud-q.smoke;
+       const row=r.soldiers.filter(e=>e.hp&&e.visible&&e.id<6);
+       const word=r.fileCall?.say||'';
+       if(t>=.19+dt+.001&&t<7.9){
+          assert(!row.some(e=>e.aiming||e.shot||e.seen),'烟幕中虚报瞄准 '+t);
+          assert.equal(q.p.hp,100);assert.equal(q.shotCount,0);covered++
+       }
+       if(word&&word!==first){
+          if(word.includes('烟太厚')){
+             assert(!ask&&row.filter(e=>e.hunt?.stage==='guard').length===2);ask=t
+          }else if(word.includes('我绕过去')){
+             assert(ask&&t-ask>1.2&&!answer&&row.some(e=>e.hunt?.stage==='round'&&e.speed>.12));
+             answer=t
+          }
+       }
+       first=word;
+       if(row.some(e=>e.hunt?.stage==='guard'))guard+=dt;
+       if(row.some(e=>e.hunt?.stage==='round'&&e.speed>.12))flank+=dt;
+       if(t>7&&row.some(e=>e.aiming)&&!ready){
+          ready=t;given=Math.max(...row.map(e=>e.aiming))
+       }
+       if(row.some(e=>e.shot)){fire=t;break}
+    }
+    console.log('烟挡视线',covered,'帧，喊话',ask,answer,'守住和绕行',guard,flank,'重新举枪',ready,given,fire);
+    assert(covered>80&&ask&&answer&&guard>5&&flank>1.2);
+    assert(ready>7.9&&given>1.31&&fire-ready>1.32);
+    console.log('PASS 烟里喊话，烟散再举枪',pad?'触屏':'键鼠');
+    reset();return
+ }
+ if(process.env.SMOKE_WRAP){
+    const prompt=()=>find('stPrompt').textContent;
+    let id=940;
+    function finger(name,slide=false){
+       const node=find('st'+name);
+       assert(!node.hidden&&!node.disabled,name);
+       const pointerId=++id;
+       const act=(type,x)=>node.fire({type,pointerId,pointerType:'touch',button:0,clientX:x,
+         clientY:40,target:node,currentTarget:node,preventDefault(){},stopPropagation(){}});
+       act('pointerdown',50);
+       if(slide){act('pointermove',10);act('pointermove',50)}
+       act('pointerup',50);
+       if(node.onclick)node.onclick({detail:1,pointerType:'touch',sourceCapabilities:{firesTouchEvents:true}})
+    }
+    reset();story.actions.quit();find('stRamble').onclick();find('stFromgate').onclick();
+    play(.83);assert(state().ramble.active&&state().mode==='play');
+    if(pad){
+       for(const [code,node] of [['Aim','Pause'],['KeyW','FreeMap']]){
+          press(code,true);play(.55);
+          finger(node,true);step();assert.equal(state().mode,'play');
+          const at=state();
+          if(code==='Aim')assert(at.ads>.93);
+          else assert(at.p.speed>0||at.p.z<1237.7);
+          finger(node);assert.equal(state().mode,'pause');
+          press(code,false);play(.57);
+          const stop=state();
+          assert.equal(stop.mode,'pause');assert.equal(stop.elapsed,at.elapsed);
+          story.actions.resume();play(.64);
+          const free=state();
+          assert(free.mode==='play'&&free.ads<.06&&!free.shotCount&&free.ammo===1);
+          const still=play(.4);
+          assert(Math.abs(still.p.z-free.p.z)<.08)
+       }
+       console.log('PASS 一指按住，另一指暂停或翻舆图，回来不跑不射');
+       press('Aim',true);play(.52);
+       finger('Switch',true);finger('Smoke',true);step();
+       assert(state().weapon==='rifle'&&state().ammo===1&&!state().smoke);
+       for(const next of ['pistol','rifle']){
+          finger('Switch');play(.62);assert.equal(state().weapon,next);
+          assert.equal(state().ammo,1);assert(state().ads>.83)
+       }
+       const view=state().fps;
+       finger('View');play(.48);assert.notEqual(state().fps,view);
+       finger('View');play(.48);assert.equal(state().fps,view);
+       press('Aim',false);play(.51)
+    }
+    steer(0,-1);play(19,s=>s.p.z<1201.02);steer(0,0);play(.18);
+    press('Aim',true);play(.5);
+    const low=play(49,q=>q.p.hp<=36||q.mode!=='play');
+    const lit=()=>find('stSmoke').classList.contains('care');
+    console.log('受伤',low.p.hp,low.elapsed,low.p.z,low.ads,low.mode,low.smoke,low.kit.cloth,lit(),prompt());
+    assert(low.mode==='play'&&low.p.hp<=36&&low.p.hp>0&&!low.smoke&&lit());
+    if(pad){
+       finger('Smoke');play(.82);
+       console.log('保持瞄准放烟',state().smoke,prompt(),find('stToast').textContent);
+       assert.match(prompt(),/松开瞄准/);
+       assert(state().ads>.88);
+       press('Aim',false)
+    }else{
+       press('Aim',false);play(.24);
+       assert.match(prompt(),/放烟|包扎/);
+       tap('KeyG')
+    }
+    const hidden=play(.85);
+    console.log('烟里',hidden.p.hp,hidden.combat,hidden.smoke,prompt(),find('stToast').textContent);
+    assert(!lit()&&hidden.smoke>18);
+    assert(!/换位置/.test(find('stToast').textContent));
+    assert(!story.actions.takeWord('smoke-care'));
+    assert.match(prompt(),/包扎/);
+    press('KeyE',true);const begin=play(.69);press('KeyE',false);step();
+    assert(begin.bandage>.49&&state().kit.cloth===low.kit.cloth&&!state().bandage);
+    press('KeyE',true);
+    const end=play(3.5,q=>q.p.hp===100);
+    press('KeyE',false);
+    assert(end.p.hp===100&&end.kit.cloth===low.kit.cloth-1&&end.shotCount===0&&end.ammo===1);
+    assert(!lit()&&!story.actions.takeWord('smoke-care'));
+    console.log('PASS 烟幕和裹伤，按到一半放手，重新包扎',pad?'触屏':'键鼠');
+    reset();return
+ }
+ if(process.env.CLOSE_COAT){
+    const note=()=>find('stPrompt').textContent;
+    const promise=/瞄近了|等准星变金|手腕稳住/;
+    for(const third of [false,true]){
+       start();
+       if(third){tap('KeyV');play(.42)}
+       steer(0,-1);play(18,s=>s.p.z<1203.55);steer(0,0);play(.21);
+       press('Aim',true);play(.54);
+       for(let i=0;i<4;i++){look(0,-116);step()}
+       const high=play(.24);
+       console.log('望天',pad?'触屏':'键鼠',third,high.pitch,note(),track());
+       assert(!high.target&&!promise.test(note())&&!/放大/.test(note()),'空处不能叫人稳枪');
+       let close=false;
+       for(let i=0;i<32;i++){
+          const {x,y}=offset(by(0)),k=unit(state());
+          look(clamp((x+.038)/(.00255*k)),clamp(y/(.00226*k)));
+          step();
+          if(Math.abs(x+.038)+Math.abs(y)<.006)break
+       }
+       const begin=state();
+       console.log('离开衣襟一点',third,begin.p.z,begin.elapsed,offset(by(0)),note(),track(),begin.target);
+       assert(!begin.target&&!promise.test(note()),'只扫过一下不弹教程');
+       if(!pad){
+          for(let i=0;i<12;i++){
+             close=promise.test(note());if(close||state().target)break;
+             step()
+          }
+          assert(close&&!state().target,'准星旁能看清衣襟')
+       }
+       const before=state(),msg=note();
+       if(!pad){press('KeyF',true);step()}
+       play(1.27,q=>{
+          assert(!promise.test(note()),'稳枪已经开始，只留准星提示');
+          return q.target
+       });
+       const q=state();
+       console.log('收住枪口',third,msg,note(),track(),q.steadySight,q.target,q.elapsed-before.elapsed);
+       assert(q.target&&q.shotCount===0&&before.ammo===q.ammo);
+       assert(Math.abs(q.steadySight[0])>.022,'枪托确实移过来');
+       assert(Math.abs(q.yaw-before.yaw)+Math.abs(q.pitch-before.pitch)<.002,'不能代转视角');
+       tap('Fire');const landed=step();
+       assert(landed.shotHits===1&&landed.shotCount===1);
+       if(!pad)press('KeyF',false);
+       press('Aim',false);reset()
+    }
+    console.log('PASS 望天不提示、稳住衣襟后手动扣扳机',pad?'触屏':'键鼠');
+    return
+ }
  if(process.env.FIRST_BOARD){
    const prompt=()=>find('stPrompt').textContent;
    for(const third of [false,true]){

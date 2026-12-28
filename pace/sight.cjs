@@ -37,7 +37,22 @@ module.exports=function sight({story,cam,scene,inputDevice:keys},{document}){
         assert.equal(a.shotCount,b.shotCount);assert.equal(a.ammo,b.ammo);
         checkMouse(38,-13,0,true);checkMouse(-38,13,0,true)
      }
-     console.log('移回鼠标',gun,'左右 Alt、拖动、收手、没有走火')
+     for(const shift of ['ShiftLeft','ShiftRight']){
+        press(shift,true);
+        // A fast movement can skip the entire strip at the edge.
+        outside(0);assert(!tip.hidden);assert.match(tip.textContent,/到边/);
+        press('AltLeft',true);assert.match(tip.textContent,/松开/);
+        tap('Fire');press('AltLeft',false);assert(tip.hidden);
+        checkMouse(113,-24,2,false);checkMouse(14,-9,2,true);checkMouse(-14,9,2,true);
+        press('AltRight',true);checkMouse(-87,13,2,false);press('AltRight',false);
+        checkMouse(98,12,2,true);checkMouse(-98,-12,2,true);
+        // A normal drag, without a lift, still works across the border.
+        outside(0);checkMouse(-98,12,2,true);checkMouse(98,-12,2,true);
+        press(shift,false);
+        const before=story.status(),q=step();
+        assert.equal(q.shotCount,before.shotCount);assert.equal(q.ammo,before.ammo)
+     }
+     console.log('移回鼠标',gun,'左右 Alt、奔跑、先松手、拖动、没有走火')
    }
    console.log('回到画面、跟手、窗口边缘、两键拖动',gun,'通过');
    const pt=scene.getObjectByName('大宫门 · 演武场').children[1].position.clone();

@@ -454,6 +454,16 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
       barrel.rotation.set(muzzlePitch-.32*flinch+.46*buckle+.43*fall,
         .018+.43*run-.126*draw+.42*kneel-.136*thrust+side*.79*fall+hitSide*.24*twist,
         -.046-.25*run-.56*load-.23*draw+.13*stun+hitSide*(.31*flinch-.53*fall),'YXZ');
+      const rest=reaction?.stockRest||0;
+      if(rest){
+        // The hands below solve against this same transform, including
+        // while he settles the fore-end or starts to rise again.
+        barrel.position.y-=.161*rest;
+        barrel.position.z+=.103*rest;
+        barrel.rotation.y+=.102*rest;
+        barrel.rotation.x+=(-1.152+breath-barrel.rotation.x)*rest;
+        head.rotation.y+=.159*rest
+      }
       reaction?.work?.(barrel);
       // IK contacts: front hand cradles the fore-end; trigger hand works the lock.
       for(let i=0;i<2;i++){
