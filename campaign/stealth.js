@@ -293,7 +293,7 @@ function makeGardenPost(task){
 // the instant of the sound, not a live fix on a man behind a closed door.
 function makeGardenEar(sound,options){
  const rows={
-   boardBeat:['梆子响',15,1,1.06],deepDial:['铜片低响',64,3,1.16],brightDial:['铜片清响',64,3,1.16],
+   woodCall:['梆子落地',34,2,1.53],boardBeat:['梆子响',15,1,1.06],deepDial:['铜片低响',64,3,1.16],brightDial:['铜片清响',64,3,1.16],
    watchBlock:['三声梆子',56,4,2.36],fallIn:['收队号',54,4,1.78],
    halt:['一声断喝',34,4,1.25],palmCall:['短短两声',20,3,1.48],hailLow:['有人唤了一声',18,2,1.29],grasp:['背带轻响',12.4,1,1.14],rammer:['装填声',16.3,2,1.14],rally:['一声尖哨',48,3,1.25],closingBoot:['靴声逼近',18.5,3,1.52],boot:['靴声',11,1,.95],scrape:['靴底一转',17,3,1.6],cock:['枪机一响',24,4,.87],
    caution:['一声长哨',70,4,1.79],enemy:['枪响',120,5,1.08],bronze:['钟声',42,2,1.5],clasp:['木箱响',24,2,1.32],slats:['木板砸落',26,2,1.27],
@@ -551,13 +551,78 @@ function makeDistraction(T,layer,nav,streets){
  }
 }
 
+// The chip is pinched between thumb and forefinger. Relax only the
+// exposed fingers until he has thrown it. Reuse the local hand shapes
+// already made by the garden rig without changing another man's mesh.
+function makeStoneReply(T){
+  const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
+  const cache=[];
+  let skin=null,active=null;
+  function make(palm,empty){
+    const pose=palm.userData.grasp;
+    if(!pose)return null;
+    const normal=empty?0:3;
+    pose(normal);
+    skin=palm.children.find(o=>o.isMesh&&o.userData?.baseHand);
+    if(!skin)return null;
+    const base=skin.geometry,shape=base.clone();
+    const source=base.attributes.position;
+    const targets=[];
+    for(const grip of [2,1]){
+       pose(grip);
+       const g=skin.geometry.clone(),out=g.attributes.position;
+       for(let i=0;i<out.count;i++){
+          const z=source.getZ(i);
+          const weight=empty?1:ease((.019-z)/.05)*.86;
+          out.setXYZ(i,
+            source.getX(i)+(out.getX(i)-source.getX(i))*weight,
+            source.getY(i)+(out.getY(i)-source.getY(i))*weight,
+            z+(out.getZ(i)-z)*weight)
+       }
+       g.computeVertexNormals();targets.push(g)
+    }
+    pose(normal);
+    shape.morphAttributes.position=targets.map(g=>g.attributes.position);
+    shape.morphAttributes.normal=targets.map(g=>g.attributes.normal);
+    const form=new T.Mesh(shape,skin.material);
+    form.name=empty?'杨九 · 空手回信':'杨九 · 捏着碎瓷回信';
+    form.visible=false;form.castShadow=skin.castShadow;form.receiveShadow=skin.receiveShadow;
+    palm.add(form);
+    return form
+  }
+  function hide(){
+    if(!active)return;
+    active.visible=false;skin.visible=true;active=null
+  }
+  function show(palm,empty,weight,open){
+    if(weight<.001){hide();return}
+    const next=cache[+empty]??=make(palm,empty);
+    if(!next)return;
+    if(next!==active){hide();active=next;skin.visible=false}
+    active.visible=true;active.position.copy(skin.position);
+    active.quaternion.copy(skin.quaternion);active.scale.copy(skin.scale);
+    const b=active.morphTargetInfluences;
+    b[0]=weight*(1-open)*.77;b[1]=weight*open*(empty?.85:.73)
+  }
+  function sign(hand,age){
+    if(age==null||age<0||age>=2.28){
+       hide();hand.open=hand.reply=0;return
+    }
+    const pulse=(t,span)=>ease(t/.26)*(1-ease((t-.31)/span));
+    hand.reply=ease(age/.22)*(1-ease((age-1.85)/.43));
+    hand.open=pulse(age-.16,.29)+pulse(age-.97,.54)
+  }
+  return {hide,show,sign}
+}
+
 // Two unarmed men already lie beside the path. A player who never shoots
 // can still hide here. Their bodies never count as squad members or shots.
 function makeFallenGuard(T,layer,nav,person,journey,streets,shadow,makePistol){
  const {sin,cos,abs,atan2,PI,hypot}=Math,{route:path,traveled}=journey;
  const men=[],from=new T.Vector3(),to=new T.Vector3();
  let early=false,scatter=false,chip=null,offeredGun=null;
- const hand={age:0,up:0,bend:0,wave:0,called:null,draw:0,snap:0,lend:0};
+ const reply=makeStoneReply(T);
+ const hand={age:0,up:0,bend:0,wave:0,called:null,draw:0,snap:0,lend:0,open:0,reply:0};
  const pile=new T.Group();pile.name='弃刀的守门人';layer.add(pile);pile.visible=false;
  // Search back along the actual approach. The final stretch at the
  // doorway may be less than a metre long. A centre test there leaves
@@ -590,6 +655,7 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow,makePistol){
    scatter=task.id===0&&task.roam&&visit&&!leg;
    if(chip)chip.visible=false;
    if(offeredGun)offeredGun.visible=false;
+   reply.sign(hand,null);
    hand.draw=hand.snap=hand.lend=0;
    if(men[1]&&hand.age){
      hand.age=hand.up=hand.bend=hand.wave=0;
@@ -638,7 +704,15 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow,makePistol){
                  if(scatter){
                     arm.wrist.x+=.402*hand.snap-.19*hand.draw;
                     arm.wrist.y+=.133*hand.draw+.032*hand.snap;
-                    arm.wrist.z+=.192*hand.draw+.175*hand.snap
+                    arm.wrist.z+=.192*hand.draw+.175*hand.snap;
+                    // Keep the elbow low while he opens two fingers over
+                    // the edge of his coat. He only swings to throw.
+                    if(hand.reply){
+                       const wrist=arm.wrist,k=hand.open;
+                       wrist.x+=(.115-.043*k-wrist.x)*hand.reply;
+                       wrist.y+=(1.036+.042*k-wrist.y)*hand.reply;
+                       wrist.z+=(.131+.049*k-wrist.z)*hand.reply
+                    }
                  }
                }else if(s===sign)arm.wrist.set(s*.085,1.043,.142);
                else arm.wrist.set(s*.306,.891,-.089);
@@ -908,7 +982,7 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow,makePistol){
  // little piece himself. The fragment and its impact belong to the
  // same distraction as a throw made by the player.
  const easeMark=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
- function cover(p,dt,shard,show,low,age,saved,release,lend=false,returned=false){
+ function cover(p,dt,shard,show,low,age,saved,release,lend=false,returned=false,signal=null){
    if(!scatter||!pile.visible)return;
    const man=men[1].man;
    if(!chip){
@@ -925,6 +999,7 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow,makePistol){
    // fragment down. If Shunzi lies still, the fragment has priority.
    const before=hand.up+hand.draw+hand.snap+hand.lend;
    const trade=lend&&!low&&!casting;
+   reply.sign(hand,low&&!casting&&!trade&&hand.lend<.025?signal:null);
    hand.lend+=((trade?1:0)-hand.lend)*(1-Math.exp(-dt*6.6));
    if(hand.lend<.001)hand.lend=0;
    if(!casting&&!trade&&!hand.lend&&before<.0001&&
@@ -941,7 +1016,7 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow,makePistol){
    // Two small relaxations, recognisable again at the far shore.
    const flex=n=>easeMark(n/.31)*(1-easeMark((n-.38)/.31));
    const pulse=flex(a-.23)+flex(a-1.03);
-   const value=casting?0:trade?.72:low?.29+.08*sin(t*3):show?.43*pulse:0;
+   const value=casting?0:trade?.72:low?.17+.028*sin(t*3)+.062*hand.reply:show?.43*pulse:0;
    hand.up+=(value-hand.up)*(1-Math.exp(-dt*12));
    hand.draw=casting?easeMark(age/.24)*(1-easeMark((age-.24)/.21)):0;
    hand.snap=casting?easeMark((age-.24)/.24)*(1-easeMark((age-.5)/.59)):0;
@@ -950,6 +1025,7 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow,makePistol){
      look:.75-.78*hand.up-.39*hand.draw+.08*hand.snap,speak:low?.12:0});
    man.rightHand.userData.grasp?.(saved&&casting?1:saved?0:3);
    holdPistol(man,returned);
+   reply.show(man.rightHand,!!saved,hand.reply,hand.open);
    if(casting&&!saved&&age>=.43){
      chip.getWorldPosition(from);
      // His arm lies crosswise to the path. Throw out to that side.
@@ -975,6 +1051,7 @@ function makeFallenGuard(T,layer,nav,person,journey,streets,shadow,makePistol){
    get offer(){return offeredGun?.visible&&pile.visible?{x:butt.x,y:butt.y,z:butt.z,lift:hand.lend}:null},
    get called(){return hand.called},
    signal(plan){hand.called=plan},
+   get fingers(){return scatter&&pile.visible?hand.reply*hand.open:0},
    get arm(){return early&&pile.visible?hand.up:0}}
 }
 

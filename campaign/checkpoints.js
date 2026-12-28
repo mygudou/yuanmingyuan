@@ -8,6 +8,15 @@ function gardenRecord(difficulty=1){
 // had been visited *before* the picture was rescued.
 const gardenRolls='ABCDEFGHJKLMN';
 const gardenSources=[31,50,105,129,153,158,203,244,61,113,154,156,244];
+// Only a path that can start at the stone in the first courtyard.
+// The packet never supplies arbitrary geometry or world coordinates.
+function validGardenSoles(q){
+  if(!Array.isArray(q)||q.length!==5||!q.every(Number.isSafeInteger))return false;
+  const [side,from,heading,turn,n]=q;
+  return [93,134,185].includes(Math.abs(side))&&
+    [4,5,6,7,8,9,10,12,14,16,18,20,22,24,26,28].includes(from)&&
+    [11,139,-63].includes(heading)&&turn>=0&&turn<=4&&n>=1&&n<=108
+}
 function validGardenRecord(r){return gardenInventory(r,0)}
 // Campaign imports always take the zero allowance above. Only the
 // separate ramble ledger can account for cartridges issued at a tea stop.
@@ -138,6 +147,8 @@ function gardenInventory(r,extraRounds){
   if(exchanged&&(r.exchanged!==true||r.shots<2))return false;
   const ninth=Object.hasOwn(r,'ninth');
   if(ninth&&!['hand','hush','road','word'].includes(r.ninth))return false;
+  const soles=Object.hasOwn(r,'ninthWalk');
+  if(soles&&(!ninth||!validGardenSoles(r.ninthWalk)))return false;
   const sign=Object.hasOwn(r,'ninthSign');
   if(sign&&(!ninth||r.ninthSign!==true))return false;
   // The name cut in the metal goes with the first rifle picked up,
@@ -158,7 +169,7 @@ function gardenInventory(r,extraRounds){
   if(show&&(typeof r.theatre!=='string'||!/^(ride|(skiff|fly)(\/ride)?)(\/silk)?$/.test(r.theatre)))return false;
   const dial=Object.hasOwn(r,'dial');
   if(dial&&(typeof r.dial!=='string'||!/^(luo|cheng)(\/(word|hand|shot)(\/kept)?)?$/.test(r.dial)))return false;
-  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(exchanged)+Number(partial)+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(loose)+Number(show)+Number(answered)+Number(owner)+Number(heard)+Number(met)+Number(bank)+Number(willow)+Number(porch)+Number(leaves)+Number(ninth)+Number(sign)+Number(spare)+Number(hasParcel)+Number(album)+Number(wick)+Number(shoe)+Number(pit)+Number(Object.hasOwn(r,'reached'));
+  return Object.keys(r).length===Object.keys(gardenRecord()).length+Number(exchanged)+Number(partial)+Number(alternate)+Number(notes)+Number(dial)+Number(letGo)+Number(loose)+Number(show)+Number(answered)+Number(owner)+Number(heard)+Number(met)+Number(bank)+Number(willow)+Number(porch)+Number(leaves)+Number(ninth)+Number(soles)+Number(sign)+Number(spare)+Number(hasParcel)+Number(album)+Number(wick)+Number(shoe)+Number(pit)+Number(Object.hasOwn(r,'reached'));
 }
 // The same offline file may be open in two windows. Compare against
 // the exact bytes this page last read or wrote before replacing a slot.
@@ -285,7 +296,9 @@ function makeCampaignTransfer({events,chapters,read,accept}){
     }
     if(s.pack.north&&s.index<events.findIndex(t=>t.id===12))fail('未过御河，尚不能从北岸入门。');
     if(s.pack.willow&&s.index<events.findIndex(t=>t.id===19))fail('尚未到前湖查船。');
-    if(s.pack.watchman&&s.index<5)fail('值更人还在宫门外。');
+    // He can be found before the ride. His helper still has to put
+    // the rifle down and reach the end of the courtyard with the player.
+    if(s.pack.watchman&&s.index<1)fail('宫门前的伤口还没扎好。');
     if(s.pack.disarmed?.some(n=>(n>>8)>s.index))fail('缴械记录早于相遇。');
     if(s.pack.firstRide&&s.index<=events.findIndex(t=>t.id===4))fail('解缰的记载早于桥头。');
     if(!integer(s.leg,0,1)||s.leg&&!e.entry)fail('当前任务没有此前哨。');

@@ -772,31 +772,60 @@ const GardenMoments=(()=>{
      }
    }
    function courser(){
-     if(m.phase==='start'){go('approach');m.fear=.77;m.range=6.8;m.still=0}
-     const low=held('c');
+     if(m.phase==='start'){
+       go('approach');
+       // The same favour travels with the normal checkpoint up to the
+       // east ridge. Standing still lets a horse we helped do the walking.
+       m.knows=!!context.knowsCourser;
+       m.fear=m.knows?.23:.77;m.range=m.knows?1.51:6.8;
+       m.toWalk=m.knows?2.47:0;m.stride=m.still=m.nod=m.duck=m.hooves=0
+     }
+     const low=m.phase==='approach'&&held('c');
      m.low=low;
+     m.duck+=clip((low||m.phase==='bit'?1:0)-m.duck,-dt*2.04,dt*2.4);
      if(m.phase==='approach'){
-       const walk=held('w')||held('s');
-       const spook=(held('run')||!low)&&held('w')&&m.range<5.51||tap('fire');
-       if(spook&&m.age>=m.last){
-         hear('neigh',.39);m.fear=1;m.range=6.96;m.still=0;m.failures++;m.last=m.age+2.14
+       const forward=ud(),running=held('run')&&forward>0;
+       // A misplaced shot or a sprint startles her, never the camera.
+       if((tap('fire')||running&&m.range+m.toWalk<5.51)&&m.age>=m.last){
+         hear('neigh',.39);m.fear=1;m.still=0;m.failures++;m.last=m.age+1.34
        }
-       if(walk&&m.age>=m.last){
-         const speed=low?.69:1.81;
-         m.range=clip(m.range-ud()*speed*dt,1.51,8.12);foot(speed*dt);m.acted+=dt
+       const alert=m.age<m.last,back=forward<0,before=m.range;
+       if(back||!alert&&forward>0){
+         m.range=clip(m.range-forward*(low?1.04:1.76)*dt,1.51,8.12);
+         if(m.range!==before){foot(abs(before-m.range));m.acted+=dt}
        }
-       m.fear=clip(m.fear+dt*(low?walk?-.052:-.176:.088));
-       m.still=m.range<1.655&&low&&!walk?m.still+dt:0;
-       m.progress=clip(m.still/3.47);
-       cue(m.age<m.last?'白马受惊了。先别动。':m.range<1.655?'头靠过来了。':'白马的鞍子空了。',
-         m.range<1.655?'松开 W，按住 C 等它自己低下头':'按住 C 蹲低，再按 W 慢慢接近','c蹲低 w靠近 s退开');
-       if(m.still>=3.47&&m.fear<.17){go('bit');hear('snort',.23)}
+       const moved=m.range!==before;
+       const invite=m.knows&&!alert&&!back&&m.age>.53;
+       const want=invite?min(1.46,Math.sqrt(4.3*m.toWalk)):0;
+       m.stride+=clip(want-m.stride,-dt*4.8,dt*2.26);
+       const cover=min(m.toWalk,m.stride*dt);
+       if(cover>0){
+          m.toWalk-=cover;m.hooves+=cover;
+          if(m.hooves>.412){m.hooves-=.412;hear('hoof',.21)}
+          if(m.toWalk<.0005)m.toWalk=m.stride=0
+       }
+       if(!alert){
+         const calm=low?.54:moved?.105:.35;
+         m.fear=clip(m.fear-dt*calm)
+       }
+       const close=!m.toWalk&&m.range<1.79;
+       m.still=close&&!alert&&!moved?m.still+dt:0;
+       const need=m.knows?.92:low?1.23:1.89;
+       m.progress=clip(min(m.still/need,(1-m.fear)/.83));
+       m.nod=clip(m.nod+dt*(alert?-3.6:close?1.3:-1.68));
+       const line=alert?'它往后一缩。':close?'它把嘴边那块破皮给你看。':
+         m.toWalk&&m.knows?'白马朝你走过来了。':'黄褥子破了。鞍上没人。';
+       const hint=alert?'松开手，等它放下头':close?'站一会儿，等它低头':
+         m.toWalk&&m.range<1.79?'站着等它，也可以按 S 退开':
+         '按 W 走近，别跑。按住 C 蹲下也行';
+       cue(line,hint,'c蹲下 w靠近 s退开');
+       if(m.progress>=1){go('bit');hear('snort',.23)}
      }else if(m.phase==='bit'){
-       cue('嘴角都磨破了。','按住 E 解开衔铁','e解铁');
-       if(work(held('e'),3.1,.68)){hear('cancelReload');go('shoulder')}
+       cue('嚼铁上也沾着血。','按住 E 解开衔铁','e解铁');
+       if(work(held('e'),2.13,.31)){hear('cancelReload');go('shoulder')}
      }else{
        cue('它的头很重。','松手，等它自己抬起来','e松手');
-       if(work(!held('e'),3.8,.17))finish()
+       if(work(!held('e'),2.96,.17))finish()
      }
    }
    function porter(){

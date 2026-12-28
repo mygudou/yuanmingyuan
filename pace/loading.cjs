@@ -150,6 +150,9 @@ module.exports=function inspect(engine,{document}){
         }
         tilts++
       }
+      if(type==='improved'){
+         require('./sightgap.cjs')({gun,renderer,scene,cam,body,ray,slim,props})
+      }
       // The dot stays visible while loading on foot. Sample the complete
       // draw, including the short arc between resting and vertical positions.
       if(!ride){

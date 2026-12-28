@@ -12,6 +12,16 @@ function gardenGuardStance(imported){
       // a sudden retreat or a run to the next barricade. The same pose
       // drives the shot query even on frames without a visible mesh.
       if(!e.hp&&e.departure==null)return;
+      const curtain=e.street;
+      if(curtain||e.postArms){
+         const prior=e.postArms||0;
+         if(!e.hp||e.warning||e.bash||e.fire>=.999)e.postArms=0;
+         else if(curtain&&(!curtain.opened||e.reload)){
+            // Let the shot leave before lifting the butt. The first
+            // turn back toward the screen already needs the clearance.
+            e.postArms=e.postArms==null&&!curtain.opened?1:min(1,prior+dt*3.45)
+         }else e.postArms=max(0,prior-dt*2.09)
+      }
       // A man waiting with one hand up holds his actual stance. Don't
       // finish folding his knees under the sight as the player reads.
       // Releasing him resumes the ordinary drill at its usual speed.
@@ -38,6 +48,27 @@ function gardenGuardStance(imported){
       return 1.22+torsoShift(kneel,cover)+(imported?shoulderShift(kneel,cover):0);
     }
     return {kneePhase,drill,chest,torsoShift}
+}
+// Hold the long gun alongside the shoulder while the high board
+// is directly in front of the chest. The barrel and both hand grips
+// use this transform. Ease it out only once his boots reach a gap.
+function gardenPostStock(gun,k,kneel,load,work){
+  if(!k)return;
+  const a=k*k*(3-2*k);
+  const r=gun.rotation,p=gun.position;
+  p.x+=(-.213+.027*load-p.x)*a;
+  p.y+=(.962-.305*kneel-.081*load-p.y)*a;
+  // Draw the butt in through the middle of the arc so the forward
+  // hand can keep its grip as the shoulder starts to turn back.
+  p.z+=(.138+.024*kneel-p.z)*a-.138*a*(1-a);
+  r.x+=(-1.44+.029*kneel-r.x)*a;
+  r.y+=(-.17+.185*load-r.y)*a;
+  r.z+=(-.107-.194*load-r.z)*a;
+  const inspect=work?.lockCheck;
+  if(inspect){
+     p.x+=.078*inspect;p.y+=.137*inspect;
+     r.x-=.06*inspect;r.z-=.42*inspect
+  }
 }
 // A loader drops the butt to his hip and stands the gun up during
 // the drill. Give the lock and muzzle room before he swings it out.
@@ -679,7 +710,7 @@ function makeStoryActors(T,scene,glbData,config={}){
       }
     });
   }
-  function gait(parent,french,side){
+  function gait(parent,french,side,head){
     let trouser=french?0xa22d29:0x202a40,coat=french?navy:red;
     const thigh=part(parent,"裤"+trouser+side,({ring,cord})=>{
       ring(trouser,[[-.45,.058,.074],[-.421,.071,.081],[-.37,.081,.086],
@@ -726,8 +757,26 @@ function makeStoryActors(T,scene,glbData,config={}){
       thigh.rotation.x-=.72*flex;shin.rotation.x+=1.45*flex;
       thigh.rotation.z+=side*(.096*flex+.072*reaction.twist);
       thigh.position.y+=max(0,side*step*cos(phase))*.075+.055*cover;
-      hand.set(side>0?.046*load:0,-.056+(side>0?.084*load:0),side<0?.277:.503-.204*load).applyQuaternion(rifle.quaternion).add(rifle.position);
-      if(reaction.work?.hands){
+      const grip=side<0?.277:.503-.137*load,job=reaction.work;
+      hand.set(side>0?.046*load:0,-.056+(side>0?.084*load:0),grip).applyQuaternion(rifle.quaternion).add(rifle.position);
+      // Slide the forward grip along the wood to the nearest point
+      // within arm's reach. Don't move the muzzle or the trigger hand.
+      if(side>0&&grip>.382&&!job?.hands){
+        const excess=d.subVectors(hand,shoulder).lengthSq()-.583**2;
+        if(excess>0){
+          pole.set(0,0,1).applyQuaternion(rifle.quaternion);
+          const along=d.dot(pole);
+          if(along>0)hand.addScaledVector(pole,-min(grip-.382,along-sqrt(max(0,along*along-excess))))
+        }
+      }
+      // The light rig has no finger bones. Bring the palm itself up to
+      // the turning cap (or the mouth when calling across the water).
+      // Keep the other hand on the gun throughout.
+      if(side>0&&job?.shade){
+        const call=job.call||0;
+        d.set(.074,.074-.111*call,.158-.011*call).applyQuaternion(head.quaternion).add(head.position);
+        hand.lerp(d,job.shade)
+      }else if(job?.hands){
         reaction.work.hands(side,hand);
         reaction.work.contact?.(side,hand)
       }
@@ -760,7 +809,7 @@ function makeStoryActors(T,scene,glbData,config={}){
       uniform(body,french);
       head=infantryHead(body,french,index%2);
       barrel=rifle(body,false);
-      left=gait(body,french,-1);right=gait(body,french,1);
+      left=gait(body,french,-1,head);right=gait(body,french,1,head);
     }
     pivot.scale.setScalar(.98+.044*(index*.619%1));
     const {kneePhase,drill,chest,torsoShift}=gardenGuardStance(!!imported);
@@ -781,7 +830,7 @@ function makeStoryActors(T,scene,glbData,config={}){
       // A wounded man braces on his elbows. Do not lever the entire
       // skeleton off the ground around an ankle as the shoulders rise.
       const pull=wounded&&!work?.prone?ramp(trauma,.78,1.17)*(1-ramp(trauma,4.8,6.14))*(.64+.36*sin(time*4.2)):0;
-      Object.assign(reaction,{flinch,buckle,twist,fall,land,side:handed,plead,work,pull,thread:!!who?.thread,checking:who?.lookBack||who?.turnTail||null,glance:max(-.95,min(.95,(who?.hailYaw||0)+(who?.peerYaw||0)+(who?.bridgeTurn||0)+(who?.callYaw||0)+(who?.threadLook||0))),
+      Object.assign(reaction,{flinch,buckle,twist,fall,land,postArms:who?.postArms||0,side:handed,plead,work,pull,thread:!!who?.thread,checking:who?.lookBack||who?.turnTail||null,glance:max(-.95,min(.95,(who?.hailYaw||0)+(who?.peerYaw||0)+(who?.bridgeTurn||0)+(who?.callYaw||0)+(who?.threadLook||0))),
         callNod:(who?.callNod||0)+(who?.peerNod||0),callJaw:max(who?.callJaw||0,who?.peerJaw||0)});
       const strideAllowed=terrain&&who&&down===0&&trauma>.38&&bash<.01&&stun<.01;
       if(boots&&!strideAllowed)boots.clear();
@@ -855,12 +904,13 @@ function makeStoryActors(T,scene,glbData,config={}){
       barrel.rotation.z+=handed*(.32*twist+.29*fall);
       work?.faceWrist?.(head);
       work?.(barrel);
+      gardenPostStock(barrel,reaction.postArms,kneel,load,work);
       left(phase,run,barrel,fall,kneel,cover,step,load,reaction);
       right(phase,run,barrel,fall,kneel,cover,step,load,reaction);
     }
     root.traverse(fitCoat);
     pose();
-    return {root,pose,chest,drill,french,sleeves:imported?.sleeves,fallScale:pivot.scale.y,
+    return {root,pose,chest,drill,french,sleeves:imported?.sleeves,uniformAt:imported?.uniformAt,fallScale:pivot.scale.y,
             localContact:q=>body.worldToLocal(q),worldContact:q=>body.localToWorld(q),
             get gaitPhase(){return reaction.feet?.phase??reaction.idle},
             get footfall(){return reaction.feet?.contact},get hasSoles(){return !!boots},barrel:imported?.barrel||barrel,muzzle:imported?imported.muzzle:muzzleOf(barrel)};

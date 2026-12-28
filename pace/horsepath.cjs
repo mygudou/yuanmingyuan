@@ -175,3 +175,30 @@ for(const fps of rates)for(const hand of [-1,1])for(const width of [2,7,15])for(
  slowest=Math.max(slowest,t);posts++
 }
 console.log('留在拐角、拒绝第一次呼唤、绕障走回',posts,'最长',slowest.toFixed(2));
+
+// The nearer ear leads for a beat. No extra motion on pause, an alarm
+// cuts it short, and hovering over the reins cannot replay it in a loop.
+const prick=vm.runInNewContext(fs.readFileSync(__dirname+'/../campaign/bridle.js','utf8')+'\nmakeGardenPrick');
+let earsChecked=0;
+for(const fps of rates)for(const side of [-1,1]){
+ const test=prick();
+ let peak=0,first=Infinity,last=0;
+ for(let i=0;i<fps*5;i++){
+   const t=i/fps;
+   const q=test.tick(t,side*.7,true,false,false);
+   assert(q*side>=0&&Math.abs(q)<=1);
+   assert.equal(test.tick(t,-side,true,false,false),q);
+   if(q){first=Math.min(first,t);last=t;peak=Math.max(peak,Math.abs(q))}
+ }
+ assert(first>=.075&&first<.16&&last>1.48&&last<1.59&&peak>.97);
+ test.tick(6,0,false,true,false);
+ test.tick(7,-side,true,false,false);
+ assert(test.tick(7.31,-side,true,false,false)*side<-.97);
+ assert.equal(test.tick(7.32,-side,true,false,true),0);
+ assert.equal(test.tick(7.63,-side,true,false,false),0);
+ test.clear();test.listen(9,side);
+ assert(test.tick(9.31,0,false,true,false)*side>.97);
+ test.clear();assert.equal(test.turn,0);
+ earsChecked++
+}
+console.log('桥头听脚步，单耳回转、安静与受惊',earsChecked)

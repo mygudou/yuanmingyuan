@@ -89,3 +89,38 @@ for(const dt of [1/90,1/60,1/30,.04,.064,.082])for(let j=0;j<12;j++){
  }
 }
 console.log('东石桥应哨',runs,'次',checks,'帧，走向桥头',walking,'次，观察',atRail,'帧，打断',cancelled,'次，最久',latest.toFixed(2),'转身',turnFast.toFixed(2));
+
+// There is time to read the bearing in silence. A busy or interrupted
+// rider never talks over a new order, even after the way is clear.
+{
+ let trials=0,responses=0,mutes=0;
+ for(const dt of [.008,.016,.04,.064,.1,.135])for(const d of [18,47,94.2,114])
+ for(const mode of ['stay','otherLine','slow','full','turn','noise','gate','attack','early','many']){
+    const q=listen.start(11,{x:0,z:0},{x:d,z:0},mode==='slow'?13.1:0);
+    let calls=0,talk=0,states=[],age=0;
+    for(let now=11;now<20;now+=dt){
+       if(mode==='early'&&now>11.31)q.heldBack=true;
+       if(listen.answer(q,[],now,true))calls++;
+       const gap=now-(q.heardAt??now);
+       const busy=mode==='full'||mode==='otherLine'&&gap<2.29;
+       const able=!(mode==='turn'&&gap>=1.1&&gap<1.37||mode==='noise'&&gap<.12||
+          mode==='attack'&&gap>1.77||mode==='gate'&&gap>1.32);
+       if(listen.rider(q,now,able,busy)){
+          assert(gap>=1.96&&gap<2.68&&able&&!busy);
+          assert.equal(++talk,1)
+       }
+       if(mode==='many')assert(!listen.rider(q,now,true,false));
+       const what=listen.echo(q,now);
+       if(what!==states.at(-1))states.push(what);
+       if(what==='direction')age+=dt;
+       if(q.spokeAt!=null&&now-q.spokeAt<2.83)assert.equal(what,'voice')
+    }
+    const quiet=['stay','otherLine','slow','many'].includes(mode);
+    assert.equal(calls,1);assert.equal(talk,+quiet,mode);
+    assert(age>=1.9&&age<2.86);
+    assert.deepEqual(states,['whistle','direction',...(quiet?['voice']:[]),'']);
+    if(quiet)responses++;else mutes++;
+    trials++
+ }
+ console.log('短哨、先辨方向、顺子晚一步说话',trials,'组。接话',responses,'次，换路、交火、有人说话时让开',mutes,'次')
+}

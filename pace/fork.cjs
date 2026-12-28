@@ -10,9 +10,19 @@ module.exports=function exercise({story,cam,inputDevice,scene,Group,Vector3},{do
  const open=touch&&require('./tap.cjs')(find,innerWidth,innerHeight,story);
  const {press,look}=pad||inputDevice;
  const tap=k=>{press(k,true);press(k,false)};
+ let maxEarTurn=0,atEar=0;
  function step(){
    story.advance(dt);
    const q=state();if(pad)pad.context(q);
+   if(q.horse?.phase==='tethered'&&Math.abs(q.horse.attentive)>maxEarTurn){
+     maxEarTurn=Math.abs(q.horse.attentive);atEar=q.horse.distance;
+     if(process.env.HORSE_SKIN){
+       const left=scene.getObjectByName('枣红 · 左耳'),right=scene.getObjectByName('枣红 · 右耳');
+       const [still,alert]=q.horse.attentive>0?[left,right]:[right,left];
+       assert(still&&alert&&still.parent===alert.parent);
+       assert(still.rotation.x===0);assert(Math.abs(alert.rotation.x+.54*maxEarTurn)<1e-7)
+     }
+   }
    return q
  }
  function play(t,done=()=>false){
@@ -148,6 +158,7 @@ module.exports=function exercise({story,cam,inputDevice,scene,Group,Vector3},{do
    story.actions.next();return play(1.1)
  };
  function ride(choice,close=false){
+   maxEarTurn=atEar=0;
    const beginning=start();
    if(!pad){
      // Turning on an unlocked mouse must be possible without taking a step.
@@ -170,6 +181,8 @@ module.exports=function exercise({story,cam,inputDevice,scene,Group,Vector3},{do
      }
    }else walk(s=>s.tied);
    const bridge=state();
+   console.log('桥栏前',choice,'转耳',maxEarTurn.toFixed(2),'离马',atEar.toFixed(2));
+   assert(maxEarTurn>.83&&atEar<6.26&&atEar>2.5);
    assert(bridge.tied);assert.equal(bridge.shotCount,0);assert.equal(bridge.p.hp,100);
    assert.equal(bridge.kills,0);assert.equal(bridge.horse.owned,false);
    if(pad)assert.equal(find('stMount').lastElementChild.textContent,'解缰');

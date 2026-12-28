@@ -97,7 +97,7 @@ module.exports=async(engine,api)=>{
    const button=find('stHand').children.find(e=>!e.hidden&&e.dataset.key==='KeyU');
    console.log('手上',node.textContent,node.classList.contains('tapChoice'),button?.textContent);
    if(button){
-     assert.match(button.textContent,/手势|问老兵|报平安|接药包|拾药包|看刻痕/);
+     assert.match(button.textContent,/手势|提杨九|问老兵|报平安|接药包|拾药包|看刻痕/);
      tap('KeyU');return
    }
    assert(!node.hidden&&node.classList.contains('tapChoice')&&node.getAttribute('aria-disabled')!=='true');
@@ -128,10 +128,82 @@ module.exports=async(engine,api)=>{
    const move=on=>pad?pad.steer(0,on?-1:0):press('KeyW',on);
    move(true);play(38,q=>q.p.z<=1192.79);move(false);play(.32);
    show('伏低');assert(p().underPalm?.near);
-   press('KeyH',true);play(7,q=>q.underPalm?.available||q.ramble.westWord==='home');
-   play(.17);report('杨九');assert(p().ramble.palm);press('KeyH',false)
+   // A player looking at the shard should see both movements of the fingers.
+   // Keep this heading fixed as Yang replies.
+   if(chip()?.visible){
+      const at=chip().getWorldPosition(cam.position.clone()),here=p().p;
+      face(Math.atan2(at.x-here.x,here.z-at.z))
+   }
+   const returning=['iron','voice'].includes(p().ramble.westWord);
+   press('KeyH',true);play(19,q=>returning?q.ramble.westWord==='home':
+        brief?q.ramble.palm:q.ramble.palmSign);
+   play(.17);report('杨九');assert(p().ramble.palm);
+   if(process.env.INTERRUPT_SIGN&&!returning){
+      assert(!brief&&p().ramble.palmSign&&p().underPalm.available);
+      play(.53,q=>q.underPalm.fingers>.65);
+      const token=chip(),warm=token.parent.getObjectByName('杨九 · 捏着碎瓷回信');
+      assert(token.visible&&warm?.visible&&p().underPalm.fingers>.65);
+      const from=p().elapsed;
+      tap('KeyJ');
+      // The event queues the throw now. Check its first rendered pose.
+      assert(p().underPalm.toss!=null);step();
+      assert(!warm.visible&&p().underPalm.toss!=null&&!p().underPalm.fingers);
+      assert(token.visible);
+      play(.77,q=>!!q.underPalm.sent);
+      const after=p();
+      assert(!token.visible&&after.underPalm.state==='thrown'&&after.underPalm.sent);
+      assert(after.elapsed-from<.64&&after.shotCount===0&&after.ramble.palmSign);
+      play(2,q=>!!q.underPalm.landed);
+      assert(!token.visible&&p().underPalm.landed);
+      console.log('松手中途掷瓷',after.elapsed-from,'落地',p().underPalm.landed)
+   }else if(brief&&!returning)assert(!p().underPalm.fingers&&!p().ramble.palmSign);
+   else{
+      const piece=chip(),empty=p().ramble.palm==='thrown',palm=piece.parent;
+      let opens=0,first=false,span=0,relax=false;
+      const name=empty?'杨九 · 空手回信':'杨九 · 捏着碎瓷回信';
+      const points=[];
+      for(let i=0;i*dt<2.4;i++){
+         const q=step(),v=q.underPalm,signal=scene.getObjectByName(name);
+         if(!v)throw Error('手势还没做完');
+         const hand=signal?.parent,mesh=hand?.children.find(o=>o.userData?.baseHand);
+         if(i===0)console.log('手势起',JSON.stringify([v.fingers,v.signAt,palm.children.map(o=>[o.name,!!o.userData?.baseHand,o.type]),q.elapsed]));
+         assert.equal(piece.visible,!empty);
+         if(v.fingers>.61){
+            if(!first)opens++;
+            first=true;
+            assert(signal?.visible&&!mesh?.visible);
+            assert.equal(palm,hand);
+            assert(signal.morphTargetInfluences[1]>.41);
+            assert(signal.morphTargetInfluences[0]<.32);
+            assert(signal.geometry!==mesh.geometry);
+            assert(signal.geometry.morphAttributes.position.length===2);
+            const pos=signal.getWorldPosition(cam.position.clone());
+            points.push(pos);
+            if(!empty){
+               for(const point of [pos.clone(),piece.getWorldPosition(cam.position.clone())]){
+                  const {x,y,z}=point.project(cam);
+                  assert(Math.abs(x)<1&&Math.abs(y)<1&&Math.abs(z)<1,
+                     '杨九回信时手或碎瓷在画外 '+[x,y,z].map(v=>v.toFixed(3)))
+               }
+            }
+            span+=dt
+         }else first=false;
+         if(opens===1&&v.fingers<.05&&v.signAt!=null)relax=true;
+         if(v.signAt==null){
+            assert(!signal?.visible&&mesh?.visible&&!v.fingers);break
+         }
+      }
+      console.log('杨九松手',opens,span,relax,empty);
+      assert(opens===2&&span>.47&&relax);
+      assert(points.length>=7&&points.every(v=>Number.isFinite(v.x+v.y+v.z)))
+   }
+   press('KeyH',false);
+   if(p().ramble.westWord!=='home'){
+      assert.equal(!!p().ramble.palmSign,!brief);
+      assert.equal(!!saved().palmSign,!brief)
+   }
  }
- const path=process.env.MESSAGE||'voice';
+ const path=process.env.MESSAGE||'voice',brief=!!process.env.NAME_ONLY;
  const saddle=!!process.env.MOUNT_LETTER;
  const drop=!!process.env.MISS_LETTER;
  if(path==='voice')listen();
@@ -142,9 +214,10 @@ module.exports=async(engine,api)=>{
  }
  takeRoad();
  const stock=p().stock;
- assert.equal(offer(),saddle&&path!=='ask'?'报平安':path==='voice'?'松两下手':path==='ask'?'问老兵':'给他看刻痕');
+ assert.equal(offer(),saddle&&path!=='ask'?'报平安':path==='voice'?brief?'说起杨九':'松两下手':path==='ask'?'问老兵':'给他看刻痕');
  engage();step();report('招呼');
  assert(bank().waiting);
+ assert.equal(bank().proof,path==='voice'?brief?'name':'word':path==='iron'?'steel':'ask');
  let length=0,n=0,peaks=0,last=false;
  for(let sec=0;sec<4.6;sec+=dt){
     const q=step(),s=bank();

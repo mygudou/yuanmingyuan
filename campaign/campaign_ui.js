@@ -2009,6 +2009,10 @@ body[data-rider-type] #storyUI #stPrompt{font-size:calc(clamp(13px,1.32vw,17px) 
    line-height:1.23;text-wrap:balance;padding:3px 6px
  }
 }
+/* When lying beside Yang, leave room for his fingers and the shard. */
+#storyUI.byYang #stPlay #stToast:not(:empty){
+ top:max(13%,calc(30px + env(safe-area-inset-top)));transform:translate(-50%,-50%)
+}
 body[data-rider-steady] #storyUI :is(#stPaper,#stStatus,#stToast,#stCallout,#stHand){animation:none;transition:none}
 body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
 `;
@@ -3224,7 +3228,9 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
          put(slip,'h4',letter==='home'?'一来一回':letter==='ask'?'西岸托话':letter?'两下手势':'杨九');
          const news=letter==='home'?'一个让我看看他弟弟的手，一个问哥哥的手还松不松得开。两个人都没问自己的。':
            letter==='ask'&&!details.ramble.palm&&!kit.exchanged?'西岸老兵托我到大宫门看看他弟弟。石灯底下，得挨着他趴下。':
-           !letter||letter==='ask'?'去山房西岸，捎一句平安。若见到他哥哥，我也能学着把手松两下。':
+           !letter||letter==='ask'?details.ramble.palmSign?'杨九托我到西岸去。松两下手，他哥哥就能认出来。':
+             !details.ramble.palm?'老兵托我去石灯底下问一句。手里这支短铳，倒能先给他看看。':
+             '他自己说的，叫杨九。我走得急。下回去西岸，问问那个老兵认不认得他。':
            '一个在宫门前，一个守着西岸。老兵松了两下手。回去时，趴到杨九身旁，告诉他。';
          put(slip,'p',news);
          if(details.ramble.westGift)put(slip,'p','一根红绳，扎了六颗药子。','detail');
@@ -4365,6 +4371,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     el('Prompt').classList.toggle('byPup',!!d.byPup);
     root.classList.toggle('atLu',!!d.atLu);
     root.classList.toggle('atKeeper',!!d.atKeeper);
+    root.classList.toggle('byYang',!!d.byYang);
     root.classList.toggle('atShore',!!d.atShore);
     const nearby=root.classList.contains('touch')&&!d.interaction&&!d.catching&&d.thumb?.key;
     const dual=!!(nearby&&d.thumb.pair&&use);

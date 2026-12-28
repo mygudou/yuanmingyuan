@@ -355,3 +355,34 @@ for(const id of [31,43,60,134,169]){
 }
 console.log('五处失去原守兵的岗哨不让增援顶替交涉，恢复常规脱身');
 console.log('背带角度与听距、近处与水边马嘶的时差、卷袖、拒钱与交布通过')
+
+// His index stays on the chip. The free fingers must make two separate
+// pulses even if the finger animation starts between rendered frames.
+{
+ const reply=vm.runInNewContext(source+'\nmakeStoneReply(null)');
+ let checks=0;
+ for(const dt of [1/144,1/90,1/60,1/36,.04,.064,1/12,.10,.125]){
+   for(let phase=0;phase<20;phase++){
+     const hand={};let prior=false;
+     const starts=[],widths=[];
+     for(let age=-dt*phase/20;age<2.6;age+=dt){
+       reply.sign(hand,age);
+       assert([hand.open,hand.reply].every(q=>q>=0&&q<=1));
+       const clear=hand.open>.61&&hand.reply>.88;
+       if(clear&&!prior){starts.push(age);widths.push(0)}
+       if(clear)widths[widths.length-1]+=dt;
+       prior=clear
+     }
+     assert.equal(starts.length,2);
+     assert(starts[1]-starts[0]>.64&&starts[1]-starts[0]<.956);
+     assert(widths.every(v=>v>=.10));
+     assert.equal(hand.open+hand.reply,0);
+     for(const age of [null,undefined,-1,2.28,3.2]){
+       reply.sign(hand,1.25);assert(hand.open>.91&&hand.reply>.99);
+       reply.sign(hand,age);assert.equal(hand.open+hand.reply,0)
+     }
+     checks++
+   }
+ }
+ console.log('杨九给哥哥的两次手势，含中断和不同帧率',checks)
+}

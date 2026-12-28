@@ -1,3 +1,105 @@
+// Follow consecutive bends of the path. The pony starts on the shoulder,
+// so speed alone cannot tell how far it has travelled along the route.
+// An invalid step leaves the old position and route distance untouched.
+function gardenWhiteTrail(start,total,at,corners,canStep){
+ const {sin,cos,atan2,hypot,min,max,sqrt,abs}=Math;
+ const end=total-2;
+ let m=start.d,heading=start.g.rotation.y,speed=0,waiting=false;
+ function rest(){waiting=false;speed=0}
+ function walk(dt,pos,s,lead,limit=end){
+   const left=min(limit,end)-m,gap=m-s.progress;
+   const d=hypot(pos.x-s.p.x,pos.z-s.p.z);
+   if(left<=.025){rest();return 'end'}
+   if(lead){
+      if(!waiting&&(gap>=9.76||d>15||s.combat&&gap>4))waiting=true;
+      if(waiting&&gap<5.15&&d<10&&!s.combat)waiting=false;
+      if(waiting){speed=0;return 'wait'}
+   }else waiting=false;
+   const edge=min(limit,end,corners.find(n=>n>m+.024)??end);
+   const aim=min(edge,m+2.6),to=at(aim);
+   const dx=to.x-pos.x,dz=to.z-pos.z,distance=hypot(dx,dz);
+   if(distance<.018){m=aim;speed=0;return 'corner'}
+   const angle=atan2(dx,dz),r=angle-heading;
+   const change=atan2(sin(r),cos(r)),rate=lead?2.32:3.48;
+   const turn=min(abs(change),dt*rate);
+   heading+=Math.sign(change)*turn;
+   // Once under way the small corrections occur during the stride.
+   // Charging for them twice made the horse slow down at high refresh rates.
+   if(abs(change)>turn){speed=0;return 'turn'}
+   const time=speed>0?dt:dt-turn/rate;
+   if(time<.00001){speed=0;return 'turn'}
+   const moving=lead?min(9.1,max(1.52,s.speed+1.45+(5-gap)*.49)):7.9;
+   const stopping=lead?min(edge-m,10-gap):edge-m;
+   const velocity=min(moving,speed+(lead?5.9:9.4)*time,sqrt(max(.09,11*stopping)));
+   const step=min(distance,time*velocity);
+   const u=step*dx/distance,v=step*dz/distance,x=pos.x+u,z=pos.z+v;
+   const y=canStep(x,z,pos);
+   if(!Number.isFinite(y)){speed=0;return 'blocked'}
+   const along=at((m+aim)*.5);
+   m=step>=distance?aim:min(aim,m+max(0,u*along.dx+v*along.dz));
+   pos.set(x,y,z);
+   speed=step/dt;
+   return 'walk'
+ }
+ return {walk,rest,get distance(){return m},get heading(){return heading},
+   get speed(){return speed},get waiting(){return waiting}}
+}
+
+// Shunzi can approach slowly on foot. From the saddle it is the bay's
+// own call that the other horse knows. A shot takes priority over either.
+function gardenWhiteMeeting(){
+ let tries=0,previousShot,call=-Infinity,heard=-Infinity,way='',elapsed=0;
+ return function meet(dt,s,d,seen,facing,waiting){
+   const shot=previousShot!=null&&s.shot>previousShot;
+   previousShot=s.shot;
+   const voice=Number.isFinite(s.bayVoice)&&s.bayVoice!==heard&&
+     s.bayVoice<=s.clock&&s.bayVoice>=s.clock-.27;
+   if(Number.isFinite(s.bayVoice))heard=s.bayVoice;
+   const result={};
+   const quiet=seen&&waiting&&d<26&&!s.combat;
+   // A full normal step is 2.93 (4.37 at a walk in the saddle).
+   // The rider gets the same chance to slow down as the person on foot.
+   const rushed=d<6.2&&Math.abs(s.speed)>(s.ride?4.68:3.21);
+   const crowding=s.ride&&d<3.1&&Math.abs(s.speed)>2.1;
+   if(seen&&waiting&&d<26&&(shot||!s.combat&&(rushed||crowding))){
+      way='';elapsed=0;call=-Infinity;
+      result.next=++tries===1?'bolt':'gone';
+      result.toast=tries===1?'白马受惊 · 跟上去，勒停或蹲下':'白马惊走了 · 往北坡查蹄印';
+      return result
+   }
+   const calm=quiet&&!s.busy&&!s.air&&s.ads<.1&&!s.firing&&!s.smoke;
+   if(calm&&voice&&s.ride&&d<18&&Math.abs(s.speed)<1.25)call=s.clock;
+   const mounted=calm&&s.ride&&d<19&&s.clock-call<1.6&&Math.abs(s.speed)<1.72;
+   const low=calm&&!s.ride&&s.crouch&&d<6.2&&Math.abs(s.speed)<2;
+   const still=calm&&!s.ride&&facing&&d<5.2&&Math.abs(s.speed)<.44;
+   const next=mounted?'call':low?'crouch':still?'still':'';
+   if(!mounted)call=-Infinity;
+   if(next!==way){elapsed=0;way=next}
+   if(!quiet)return result;
+   result.slow=true;
+   const need=mounted?.73:low?.84:1.46;
+   result.respond=s.ride&&d<18;
+   if(way){
+     elapsed+=dt;
+     result.listens=true;
+     result.hint=mounted?'白马在听　·　让枣红站一会儿':low?
+       '别惊动它 · '+Math.min(100,Math.floor(100*elapsed/need))+'%':'它在认你　·　站着别动';
+     if(elapsed>=need){
+       result.next='lead';result.reward=true;
+       result.line=mounted?'顺子|你们俩倒先认出来了。枣红，跟上！':'顺子|傻东西，还认得我？带我去找他。';
+       result.toast='白马带路　·　它会等你';
+       result.slow=false;result.hint='';result.respond=false
+     }
+   }else if(!s.ride)result.hint=d<5.2?(facing?'放低枪，站定或蹲下':'转身看看白马　·　也能蹲下'):
+     d<6.2?'蹲下，或再走近两步':'白马认生 · 慢慢走近它';
+   else if(d>=18)result.hint='白马在前面　·　慢慢靠近';
+   else if(!s.canNeigh)result.hint='稍等片刻再叫　·　也能下马靠近';
+   else if(Math.abs(s.speed)>=1.25)result.hint='勒停枣红　·　别撞上白马';
+   else result.hint=s.mobile?'点「唤白马」　·　让枣红出声':'N 让枣红嘶鸣　·　也能下马靠近';
+   return result
+ }
+}
+
 // 福海到行殿。每件事只活在当前这条路上，绕行、错过或不接手都不锁住主线。
 // 位置由存档路段的折线测算；道具避开路中、路障、水下和陡坡，不给引路增加碰撞。
 function makePalaceSeek({T,props,nav,streets,sound,personFactory}){
@@ -35,21 +137,27 @@ function makePalaceSeek({T,props,nav,streets,sound,personFactory}){
     const m=mesh(g,new T.SphereGeometry(1,12,8),new T.MeshBasicMaterial({color:c}),x,y,z);
     m.scale.set(w,h,d);return m
   }
-  let run=null,horse=null,total=0,spans=[];
-  function reset(task,route){
+  let run=null,horse=null,whiteEars=null,total=0,spans=[];
+  function reset(task,route,p,follow=null){
     run=null;
-    if(horse)horse.g.removeFromParent();
+    if(horse){horse.g.removeFromParent();horse.neck.rotation.y=0;whiteEars?.(0)}
     for(const w of watches)w?.group.removeFromParent();
     stage.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});
     stage.clear();spans=[];total=0;
-    const build=task&&({107:bank,130:medicine,142:mount,154:cart,167:pipe,179:tea})[task.id];
+    const build=follow?mount:task&&({107:bank,130:medicine,142:mount,154:cart,167:pipe,179:tea})[task.id];
     if(!build||!route?.length)return;
+    let entrance=0;
+    if(follow?.from){
+       const q=follow.from;
+       entrance=hypot(q.x-route[0].x,q.z-route[0].z);
+       if(entrance>.001)route=[q,...route];else entrance=0
+    }
     for(let i=1;i<route.length;i++){
       const {x,z}=route[i-1],u=route[i].x-x,v=route[i].z-z,l=hypot(u,v);
       if(l<.001)continue;
       spans.push({x,z,d:total,l,dx:u/l,dz:v/l});total+=l
     }
-    if(total>32)run=build()
+    if(total>32)run=follow?mount(follow,entrance,task.id):build()
   }
   function at(d){
     const a=spans.find(s=>d<=s.d+s.l)||spans[spans.length-1],u=clamp(d-a.d,0,a.l);
@@ -276,7 +384,13 @@ function makePalaceSeek({T,props,nav,streets,sound,personFactory}){
   // 沿主路跑动时用实地高度算四蹄落点，不用移动一尊静态马像。
   function courser(){
     if(!horse){
-      horse=X8A(3);horse.g.name='空鞍 · 失散的白马';
+      horse=X8A(3);horse.g.name='空鞍 · 失散的白马';whiteEars=rigGardenEars(T,horse,'白马');
+      const flap=rigGardenYellowQuilt(T,horse),pose=horse.pose;
+      horse.pose=(dt,speed,time,options)=>{
+        const step=pose(dt,speed,time,options);
+        flap(dt,speed,time);
+        return step
+      };
       // This is an independent instance. The player horse shares its textures,
       // so adjust the coat only on this instance's Tripo material.
       if(horse.tripo?.mesh){
@@ -295,62 +409,114 @@ function makePalaceSeek({T,props,nav,streets,sound,personFactory}){
     }
     return horse
   }
-  function mount(){
+  function mount(follow=null,entrance=0,mark=142){
     if(typeof X8A!=='function')return;
-    const start=site(total*.194,1,1.85,.83);if(!start)return;
+    const carry=follow?.from;
+    // Between consecutive markers use the last hoof position as the
+    // first point. On loading a save, choose a clear spot by the path.
+    function findHoofRoom(){
+      // On both narrow causeways the grass shoulder can be water. The
+      // next walkable part of the actual bridle path is a safe fallback.
+      for(const d of [5.4,6.6,4.2,7.9,8.75]){
+        const {x,y,z,dx,dz}=at(d);
+        if(!Number.isFinite(y)||!nav.clear(x,z,y,.47)||!streets.free(x,z,.47))continue;
+        const room=[-.83,.83].every(k=>{
+          const q=at(d+k);
+          return Number.isFinite(q.y)&&abs(q.y-y)<.38&&nav.line(x,z,q.x,q.z,.36,y)
+        });
+        if(room)return {x,y,z,d,g:{rotation:{y:atan2(dx,dz)}}}
+      }
+    }
+    const start=carry?{...carry,d:0,g:{rotation:{y:carry.dir}}}:
+      follow?findHoofRoom()||site(7.35,1,1.85,.83):site(total*.194,1,1.85,.83);
+    if(!start)return;
     courser();
     const g=horse.g;stage.add(g);g.visible=true;
-    let m=start.d,phase='wait',tries=0,calm=0,target=start.d,turned=start.g.rotation.y;
-    const {x,z,y}=start;
-    g.position.set(x,y,z);g.rotation.y=turned;
-    let oldShot;
-    return (dt,s)=>{
-      const out={},d=distance(s.p,g.position);
-      if(phase==='wait'&&d<26&&!s.combat&&visible(s.p,g.position,1.3)){
-        out.slow=true;
-        out.hint=s.ride?'白马认生 · 下马蹲行接近':d<6&&s.crouch?'别惊动它 · '+Math.ceil(100*calm/.84)+'%':'白马认生 · 蹲下慢慢靠近';
-        if(d<6.2&&s.crouch&&!s.air&&s.speed<2){
-          calm+=dt;
-          if(calm>=.84){
-            phase='lead';out.reward=true;out.cover=8;
-            out.line='顺子|傻东西，还认得我？带我去找他。';out.toast='白马认出了你 · 跟上它';
-            sound.hoof(.73)
-          }
-        }else calm=0;
-        if(phase==='wait'&&((d<6.2&&s.speed>2.1)||(oldShot!=null&&s.shot>oldShot))){
-          phase=++tries===1?'bolt':'gone';target=min(total-16,m+min(46,total*.22));
-          out.toast=tries===1?'白马受惊 · 追上去，蹲下接近':'白马惊走了 · 往北坡查蹄印';
+    g.position.set(start.x,start.y,start.z);
+    // Take the last few strides toward a clear shoulder, so a player
+    // going straight to the next speaker need not walk through her.
+    const rest=site(total-7.12,-1,1.92,.7);
+    const shoulder=rest?rest.r*rest.hand:0;
+    rest?.g.removeFromParent();
+    const end=total-2;
+    function path(d){
+       const q=at(d);
+       if(!shoulder||d<=end-5.36)return q;
+       const t=clamp(1-(end-d)/5.36,0,1),k=t*t*(3-2*t)*shoulder;
+       const x=q.x-q.dz*k,z=q.z+q.dx*k;
+       return {...q,x,z}
+    }
+    const trail=gardenWhiteTrail(start,total,path,spans.map(a=>a.d+a.l),(x,z,old)=>{
+      const y=nav.floor(x,z,old.y);
+      return Number.isFinite(y)&&abs(y-old.y)<=.52&&nav.clear(x,z,y,.36)&&streets.free(x,z,.33)?y:null
+    });
+    const meet=gardenWhiteMeeting(),prick=makeGardenPrick();
+    const ears=horse.head.children.filter(o=>o.geometry?.attributes.position?.count===13*18);
+    let phase=follow?'lead':'wait',target=0,answer=0,eye=carry?.eye||0,heard=false,looking=false,side=carry?.side||1;
+    g.rotation.y=trail.heading;
+    const tick=(dt,s)=>{
+      const d=distance(s.p,g.position),dx=s.p.x-g.position.x,dz=s.p.z-g.position.z;
+      const facing=dz*cos(s.yaw)-dx*sin(s.yaw)>d*.61;
+      const seen=phase==='wait'&&d<26&&visible(s.p,g.position,1.3);
+      const out=meet(dt,s,d,seen,facing,phase==='wait');
+      const across=dx*cos(trail.heading)-dz*sin(trail.heading);
+      if(out.listens&&!heard)prick.listen(s.clock,across);
+      heard=!!out.listens;
+      if(out.next){
+        phase=out.next;
+        if(phase==='lead'){answer=s.clock+.58;sound.hoof(.73)}
+        else{
+          target=min(total-16,trail.distance+min(46,total*.22));
           sound.hoof(1)
         }
-      }else calm=0;
-      oldShot=s.shot;
-      if(phase==='wait'&&s.progress>m+6)phase='gone';
-      const pace=phase==='wait'||phase==='rest'?0:phase==='lead'?clamp((s.progress+10-m)*1.6,1.7,8.7):7.9;
-      if(pace){
-        m=min(total-2,m+pace*dt);
-        const b=at(m),b2=at(m+2);
-        const dx=b2.x-g.position.x,dz=b2.z-g.position.z,l=hypot(dx,dz)||1;
-        const a=atan2(dx,dz);
-        turned+=atan2(sin(a-turned),cos(a-turned))*(1-exp(-dt*6));
-        const str=min(1,dt*pace/l),X=g.position.x+dx*str,Z=g.position.z+dz*str;
-        const Y=nav.floor(X,Z,g.position.y);
-        if(!nav.clear(X,Z,Y,.36)||!streets.free(X,Z,.33)||abs(Y-g.position.y)>.65){
-          // A barricade may occupy the exit from the shoulder. Stay this side.
-          if(phase==='gone'||phase==='lead')phase='rest';else phase='wait';
-          m=max(start.d,m-pace*dt)
-        }else g.position.set(X,Y,Z);
-        if(phase==='bolt'&&m>=target)phase='wait';
-        if(m>=total-2)phase='rest'
       }
-      const a=turned,ground=g.position;
+      if(phase==='wait'&&s.progress>trail.distance+6)phase='gone';
+      let motion='';
+      if(phase!=='wait'&&phase!=='rest'){
+        const leading=phase==='lead';
+        motion=trail.walk(dt,g.position,entrance?{...s,progress:s.progress+entrance}:s,leading,phase==='bolt'?target:undefined);
+        if(motion==='end'||motion==='blocked'){
+          phase=phase==='bolt'?'wait':'rest';trail.rest()
+        }
+      }
+      // Let a nearby sentry hear a real answer, at the white horse.
+      // Distant troops and people already fighting keep their own plans.
+      if(answer&&s.clock>=answer){
+        if(!s.combat&&d>5.25&&d<38){
+           out.reply={x:g.position.x,z:g.position.z};answer=0
+        }else if(s.clock>answer+3)answer=0
+      }
+      const waiting=trail.waiting&&phase==='lead';
+      const watching=(waiting||phase==='rest'&&s.advantage)&&!s.combat&&d<32;
+      if(watching&&!looking)prick.listen(s.clock,across);
+      looking=watching;
+      if(waiting&&watching&&d>6.7&&!s.busy&&visible(s.p,g.position,1.3))out.hint='白马停步了　·　靠近，它会接着走';
+      const a=trail.heading,ground=g.position,pace=trail.speed;
+      const lift=motion==='turn'?.38:pace;
       g.rotation.set(0,a,0,'YXZ');
-      if(d<74)horse.pose(dt,phase==='rest'?0:pace,s.clock,{
-        ride:false,rest:!pace||phase==='rest',
-        floor:(u,v)=>clamp(nav.floor(ground.x+cos(a)*u+sin(a)*v,ground.z-sin(a)*u+cos(a)*v,ground.y)-ground.y,-.19,.19),
-        onStep:k=>{if(!k&&d<21&&pace>2)sound.hoof(.39)}
-      });
+      if(d<74){
+        horse.pose(dt,lift,s.clock,{
+          ride:false,rest:!lift&&!watching&&!heard,
+          floor:(u,v)=>clamp(nav.floor(ground.x+cos(a)*u+sin(a)*v,ground.z-sin(a)*u+cos(a)*v,ground.y)-ground.y,-.19,.19),
+          onStep:k=>{if(!k&&d<21&&pace>2)sound.hoof(.39)}
+        });
+        // Passing between the wheel ruts behind her should not flip
+        // the whole neck from shoulder to shoulder on every step.
+        if(Math.abs(across)>.65)side=Math.sign(across);
+        eye+=((watching?side*.81:heard?side*.32:0)-eye)*(1-exp(-dt*4.8));
+        horse.neck.rotation.y=eye*.38;horse.head.rotation.y+=eye*.62;
+        const bend=prick.tick(s.clock,across,false,d>33,phase==='bolt'||phase==='gone');
+        whiteEars?.(bend);
+        if(ears.length===2)for(const ear of ears){
+          const w=max(0,Math.sign(ear.position.x)*bend);
+          ear.rotation.x-=.53*w;ear.rotation.y+=.79*w*Math.sign(bend)
+        }
+      }
       return out
-    }
+    };
+    tick.where=()=>({phase,mark,side,x:g.position.x,y:g.position.y,z:g.position.z,dir:trail.heading,speed:trail.speed,
+      at:trail.distance-entrance,waiting:trail.waiting,eye,heard});
+    return tick
   }
 
   // 掠走铜器的木车。轮轴上的红销可以用枪托砸断，铜货翻下会引开追兵。
@@ -565,5 +731,5 @@ function makePalaceSeek({T,props,nav,streets,sound,personFactory}){
       return out
     }
   }
-  return {reset,courser,tick:(dt,s)=>run?.(dt,s)}
+  return {reset,courser,tick:(dt,s)=>run?.(dt,s),get white(){return run?.where?.()}}
 }

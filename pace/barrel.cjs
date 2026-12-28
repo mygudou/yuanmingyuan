@@ -143,7 +143,9 @@ module.exports=(engine,api)=>{
  assert(won.kit.improved&&won.ammo===1&&won.kit.salvaged>0);
  assert.equal(scene().drops.length,0);
  assert.equal(won.stock,14);
- if(!pad){
+ if(['clapper','undo'].includes(process.env.IRON))
+    return require('./firstvisit.cjs')(id,engine,api,{step,press,tap,state,pad,play,look,dt,find});
+ if(!pad||process.env.IRON==='meet'){
    if(!won.crouch)tap('KeyC');
    if(!won.smoke)tap('KeyG');
    play(20,s=>s.cleared||s.mode!=='play');

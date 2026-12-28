@@ -1598,8 +1598,22 @@ function makeEscortFPS(T,field,options={}){
       emberPos.needsUpdate=emberTint.needsUpdate=true
     }
   }
+  // Keep the bead still while the cheek comes off the stock. Pivot at
+  // the brass insert, not at the shoulder. Both hands solve afterwards.
+  const fixedBead=V(),movedBead=V();
+  let cheek=0,cheekHold=0;
+  function seeForeEnd(gun,amount){
+    const bead=sightHeight(false)-.008;
+    const mount=weaponMount;
+    fixedBead.set(0,bead,-gun.front).applyQuaternion(mount.quaternion);
+    mount.rotation.y+=.079*amount;
+    mount.rotation.x+=.088*amount;
+    mount.rotation.z+=.307*amount;
+    movedBead.set(0,bead,-gun.front).applyQuaternion(mount.quaternion);
+    mount.position.add(fixedBead.sub(movedBead))
+  }
   const baseIron=V(),movedIron=V();
-  function render(renderer,{packetSign=0,toss=null,frontSight=null,dt=.016,time=0,move=0,ride=false,duck=0,weapon="rifle",aim=0,pitch=0,fire=0,reload=0,raise=1,dodge=0,bash=0,parry=0,elapsedShot,confirm=0,improved=false,stockOwner=null,fray=false,exchanged=false,escort=null,beg=null,holster=false,folio=null,watching=false,lowered=false,wall=null,present=null,belt=0}={}){
+  function render(renderer,{packetSign=0,toss=null,frontSight=null,dt=.016,time=0,move=0,ride=false,duck=0,weapon="rifle",aim=0,pitch=0,fire=0,reload=0,raise=1,dodge=0,bash=0,parry=0,elapsedShot,confirm=0,improved=false,stockOwner=null,fray=false,exchanged=false,escort=null,beg=null,holster=false,folio=null,watching=false,peekIron=false,lowered=false,wall=null,present=null,belt=0}={}){
     const gun=weapon==="pistol"?pistol:improved?fieldGun():rifle;
     if(gun.pistol)improved=false;
     if(previous&&previous!==gun)draw=0;
@@ -1720,6 +1734,16 @@ function makeEscortFPS(T,field,options={}){
       weaponMount.position.y-=.106*t;weaponMount.rotation.x-=.39*t;
       weaponMount.rotation.y+=.14*t
     }
+    const inspect=peekIron&&S>.93&&!watching&&!ride&&!gun.pistol&&!holster&&!beg&&
+       !toss&&reload===0&&raise>.98&&!bash&&!parry&&abs(move)<.13&&age>.38;
+    // Passing over a barrel on the way to a coat must not jerk the arms.
+    // This only changes the hands drawn over the view, never the field
+    // camera, the shot path or the time at which the trigger is read.
+    const span=min(.075,max(0,dt));
+    cheekHold=inspect?min(.16,cheekHold+span):0;
+    if(holster||gun.pistol||ride||S<.04){cheek=cheekHold=0}
+    else cheek+=((cheekHold>=.11?1:0)-cheek)*(1-Math.exp(-span*(inspect?13:22)));
+    if(cheek>.001)seeForeEnd(gun,smooth(cheek)*S*ready);
     if(toss&&!beg){
        weaponMount.position.y-=.126*toss.weight;
        weaponMount.rotation.x-=.41*toss.weight;

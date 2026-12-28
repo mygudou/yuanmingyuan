@@ -107,6 +107,7 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
  function within(p){return !travel&&dist(home,p)<=2.86&&line(home,p)}
  function near(p){return (phase==='follow'||phase==='coming')&&within(p)}
  function tied(p){return phase==='tethered'&&within(p)}
+ function approach(p){return phase==='tethered'&&!travel&&dist(home,p)<6.25&&line(home,p)}
  function status(p){
    return {phase,stationed,yielding:!!givingWay,visible:horse.g.visible&&horse.g.parent.visible,owned:!['absent','tethered'].includes(phase),
      x:home.x,y:home.y,z:home.z,distance:dist(home,p),bank:!!bank,waitingForCall:phase==='coming'&&wait>0,canMount:near(p)}
@@ -432,7 +433,7 @@ function makeStorySteed(T,nav,streets,horse,rider,cam,sound){
    horse.pose(dt,speed,time,{ride:false,rest:phase==='follow'&&!wait&&speed<.1&&!(tie?.root.visible&&dist(q,tie.root.position)<3),floor:(x,z)=>max(-.14,min(.16,local(q,x,z).y-q.y))});
    if(tie?.root.visible)tie.pose(dt,phase==='tethered')
  }
- return {restore,tether,own,call,signal,standBy,join,get stationed(){return stationed},release,alongside,onShore,circle,status,near,tied,start,animate,follow,draw,view,cameraLimit,
+ return {restore,tether,own,call,signal,standBy,join,get stationed(){return stationed},release,alongside,onShore,circle,status,near,tied,approach,start,animate,follow,draw,view,cameraLimit,
    get phase(){return phase},get banking(){return !!bank},get motion(){return travel},get horse(){return home},get away(){return hitch()}};
 }
 
@@ -503,7 +504,7 @@ const GardenBridgeCall=(()=>{
  }
  function answer(q,men,now,quiet){
    if(!q||q.answered||now<q.answerAt)return false;
-   q.answered=true;
+   q.answered=true;q.heardAt=now;
    if(!quiet||men.some(e=>e.hp&&(e.alarm||e.inquiry||e.bash||e.warning||e.signal||e.ranks)))return true;
    let nearest=null,best=69;
    for(const e of men){
@@ -583,5 +584,22 @@ const GardenBridgeCall=(()=>{
    look(e,turn(goal-e.dir)+sweep*.57,dt);
    return true
  }
- return {start,answer,listen,clear,look}
+ // The whistle and the mare are audible in the world. The rider's
+ // reply belongs to him alone. Leave the bearing in view for a reader
+ // playing without sound before he speaks. A change of mind is final.
+ function echo(q,now){
+   if(!q.answered)return 'whistle';
+   if(q.spokeAt!=null&&now-q.spokeAt<2.83)return 'voice';
+   if(now-q.heardAt<(q.heldBack?1.96:2.68))return 'direction';
+   return ''
+ }
+ function rider(q,now,free,busy){
+   if(!q?.answered||q.heldBack||q.spokeAt!=null)return false;
+   const gap=now-q.heardAt;
+   if(!free||gap>2.68){q.heldBack=true;return false}
+   if(gap<1.96||busy)return false;
+   q.spokeAt=now;
+   return true
+ }
+ return {start,answer,listen,clear,look,echo,rider}
 })();

@@ -33,7 +33,7 @@ const records=[...campaigns,...horses];
 const filename=name=>path.join(directory,name+'.json');
 const game=run('python3',['campaign/rebuild.py','--check']).trim();
 console.log(game);
-for(const [file,...args] of [['tools/loader_test.cjs'],['tools/inscriptions_test.cjs'],['campaign/verify.cjs'],['pace/forward.cjs','--all'],['pace/guideflow.cjs'],['pace/horsepath.cjs'],['pace/hitch.cjs'],['pace/skipcurve.cjs'],['pace/soundtravel.cjs'],['pace/guide.cjs'],['pace/jump.cjs'],['pace/patrol.cjs'],['pace/ranks.cjs'],['pace/ownership.cjs'],['pace/intercession.cjs'],['pace/column.cjs'],['pace/aftershot.cjs'],['pace/covercall.cjs'],['pace/behindboard.cjs'],['pace/edge.cjs'],['pace/woodshot.cjs'],['pace/sideview.cjs'],['pace/relief.cjs'],['pace/inquiry.cjs'],['pace/stepcheck.cjs'],['pace/spincheck.cjs'],['pace/stealth.cjs'],['pace/hinges.cjs'],['pace/musket.cjs'],['pace/roads.cjs'],['pace/catchup.cjs'],['pace/memory.cjs'],['pace/shoe.cjs'],['pace/waterkin.cjs'],['pace/ramblebook.cjs'],['pace/teapot.cjs'],['pace/hound.cjs'],['pace/tinker.cjs'],['pace/lookout.cjs']]){
+for(const [file,...args] of [['tools/loader_test.cjs'],['tools/inscriptions_test.cjs'],['pace/title.cjs'],['pace/westpoint.cjs'],['pace/whitepath.cjs'], ['pace/bankslope.cjs'],['pace/treadmap.cjs'],['pace/bridgecall.cjs'],['pace/oldsoles.cjs'],['pace/parting.cjs'],['pace/standwatch.cjs'],['pace/whistleturn.cjs'],['pace/cease.cjs'],['pace/clapper.cjs'],['pace/portarms.cjs'],['pace/garment.cjs'],['pace/hem.cjs'],['campaign/verify.cjs'],['pace/forward.cjs','--all'],['pace/guideflow.cjs'],['pace/horsepath.cjs'],['pace/hitch.cjs'],['pace/skipcurve.cjs'],['pace/soundtravel.cjs'],['pace/guide.cjs'],['pace/jump.cjs'],['pace/patrol.cjs'],['pace/ranks.cjs'],['pace/ownership.cjs'],['pace/intercession.cjs'],['pace/column.cjs'],['pace/aftershot.cjs'],['pace/covercall.cjs'],['pace/behindboard.cjs'],['pace/edge.cjs'],['pace/woodshot.cjs'],['pace/sideview.cjs'],['pace/relief.cjs'],['pace/inquiry.cjs'],['pace/stepcheck.cjs'],['pace/spincheck.cjs'],['pace/stealth.cjs'],['pace/hinges.cjs'],['pace/musket.cjs'],['pace/roads.cjs'],['pace/catchup.cjs'],['pace/memory.cjs'],['pace/shoe.cjs'],['pace/waterkin.cjs'],['pace/ramblebook.cjs'],['pace/teapot.cjs'],['pace/hound.cjs'],['pace/tinker.cjs'],['pace/lookout.cjs']]){
  const report=node(file,...args).trim();
  console.log(file,report.split('\n').filter(s=>/检查通过　24|存档读取|不回血|福海可操作/.test(s)).join('\n')||report.split('\n').at(-1))
 }
@@ -71,7 +71,7 @@ if(replay){
    for(const mode of ['againcheck','edgecheck'])
      console.log(run(process.execPath,['pace/offline.cjs',mode],flags).trim().split('\n').at(-1));
    console.log(run(process.execPath,['pace/offline.cjs','dogcheck'],{...flags,COME:flags.TOUCH||''}).trim().split('\n').at(-1));
-   for(const IRON of [flags.TOUCH?'fire':'meet','word','still',...(flags.TOUCH?[]:['away'])])
+   for(const IRON of ['meet','word','still','clapper','undo',...(flags.TOUCH?['fire']:['away'])])
      console.log(run(process.execPath,['pace/offline.cjs','barrelcheck'],{...flags,IRON}).trim().split('\n').at(-1))
  }
  for(const flags of [{},{TOUCH:'1',PORTRAIT:'1'}]){

@@ -122,7 +122,10 @@ const GardenMercy=(()=>{
    };
    const crouched=max(e.knee||0,e.stoop||0);
    if(room(-.883,.54-.535*crouched))return 0;
-   for(const turn of [-2.36,-2.63,-2.09,-1.74])
+   // Against a box on his left the arc to the back crosses the wood.
+   // Try the short turn across his front, below the rising hand, before
+   // folding the barrel behind him. The same clearance includes his mate.
+   for(const turn of [.53,.63,.78,-2.36,-2.63,-2.09,-1.74])
      if(room(turn,.767-.454*crouched,.026))return turn;
    return 0
  }
@@ -253,12 +256,44 @@ const GardenMercy=(()=>{
  function grace(q,now){
    return q&&q.granted!=null&&!q.ended?max(0,q.from+q.wait-now):0
  }
- function gesture(e,now){
+ // The weapon is a real moving object for its first half second.
+ // Follow the butt as it bounces. Don't turn the feet or redirect the
+ // hands used by a companion to decide whether the man surrendered.
+ function looseGaze(e,gun,t){
+   if(!e.lostGun||!gun||t<=.04||t>=.96)return null;
+   const x=gun.x-e.x,z=gun.z-e.z,s=sin(e.dir),c=cos(e.dir);
+   const along=max(.52,s*x+c*z),across=c*x-s*z;
+   const low=max(0,e.y+1.42-gun.y);
+   const weight=ramp((t-.04)/.245)*(1-ramp((t-.54)/.42));
+   return {yaw:.58*atan2(across,along)*weight,
+      gaze:min(.37,.38*atan2(low,along))*weight,weight}
+ }
+ // Fold the result into a single beat. Once the player has turned,
+ // fired again or attended to a new danger, it cannot repeat later.
+ function parting(note,now,shot,busy){
+   if(!note||note.finished)return false;
+   const age=now-note.at;
+   if(shot!==note.at||busy||age>=1.52){note.finished=true;return false}
+   if(age<1.1)return false;
+   note.finished=true;
+   return true
+ }
+ function gesture(e,now,gun=null){
    if(e.disarmed&&e.departure!=null){
      const t=max(0,now-e.departure),up=ramp(t/.33),raise=up*(1-ramp((t-1.04)/.63));
      const job=()=>{};
      job.yaw=(e.side||1)*.36*raise*ramp((t-.44)/.44);
      job.gaze=.21*raise;
+     if(e.sleeveRoad?.asked&&t>.846){
+        const hear=ramp((t-.846)/.277);
+        job.yaw+=(e.sleeveRoad.look-job.yaw)*hear;
+        job.gaze+=.087*hear
+     }
+     const glance=looseGaze(e,gun||e.lostGun,t);
+     if(glance){
+        job.yaw=job.yaw*(1-glance.weight)+glance.yaw;
+        job.gaze+=glance.gaze
+     }
      job.hands=(s,w)=>{
        const swing=.18*sin(t*8.3)*s*(1-raise);
        const early=s>0?e.fingers||0:0;
@@ -384,7 +419,7 @@ const GardenMercy=(()=>{
        '他把枪一松，双手举过肩，掌心跟我的一个颜色。都是黑的。都是刚抹过火药的。';
    return {place:'放下枪的人',company:blue?'蓝衣':'红衣',words}
  }
- return {waitForGrip,withinReach,broughtAway,grace,cover,glance,ready,willing,lifted,answering,exposed,corner,reload,finish,cancel,tick,gesture,page}
+ return {parting,waitForGrip,withinReach,broughtAway,grace,cover,glance,ready,willing,lifted,answering,exposed,corner,reload,finish,cancel,tick,gesture,page}
 })();
 
 // A guard under the sight can ask his own side to wait before giving

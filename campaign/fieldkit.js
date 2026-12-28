@@ -226,6 +226,33 @@ function strokes(c,color,width,svg){
 
 // Physical story props. Units are metres and the viewer-facing side is local +Z.
 function gardenDressing(id){return id===133||id===183||id===255}
+// After the second answering gesture, the old soldier hears a horse on
+// the next stretch of the road. Hold the direction in world space even
+// if the player circles him. Each boot takes its own turn on the ground.
+function gardenWestPoint(man,lane,start){
+ const {sin,cos,min,max,atan2,hypot}=Math;
+ if(!lane||hypot(lane[0]-man.x,lane[1]-man.z)<1)return null;
+ const origin=man.dir,target=atan2(lane[0]-man.x,lane[1]-man.z);
+ const arc=atan2(sin(target-origin),cos(target-origin));
+ const side=arc<0?-1:1,pivot=arc*.51;
+ const clamp=k=>min(1,max(0,k));
+ function ease(k){const u=clamp(k);return u*u*(3-2*u)}
+ function sample(time){
+   const t=time-start;
+   if(t<0||t>2.83)return null;
+   const a=clamp((t-.17)/.41),b=clamp((t-.58)/.41),c=clamp((t-.99)/.35);
+   // The underlying leg rig already plants its shoes on the ground.
+   // Change the body's heading in three shifts of weight. Rotating
+   // the legs here again would slide the foot that's bearing the load.
+   const lead=pivot*(.61*ease(a)+.39*ease(c)),trail=pivot*ease(b);
+   const body=(lead+trail)*.5,arm=arc-body;
+   const reach=ease((t-.68)/.62)*(1-ease((t-2.09)/.52));
+   const head=ease(t/.22)*(1-ease((t-2.19)/.64));
+   return {side,t,target,dir:origin+body,arm,reach,head}
+ }
+ return {sample}
+}
+
 function makeFieldKit(T,root,nav,createPerson,options={}){
   const {sin,cos,PI,min,max,abs,sqrt}=Math,TAU=PI*2;
   const vec=(...a)=>new T.Vector3(...a),Y=vec(0,1,0),Z=vec(0,0,1);
@@ -1442,7 +1469,7 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
     }
     const handTool=tool.children.length>0;
     const trail=[origin];
-    let dip=0,duck=0;
+    let dip=0,duck=0,westPoint=null,point=null,interrupted=false;
     body.userData.storyFoot=(sign,leg,pole)=>{
       leg.foot.y+=dip;
       leg.foot.z+=dip*(sign===side?.33:-.48);
@@ -1461,6 +1488,14 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
       // Face the rider with the inside of the right hand. Keep fingers
       // in their natural shape while the arm hangs at the side.
       body.userData.storyGrip=(side,hand,rig,i)=>{
+        if(point?.side===side&&point.reach){
+          const {arm,reach}=point;
+          palmUp.setFromUnitVectors(aim.set(0,-1,0),length.set(sin(arm),-.054,cos(arm)).normalize());
+          hand.quaternion.slerp(palmUp,reach);
+          const grip=rig.tools[i]?.mesh?.morphTargetInfluences;
+          if(grip)grip[4]=lerp(grip[4],.074,reach);
+          return
+        }
         if(side<0||!q.palm)return;
         palmUp.setFromUnitVectors(aim.set(0,-1,0),length.set(.21,.93,.29).normalize());
         hand.quaternion.slerp(palmUp,q.palm);
@@ -1497,6 +1532,11 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
         const w=q.spread;
         reach(.277+.053*w,1.153+.244*w+.015*beat,.364+.054*w,q.palm);
         pole?.lerp(aim.set(.64,-.83,-.22),q.palm);
+      }
+      if(point?.side===sign&&point.reach){
+        const angle=point.arm;
+        reach(s.x+.546*sin(angle),s.y-.048+.014*beat,s.z+.546*cos(angle),point.reach);
+        pole?.lerp(aim.set(.22*sign,-1,-.17),point.reach)
       }
       if(q.care>0){
         if(sign<0){
@@ -1593,6 +1633,13 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
       const hurry=alarm>0&&(gateGuard&&!cleared||siteDist>3.15)&&!frame.progress;
       const alert=alarm>0&&!q.done&&!frame.progress;
       const signing=id===134&&frame.palm!=null;
+      if(id===134){
+        if(!ending&&frame.pointAt!=null&&!westPoint)
+          westPoint=gardenWestPoint(q,next,frame.pointAt);
+        if(westPoint&&(discharge||underFire||near>11))interrupted=true;
+        point=westPoint&&!interrupted?westPoint.sample(frame.time):null;
+        q.way=point
+      }
       // Make eye contact before the cue appears. Continuing an idle lap
       // would put him beyond the player's reach between seeing and tapping.
       const knowsSign=id===134&&frame.known&&near<8.62&&!ride&&!alarm&&
@@ -1680,6 +1727,11 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
           if((waiting-=dt)<=0){destination=null;waiting=0}
         }
       }
+      if(point){
+        destination={x:q.x,z:q.z};idea=0;
+        q.dir=direction=point.dir;
+        q.action=point.t<.24?'循马嘶回头':point.reach>.52?'指向山房马道':'转身望向马道'
+      }
       const walking=destination&&step(dt);
       if(!walking){
         q.velocity=0;
@@ -1696,8 +1748,10 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
         if(!answer||!seen)q.readAt=undefined;
         else if(q.readAt==null)q.readAt=frame.palm;
         const u=answer?t-max(0,(q.readAt??frame.palm)-.53):t;
-        q.palm=ease((u+.12)/.31)*(1-ease((u-1.18)/.4));
-        q.spread=sin(PI*clamp((u-.094)/1.032)*2)**2;
+        q.palm=point?(1-ease(point.t/.43))*(q.lastPalm??0):ease((u+.12)/.31)*(1-ease((u-1.18)/.4));
+        if(answer)q.lastPalm=q.palm;
+        q.spread=point?(q.lastSpread||0):sin(PI*clamp((u-.094)/1.032)*2)**2;
+        if(answer)q.lastSpread=q.spread;
         if(id===134)q.returned=answer&&seen&&u>=1.054
       }
       if(id===134){
@@ -1709,7 +1763,7 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
       q.fear+=(+alert-q.fear)*recover;
       q.work+=(+(role===0&&!walking)-q.work)*recover;
       const beckon=gateGuard&&role===1&&!walking&&distance(q,defend)<.18&&near>3.2;
-      q.signal+=((beckon?.5+.31*beat:role===3?ease((q.done-.27)/.5):role===2?clamp((near-2)*.48)*(.76+.21*beat):0)-q.signal)*recover;
+      q.signal+=((point?0:beckon?.5+.31*beat:role===3?ease((q.done-.27)/.5):role===2?clamp((near-2)*.48)*(.76+.21*beat):0)-q.signal)*recover;
       if(aid)q.care+=(+!!(aid.arrived&&abs(wrap(direction-q.dir))<.31)-q.care)*recover;
       q.talk+=((role===3||aid&&chat&&q.done<2.32?.45+.29*sin(17*q.done)*sin(6*q.done):0)-q.talk)*recover;
       const run=clamp(q.velocity/4),limp=hurt?.28+.036*beat:0,twist=sin(TAU*q.phase);
@@ -1734,7 +1788,8 @@ function makeFieldKit(T,root,nav,createPerson,options={}){
       if(accrued>=clothInterval(near*near)||q.age===dt){
         human.pose({time:q.age,dt:accrued,speed:q.velocity,phase:q.phase,turn:q.turn,ground,
           greet:q.signal*.27,attention:role===3?.95:role===2?.6:0,speak:q.talk,
-          look:role===2||role===3?min(.57,max(-.57,steer)):.23*sin(q.age*1.73+id)+.17*twist*run,
+          look:point?min(.63,max(-.63,point.arm))*point.head:
+            role===2||role===3?min(.57,max(-.57,steer)):.23*sin(q.age*1.73+id)+.17*twist*run,
           lower:(ride&&role===2?-.246:0)+.082*beat*q.work+.49*(q.care||0)});
         if(q.care>0){
           if(!folds)folds=kneeFolds(body,human);

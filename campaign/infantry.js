@@ -88,7 +88,69 @@ function prepareRedcoatFace(T,art,mesh,index,keep) {
 
 // 英法两军独立的美术资源。共享高低模、纹理和材质，每一名士兵单独解算关节。
 // 约定 +Z 向前，+Y 向上。武器与双臂分别运动，枪口火光从实际枪管末端发出。
+// The lower leg and the cap can project outside the simple standing
+// silhouette during a turn or a kneeling reload. A line can pass through
+// the gap below a raised knee, too. Work in two axes across the actual
+// sight and keep the depth of the first front face it enters.
+// One scratch buffer is shared by both files and both levels of detail.
+function gardenUniformRay(T){
+  const right=new T.Vector3(),up=new T.Vector3(),ray=new T.Matrix4(),pose=new T.Matrix4();
+  let projected=new Float64Array(0),bones=new Float64Array(0);
+  return (mesh,eye,dir,out)=>{
+    if(!mesh.visible||!mesh.parent?.visible)return false;
+    const g=mesh.geometry,index=g.index.array,attrs=g.attributes,p=attrs.position.array,
+       skin=attrs.skinIndex.array,weights=attrs.skinWeight.array;
+    const rig=mesh.skeleton,parts=rig.bones.length;
+    if(projected.length<p.length)projected=new Float64Array(p.length);
+    if(bones.length<parts*16)bones=new Float64Array(parts*16);
+    if(Math.abs(dir.y)<.99)right.set(dir.z,0,-dir.x).normalize();
+    else right.set(0,-dir.z,dir.y).normalize();
+    up.crossVectors(dir,right);
+    ray.set(right.x,right.y,right.z,-right.dot(eye),
+            up.x,up.y,up.z,-up.dot(eye),
+            dir.x,dir.y,dir.z,-dir.dot(eye),0,0,0,1);
+    mesh.updateWorldMatrix(true,true);
+    for(let i=0;i<parts;i++){
+       pose.multiplyMatrices(ray,rig.bones[i].matrixWorld)
+           .multiply(rig.boneInverses[i]).multiply(mesh.bindMatrix).toArray(bones,i*16)
+    }
+    // These rigs have four unsigned-byte influences per vertex, summing
+    // to 255. Delay that one common division until the depth test.
+    const points=projected,b=bones;
+    for(let i=0,j=0;i<p.length;i+=3,j+=4){
+       const x=p[i],y=p[i+1],z=p[i+2];
+       let a=0,h=0,d=0;
+       for(let l=j;l<j+4;l++){
+          const w=weights[l];
+          if(!w)continue;
+          const k=skin[l]*16;
+          a+=w*(x*b[k]+y*b[k+4]+z*b[k+8]+b[k+12]);
+          h+=w*(x*b[k+1]+y*b[k+5]+z*b[k+9]+b[k+13]);
+          d+=w*(x*b[k+2]+y*b[k+6]+z*b[k+10]+b[k+14])
+       }
+       points[i]=a;points[i+1]=h;points[i+2]=d
+    }
+    let best=Infinity;
+    for(let i=0;i<index.length;i+=3){
+       const a=index[i]*3,c=index[i+1]*3,d=index[i+2]*3;
+       const ax=points[a],cx=points[c],dx=points[d];
+       if(ax<0&&cx<0&&dx<0||ax>0&&cx>0&&dx>0)continue;
+       const ay=points[a+1],cy=points[c+1],dy=points[d+1];
+       const u=dx*cy-cx*dy,v=ax*dy-dx*ay,w=cx*ay-ax*cy;
+       if(u<0||v<0||w<0)continue;
+       const area=u+v+w;
+       if(area<1e-10)continue;
+       const depth=(u*points[a+2]+v*points[c+2]+w*points[d+2])/area;
+       if(depth>0&&depth<best)best=depth
+    }
+    if(!Number.isFinite(best))return false;
+    out.copy(eye).addScaledVector(dir,best/255);
+    return true
+  }
+}
+
 function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
+  const uniformRay=gardenUniformRay(T);
   const U=new DataView(buffer),jsonSize=U.getUint32(12,true),base=jsonSize+28;
   if(U.getUint32(0,true)!==0x46546c67||U.getUint32(4,true)!==2)throw Error('infantry.glb');
   const glb=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,20,jsonSize)));
@@ -421,9 +483,10 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
       }
       branch(1,0);branch(2,0);
       const shoulder=reaction?.checking?.face||0,inspect=reaction?.checking?.rise||0;
-      waist.rotation.set(lean*.51-.063*inspect,wind*.45+.158*shoulder,-.026*stride*pace+.09*hitSide*twist,'YXZ');
+      const sided=reaction?.work?.sentry||0;
+      waist.rotation.set(lean*.51-.063*inspect,wind*.45+.158*shoulder+.111*sided,-.026*stride*pace+.09*hitSide*twist,'YXZ');
       waist.position.z+=lean*.039;
-      chest.rotation.set(lean-.096*inspect,wind+.403*shoulder,hitSide*.15*twist+.124*load-.054*stride*pace+.04*step+.087*draw,'YXZ');
+      chest.rotation.set(lean-.096*inspect,wind+.403*shoulder+.239*sided,hitSide*.15*twist+.124*load-.054*stride*pace+.04*step+.087*draw,'YXZ');
       chest.position.y+=breath-.005*run-.67*covering-.016*flinch;
       chest.position.z+=lean*.22-.037*kick+.051*thrust-.044*draw;
       if(fall){
@@ -465,6 +528,7 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
         head.rotation.y+=.159*rest
       }
       reaction?.work?.(barrel);
+      gardenPostStock(barrel,reaction?.postArms,kneel,load,reaction?.work);
       // IK contacts: front hand cradles the fore-end; trigger hand works the lock.
       for(let i=0;i<2;i++){
         const n=i?8:5;
@@ -615,6 +679,6 @@ function makeInfantry(T,buffer,{keep,dismantle,rifle,muzzleOf,onReady}){
        for(let j=0;j<ids.length;j++)mesh.getVertexPosition(ids[j],cloth[j]).applyMatrix4(mesh.matrixWorld);
        return cloth
     }
-    return {pose,muzzle,barrel,sleeves};
+    return {pose,muzzle,barrel,sleeves,uniformAt:(eye,dir,out)=>uniformRay(mesh,eye,dir,out)};
   };
 }

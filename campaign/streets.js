@@ -459,7 +459,61 @@ function makeStreets(T,layer,nav,path,veranda){
   }
   // A post consists of a firing step and a sheltered step. Walk between
   // them on the ground and turn back to the lane before raising the gun.
-  function update(e,dt,p,foes,clock,walk,see){
+  // Until a call reaches this post the point to watch is just past
+  // the low chest. Use the real edge in the board's axes, independent
+  // of the traveller. One man checks his lock while the other looks out.
+  function keepPost(e,clock,open,foes){
+    const f=e.street,q=f.q,low=q.parts?.[1];
+    if(!low||q.fell||e.alarm||e.signal||e.attention||e.stun||e.fire||e.reload||
+       e.bash||e.buddy||e.tarry||e.inquiry||e.echo||e.trace||e.ranks||
+       e.disarmed||e.notice>.16||e.alertUntil>clock||e.searchTime>clock)return;
+    let duty=f.duty;
+    if(!duty||clock-duty.last>.58||clock<duty.last){
+       duty=f.duty={at:clock,last:clock,look:0,lock:0,arm:0,turn:0,check:0,watcher:0}
+    }
+    const elapsed=max(0,clock-duty.last);
+    duty.last=clock;
+    const period=8.78+((e.number>>>4)%5)*.37;
+    const pass=Math.floor((clock-duty.at)/period),age=clock-duty.at-pass*period;
+    const left=(pass%2===0)===(q.side<0);
+    const offset=(pass%3)*.238+(f.q.kind%2||0)*.11;
+    const t=age-offset;
+    let arm=0,lock=0,look=0;
+    if(left&&t>1.08&&t<5.57){
+       if(clock>=duty.check){
+          duty.check=clock+.41;
+          const u=-q.side*(low.w+.281),v=low.d+.067;
+          const end={x:low.x+u*q.c+v*q.s,z:low.z+v*q.c-u*q.s,y:low.y+low.h+.76};
+          const eye={x:e.x,y:e.y+1.49,z:e.z},dx=end.x-eye.x,dz=end.z-eye.z;
+          const distance=hypot(dx,dz,end.y-eye.y);
+          duty.clear=reach(eye,end,distance)>=distance-.015&&(!open||open(eye,end));
+          if(duty.clear)duty.turn=atan2(dx*q.c-dz*q.s,dx*q.s+dz*q.c)
+       }
+       const target=duty.clear?smooth((t-1.08)/.68)*(1-smooth((t-4.78)/.79)):0;
+       look=target;
+       arm=target*smooth((t-1.62)/.65)*(1-smooth((t-3.54)/.79))
+    }
+    if(!left&&t>2.24&&t<4.69){
+       // Only take his eyes off the opening when he can see someone
+       // else covering it. A post behind a wall cannot give the all clear.
+       const mate=foes.find(o=>o!==e&&o.hp&&!o.alarm&&!o.stun&&!o.signal&&!o.attention&&
+          o.street?.duty?.look>.52&&o.street.q.side!==q.side&&!o.street.q.fell&&
+          clock-o.street.duty.last<.18&&hypot(o.x-e.x,o.z-e.z)<16);
+       if(!mate)duty.mate=null;
+       else if(duty.mate!==mate.number||clock>=duty.watcher){
+          const a={x:e.x,y:e.y+1.49,z:e.z},b={x:mate.x,y:mate.y+1.48,z:mate.z};
+          const dist=hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+          duty.mate=mate.number;duty.watcher=clock+.28;
+          duty.together=reach(a,b,dist)>=dist-.01&&(!open||open(a,b))
+       }
+       if(mate&&duty.together)lock=smooth((t-2.24)/.69)*(1-smooth((t-3.83)/.86))
+    }
+    const adjust=(value,target)=>value+min(3.1*elapsed,max(-3.65*elapsed,target-value));
+    duty.look=adjust(duty.look,look);
+    duty.arm=adjust(duty.arm,arm);
+    duty.lock=adjust(duty.lock,lock)
+  }
+  function update(e,dt,p,foes,clock,walk,see,open){
     const f=e.street;
     if(!f)return false;
     const {q}=f,dist=hypot(p.x-e.x,p.z-e.z);
@@ -493,7 +547,14 @@ function makeStreets(T,layer,nav,path,veranda){
       GardenPatrol.stop(e);
       // A man behind a barricade watches the road. Do not track somebody
       // through a wall before the alarm has reached him.
-      GardenPatrol.face(e,atan2(q.s,q.c)+.17*sin(clock*1.09+e.pattern),dt,1.7);
+      // On seeing the signal, get ready to leave by his own opening.
+      // No reason to unwind, face the wood and turn all over again.
+      const saw=f.hearken?.saw;
+      const preparing=saw!=null&&saw===e.signalledAt&&e.alertUntil>clock&&
+         clock-saw<1.54&&hypot(q.px-e.x,q.pz-e.z)>.32;
+      if(preparing)GardenPatrol.face(e,atan2(q.px-e.x,q.pz-e.z),dt,3.14);
+      else GardenPatrol.face(e,atan2(q.s,q.c),dt,1.7);
+      keepPost(e,clock,open,foes);
       return true
     }
     if(f.returning||e.reload>.53){

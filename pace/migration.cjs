@@ -164,7 +164,14 @@ module.exports=async function imports(story,api){
  ])assert(!await select(file(undefined,current.index,extra)),JSON.stringify(extra));
  assert(!await select(file(undefined,current.index,{watchman:'hands'})));
  assert(!await select(file(undefined,current.index,{disarmed:[256],watchman:'road'})));
- assert(!await select(file(undefined,4,{disarmed:[2],watchman:'hands'})));
+ for(const index of [0,1,2,3,4])for(const watchman of ['hands','road']){
+    const early={game:record.game,version:6,best:0,chapter:1,slot:{
+       ...base,index,leg:0,pack:{...good.slot.pack,supplied:0,disarmed:[2],watchman,salute:2}
+    }};
+    assert.equal(await select(early),index>0,'灯下相遇 '+index+' '+watchman);
+    if(index)op('CancelSave');
+    assert.deepEqual(saved(),kept)
+ }
  for(const dial of [null,{},[],42,'','chen','luo/','luo/kept','cheng/hand/drop','luo/shot/kept/kept','cheng/word\n']){
    assert(!await select(file(undefined,current.index,{dial})),JSON.stringify(dial))
  }

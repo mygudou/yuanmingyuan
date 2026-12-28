@@ -22,6 +22,43 @@ module.exports=(engine,P,check)=>{
  let reach=0,hand=0,low=10,seen=0,reading=0,best=0,peak=0;
  const coat=process.env.BARREL_REST==='coat',top=()=>coat?vector().set(guard().x,guard().chest,guard().z):pt(1.304);
  const move=x=>Math.max(-103,Math.min(103,x));
+ if(process.env.BARREL_REST==='post'){
+    press('Aim',true);
+    // On touch the guard comes around the post during the reload.
+    // Aim higher on the same timber, clear of the assist on his coat.
+    const point=vector().set(698.98,pad?2.85:1.73,1171);
+    let held=0,frames=0,ready=false;
+    const words=()=>find('stTrack')?.textContent||'';
+    for(let i=0;i*dt<4.6&&state().mode==='play';i++){
+       const s=state(),q=point.clone().project(cam),m=cam.projectionMatrix.elements;
+       const gain=(1-s.ads*(s.fps?.63:.49))*(s.aimed?.72:1),a=Math.atan(q.x/m[0]),b=-Math.atan((q.y-.1)/m[5]);
+       if(Math.hypot(a,b)>.0018)
+          look(move(a/(gain*.00255)),move(b/(gain*.00226)));
+       step();frames++;
+       if(!held&&words().includes('木柱挡弹')){
+          assert(!state().target&&!state().behindBoard);
+          console.log('识出木柱',num(s.elapsed),num(s.p.x),num(s.p.z),num(q.x),num(q.y))
+       }
+       held=words().includes('木柱挡弹')?held+dt:0;
+       if(held>=.32&&!ready){
+          press('Aim',false);step();
+          assert(!words().includes('木柱挡弹'));ready=true;held=0;
+          press('Aim',true);
+       }
+       if(ready&&held>=.53)break
+    }
+    console.log('稳住',frames,held,words());
+    assert(ready&&held>=.53);
+    const old=state(),life=guard().hp;
+    tap('Fire');step();play(.21);
+    const end=state(),actual=find('stCallout').textContent;
+    console.log('击中',actual,end.shotCount,end.shotHits);
+    assert.equal(actual,'打中木柱');
+    assert.equal(end.shotCount,old.shotCount+1);assert.equal(end.shotHits,old.shotHits);
+    assert.equal(end.kills,old.kills);assert.equal(guard().hp,life);
+    assert(!guard().disarmed&&!words().includes('木柱挡弹'));
+    check();console.log('PASS 廊柱前停枪、放下再举，遮挡只报木柱',pad?'触屏':'键鼠');return
+ }
  function line(){
    const s=state(),q=top().project(cam),m=cam.projectionMatrix.elements;
    const gain=(1-s.ads*(s.fps?.63:.49))*(s.aimed?.72:1);

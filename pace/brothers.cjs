@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 module.exports=async(engine,api,memories)=>{
   const {story}=engine;
   const {play,press,tap,walk,reset,state,step,pad,look}=require('./roam.cjs').pilot(engine,api);
-  const {events}=require('./route.cjs').journey(),picker=require('./migration.cjs').filePicker(story,api);
+  const {events,route}=require('./route.cjs').journey(),picker=require('./migration.cjs').filePicker(story,api);
   async function visit(id,pack,bad=false){
     reset();story.actions.quit();
     const index=events.findIndex(e=>e.id===id),{arc}=events[index];
@@ -30,7 +30,8 @@ module.exports=async(engine,api,memories)=>{
   // picker. Neither preview should alter the player's actual record.
   for(const value of [false,'hand',null,true])
      await visit(134,{...first,ninthSign:value},true);
-  const {ninth, ...without}=first;
+  const {ninth,ninthWalk, ...without}=first;
+  if(ninthWalk)await visit(135,{...without,ninthWalk},true);
   await visit(135,{...without,ninthSign:true},true);
   await visit(132);
   assert.equal(state().speaker?.name,'散兵');
@@ -55,6 +56,52 @@ module.exports=async(engine,api,memories)=>{
     assert.equal(read().pack.ninth,pack.ninth)
   }
   const dt=Number(process.env.DT||.04);
+  // Read the final joint positions from the skinned actor after the pose.
+  // Walking straight past the gesture is covered by the second play.
+  function watchRoad(){
+    const body=scene.getObjectByName('行迹 · 老兵')?.children.find(o=>o.userData.storyFoot);
+    assert(body);
+    const joints=[],foot=body.userData.storyFoot;
+    let frame=null,observed=0,aligned=0,height=0,drift=0,angle=0,sole=0,bearing=0;
+    body.userData.storyFoot=(side,leg,pole)=>{
+       foot(side,leg,pole);joints[+(side>0)]=leg
+    };
+    try{
+      const path=route[events.find(e=>e.id===134).i+1];
+      const place=v=>body.localToWorld(v.clone());
+      for(let t=0;t<2.44;t+=dt){
+        const q=step(),g=q.speaker,w=g.way;
+        assert(w&&q.returned&&q.id===134&&q.cleared);
+        assert.equal(q.shotCount,0);assert.equal(q.kills,0);
+        assert(g.velocity<.015&&Math.abs(g.dir-w.dir)<1e-6);
+        const [left,right]=joints;
+        if(!left||!right)continue;
+        const feet=joints.map(o=>[place(o.foot),o.yaw+body.rotation.y,o.plant]);
+        height=Math.max(height,...joints.map(o=>o.lift||0));
+        observed++;
+        if(frame)for(let j=0;j<2;j++){
+          const [a,yaw]=feet[j],[b,prev]=frame[j];
+          if(feet[j][2]&&frame[j][2]){
+             bearing++;
+             drift=Math.max(drift,Math.hypot(a.x-b.x,a.z-b.z));
+             sole=Math.max(sole,Math.abs(yaw-prev))
+          }
+        }
+        frame=feet;
+        if(w.reach>.999){
+           const limb=w.side<0?left:right;
+           const dir=place(limb.wrist).sub(place(limb.shoulder));
+           const heading=Math.atan2(path[0]-g.x,path[1]-g.z);
+           const offset=Math.atan2(dir.x,dir.z)-heading;
+           angle=Math.max(angle,Math.abs(Math.atan2(Math.sin(offset),Math.cos(offset))));
+           assert(Math.abs(dir.y)<.18&&Math.hypot(dir.x,dir.z)>.39);
+           aligned++
+        }
+      }
+    }finally{body.userData.storyFoot=foot}
+    console.log(tag,'西岸鞋底与手肘',observed,aligned,drift,sole,angle,height,bearing);
+    assert(observed>20&&bearing>10&&aligned>6&&angle<.087&&drift<.021&&sole<.043)
+  }
   async function bank(pack){
     await visit(134,pack);
     tap('KeyC');play(.46);assert(state().crouch,fail());
@@ -101,6 +148,7 @@ module.exports=async(engine,api,memories)=>{
      assert.equal(loose,2);
      assert(state().returned&&state().cleared&&age>1.74&&age<2.81,fail());
      assert.equal(state().p.hp,100);assert(!state().kit.ninthSign);
+     if(!i)watchRoad();
      walk(q=>q.ready,38,()=>false);
      press('KeyE',true);play(2.11,q=>q.arrived);press('KeyE',false);play(4,q=>q.id!==134);
      assert.equal(state().id,135,fail());assert.equal(read().pack.ninthSign,true);

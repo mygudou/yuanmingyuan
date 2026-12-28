@@ -203,6 +203,8 @@ assert(g.valid(sample));
 {
   const bad=[
     {westWord:'east'},{westWord:1},{westWord:'iron'},{westWord:'voice'},
+    {palmSign:true},{palmSign:1,palm:'heard'},{palmSign:false,palm:'thrown'},
+    {palmSign:'yes',palm:'heard'},{palmSign:true,palm:null},
     {westWord:'home'},{westGift:true},{westGift:1},{westGift:false},
     {westWord:'ask',westGift:true},{westDrop:[1669,743]},
     {westWord:'voice',palm:'heard',westDrop:[1669,743],westGift:true}
@@ -335,13 +337,13 @@ assert(g.valid(sample));
    drive.set(key,raw);
    for(const palm of [1,false,{},['heard'],'','gave'])assert(!g.valid({...sample,palm}));
    const first=blank(),old=first.begin('gate',1,pass);
-   assert(!first.palm&&!first.stoneWord('thrown'));
+   assert(!first.palm&&!first.stoneWord('thrown')&&!first.learnSign());
    assert(first.stoneWord('heard')&&!first.stoneWord('heard'));
    assert.deepEqual(JSON.parse(drive.get(key)),{...JSON.parse(raw),palm:'heard'});
    assert(save(first,old));
    const value=drive.get(key);
    const trial=blank();trial.begin('again',1,pass);
-   assert(!trial.palm&&!trial.stoneWord('heard'));
+   assert(!trial.palm&&!trial.stoneWord('heard')&&!trial.palmSign&&!trial.learnSign());
    assert.equal(drive.get(key),value);
    const home=blank(),resume=home.begin(undefined,1,pass);
    assert.equal(home.palm,'heard');
@@ -351,6 +353,16 @@ assert(g.valid(sample));
    const other=blank();other.begin('clock',1,pass);
    assert.equal(other.palm,'thrown');
    assert(!other.stoneWord('heard')&&!other.stoneWord('thrown'));
+   assert(!other.palmSign);
+   const before=JSON.parse(drive.get(key));
+   assert(other.learnSign()&&!other.learnSign()&&other.palmSign);
+   assert.deepEqual(JSON.parse(drive.get(key)),{...before,palmSign:true});
+   const copy=blank(),again=copy.begin(null,1,pass);
+   assert(copy.palmSign&&copy.palm==='thrown'&&copy.status().palmSign);
+   assert(save(copy,again));
+   const done=blank();done.begin('lake',1,pass);
+   assert(done.palmSign);done.tellWest(again.pack);
+   assert(done.tellEast()&&!done.learnSign());
    drive.set(key,raw);
    console.log('石板旁相识，散骑重来、只听、托他掷瓷、异地接着走与再闯通过')
 }

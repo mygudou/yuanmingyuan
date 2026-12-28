@@ -88,3 +88,30 @@ for(let j=0;j<24;j++){
 }
 console.log('柱脚、柱身、柱外',bodies,'处');
 console.log('擦身',passes,'次，木障、矮板、开口',rays,'条线，落点先后、清场',ticks,'次')
+
+// The post has a stone shoe, the garden's birches do not. Test the
+// whole circumference, including samples close to a grid seam.
+{
+ let tested=0;
+ for(const [x,z] of [[698.98,1171],[700.26,1174.2],[669.99,1199.89]]){
+    const o={x,z,y:.42,w:.15,d:.15,h:3.2,kind:'post'};
+    const foot={...o,w:.246,d:.246,h:.18,kind:'block'};
+    for(let i=0;i<32;i++){
+       const a=i*2*PI/32;
+       const at=(r,y)=>({x:x+sin(a)*r,z:z+cos(a)*r,y});
+       const world=(pair,y=.42)=>({floor:()=>y,cells:{get:()=>pair}});
+       const nav=world([foot,o]);
+       for(const [r,y] of [[.15,.73],[.192,2.52],[.281,1.74]]){
+          assert.equal(air.column(nav,at(r,y)),o);tested++
+       }
+       for(const [r,y] of [[.15,.56],[.181,.616],[.304,1.15],[.15,3.68]]){
+          assert.equal(air.column(nav,at(r,y)),null);tested++
+       }
+       for(const list of [[o],[foot],[{...foot,x:x+.15},o],[{...foot,h:2.1},o]]){
+          assert.equal(air.column(world(list),at(.156,1)),null);tested++
+       }
+       assert.equal(air.column(world([o,foot],1),at(.17,.95)),null);tested++
+    }
+ }
+ console.log('廊柱、大树和柱础',tested)
+}

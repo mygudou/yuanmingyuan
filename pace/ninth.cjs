@@ -5,7 +5,7 @@
 const assert=require('node:assert/strict');
 module.exports=async function ninth(engine,api){
  const {story}=engine,memories=[];
- const {start,step,play,state,press,tap,find,pad,dt,reset,look,walk}=require('./roam.cjs').pilot(engine,api);
+ const {start,step,play,state,press,tap,find,pad,dt,reset,look,walk,select}=require('./roam.cjs').pilot(engine,api);
  const squad=()=>story.encounter().soldiers.filter(e=>e.visible);
  const carrier=()=>squad().find(e=>e.halt?.giving);
  const prompt=()=>find('stPrompt').textContent;
@@ -32,8 +32,16 @@ module.exports=async function ninth(engine,api){
  function turnToBridge(){
     if(state().crouch)tap('KeyC');
     assert.equal(state().fork?.id,4);play(.77);assert.equal(state().fork?.id,4);
-    let s=state();
+    let s=state(),peak=0,when=0;
     for(let t=0;t<180&&!s.tied;t+=dt){
+      if(Math.abs(s.horse.attentive)>peak){
+         peak=Math.abs(s.horse.attentive);when=s.horse.distance;
+         if(process.env.HORSE_SKIN){
+            const left=engine.scene.getObjectByName('枣红 · 左耳'),right=engine.scene.getObjectByName('枣红 · 右耳');
+            const [still,turned]=s.horse.attentive>0?[left,right]:[right,left];
+            assert(still.rotation.x===0&&Math.abs(turned.rotation.x+.54*peak)<1e-7)
+         }
+      }
       assert(s.fork&&s.mode==='play');
       const [x,z]=s.fork.target,d=Math.hypot(x-s.p.x,z-s.p.z);
       const a=Math.atan2(x-s.p.x,s.p.z-z)-s.yaw,turn=Math.atan2(Math.sin(a),Math.cos(a));
@@ -42,6 +50,8 @@ module.exports=async function ninth(engine,api){
       press('KeyW',run);if(!pad)press('ShiftLeft',run&&d>4);
       s=step()
     }
+    console.log('东石桥听脚步',when,peak);
+    assert(peak>.79&&when>2.8&&when<6.26);
     reset();assert(s.tied);assert.equal(s.id,1);
     tap('KeyX');play(.72);
     assert.equal(state().firstRide.from,1);
@@ -221,12 +231,27 @@ module.exports=async function ninth(engine,api){
     assert.equal(after.kit.ninth,z===1207?'hush':'hand');
     require('./shoulder.cjs')(engine,{state,press,tap,look,step,play,dt,pad},z);
     readPage(after.kit.ninth,z===1207?/手指头松开/:/侍卫掉头往回跑/);
+    const active=state().carryingNinth;
+    const soles=state().kit.ninthWalk;
+    assert(active&&soles&&soles[4]===Math.min(active.step,Math.round(active.end/.356)));
+    assert.deepEqual(soles,saved().pack.ninthWalk);
+    assert(!state().oldCourt);
     const memo=z===1204?turnToBridge():askGroom(z===1207);
     readPage(...memo);memories.push(saved().pack);
     reset();story.actions.quit();story.actions.continue();story.actions.next();play(1.05);
     readPage(...memo)
     assert(!state().carryingNinth);
-    assert(!engine.scene.getObjectByName('石上湿痕 · 一只鞋拖着走'))
+    assert(!engine.scene.getObjectByName('石上湿痕 · 一只鞋拖着走'));
+    const marks=engine.scene.getObjectByName('石上旧痕 · 并肩过前院'),u=state().kit.ninthWalk;
+    console.log('旧痕',z,u,state().oldCourt,marks?.geometry.drawRange.count);
+    assert(u[4]>=soles[4]);assert.deepEqual(u,saved().pack.ninthWalk);
+    assert(marks&&state().oldCourt&&!state().oldCourt.read);
+    assert.equal(state().oldCourt.steps,u[4]);
+    assert.equal(marks.geometry.drawRange.count,18*(u[4]*2+Math.floor(u[4]/2)));
+    if(z===1204&&process.env.BACK_COURT){
+       require('./walkback.cjs')(engine,{state,step,press,tap,find,dt,pad,reset,look,walk,play,select},marks);
+       if(process.env.BACK_COURT==='only')return
+    }
  }
  // The ordinary way out remains a single conversation. If the player
  // asks for help first, speaking on the very next step is legal too.
@@ -248,7 +273,9 @@ module.exports=async function ninth(engine,api){
     assert.equal(next.p.hp,100);assert(!next.shotCount&&!next.kills);
     play(9.21);assert.equal(state().id,1);
     assert.equal(!!state().carryingNinth,ask);
-    if(ask)assert(state().carryingNinth.d>.48)
+    if(ask)assert(state().carryingNinth.d>.48);
+    else assert(!state().kit.ninthWalk&&!saved().pack.ninthWalk&&!state().oldCourt);
+    assert(!engine.scene.getObjectByName('石上旧痕 · 并肩过前院'))
  }
  await require('./brothers.cjs')(engine,api,memories);
  console.log('PASS',tag,'三次宫门唤回侍卫，伏低、瞄准、折返、先问路与不救')

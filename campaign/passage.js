@@ -4,12 +4,15 @@ function makePassage(env,journey){
  const water=makeWaterTrail(env),palace=makePalaceSeek(env),exit=makeBreakout(env),battery=makeLastBattery(env);
  const ray=new T.Ray(),{min,max,hypot}=Math;
  let current=null,start=0,end=0,offset=0,total=0,progress=0;
- function reset(task,i,p){
+ function reset(task,i,p,known=false,reload=false){
+   const next=known&&task.id>=143&&task.id<=145;
+   const last=next&&!reload&&current===palace?palace.white:null;
+   const from=last?.mark===task.id-1&&(last.phase==='lead'||last.phase==='rest')?last:null;
    current?.reset(null,[],p);
    const n=task.arc+1;
    current=task.id===166||n>=4&&n<=8?water:n===9||n>=11&&n<=15?palace:n>=16&&n<=23?exit:n===24?battery:null;
    start=i;end=task.i;offset=traveled[i];total=traveled[end]-offset;progress=0;
-   if(current)current.reset(task,path.slice(start,end+1).map(([x,z],j)=>({x,z,m:traveled[j+start]-offset})),p)
+   if(current)current.reset(task,path.slice(start,end+1).map(([x,z],j)=>({x,z,m:traveled[j+start]-offset})),p,next?{from}:null)
  }
  // Use the current segment rather than straight-line distance. A switchback can
  // pass within metres of the destination several minutes before the actual gate.
@@ -25,7 +28,7 @@ function makePassage(env,journey){
    ray.direction.set(0,.1,.5).unproject(cam).sub(ray.origin).normalize();
    return current.tick(dt,{...s,progress,total,aim:ray})
  }
- return {reset,locate,tick,get mark(){return current===water?water.mark:null},free:water.free,get haul(){return water.haul},get slide(){return water.slide},get visit(){return water.visit},courser:palace.courser,get total(){return total},get remaining(){return total-progress},get active(){return !!current}}
+ return {reset,locate,tick,get mark(){return current===water?water.mark:null},free:water.free,get haul(){return water.haul},get slide(){return water.slide},get visit(){return water.visit},courser:palace.courser,get white(){return current===palace?palace.white:null},get total(){return total},get remaining(){return total-progress},get active(){return !!current}}
 }
 // Physical actions keep their commitment window. Everything with just a
 // single action is either collected in stride or triggered by one input.
@@ -56,7 +59,7 @@ const GARDEN_TACTICS=[
  '贴着湖墙赶到渡口。等提灯人走远，或从草地上绕开灯光。',
  '摇橹独渡福海。看清岸上枪线，左右压舵避开三轮连射，保住干药。',
  '赶过听涛北汀。过弯前收缰或伏身，别让那一碗药洒尽。',
- '北坡林中还有匹受惊的白马。下马蹲近，等它安静下来。',
+ '北坡有匹受惊的白马。慢慢走近它，或勒停枣红，叫它应一声。',
  '抄湖西夹道。击断两辆掠铜车轮上的红销，让车堵住追兵。',
  '方外观的铜管还存着水。瞄准红塞放水，替自己开出一条路。',
  '循碎瓷声找系黄绦的茶盘。辨清御前的去向，闯进行殿。',

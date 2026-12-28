@@ -234,8 +234,31 @@ for(const [chapter,[id,action]] of Object.entries(book)){
      assert(spill.splashed&&m.water>.75&&m.flags===3);
    }
    if(ch===12){
-     const scared=attempt(ch,'escort',dt,m=>!m.failures?['KeyW']:null);
-     assert(scared.failures===1&&scared.range<=1.65&&scared.fear<=.17)
+     const scared=attempt(ch,'escort',dt,m=>!m.failures?['ShiftLeft','KeyW']:null);
+     assert(scared.failures===1&&scared.range<=1.65&&scared.fear<=.17);
+     const walk=attempt(ch,'escort',dt,m=>m.phase==='approach'?['KeyW']:null);
+     assert.equal(walk.failures,0);assert.equal(walk.range,1.51);
+     let last=1.51,remain=2.47,station=0,steps=0;
+     const wait=attempt(ch,'escort',dt,m=>{
+       assert.equal(m.range,last);
+       assert(m.toWalk<=remain&&remain-m.toWalk<=dt*1.47);
+       if(m.toWalk<remain)steps++;
+       remain=m.toWalk;
+       if(m.phase==='approach')return [];
+       if(m.phase==='bit'&&m.age<3){station++;return []}
+     },{knowsCourser:true});
+     assert(wait.knows&&steps&&station>1/dt);
+     assert(!remain&&!wait.failures);
+     assert(wait.heard.some(([k])=>k==='hoof'));
+     let held=false;
+     const spooked=attempt(ch,'escort',dt,m=>{
+       if(m.phase!=='approach')return;
+       if(!held&&m.toWalk<.5){held=true;return ['Fire']}
+       assert.equal(m.range,1.51);
+       return []
+     },{knowsCourser:true});
+     assert.equal(spooked.failures,1);
+     assert.equal(spooked.toWalk,0)
    }
    if(ch===13){
      const seen=attempt(ch,'tactical',dt,m=>m.phase==='file'&&!m.failures?['KeyW','ShiftLeft']:null,{kills:12});

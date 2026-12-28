@@ -1,7 +1,7 @@
 // Two men leaving the stone share a path, not a target. Its bearing is
 // continuous. The outside man covers the longer arc around a corner and
 // their ankles can still stay planted at two different paving heights.
-function gardenEastWalk(nav,streets,base){
+function gardenEastWalk(nav,streets,base,course=null){
  const {abs,sin,cos,atan2,PI,hypot,min,max}=Math;
  const seg=.05;
  const px=.282;
@@ -35,10 +35,14 @@ function gardenEastWalk(nav,streets,base){
    }
    return line
  }
- let route=[];
- for(const [r,d] of [[1.96,.65],[1.73,.32],[2.23,.48],[2.46,1.47],[1.68,1.43]]){
-    const steps=option(r,d);
-    if(steps.length>route.length)route=steps;
+ // The first five curves keep their order in portable saves. When
+ // revisiting an existing mark there is no fresh choice of direction.
+ const curves=[[1.96,.65],[1.73,.32],[2.23,.48],[2.46,1.47],[1.68,1.43]];
+ let route=[],bend=0;
+ for(let k=0;k<curves.length;k++){
+    if(course!=null&&k!==course)continue;
+    const steps=option(...curves[k]);
+    if(steps.length>route.length){route=steps;bend=k}
     if(route.length>646)break
  }
  const stride=.356,count=Math.floor((route.length-1)*seg/stride)-2;
@@ -55,7 +59,12 @@ function gardenEastWalk(nav,streets,base){
    out.dir=r;
    return out
  }
- return {at,count,stride,end,px}
+ // Offsets from the gate in centimetres, whole metres and hundredths
+ // of a radian. The last element is the number of completed footfalls.
+ function stamp(n){
+   return [Math.round((x-669)*100),Math.round(z-1184),Math.round(base.rotation.y*100),bend,min(n,count)]
+ }
+ return {at,count,stride,end,px,stamp}
 }
 // The actors are the same men that met palm to palm. Yang stays under
 // the stone group, the guard under the scene's witness group. Work in
@@ -85,7 +94,7 @@ function makeGardenExit(T,nav,streets,pile,patient,q,guard,torso,foot){
  const both=[a,b];
  let age=0,fold=0,grip=0,raise=0,pace=0,shift=0,d=0,halt=0,rest=false;
  let waiting=false,step=0,f=0,closed=false;
- let heard=0,word=0,brim=0;
+ let heard=0,word=0,brim=0,stamp=null;
  // A small exchange for a player who stays within earshot. There is
  // no quest flag, no hold on the scene, and no delayed line at the river.
  function beside(p,view,canTalk){
@@ -140,7 +149,7 @@ function makeGardenExit(T,nav,streets,pile,patient,q,guard,torso,foot){
     const last=d;
     d=from+(to-from)*f;
     drive=(d-last)/dt;
-    if(f>=1){mud.step(++step);f=0;if(step>count)rest=true}
+    if(f>=1){mud.step(++step);stamp=road.stamp(step);f=0;if(step>count)rest=true}
  }
 
  function plant(x,s,l,pole){
@@ -293,7 +302,7 @@ function makeGardenExit(T,nav,streets,pile,patient,q,guard,torso,foot){
     const entering=(X,Z)=>hypot(x-X,z-Z)<min(r,hypot(p.x-X,p.z-Z)-.00001);
     return !entering(beam.x,beam.z)&&!entering(q.x,q.z)
  }
- return {advance,release,admits,beside,get pastSteps(){return d>21.6},
+ return {advance,release,admits,beside,get stamp(){return stamp},get gone(){return closed},get settled(){return rest},get pastSteps(){return d>21.6},
     report(){return closed?null:{age,raise,d,end,step,waiting,rest,word,brim,dir:place.dir,action:q.action,
        man:[beam.x,beam.y,beam.z],witness:[q.x,q.y,q.z],to:[finish.x,finish.z]}}}
 }
@@ -301,7 +310,7 @@ function makeGardenExit(T,nav,streets,pile,patient,q,guard,torso,foot){
 // Damp stone dust clings to cloth soles. Build one strip for the whole
 // crossing, then uncover just the triangles beneath a completed step.
 // No marks can appear ahead of a waiting or interrupted pair.
-function gardenSoleMarks(T,nav,parent,road){
+function gardenSoleMarks(T,nav,parent,road,dry=false){
  const {cos,sin}=Math;
  const canvas=document.createElement('canvas');
  canvas.width=384;canvas.height=224;
@@ -362,13 +371,59 @@ function gardenSoleMarks(T,nav,parent,road){
  geometry.setAttribute('position',new T.Float32BufferAttribute(verts,3));
  geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
  geometry.setIndex(idx);geometry.setDrawRange(0,0);geometry.computeBoundingSphere();
- const material=new T.MeshBasicMaterial({map:texture,transparent:true,opacity:.76,
+ const material=new T.MeshBasicMaterial({map:texture,transparent:true,opacity:dry?.58:.76,
    depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
  const dust=new T.Mesh(geometry,material);
- dust.name='石上湿痕 · 一只鞋拖着走';dust.renderOrder=2;
+ dust.name=dry?'石上旧痕 · 并肩过前院':'石上湿痕 · 一只鞋拖着走';dust.renderOrder=2;
  parent.add(dust);
  return {
     step(n){geometry.setDrawRange(0,ends[Math.min(n,road.count)])},
     release(){dust.removeFromParent();material.dispose();texture.dispose();geometry.dispose()}
  }
+}
+
+// A second pass under the arch. Recreate only the soles that touched
+// the flagstones. The actors and their walk belong to the first visit.
+function makeGardenOldSoles(T,nav,streets,parent){
+ const at=new T.Vector3(),screen=new T.Vector3();
+ let road=null,dust=null,stamp=null,steps=0,left=false,read=false,watch=0;
+ function clear(){
+    dust?.release();dust=road=stamp=null;steps=watch=0;left=read=false
+ }
+ function show(q){
+    if(stamp===q)return;
+    clear();if(!q)return;
+    stamp=q;
+    const [side,from,angle,course,n]=q;
+    const x=669+side/100,z=1184+from,y=nav.floor(x,z);
+    // Obstacles may have changed. Never wind down a new street to fill
+    // out an old walk, or make the player collide with a dry footprint.
+    road=gardenEastWalk(nav,streets,{position:{x,y,z},rotation:{y:angle/100}},course);
+    if(!road)return;
+    steps=Math.min(n,road.count);
+    dust=gardenSoleMarks(T,nav,parent,road,true);
+    dust.step(steps)
+ }
+ function returning(p,cam,dt,quiet,canSee){
+    if(!dust||read||steps<2)return false;
+    const distance=Math.hypot(p.x-669,p.z-1192);
+    if(distance>23)left=true;
+    if(!left||!quiet||distance>14){watch=0;return false}
+    // Every other step leaves the drag of the injured foot. Look at
+    // one within the actual view, away from the mobile action strip.
+    const q={};
+    for(let n=2;n<=Math.min(steps,32);n+=2){
+       road.at(n*road.stride-.16,road.px+.107,q);
+       if(Math.hypot(p.x-q.x,p.z-q.z)>4.85)continue;
+       at.set(q.x,q.y+.047,q.z);
+       screen.copy(at).project(cam);
+       if(screen.z<=0||screen.z>=1||Math.abs(screen.x)>.7||Math.abs(screen.y)>.78||
+          !canSee(at))continue;
+       watch+=dt;
+       if(watch>=.37){read=true;return true}
+       return false
+    }
+    watch=0;return false
+ }
+ return {show,clear,returning,get steps(){return steps},get read(){return read}}
 }

@@ -187,7 +187,160 @@ function makeRiversidePrints(T,nav){
  }
  return {mesh,visible}
 }
-function makeGardenTracks(T,layer,nav,horse,hill){
+// One ear picks up a familiar footfall. Keep the other free to track
+// the road. The elapsed time belongs to the scene, so pausing the game
+// holds the pose and inspecting the same frame never advances it.
+function makeGardenPrick(){
+ let start=-10,side=1,last=0,met=false;
+ function clear(){start=-10;side=1;last=0;met=false}
+ function listen(time,across){
+   if(time<start+1.84)return;
+   start=time;
+   side=Math.abs(across)>.08?Math.sign(across):-side
+ }
+ function tick(time,across,near,far,alarmed){
+   if(far)met=false;
+   if(alarmed){start=-10;last=0;return 0}
+   if(near&&!met){met=true;listen(time,across)}
+   const t=time-start;
+   if(t<.075||t>=1.58)return last=0;
+   function ease(x){
+     const k=Math.min(1,Math.max(0,x));
+     return k*k*(3-2*k)
+   }
+   const settle=1-.14*ease((t-.35)/.21)+.09*ease((t-.73)/.13);
+   return last=side*ease((t-.075)/.24)*settle*(1-ease((t-1.05)/.53))
+ }
+ return {listen,tick,clear,get turn(){return last}}
+}
+// The textured bay shares its mesh with the other horses. Only its own
+// skin weights need a copy. Parent the two new joints to the head before
+// the passenger saddle is fitted, so both sets of tack follow the ears.
+function rigGardenEars(T,horse,name='枣红'){
+ const mesh=horse.tripo?.mesh,skeleton=mesh?.skeleton,geometry=mesh?.geometry;
+ if(!skeleton||!geometry||skeleton.bones[3]!==horse.head)return null;
+ const {position,skinIndex,skinWeight,hide154}=geometry.attributes;
+ if(!hide154||position.count!==37121)return null;
+ const bones=skeleton.bones.slice(),inverses=skeleton.boneInverses.slice();
+ const n=bones.length,indices=skinIndex.clone(),weights=skinWeight.clone();
+ let left=0,right=0;
+ for(let i=0;i<position.count;i++){
+   // Exclude the forelock, noseband and metal brow ornament.
+   const x=position.getX(i)-.008,y=position.getY(i),z=position.getZ(i);
+   if(!hide154.getX(i)||y<=2.066||z<1.13||Math.abs(x)<.046)continue;
+   if(skinIndex.getW(i)!==3||skinWeight.getW(i)!==1)return null;
+   if(x<0)left++;else right++;
+   const t=Math.min(1,(y-2.066)/.054),w=t*t*(3-2*t);
+   indices.setXYZW(i,3,x>0?n+1:n,0,0);
+   weights.setXYZW(i,1-w,w,0,0)
+ }
+ if(left<180||right<180)return null;
+ for(const side of [-1,1]){
+   const joint=new T.Bone();
+   joint.name=name+(side<0?' · 左耳':' · 右耳');
+   joint.position.set(.008+side*.092,2.081,1.185).applyMatrix4(inverses[3]);
+   horse.head.add(joint);bones.push(joint);
+   const {x,y,z}=joint.position;
+   inverses.push(new T.Matrix4().makeTranslation(-x,-y,-z).multiply(inverses[3]))
+ }
+ const g=new T.BufferGeometry();
+ g.index=geometry.index;
+ g.attributes={...geometry.attributes,skinIndex:indices,skinWeight:weights};
+ g.boundingBox=geometry.boundingBox;g.boundingSphere=geometry.boundingSphere;
+ mesh.geometry=g;
+ mesh.bind(new T.Skeleton(bones,inverses),mesh.bindMatrix);
+ let last=0;
+ return bend=>{
+   if(last===bend)return;
+   last=bend;
+   for(let i=0;i<2;i++){
+     const side=i*2-1,k=Math.max(0,side*bend);
+     bones[n+i].rotation.set(-.54*k,side*.79*k,-side*.145*k,'YXZ')
+   }
+ }
+}
+// The splash of yellow the old trooper points out. The blanket rides
+// the same saddle bone with either horse model. Only its lower hem and
+// exposed batting lift in a canter. The torn corner faces the follower.
+function rigGardenYellowQuilt(T,horse){
+ const {sin,cos,PI,pow,min,max,abs,hypot,exp}=Math;
+ const pos=[],color=[],index=[],wind=[],paint=new T.Color();
+ const along=32,around=28;
+ function clip(x){return max(0,min(1,x))}
+ function fabric(side,u,t){
+    const flare=clip((t-.19)/.48),hem=t*t*t;
+    const z=-.607+.297*u+.412*u*flare*flare*(3-2*flare)+.016*sin(t*3.5);
+    const roll=.119*exp(-pow((z+.313)*6.36,2));
+    const x=.391*sin(PI*.5*min(1,1.59*t))+.012*hem+
+      (.005+.006*hem)*sin(24.7*u+2*t)*t;
+    const y=1.717+roll*(1-t)-.60*pow(t,1.53)+.086*t*u+.014*sin(u*PI)+
+      .019*t*hem*cos(13*u+side);
+    return [side*x,y,z]
+ }
+ function add(x,y,z,hex,light,side,t,u,fray=0){
+   const i=pos.length/3;
+   pos.push(x,y,z);paint.setHex(hex).multiplyScalar(light);
+   color.push(paint.r,paint.g,paint.b);
+   const lift=pow(t,3)*(.41+.59*pow(1-u,2))+fray;
+   wind.push(side*.047*lift,.039*lift,-.042*lift);
+   return i
+ }
+ function rent(u,t){
+   return hypot((u-.19)*1.13,(t-.761)*1.33)+.014*sin(88*u+16*t)
+ }
+ for(const side of [-1,1]){
+   const base=pos.length/3;
+   for(let j=0;j<=around;j++)for(let i=0;i<=along;i++){
+     const t=j/around,u=i/along,edge=min(i,along-i,around-j);
+     const hole=side<0?rent(u,t):2;
+     const col=hole<.134?(hole<.092?0x5f3520:0xab6120):
+       edge===0?0x98431b:edge===1||edge===3?0xffca5a:edge===2?0xbb6521:0xe9a42c;
+     const light=.94+.042*sin(5.2*i+3*j)+.039*cos(1.6*j)+.055*cos(39*u+4*t);
+     add(...fabric(side,u,t),col,light,side,t,u)
+   }
+   for(let j=0;j<around;j++)for(let i=0;i<along;i++){
+     if(side<0&&rent((i+.5)/along,(j+.5)/around)<.088)continue;
+     const k=base+j*(along+1)+i,l=k+along+1;
+     if(side>0)index.push(k,k+1,l,l,k+1,l+1);
+     else index.push(k,l,k+1,l,l+1,k+1)
+   }
+ }
+ // Tiny overlapping tufts are part of the same draw as the two flaps.
+ for(let k=0;k<11;k++){
+   const a=2*PI*k/11,u=.19+.071*cos(a),t=.761+.059*sin(a);
+   const [x,y,z]=fabric(-1,u,t),start=pos.length/3,r=.012+.004*(1+sin(k*2.41));
+   for(let h=0;h<=4;h++)for(let j=0;j<=6;j++){
+     const f=j*PI/3,p=h*PI/4;
+     add(x-.012+cos(p)*r,y+sin(f)*sin(p)*r*1.44,z+cos(f)*sin(p)*r,
+       k%3===1?0xcfa76b:0xfff0c7,.85+.12*sin(p+f),-1,t,u,.09)
+   }
+   for(let h=0;h<4;h++)for(let j=0;j<6;j++){
+     const i=start+7*h+j;
+     index.push(i,i+1,i+7,i+7,i+1,i+8)
+   }
+ }
+ const geo=new T.BufferGeometry();
+ geo.setIndex(index);
+ geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+ geo.setAttribute('color',new T.Float32BufferAttribute(color,3));
+ geo.morphAttributes.position=[new T.Float32BufferAttribute(wind,3)];
+ geo.morphTargetsRelative=true;
+ geo.computeVertexNormals();
+ const pad=new T.Mesh(geo,new T.MeshStandardMaterial({
+    vertexColors:true,side:T.DoubleSide,roughness:.94,metalness:0
+ }));
+ pad.name='空鞍 · 露絮的黄褥子';pad.castShadow=pad.receiveShadow=true;
+ horse.body.add(pad);
+ let flutter=0;
+ return (dt,speed,time)=>{
+   const step=min(1,abs(speed)/5.7);
+   flutter+=(step-flutter)*(1-exp(-min(.12,dt)*6.8));
+   pad.morphTargetInfluences[0]=flutter*(.68+.24*sin(time*11.35)+.08*sin(time*5.44))
+ }
+}
+
+function makeGardenTracks(T,layer,nav,horse,hill,listenEars){
+ const pinna=makeGardenPrick();
  const {sin,cos,hypot,min,max,PI,atan2}=Math;
  // The built-in horse has two 12 × 18 pinnae under the head bone.
  // Read the original meshes, so no duplicate ears show on a replacement model.
@@ -417,7 +570,14 @@ function makeGardenTracks(T,layer,nav,horse,hill){
      }
    }
  }
- function pose(time,dt,bond,dir,masked,warn,drink){
+ function across(who){
+   if(!who)return 0;
+   const {position:q,rotation:r}=horse.g;
+   return (who.x-q.x)*cos(r.y)-(who.z-q.z)*sin(r.y)
+ }
+ function listen(time,who){pinna.listen(time,across(who))}
+ function quiet(){pinna.clear();listenEars?.(0)}
+ function pose(time,dt,bond,dir,masked,warn,drink,who,near=false){
    for(let k=0;k<flames.length;k++){
      const f=flames[k],t=8.2*time+13.3*k;
      f.scale.y=.9+.16*sin(t)+.12*cos(t*1.91);
@@ -427,13 +587,22 @@ function makeGardenTracks(T,layer,nav,horse,hill){
      o.scale.y=.61+.36*sin(9*time+k*2.7);o.position.y=o.scale.y*.5+.32
    }
    if(!horse.head)return;
+   const far=!who||hypot(horse.g.position.x-who.x,horse.g.position.z-who.z)>12;
+   const bend=pinna.tick(time,across(who),near,far,warn||bond.scared||drink);
+   listenEars?.(bend);
    // Move the neck under the original bridle, preserving the gait animation.
    horse.head.rotation.y+=max(-.29,min(.29,-dir*.46));
    if(ears.length===2)for(const ear of ears){
      const side=Math.sign(ear.position.x);
      ear.rotation.x-=warn||bond.scared?.95:.062;
      ear.rotation.y+=max(-.84,min(.84,-dir*.89));
-     ear.rotation.z+=warn?-.33*side:max(-.17,min(.17,dir*.27))
+     ear.rotation.z+=warn?-.33*side:max(-.17,min(.17,dir*.27));
+     const k=max(0,side*bend);
+     if(k){
+       ear.rotation.x+=(-.54-ear.rotation.x)*k;
+       ear.rotation.y+=(side*1.21-ear.rotation.y)*k;
+       ear.rotation.z+=(-side*.45-ear.rotation.z)*k
+     }
    }
    horse.head.rotation.x+=drink?.4:warn?-.28:bond.scared?-.19:bond.tired?.12:0;
    horse.neck.rotation.x+=drink?.76:warn?-.18:bond.bob;
@@ -452,5 +621,6 @@ function makeGardenTracks(T,layer,nav,horse,hill){
      l.lamp.visible=r>(l.lamp.visible?.39:.52)**2||eye.y-l.y>.57
    }
  }
- return {plant,pose,clearance,blind,signs,printAhead,earCount:ears.length,get fire(){return flame},get source(){return source}}
+ return {plant,pose,listen,quiet,clearance,blind,signs,printAhead,earCount:ears.length,
+   get attentive(){return pinna.turn},get fire(){return flame},get source(){return source}}
 }

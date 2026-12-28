@@ -2576,26 +2576,49 @@ function makeGardenStage(T,layer,cam,nav,path,cast){
    const white=cast.courser(),animal=white.g;
    const origin=animal.parent,before=animal.position.clone(),rotation=animal.quaternion.clone(),was=animal.visible;
    root.add(animal);animal.visible=true;animal.position.set(.05,.08,-1.28);animal.rotation.set(0,-.63,0);
-   const bit=group('衔铁'),h=hand(root,true);
-   for(let i=0;i<2;i++)mesh(bit,new T.TorusGeometry(.057,.009,9,28),0x9a7943,(i?1:-1)*.109,0,0).rotation.y=PI*.5;
-   box(bit,0x5a4b36,0,0,0,.213,.018,.012);
-   const neck=V();
+   const bit=group('衔铁'),h=hand(root,false,0x183539);
+   // With the camera down at the horse's jaw, the cuff alone ends in view.
+   // Carry the sleeve down to the rider's right, keeping the grip on the ring.
+   const sleeve=rod(h.arm,0x1b3839,0,.584,0,.119,.89,.066,32);
+   sleeve.name='解衔铁 · 右袖';
+   rod(h.arm,0x142f34,0,.104,0,.072,.113,.061,32);
+   for(const y of [.061,.073,.144])rod(h.arm,0xb1864d,0,y,0,.061+y*.09,.004,.061+y*.09,32);
+   for(const side of [-1,1])mesh(bit,new T.TorusGeometry(.052,.008,9,28),0x9a7943,side*.132,0,0).rotation.y=PI*.5;
+   box(bit,0x5a4b36,0,0,0,.266,.018,.012);
+   const neck=V(),mouth=V(),aim=V(),palm=V(),inverse=new T.Quaternion();
    exit=()=>{
      root.remove(animal);if(origin)origin.add(animal);
      animal.position.copy(before);animal.quaternion.copy(rotation);animal.visible=was
    };
    return (m,t,p,dt)=>{
-     const calm=m.phase==='shoulder',take=m.phase==='bit',k=calm?1:take?m.progress:0;
-     white.pose(dt,0,t,{ride:false,rest:true,floor:()=>0});
-     const raise=calm?smooth(m.progress):0;
-     white.head.rotation.x+=.41*(1-m.fear)-.276*raise+.04*sin(t*2.97);
+     const calm=m.phase==='shoulder'||m.phase==='done',take=m.phase==='bit';
+     const k=calm?1:take?smooth((m.progress-.21)/.79):0;
+     const walk=m.toWalk||0;
+     animal.position.set(.05+sin(.63)*walk,.08,-1.28-cos(.63)*walk);
+     white.pose(dt,m.stride||0,t,{ride:false,rest:false,floor:()=>0});
+     const raise=calm?smooth(m.phase==='done'?1:m.progress):0;
+     const nod=smooth(m.nod||0),startle=m.phase==='approach'?smooth((m.last-m.age)/1.34):0;
+     white.head.rotation.x+=.28*(1-m.fear)+.13*nod-.276*raise+.04*sin(t*2.97)-.16*startle;
      white.head.rotation.y+=.14-.34*m.fear+.024*sin(t*2.47);
+     // Follow the jaw until the steel comes clear. The horse steps
+     // toward the player, so the camera does not stand in for a hoof.
      white.head.getWorldPosition(neck);root.worldToLocal(neck);
-     bit.position.copy(neck);bit.position.y-=.271+.35*k;bit.position.x-=.08;bit.position.z+=.22+.2*k;
-     h.arm.position.copy(bit.position);h.arm.position.z+=.161;h.arm.rotation.set(1.71,-1.27,.331);h.grip(.16+.58*k);h.arm.visible=take;
+     white.head.localToWorld(mouth.set(0,-.442,.376));root.worldToLocal(mouth);
+     bit.position.copy(mouth);bit.position.y-=.318*k;bit.position.z+=.194*k;
+     root.getWorldQuaternion(inverse).invert();
+     white.head.getWorldQuaternion(bit.quaternion).premultiply(inverse);
+     bit.rotateX(.44*k);
+     const reach=take?smooth(m.age/.38):0;
+     h.arm.rotation.set(2.53-.112*k,-.91-.14*k,-.183-.087*k);
+     h.grip(.14+.57*reach);
+     palm.set(.132,.008,.034).applyQuaternion(bit.quaternion).add(bit.position);
+     h.arm.position.copy(palm).sub(aim.set(.012,-.083,.006).applyQuaternion(h.arm.quaternion));
+     h.arm.position.y-=.269*(1-reach);h.arm.position.z+=.226*(1-reach);
+     h.arm.visible=take;
      bit.visible=!calm;
-     const y=m.low||take?.949:1.56;
-     view(m,[-.92,y,m.range-.76],[neck.x,neck.y-.094,neck.z],m.range>3?52:57,.18)
+     const down=smooth(m.duck||0),near=smooth((3.4-m.range-walk)/1.89);
+     aim.copy(neck).lerp(mouth,.33+.53*down);
+     view(m,[-.92,1.56-.56*down,m.range-.76],aim.toArray(),52+5*near,.18)
    }
  }
  function boxLid(parent,scale=1){

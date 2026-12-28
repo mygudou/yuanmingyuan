@@ -58,6 +58,22 @@ const GardenFlyby=(()=>{
     }
     return false
  }
+ // A shaft above a matching square plinth. A bare trunk, the plinth
+ // itself and tall gate leaves all have different contact surfaces.
+ function column(nav,at){
+    const cell=nav.cells?.get(Math.floor(at.x/10)+512*Math.floor(at.z/10));
+    if(!cell)return null;
+    for(const o of cell){
+       if(o.kind!=='post'||o.h<1.45||at.y<=o.y+.11||at.y>o.y+o.h+.01||
+          hypot(at.x-o.x,at.z-o.z)>o.w+.146)continue;
+       for(const foot of cell){
+          if(foot.kind!=='block'||foot.h>.53||foot.h<.07||foot.w<=o.w||foot.d<=o.w||
+             abs(foot.x-o.x)>.018||abs(foot.z-o.z)>.018||abs(foot.y-o.y)>.035)continue;
+          if(at.y>foot.y+foot.h+.025&&at.y>nav.floor(at.x,at.z,at.y)+.05)return o
+       }
+    }
+    return null
+ }
  // Only refine a cosmetic impact, never the player's hit box.
  function face(nav,point,from){
     if(!nav.solids?.hit)return point;
@@ -85,5 +101,5 @@ const GardenFlyby=(()=>{
     }
     return {add,tick,clear(){dust.length=0},get length(){return dust.length}}
  }
- return {sweep,pass,backstop,queue,wooden,face}
+ return {sweep,pass,backstop,queue,wooden,column,face}
 })();

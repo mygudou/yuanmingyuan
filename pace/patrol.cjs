@@ -279,7 +279,7 @@ for(const dt of [.008,.016,.04,.064,.078,.1])for(const side of [-1,1]){
     assert.equal(q.calls,1);
     assert(a.gateSign.giving&&!b.gateSign.giving&&!c.gateSign);
     assert.equal(drill.activity(a,q.t),'示意停步');
-    assert.equal(drill.activity(b,q.t),'戒备');
+    assert.equal(drill.activity(b,q.t),'等手势');
     const work=drill.gesture(a,q.t);
     assert(work?.point>.9&&work.sweep<.05);
     const wrist={x:0,y:1,z:0};
@@ -635,4 +635,106 @@ console.log('举手',replies,'组，行走、迟答、遮挡、烟幕、失去�
     rows++
  }
  console.log('门内两人相继走过，首帧收枪、留肩、稳住后再抬枪',rows,'组',steps,'帧')
+}
+
+// The raised hand and the point under watch are both in view. Glance
+// once, earlier than the warning, with no simulated footwork or shot.
+{
+ let cases=0,steps=0;
+ for(const dt of [.008,.016,.04,.064,.078,.1])for(const side of [-1,1])
+ for(const why of ['wait','both','gate','wall','edge','palm','smoke','advance','step','knee','shot','fire','warning','close','lost','door','rescue','mount']){
+    const man=(number,x,z,dir)=>({number,idx:number/2,dir,x:x*side,z,side:side*(number?-1:1),hp:100,
+       dist:Math.hypot(x,26.7-z),clear:true,alarm:true,trigger:4.7,firstSpan:4.7,pattern:.32,raisedAt:1});
+    const a=man(0,-3.6,0,.134*side),b=man(2,3.6,0,-.134*side),c=man(4,1.2,-4.7,0);
+    b.order='support';
+    const team=[a,b,c],task={},p={x:0,z:26.7};
+    const doors=[-21,21].map(x=>({approach:[[x,22],[x,17.7]]}));
+    if(why==='edge')for(const g of doors)g.approach[1][1]=-18;
+    if(why==='door'){p.z=3.3;a.dist=4.89;a.answeredDoor=9}
+    if(why==='rescue')b.buddy={};
+    if(why==='mount')b.move=1;
+    const before=team.map(e=>[e.x,e.z,e.dir,e.trigger]);
+    let calls=0,most=0,looks=0,times=0,top=0;
+    for(let now=1;now<7;now+=dt){
+       const started=now>=3.33;
+       if(started){
+          if(why==='palm'&&task.gateCall.offered==null)task.gateCall.offered=now;
+          if(why==='warning')b.warning=1;
+          if(why==='step')b.gait=1;
+          if(why==='shot')a.sighted={};
+          if(why==='fire')b.fire=1;
+          if(why==='close')b.dist=5;
+       }
+       const see=e=>e!==c||why==='both',seen=(e,lead)=>lead===a&&why!=='wall'&&!(started&&why==='lost');
+       const clear=(e,gate)=>Math.sign(gate.x)===side&&why!=='gate'&&!(started&&why==='smoke');
+       drill.hail(task,team,now,dt,{p,quiet:true,low:started&&why==='knee',still:!(started&&why==='advance'),
+          see,visible:seen,call:lead=>{assert.equal(lead,a);calls++}});
+       const prev=Math.abs(b.guardDoor||0);
+       drill.watchDoor(task,team,now,dt,doors,seen,clear);
+       const yaw=b.guardDoor||0;
+       assert(!a.guardDoor&&!c.guardDoor,why);
+       if(yaw&&!prev)times++;
+       if(yaw){
+          assert(now>2.23&&now<4.65&&yaw*side>0&&yaw*side<=.92,why);
+          assert.equal(task.gateCall.keeper.id,2);
+          const job=drill.gesture(b,now);
+          assert.equal(job.sentry,yaw);
+          const gun={position:{x:0,y:0},rotation:{x:0,y:0}};
+          job(gun);
+          assert(gun.rotation.y*side>0&&gun.position.y<0);
+          if(Math.abs(yaw)>.17&&b.gateSign?.waiting){
+             assert.equal(drill.activity(b,now),'看守小门');
+             assert.equal(drill.fileLift(b,now),.22)
+          }
+          if(Math.abs(yaw)>.8){assert(job.yaw*side>.49);top++}
+          if(started)looks++;
+          most=Math.max(most,Math.abs(yaw))
+       }
+       if(started&&['warning','fire','step','close'].includes(why))assert.equal(yaw,0);
+       if(why==='wait'||why==='both')assert(Math.abs(Math.abs(yaw)-prev)<=dt*3.241);
+       if(now>3.91&&why!=='both'&&why!=='wait')assert.equal(yaw,0,why);
+       assert(team.every((e,i)=>e.x===before[i][0]&&e.z===before[i][1]&&e.dir===before[i][2]&&e.trigger===before[i][3]));
+       steps++
+    }
+    assert.equal(calls,1);
+    if(['gate','wall','edge','door','mount','rescue'].includes(why))assert.equal(most,0,why);
+    else {assert(most>.83&&top&&times===1,why);if(why==='wait'||why==='both')assert(looks>4)}
+    cases++
+ }
+ console.log('宫门看守 · 两侧、交接、举手、抬枪、墙与烟',cases,'组',steps,'帧，脚不挪位，出手时间不变')
+}
+
+// Exact post layout at the gate. Use the same slab projection as a shot.
+{
+ const factory=vm.runInNewContext(source('streets')+'\nmakeStreets');
+ let total=0;
+ for(const side of [-1,1])for(const view of ['clear','inside','outside','timber','down','blind','covered']){
+    const court=factory({Group:class{}},{add(){}});
+    const z=side===1?1197:1202;
+    const post={player:true,x:669+side*3.3,z,c:1,s:0,side,fell:view==='down'};
+    const sign=giving=>({giving,waiting:true,age:1.97,elapsed:-1,reply:0});
+    const man=(n,x)=>({number:n,x,z:1185,dir:n?-.1336*side:.1336*side,hp:100,alarm:true,dist:27,
+       clear:true,gateSign:sign(!n),idx:n/2,side:n?-side:side});
+    const a=man(0,669-3.5965*side),b=man(2,669+3.5965*side);
+    const task={gateCall:{from:0}};
+    if(['timber','down','blind','covered'].includes(view)){
+       court.place({x:669+side*4.48,y:.78,z:1185.98,c:1,s:0,w:view==='covered'?.98:.58,h:.81,d:.41})
+    }
+    court.place({x:post.x,y:.78,z,c:1,s:0,w:.58,h:.81,d:.41});
+    const clear=(e,g)=>{
+       if(view==='blind'||(view==='inside'||view==='outside')&&g.x!==669+side*(view==='inside'?19.93:22.07))return false;
+       const d=Math.hypot(e.x-g.x,e.z-g.z,1.43-1.2);
+       return court.reach({x:e.x,z:e.z,y:1.43},{...g,y:1.2},d)>=d-.045
+    };
+    for(let i=0;i<55;i++)drill.watchDoor(task,[a,b],i*.04,.04,[{approach:[[669+side*21,1202.7]]}],()=>true,clear,[post]);
+    if(['blind','down','covered'].includes(view))assert(!b.guardDoor&&task.gateCall.keeper==null,view);
+    else{
+       assert(b.guardDoor*side>.19&&task.gateCall.keeper.id===b.number,view+' '+side);
+       assert.equal(drill.activity(b,2.16),view==='timber'?'守着缺口':'看守小门');
+       assert(clear(b,task.gateCall.keeper.gate));
+       assert.equal(!!b.guardPost,view==='timber')
+    }
+    total++
+ }
+ console.log('大宫门原位 · 望门、望门边、木障遮住小门就守缺口、无视野不接应',total,'组')
 }

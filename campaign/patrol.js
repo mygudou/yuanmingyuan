@@ -277,7 +277,7 @@ const GardenPatrol=(()=>{
              !GardenInspection.ground(e,lying,X,Z,pad)))return false
        }else if(towardPlayer<4.1&&hypot(p.x-X,p.z-Z)<min(1.12+pad,towardPlayer))return false;
        for(const o of others){
-          if(o===e||!(o.hp||o.die<1&&(e.muster&&o.muster||e.backRoad&&o.backRoad))||o.approach==='waiting')continue;
+          if(o===e||!(o.hp||o.disarmed&&withdrawing(o)||o.die<1&&(e.muster&&o.muster||e.backRoad&&o.backRoad))||o.approach==='waiting')continue;
           if(pad&&(o===e.trail||moving(o)))continue;
           if(abs(o.x-X)<.85+pad&&abs(o.z-Z)<.85+pad&&
              hypot(o.x-X,o.z-Z)<min(.85+pad,hypot(o.x-e.x,o.z-e.z)))return false
@@ -556,7 +556,27 @@ const GardenPatrol=(()=>{
    e.nextOrder=max(e.nextOrder||0,e.balanceAt);
    e.check=0
  }
- function look(e,guard){
+ function dutySign(e,now){
+    const d=e.street?.duty;
+    if(!d||now==null||!e.hp||e.signal||e.warning||e.fire||e.stun||e.bash||e.reload||e.disarmed||
+       e.inquiry||e.trace||e.ranks||e.gateSign||e.buddy||e.tarry||e.passing||e.echo||
+       e.street.opened||e.street.moving||e.street.lookAcross)return null;
+    const gap=now-d.last;
+    if(gap<0||gap>.3||!d.look&&!d.lock)return null;
+    let job=d.pose;
+    if(!job){job=d.pose=()=>{};job.call=0}
+    const u=gap/.3,fade=1-u*u*(3-2*u);
+    const look=d.look*fade,check=d.lock*fade,turn=d.turn*look;
+    job.yaw=turn-.38*check;
+    job.gaze=-.464*look+.246*check;
+    job.sentry=.76*turn-.237*check;
+    job.shade=d.arm*fade;
+    job.lockCheck=check;
+    return job
+ }
+ function look(e,guard,now){
+    const duty=sentryLook(e,now,guard)||dutySign(e,now);
+    if(duty)return duty;
    if(!e.hp||e.signal||e.warning||e.stun||e.bash)return guard;
    const peek=e.street?.peekYaw||0;
    if(abs(peek)<.004&&(!e.onBeat||e.alarm||e.reload))return guard;
@@ -640,6 +660,52 @@ const GardenPatrol=(()=>{
     for(const mate of mates)mate.attention={x:e.x,z:e.z,until:now+.56};
     e.calledUntil=now+4.5;stop(e);return true
  }
+ // A man behind a high board hears a call, then checks a raised arm
+ // over his own shoulder. Feet follow the head only on a wide turn.
+ // Keep the bearing of the sound, never the rider's moving position.
+ function sentryTurn(e,cue,now,dt){
+    const f=e.street;
+    if(!f||f.opened||f.moving||f.returning||f.lookAcross||f.shots||f.q?.fell||
+       !f.q||f.brake>0||e.stoop>.2||e.warning||e.fire)return false;
+    let w=f.hearken;
+    if(!w||w.cue!==cue){
+       const dx=cue.x-e.x,dz=cue.z-e.z;
+       let delta=angle(atan2(dx,dz)-e.dir);
+       // Directly behind him both turns sound alike. Look over the
+       // shoulder nearest his own opening, even across the angle wrap.
+       if(abs(delta)>PI-.082&&f.q.side*delta>0)delta-=2*PI*f.q.side;
+       const shift=clamp(delta-clamp(delta,.91),1.46);
+       const pause=.039+min(.065,hypot(dx,dz)/334)+(f.q.side>0?.073:0);
+       w=f.hearken={cue,bearing:e.dir+delta,turn:e.dir+shift,said:cue.until-.56+pause,head:0}
+    }
+    const age=now-w.said;
+    // No catch-up turn in a slow frame. The second file is still
+    // looking down the lane as the nearer man's chin starts to rise.
+    if(age>.061)face(e,w.turn,min(dt,age-.061),4.38);
+    const gap=w.bearing-e.dir;
+    if(age>0)w.head+=clamp(clamp(gap,1.045)-w.head,5.36*min(age,dt));
+    w.at=now;f.peekYaw=w.head;
+    return true
+ }
+ function sentryLook(e,now,guard){
+    const f=e.street,w=f?.hearken;
+    if(!w||now==null||!e.hp||f.opened||e.stun||e.bash||e.warning||e.reload||e.alarm||e.fire)return null;
+    const t=now-w.at;
+    if(t<0||t>.39)return null;
+    const x=max(0,(t-.08)/.31),fade=1-x*x*(3-2*x);
+    // Let him lower his shading hand before stepping through the gap.
+    // The old idle gesture eases out on its original clock.
+    const job=dutySign(e,now)||(w.pose??=barrel=>w.guard?.(barrel));
+    w.guard=guard;
+    const mix=min(1,max(0,(now-w.said)/.19)),prior=job===w.pose?0:1-mix;
+    const neck=(f.peekYaw||0)*fade;
+    // His own exit may already be at the other shoulder by the end of
+    // the look. Track its moving bearing through the turn.
+    job.yaw=(job.yaw||0)*prior+(f.peekYaw||0);
+    job.gaze=(job.gaze||0)*prior-.086*abs(neck);
+    job.sentry=(job.sentry||0)*prior+.62*neck;
+    return job
+ }
  function attend(e,now,dt){
     const cue=e.attention;
     if(!cue)return false;
@@ -648,10 +714,19 @@ const GardenPatrol=(()=>{
     if(now>=cue.until||!e.hp||e.passing||e.alarm||e.bash||e.reload||e.stun||e.alertUntil>now||e.drawnTo>now){
       e.attention=null;return false
     }
-    stop(e);face(e,atan2(cue.x-e.x,cue.z-e.z),dt,5.7);
+    stop(e);
+    if(!sentryTurn(e,cue,now,dt))face(e,atan2(cue.x-e.x,cue.z-e.z),dt,5.7);
     return true
  }
- function relay(pack,now,visible){
+ // An open lane between two caps does not mean the raised arm clears
+ // the wall. The last painted palm is in world space on both rigs.
+ function readSignal(e,mate,now,open){
+    const note=e.signal,to=note?.palm;
+    if(!to||!(now>=note.shown&&now-note.shown<=.148)||to.y<e.y+1.04)return false;
+    const from={x:mate.x,y:mate.y+1.64-.2*mate.cover,z:mate.z};
+    return open(from,to)
+ }
+ function relay(pack,now,visible,open){
     for(const e of pack){
       const note=e.signal;
       if(!note)continue;
@@ -663,7 +738,12 @@ const GardenPatrol=(()=>{
       note.sent=true;
       for(const mate of note.mates){
         if(!pack.includes(mate)||!responder(e,mate,now)||!visible(e,mate))continue;
-        if(abs(angle(atan2(e.x-mate.x,e.z-mate.z)-mate.dir))>1.12)continue;
+        if(open&&!readSignal(e,mate,now,open))continue;
+        const w=mate.street?.hearken;
+        const read=w&&w.cue===mate.attention&&now>=w.at&&now-w.at<.135;
+        const eyes=mate.dir+(read?w.head:0);
+        if(abs(angle(atan2(e.x-mate.x,e.z-mate.z)-eyes))>1.12)continue;
+        if(read)w.saw=now;
         mate.attention=null;
         mate.alertUntil=now+4.8;mate.search=[note.x,note.z];mate.searchTime=now+3.6;
         mate.answerAt=now+.11+.39*mate.idx;
@@ -771,6 +851,89 @@ const GardenPatrol=(()=>{
           insist:q.pass||waiting?1:min(1,max(0,(lead.trigger-1.53)/.48))}
     }
  }
+ // One sentry acknowledges the raised hand, then covers the entrance he
+ // can actually see. Leave both feet and the real firing order alone.
+ function watchDoor(task,team,now,dt,doors,seenHand,clearWay,frames=[]){
+    const q=task.gateCall;
+    if(!q||q.done&&!q.keeper)return;
+    const waiting=e=>e.gateSign?.waiting&&!e.gateSign.giving&&!e.gateSign.atDoor&&
+       !e.gateSign.thread&&e.gateSign.elapsed<0&&e.clear&&e.alarm;
+    const free=e=>e.hp&&!e.warning&&!e.fire&&!e.reload&&!e.bash&&!e.stun&&!e.duck&&!e.disarmed&&
+       !e.tarry&&!e.buddy&&!e.holdFire&&!e.passing&&!e.bound&&!e.bounding&&!e.doubt&&
+       !e.signal&&!e.checkFire&&!e.lookBack&&!e.trace&&!e.inquiry&&!e.relief&&!e.ranks&&
+       !e.waitForLane&&!e.checkLane&&!(e.setFeet>now)&&!(e.attention?.until>now)&&
+       !(e.move>.05||e.gait>.09||e.stepTime===now)&&e.dist>8;
+    const age=now-q.from;
+    const lead=!q.done&&!q.pass&&age>.45&&age<4.66&&team.find(e=>e.hp&&e.gateSign?.giving&&e.gateSign.waiting);
+    const direction=(e,g)=>angle(atan2(g.x-e.x,g.z-e.z)-e.dir);
+    if(lead&&!q.keeper&&age<2.87&&(q.nextWatch??0)<=now){
+       q.nextWatch=now+.22;
+       let best=Infinity;
+       for(const e of team){
+          if(!waiting(e)||!free(e)||!seenHand(e,lead))continue;
+          const outward=lead.x<e.x?1:-1;
+          const consider=(x,z,rank,post=false)=>{
+             const gate={x,z,post},yaw=direction(e,gate);
+             if(yaw*outward<(post?.205:.29)||abs(yaw)>1.26)return;
+             const cost=rank+hypot(x-e.x,z-e.z)+(e.order==='support'?-1.27:0);
+             if(cost<best&&clearWay(e,gate)){
+                best=cost;q.keeper={id:e.number,gate,start:max(now,q.from+1.24),test:now+.14}
+             }
+          };
+          for(const {approach} of doors){
+             const [x,z]=approach[approach.length-1];
+             if((x-e.x)*outward<=0)continue;
+             consider(x,z,0);
+             // A column can hide the centre but leave the near jamb in sight.
+             if(best>=30)for(const h of [-1,1])consider(x+1.07*h,z,30)
+          }
+          // The tall screen beside this very sentry often masks the
+          // entire doorway. The outside edge of the traveller's chest
+          // is a nearer place where a second man could show himself.
+          if(best>=60)for(const f of frames){
+             if(!f.player||f.fell||f.side!==outward)continue;
+             for(const h of [2.23,1.68,1.19]){
+                consider(f.x+h*f.side*f.c-.68*f.s,f.z-h*f.side*f.s-.68*f.c,60+(2.23-h)*2,true)
+             }
+          }
+       }
+    }
+    for(const e of team){
+       const k=lead&&q.keeper?.id===e.number?q.keeper:null;
+       const live=k&&!k.lost&&waiting(e)&&free(e);
+       let turn=0;
+       if(live&&now>=k.start){
+          const t=now-k.start,a=direction(e,k.gate);
+          if(abs(a)>1.31||now>=k.test&&(!seenHand(e,lead)||!clearWay(e,k.gate)))k.lost=true;
+          if(now>=k.test)k.test=now+.19;
+          const smooth=x=>{x=min(1,max(0,x));return x*x*(3-2*x)};
+          if(!k.lost)turn=clamp(a,1.07)*smooth(t/.71)*(1-smooth((t-1.47)/.85))
+       }
+       const old=e.guardDoor||0;
+       if(!turn&&!old)continue;
+       const hard=!free(e)||e.gateSign?.giving||e.gateSign?.thread||e.gateSign?.elapsed>=0;
+       const value=hard?0:old+clamp(turn-old,dt*(live?3.24:4.39));
+       e.guardDoor=abs(value)<.001?0:value;
+       e.guardPost=!!e.guardDoor&&!!q.keeper?.gate.post;
+       if(e.guardDoor&&e.gateSign)e.gateSign.coverDoor=e.guardDoor
+    }
+    if(q.done&&q.keeper&&!team.some(e=>e.guardDoor))q.keeper=null
+ }
+ function onWatch(e,prior=null){
+    const yaw=e.guardDoor;
+    if(!yaw||!e.hp||e.fire||e.warning||e.bash||e.stun||e.reload)return prior;
+    const job=gun=>{
+       const k=abs(yaw);
+       gun.rotation.y+=.51*yaw;
+       gun.rotation.x+=.31*k;
+       gun.position.y-=.062*k;
+       gun.position.x+=.086*yaw
+    };
+    job.sentry=yaw;
+    job.yaw=.65*yaw+(prior?.yaw||0)*(1-min(1,abs(yaw)*2.35));
+    job.gaze=(prior?.gaze||0)-.055*abs(yaw);
+    return job
+ }
  // The man who took the roll, on a later visit. He recognises a
  // face in the open. A short call can draw a glance, but the rest of
  // the file must actually see his hand to hold their fire.
@@ -845,7 +1008,7 @@ const GardenPatrol=(()=>{
        const job=()=>{};
        job.yaw=reply*look+e.side*.305*check;
        job.gaze=.09*look-.084*check;
-       return job
+       return onWatch(e,job)
     }
     // Show the strip on the cuff. Look down at it, nod once and
     // sweep the open hand towards the road beyond the gate.
@@ -927,6 +1090,23 @@ const GardenPatrol=(()=>{
     };
     return job
  }
+ // Surrender clears a man from the objective immediately. He is
+ // still upright while raising both hands or running off the road.
+ function withdrawing(o){
+    return !!(o.departure!=null&&o.withdrewWith>0&&o.die<1&&!o.retired&&
+       o.approach!=='waiting'&&o.unit?.root?.visible)
+ }
+ function onFoot(o){
+    return o.hp>0?o.approach!=='waiting'&&!o.retired&&!o.die:withdrawing(o)
+ }
+ function holdFor(e,other,now,difficulty){
+    const wait=e.checkLane??={start:now};
+    wait.who=other.number;
+    wait.empty=!!(other.disarmed&&withdrawing(other));wait.care=!!other.giver;
+    e.sighted=e.acrossSight=null;
+    const lift=wait.empty?(difficulty===0?1.12:difficulty===1?.92:.47):.47;
+    e.warning=e.trigger=max(lift,e.trigger)
+ }
  // A crossing that has already started can outlast the order to
  // shoulder arms. Check the finite height and length of the actual
  // lane every frame. A coat behind the player or on another terrace
@@ -937,7 +1117,7 @@ const GardenPatrol=(()=>{
     if(d<3.24)return null;
     let seen=null,near=d-.25;
     for(const o of team){
-       if(o===e||!o.hp||o.approach==='waiting'||o.retired||o.die)continue;
+       if(o===e||!onFoot(o))continue;
        const x=o.x-e.x,z=o.z-e.z,run=(x*dx+z*dz)/d;
        if(run<=.36||run>=near)continue;
        const side=abs(x*dz-z*dx)/d;
@@ -955,7 +1135,7 @@ const GardenPatrol=(()=>{
     e.acrossSight=e.sighted=null;
     e.warning=e.trigger=span;
     const other=crossingMan(e,team,mark,height);
-    e.checkLane=other?{start:now,who:other.number}:null
+    e.checkLane=other?{start:now,who:other.number,care:!!other.giver,empty:!!(other.disarmed&&withdrawing(other))}:null;
  }
  // After a long hold he has lowered the gun. Give the order back
  // only after a clear beat, including when two men follow one another.
@@ -1000,7 +1180,8 @@ const GardenPatrol=(()=>{
     return stock+.038*sin((now-e.raisedAt)*2.21+e.pattern)
  }
  function gesture(e,now){
-    if(e.gateSign)return checkHand(e)
+    if(e.gateSign)return checkHand(e);
+    if(e.guardDoor)return onWatch(e)
     if(e.duck&&e.hp&&!e.stun){
        const k=e.stoop||0,away=e.duck.side*k;
        const job=barrel=>{
@@ -1034,6 +1215,14 @@ const GardenPatrol=(()=>{
     };
     job.gaze=(-.05+.08*sweep)*k;job.yaw=.63*e.signal.side*k*(1-sweep);
     job.point=k;job.sweep=sweep;
+    const note=e.signal;
+    if(k>.72&&!note.sent&&e.unit?.worldContact)job.contact=(side,wrist,palm)=>{
+       if(side<0||e.signal!==note)return;
+       const joint=palm||wrist;
+       const tip=note.palm??=joint.clone();
+       e.unit.worldContact(tip.copy(joint));
+       note.shown=now
+    };
     job.hands=(side,wrist)=>{
       if(side<0)return;
       wrist.x+=(.46-.18*sweep-wrist.x)*k;
@@ -1096,7 +1285,8 @@ const GardenPatrol=(()=>{
        return e.bridgeEar.phase==='back'?'回头看门':e.bridgeEar.phase==='walk'?'循声走向桥头':
           e.bridgeEar.phase==='watch'?'望向拴马处':'侧耳听马';
     if(e.giver)return e.raised>.35?'举手':'已缴械';
-    if(e.departure!=null&&e.disarmed)return time-e.departure<1.09?'举手':'空手撤走';
+    if(e.departure!=null&&e.disarmed)return time-e.departure<1.09?'举手':
+      e.sleeveRoad?.asked?'跑向梆声':'空手撤走';
     if(e.departure!=null&&e.muster&&time-e.muster.start<e.muster.leave)return e.muster.call?'招手收队':'回看同伴';
     if(e.departure!=null)return e.quiet?'警戒':'撤走';
     if(!e.hp&&e.selfCare)return e.selfCare.accepted==null?'伸手接布':e.selfCare.placed>.45?'自己按住了':'攥住了布';
@@ -1112,7 +1302,7 @@ const GardenPatrol=(()=>{
     if(e.listenAcross&&time>=e.listenAcross.start&&time<e.listenAcross.until)
        return e.listenAcross.boots?'听脚步':'回望枪声';
     if(e.checkFire)return '等同伴放枪';
-    if(e.checkLane&&e.warning)return '收枪让人';
+    if(e.checkLane&&e.warning)return e.checkLane.care?'避开包扎的人':e.checkLane.empty?'收枪让同伴撤走':'收枪让人';
     if(e.checkStep>time&&e.alarm&&e.clear&&!e.stun&&!e.bash&&!e.reload)return '收枪转身';
     if(e.echo&&!e.alarm&&!e.stun&&!e.duck&&(!e.street?.moving||e.street.opened))
        return ({hear:'侧耳',walk:'循声探路',search:'循声张望',warn:'鸣哨示警',watch:'看住来人',lost:'找人影'})[e.echo.state];
@@ -1150,6 +1340,10 @@ const GardenPatrol=(()=>{
     if(e.inquiry?.rear?.bearing!=null)return '回身守路';
     if(e.inquiry)return ({look:'侧耳',watch:'留守',inspect:e.inquiry.sill?'侧耳':e.inquiry.close?'察看':'张望',approach:'探路',report:e.inquiry.answerAt==null?'回看同伴':'摇头',return:'归队'})[e.inquiry.phase];
     if(e.street?.lookAcross)return '探看另一侧';
+    if(e.street?.duty&&e.street.duty.last===time){
+       if(e.street.duty.look>.22)return '望着缺口';
+       if(e.street.duty.lock>.22)return '查看枪机'
+    }
     if(e.street&&(e.street.moving&&!e.street.opened||
        e.street.opened&&time<e.setFeet&&!e.clear&&!e.reload&&!e.warning&&!e.holdFire))
        return e.street.other?'换边出掩体':'出掩体';
@@ -1165,6 +1359,8 @@ const GardenPatrol=(()=>{
        return e.gateSign.elapsed<1.44?(e.gateSign.back?'示意退后':'示意靠边'):'看着来人'
     }
     if(e.gateSign?.giving)return '示意停步';
+    if(abs(e.guardDoor||0)>.17)return e.guardPost?'守着缺口':'看守小门';
+    if(e.gateSign?.waiting)return '等手势';
     if(e.regard&&abs(e.callYaw)>.19&&e.alarm&&e.clear)return '回看同伴';
     if(e.firstSpan&&e.fired==null&&e.alarm&&e.clear&&e.trigger>2.1)return '戒备';
     if(e.alarm&&e.clear)return '举枪';
@@ -1209,5 +1405,5 @@ const GardenPatrol=(()=>{
     }
     return side
  }
- return {reportAcross,rushPast,listenAcross,reunion,opening,nextGun,crossingMan,shoulderArms,waitForLane,vantage,checkEdge,shoulderAt,brushPast,sleeve,feel,freeElbow,shared,across,watchEnd,lastLook,hail,fileLift,walk,face,stop,nearMiss,duck,commit,connects,recover,circuit,look,position,order,notice,point,attend,relay,gesture,shelterLook,lostAtPost,activity}
+ return {withdrawing,onFoot,holdFor,watchDoor,reportAcross,rushPast,listenAcross,reunion,opening,nextGun,crossingMan,shoulderArms,waitForLane,vantage,checkEdge,shoulderAt,brushPast,sleeve,feel,freeElbow,shared,across,watchEnd,lastLook,hail,fileLift,walk,face,stop,nearMiss,duck,commit,connects,recover,circuit,look,position,order,notice,point,attend,relay,gesture,shelterLook,lostAtPost,activity}
 })();

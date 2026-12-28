@@ -26,6 +26,7 @@ const GardenRamble=(()=>{
  const bank={x:1670.5,z:741.24,name:'山房西岸 · 老兵',px:1669,py:743};
  const reported=word=>['voice','iron','home'].includes(word);
  function token(s){
+   if(Object.hasOwn(s,'palmSign')&&(!s.palm||s.palmSign!==true))return false;
    if(s.westWord!=null){
       if(!['ask','voice','iron','home'].includes(s.westWord))return false;
       if(s.westWord==='iron'&&!s.pack?.exchanged)return false;
@@ -151,7 +152,7 @@ const GardenRamble=(()=>{
        s.pack.fallen.every(v=>roster.has(v&~1))&&
        (s.pack.disarmed||[]).every(v=>roster.has(v))
    }
-   let tea=GardenTea.blank(),oars=GardenOars.blank(),skip=null,reprise=null,shoulder=null,halfDay=null,palm=null,air=1;
+   let tea=GardenTea.blank(),oars=GardenOars.blank(),skip=null,reprise=null,shoulder=null,halfDay=null,palm=null,palmSign=false,air=1;
    // A second entrance into the same courtyard. The player carries a
    // separate kit for this attempt. Never serialise any part of it, even
    // when taking a boat, switching posts, pausing or having a cup of tea.
@@ -206,7 +207,7 @@ const GardenRamble=(()=>{
      tea=old?.tea||GardenTea.blank();oars=old?.oars||GardenOars.blank();skip=old?.skip||null;reprise=old?.reprise||null;
      sleeve=old?.sleeve||null;
      westWord=old?.westWord||null;westGift=!!old?.westGift;westDrop=old?.westDrop||null;
-     shoulder=old?.shoulder||null;palm=old?.palm||null;air=old?.sky??1;
+     shoulder=old?.shoulder||null;palm=old?.palm||null;palmSign=!!old?.palmSign;air=old?.sky??1;
      halfDay=old?.halfDay||null;
      shades=old?.shades||[];
      marks=old?.marks||[];strays=old?.strays||[];here=null;storedAt=-1;
@@ -238,7 +239,7 @@ const GardenRamble=(()=>{
        elapsed,weapon,pack,marks,drops,strays,moor,tea,oars,...(pool?{pool}:{}),...(skip?{skip}:{}),...(reprise?{reprise}:{}),
        ...(tied()&&pack.reserve?{sleeve:{...sleeve}}:{}),
        ...(shades.length?{shades}:{}),...(westWord?{westWord}:{}),...(westGift?{westGift}:{}),...(westDrop?{westDrop}:{}),
-       ...(halfDay?{halfDay}:{}),...(shoulder?{shoulder}:{}),...(palm?{palm}:{}),...(air===1?{}:{sky:air}),
+       ...(halfDay?{halfDay}:{}),...(shoulder?{shoulder}:{}),...(palm?{palm}:{}),...(palmSign?{palmSign}:{}),...(air===1?{}:{sky:air}),
        bank:moor?[horse.x,horse.z,Math.atan2(Math.sin(horse.dir),Math.cos(horse.dir))]:null};
      if(!readable(value)){pending='这里暂时记不下脚步';return}
      return write(value)
@@ -302,17 +303,19 @@ const GardenRamble=(()=>{
        aliases:['水力钟','喷水','十二生肖','铜像','马首','午马','田叔'],
        invitation:'站在石池西边，看看当年水是怎么报时的。'});
      if(!trial)out.push({name:bank.name,px:bank.px,py:bank.py,garden:'接秀山房',kind:'遇见',
-       aliases:['接秀山房','老兵','西岸','平安',...(reported(westWord)?['快装','红绳','纸药包']:[]),...(palm||westWord||kit.exchanged?['刻痕','杨九']:[])],
+       aliases:['接秀山房','老兵','西岸','平安',...(reported(westWord)?['快装','红绳','纸药包']:[]),...(kit.exchanged?['刻痕']:[]),...(palm||westWord?['杨九']:[])],
        invitation:reported(westWord)?
          westGift?'他还在原处，望着大宫门那边。':westDrop?'六颗药子，红绳扎着，落在他脚边的草地上。':'他留了一捆纸药子。靠近些，骑在马上也能接。':
-         palm?'去西岸告诉杨九的哥哥，他的手还能攥住东西。':
+         palmSign?'去西岸。杨九说了，手松两下，他哥哥看得懂。':
+         palm?(westWord==='ask'?'回西岸告诉老兵，石灯下那个人还活着。':
+           '守岸的人在打听宫门那边的事。和他提一提石灯下的杨九。'):
          kit.exchanged?'听说老兵替人刻过铳柄。带着刚接来的这支去问问。':
          westWord?'他在等大宫门前的消息。':'有人守着西岸，见了从南边过来的就问一声。'});
      for(const q of posts){
        if(q.id===0){
          if(!trial&&(marks.includes(0)||kit.exchanged||palm||westWord))out.push({
-           name:palm?'石灯旁的杨九':'石灯旁的伤兵',px:669,py:1193.2,
-           kind:'遇见',garden:'大宫门',aliases:['石灯','短铳','递枪','刻痕','伤兵','碎瓷',...(palm?['杨九']:[])],
+           name:palm||westWord==='iron'?'石灯旁的杨九':'石灯旁的伤兵',px:669,py:1193.2,
+           kind:'遇见',garden:'大宫门',aliases:['石灯','短铳','递枪','刻痕','伤兵','碎瓷',...(palm||westWord?['杨九']:[])],
            invitation:reported(westWord)&&westWord!=='home'?'回来告诉杨九，他哥哥也松了两下手。在石灯旁趴下来。':
              westWord==='ask'&&!palm?'西岸托我来问问，杨九的手还疼不疼。在他身边装死，听他说话。':
              kit.exchanged?!palm?'我拿了他的短铳。回去挨着他装死，也许能问出他的名字。':
@@ -391,7 +394,7 @@ const GardenRamble=(()=>{
       return leaf
    }
    function status(){
-     return {active:!!from,cover:cover(),restNeed:restNeed(),atLu:!!keptPlace(record),westWord:from&&westWord,westGift:!!from&&westGift,westDrop:from&&westDrop?.slice(),sky:air,key:from?.key,place:here?.name,visits:marks.length,skip,reprise,shoulder:from&&shoulder,palm:from&&palm,
+     return {active:!!from,cover:cover(),restNeed:restNeed(),atLu:!!keptPlace(record),westWord:from&&westWord,westGift:!!from&&westGift,westDrop:from&&westDrop?.slice(),sky:air,key:from?.key,place:here?.name,visits:marks.length,skip,reprise,shoulder:from&&shoulder,palm:from&&palm,palmSign:!!from&&palmSign,
        gateLeft:record?[0,1,2].filter(i=>occupied(posts[0],record.pack,i)).length:3,
        trial:trial&&{...trial},sleeve:tied()&&{...sleeve},
        saved:!!record,at:storedAt,where:from&&record&&!trial?loc(record):'',restAt:from&&record&&!trial?[record.x,record.z]:null,
@@ -425,6 +428,15 @@ const GardenRamble=(()=>{
      // Keep the last safe footing even if the browser is closed
      // while lying still. A conversation is not a safe checkpoint.
      if(record)write({...record,palm});
+     return true
+   }
+   // Hearing a name and hearing the request to pass on the sign
+   // can be two different visits. Do not move the saved player or
+   // change the saved inventory on either visit.
+   function learnSign(){
+     if(!from||trial||!palm||palmSign||reported(westWord))return false;
+     palmSign=true;
+     if(record)write({...record,palm,palmSign});
      return true
    }
    function tellWest(kit){
@@ -472,7 +484,7 @@ const GardenRamble=(()=>{
      snuff,get shade(){return fallenLamp()},waitSky,get sky(){return from?air:1},get light(){return skies[from?air:1][1]},
      tie,get sleeve(){return tied()},tellWest,tellEast,receive,setDown,get fallen(){return from&&westDrop},get message(){return from&&westWord},get offered(){return !!from&&!trial&&!westGift&&reported(westWord)},
      halfLeave,get halfDay(){return from&&halfDay},
-     stoneWord,get palm(){return from&&palm},rememberHorse,inSaddle,get shoulder(){return from&&shoulder},crossing,get trial(){return trial},teaSites,skim,rememberRipple,get reprise(){return from?reprise:null},get skip(){return skip},get oars(){return from?oars:null},get tea(){return tea},open,begin,keep,hearsay,nearby,enter,occupied,sight,loc,store,stop,status,capacity:roster.size,
+     stoneWord,learnSign,get palmSign(){return !!from&&palmSign},get palm(){return from&&palm},rememberHorse,inSaddle,get shoulder(){return from&&shoulder},crossing,get trial(){return trial},teaSites,skim,rememberRipple,get reprise(){return from?reprise:null},get skip(){return skip},get oars(){return from?oars:null},get tea(){return tea},open,begin,keep,hearsay,nearby,enter,occupied,sight,loc,store,stop,status,capacity:roster.size,
      get active(){return !!from},get from(){return from},get here(){return here},
      get saved(){return !!record},get warning(){return warning||pending},get when(){return storedAt}}
  }
@@ -628,7 +640,7 @@ const GardenRamble=(()=>{
           abs(p.speed)>1.9?'停稳接药子':hand>.63?'接纸药包':'等他伸手':'走近接药子';
        if(reported(book.message))return '';
        if(!book.palm&&!pack.exchanged)return book.message?'':'问老兵';
-       return ride?'报平安':book.palm?'松两下手':'给他看刻痕'
+       return ride?'报平安':book.palmSign?'松两下手':book.palm?'说起杨九':'给他看刻痕'
     }
     function start(now,ride,book,pack,p,yaw,eye){
        if(asked||wait>0)return;
@@ -640,8 +652,10 @@ const GardenRamble=(()=>{
           if(flight||hand<.63||!roll.visible)return;
           launch(p,yaw,eye,ride);return {}
        }
-       const proof=book.palm?'word':pack.exchanged?'steel':'ask';
+       const proof=book.palmSign?'word':book.palm?'name':pack.exchanged?'steel':'ask';
        asked={now,ride,proof};greeted=true;
+       if(proof==='name')return {line:pack.exchanged?'顺子|石灯底下，杨九给我的。您瞧。':
+         book.palm==='thrown'?'顺子|有个叫杨九的，刚才还帮我扔了片碎瓷。':'顺子|石灯底下有个杨九。您认得他吗？'};
        if(ride)return {line:proof==='ask'?'顺子|老伯，你等谁？':proof==='word'?
          '顺子|杨九还在大宫门！他手能动！':'顺子|宫门前头有人给我这支铳。你瞧，这两道印子。'};
        return {line:proof==='steel'?'顺子|老伯，这两道是你刻的？':proof==='ask'?'顺子|你老往南看，等谁呢？':''}
@@ -671,6 +685,8 @@ const GardenRamble=(()=>{
           book.tellWest(pack);asked=null;wait=1.07;chat=4.08;
           const line=proof==='ask'?'老兵|我弟弟杨九。你过大宫门，瞧瞧石灯底下。问问他手还疼不疼。':
              proof==='steel'?'老兵|杨九给你的？一深一浅，我刻的。……他还能握住铳就好。':
+             proof==='name'?(pack.exchanged?'老兵|老九是我弟。这两道，是我刻的。替我回他这两下。':
+               '老兵|老九是我弟弟。你瞧，手松两下。回去比给他，他就懂。'):
              book.palm==='thrown'?'老兵|还扔得出东西？那就攥得住。劳驾，把这两下也捎回去。':
              first?'老兵|这两下，是老九教你的？我俩小时候隔着河，就这么说话。':
              '老兵|我就知道。那只手，攥得住一根头发。劳驾，替我回他两下。';
@@ -701,7 +717,7 @@ const GardenRamble=(()=>{
        glove.camera=camera;return glove
     },get from(){return asked?.now??null},
       get sign(){return asked&&!asked.ride&&asked.proof==='word'?asked.now:null},
-      get mark(){return body?.visible?{x,y,z,dir,lift,spread,hand,fear,shown:roll.visible,waiting:!!asked,
+      get mark(){return body?.visible?{x,y,z,dir,lift,spread,hand,fear,shown:roll.visible,waiting:!!asked,proof:asked?.proof,
         flight:flight&&[flight.t,flight.duration,!!flight.missed],
         package:bundle.visible?[bundle.position.x+x,bundle.position.y+y,bundle.position.z+z]:null}:null}}
  }
@@ -1020,5 +1036,15 @@ const GardenRamble=(()=>{
  function eastern(t,p){
     return !!(t?.result&&t.shots&&p.x>675.6&&p.x<685.5&&p.z>1172&&p.z<1195)
  }
- return {onStock,aloneAtGate,ribbon,eastWays,eastern,gates,station,valid,create,oldSoldier,bank,view,passage,palm,waterMemory,skies,bearer,nightSight,outsideCoat,carried,blink}
+ function eastResult(t,elapsed){
+    const since=elapsed-t.beganEast-t.eastTime;
+    if(since>=0&&since<1.7)return '东朝房静了';
+    if(since>=1.7&&since<5.43){
+       const given=t.eastSpared===2?'缴枪两支':t.eastSpared?'缴枪一支':'';
+       const shots=t.eastShots?'开枪 '+t.eastShots+' 发':'一枪没开';
+       return shots+'　·　'+(given||'命中 '+t.eastHits+' 发')
+    }
+    return '东朝房静了　·　暂停看战果'
+ }
+ return {onStock,aloneAtGate,ribbon,eastWays,eastern,eastResult,gates,station,valid,create,oldSoldier,bank,view,passage,palm,waterMemory,skies,bearer,nightSight,outsideCoat,carried,blink}
 })();

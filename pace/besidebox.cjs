@@ -48,6 +48,13 @@ module.exports=(T,world,drops,gun,nav)=>{
     // The stock is transformed from the man's chest into the world.
     gun.position.applyAxisAngle(v(0,1,0),dir).add(home);
     gun.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(v(0,1,0),dir));
+    if(type==='left'){
+       const eye=p.clone();eye.y+=1.52;
+       for(const k of [.915,1.17,1.34]){
+         const mark=gun.localToWorld(v(0,0,k));
+         assert(world.reach(eye,mark)>=eye.distanceTo(mark)-.001,'瞄着的铁管被木箱吞掉');
+       }
+    }
     const origin=gun.localToWorld(v(0,0,.676));
     const given=drops.spill(e,0,p,null,12,team);
     const item=drops.droppedBy(1);
