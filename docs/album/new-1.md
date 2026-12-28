@@ -2,6 +2,12 @@
 
 [回到图册](../../README.md#园中拾影)　·　[在线试玩](https://mygudou.github.io/yuanmingyuan/)　·　[操作指南](../PLAY.md)
 
+## 看清第二杆枪
+
+<img src="../images/secondbarrel.png" alt="顺子正装药，照门落到画面下沿。右面木障后又抬起一支枪，来枪方向在那个人头顶。" width="100%">
+
+眼前这支枪响过了。听，右边还有一声扳机。
+
 ## 马背上的红结
 
 <img src="../images/lashing.png" alt="从马背上望向大宫门。木障上挂着红结和铜销，旁边还有三个守兵。" width="100%">

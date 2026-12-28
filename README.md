@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
   <a href="https://mygudou.github.io/yuanmingyuan/"><strong>▶ 在线试玩</strong></a>　／　<a href="https://github.com/mygudou/yuanmingyuan/releases/latest/download/Yuanmingyuan-1860.zip"><strong>下载离线版</strong></a>　／　<a href="docs/PLAY.md">操作指南</a>　／　<a href="campaign/README.md">分章攻略（含剧透）</a>
 </p>
 
-> 在线试玩和离线包均为 [v21.3.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v21.3.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
+> 在线试玩和离线包均为 [v21.8.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v21.8.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
 
 **想先试枪？** 点「散骑」里的「再闯宫门」。长枪、短铳各装一发，另有 24 发备弹。可以把交战强度调到「低」。
 
@@ -22,7 +22,7 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 | 再来一枪 | 按 **2** 换短铳，或按 **R** 装填 | 点「换枪」或「装填」 |
 | 捡联军的枪 | 靠近落枪按 **1** | 靠近点「拾枪」 |
 
-[怎么让守兵交枪](docs/album/mercy.md) · [新一页「看清第二杆枪」](#看清第二杆枪) · [实拍图册](#园中拾影)
+[怎么让守兵交枪](docs/album/mercy.md) · [新一页「半日假」](#半日假) · [实拍图册](#园中拾影)
 
 咸丰十年，英法联军入园。你是御马厩当差的小太监顺子，十九岁。
 
@@ -66,11 +66,11 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 
 <!-- gallery-page -->
 
-## 看清第二杆枪
+## 半日假
 
-<img src="docs/images/secondbarrel.png" alt="顺子正装药，照门落到画面下沿。右面木障后又抬起一支枪，来枪方向在那个人头顶。" width="100%">
+<img src="docs/images/half-day.png" alt="海晏堂池沿，阿衡的长竿上挂着一张网，网里有一只红角纸船。他念出纸上的半日假。" width="100%">
 
-眼前这支枪响过了。听，右边还有一声扳机。
+“歇半日，领衡儿看十二道水。”阿衡认得他爹的字。
 
 <!-- /gallery-page -->
 
@@ -80,7 +80,7 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 
 | 翻开一册 | 在哪里停一停 |
 | --- | --- |
-| [续册 · 1](docs/album/new-1.md) | 马背上的红结 等 |
+| [续册 · 1](docs/album/new-1.md) | 看清第二杆枪 等 |
 | [第一枪](docs/album/gun.md) | 举枪、凝神与命中 |
 | [再装一发](docs/album/second.md) | 短铳、快装、拾枪与近身 |
 | [哨兵在看谁](docs/album/patrol.md) | 脚步、换位、呼应与包抄 |

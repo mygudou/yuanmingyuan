@@ -2,6 +2,20 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 半日假
+
+```sh
+node pace/paperboat.cjs
+node pace/skimmer.cjs
+node pace/stepnet.cjs
+DT=.04 PAPER_BOAT=1 HENG=book node pace/offline.cjs poolcheck
+DT=.064 TOUCH=1 PORTRAIT=1 PAPER_BOAT=1 HENG=away node pace/offline.cjs poolcheck
+DT=.04 PAPER_BOAT=1 HENG=alarm node pace/offline.cjs poolcheck
+DT=.04 CLOTH_REPLY=1 node pace/offline.cjs rearmcheck
+```
+
+纸船绕石碗、逆水、回到岸边，长竿擦边兜船。阿衡绕开顺子和马，惊走后返回。读信后离开、约好后离开、重新开水。举枪和只看风景不替玩家作答，游园不改战役存档。
+
 ## 看清第二杆枪
 
 ```sh
