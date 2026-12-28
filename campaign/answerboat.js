@@ -88,7 +88,11 @@ const GardenOars=(()=>{
  // Remember intervals measured in play, never wall time or a recording.
  // The first entry is zero. An older ramble has no call at all.
  const blank=()=>({voice:[],visited:0,heard:false,shelter:false,rain:0});
- const valid=v=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===5&&[0,1,2].includes(v.rain)&&typeof v.shelter==='boolean'&&(!v.shelter||v.voice?.length>0)&&
+ const intact=q=>!!q&&typeof q==='object'&&!Array.isArray(q)&&Object.keys(q).length===3&&
+    Number.isInteger(q.line)&&q.line>=0&&q.line<=240&&[0,1,2].includes(q.knot)&&
+    Number.isInteger(q.seen)&&q.seen>=0&&q.seen<=3&&(!(q.seen&2)||q.knot===2);
+ const valid=v=>!!v&&typeof v==='object'&&!Array.isArray(v)&&
+   ('kite' in v?Object.keys(v).length===6&&intact(v.kite):Object.keys(v).length===5)&&[0,1,2].includes(v.rain)&&typeof v.shelter==='boolean'&&(!v.shelter||v.voice?.length>0)&&
    Number.isInteger(v.visited)&&v.visited>=0&&v.visited<=7&&
    Array.isArray(v.voice)&&v.voice.length<=9&&v.voice.every((x,i)=>
      Number.isInteger(x)&&(i?x>=92&&x<=900:x===0))&&
@@ -249,6 +253,71 @@ function makeAnswerBoat(memory,sail,flow,origin,sound,skips){
    if(answer)mother=time;else own=time
  }
  const pulse=GardenOars.rhythm(memory,ring);
+ // A spare length of cord can be passed along the line at the
+ // South landing. A journey, an accidental tap at another slip, or
+ // leaving the deck early must never spend the length in his sleeve.
+ let bobbin=null,knotAt=-99,after='',yet=0;
+ const kite=memory.kite;
+ // If the player stepped ashore in the middle of her story,
+ // let her finish on the next crossing. Do not invite him over
+ // the top of the last line or take his camera a second time.
+ if(kite?.knot===2&&!(kite.seen&2)){after='摸';intro=.01}
+ const passable=()=>!bobbin&&origin.i===0&&kite?.knot===1&&invite()&&
+   span(q,v)<14.7&&Math.abs(v.speed||0)<.54&&!pulse.busy;
+ const playingLine=()=>!!bobbin||knotAt>0&&time-knotAt<2.3;
+ function send(){
+   if(bobbin){
+      if(bobbin.back||time-bobbin.at<.24)return true;
+      bobbin.back=true;
+      if(cue==='pass')say('柳七|欸，还给你。',2.25,'keep');
+      return true
+   }
+   if(!passable())return false;
+   intro=time||.01;
+   bobbin={at:time,along:0,back:false};
+   say('柳七|顺着缆绳溜过来。娘，接着。',3.24,'pass');
+   return true
+ }
+ function haul(dt){
+    if(!bobbin)return;
+    if(!invite()&&!joining||span(v,q)>18)bobbin.back=true;
+    bobbin.along+=dt*(bobbin.back?-.79:.414);
+    if(bobbin.along<=0&&bobbin.back){bobbin=null;return}
+    if(bobbin.along<1)return;
+    bobbin=null;kite.knot=2;knotAt=time;
+    after='摸';yet=0
+ }
+ function wordsOnWater(){
+    if(!kite||pulse.busy||!near())return false;
+    if(after==='摸'){
+       say('柳大娘|一个，两个……末了这一个，我打了两回。',4.58,'feel');
+       after='认';yet=time;return true
+    }
+    if(after==='认'&&time>yet+4.13){
+       say('柳七|小时候我嫌它丑，拿牙咬都没解开。',3.97,'crooked');
+       after='想';yet=time;return true
+    }
+    if(after==='想'&&time>yet+3.49){
+       say('柳大娘|你只管跑。摸到这结，我就知道该松手了。',4.86,'loose');
+       after='';kite.seen|=2;return true
+    }
+    if(!joining||origin.i!==0||after||journey<2.1)return false;
+    if(kite.line>=142&&!(kite.seen&1)){
+       kite.seen|=1;
+       say(kite.knot===2?'柳七|娘，您松手吧。燕子飞过船篷啦。':
+          '柳七|娘，往上听。南岸那只燕子又飞起来了。',4.27,'sky');
+       return true
+    }
+    return false
+ }
+ function onCord(){
+    if(!kite)return null;
+    return {ready:passable(),along:bobbin?bobbin.along:kite.knot===2?1:0,back:!!bobbin?.back,
+      cord:!!bobbin,age:time-knotAt,kept:kite.knot===2,
+      hand:time<talk&&['feel','loose','crooked'].includes(cue),
+      up:time<talk&&cue==='sky'}
+ }
+
  function say(line,duration=4,kind=''){
    words=line;cue=kind;talk=time+max(duration,line.split('|').at(-1).length/6)
  }
@@ -273,9 +342,14 @@ function makeAnswerBoat(memory,sail,flow,origin,sound,skips){
      memory.voice.length?'听听，娘还记不记得你。':
      skips?'娘，方才在岸上打水漂的也上船了。':
      '坐船头的是我娘。她眼睛不济，耳朵可灵。';
-   say('柳七|'+hello,4.54);return true
+   if(!playingLine()&&!after)say('柳七|'+(
+      i===0&&kite?.line===0&&!kite.knot?'燕子拴在南岸了。等我哥回来，又要去拆它尾巴上的补丁。':
+      i===0&&kite?.knot===2&&kite.seen&2?'娘，您手里那截线，今儿不拿来缠筷子了？':
+      i===0&&kite?.knot===1?'娘，那只纸燕的线头，有人替咱们收着呢。':hello),4.54);
+   return true
  }
  function press(code){
+   if(code==='KeyY')return send();
    if(begin(code))return true;
    if(code==='KeyF'){
      if(near()&&pulse.knock(time)){
@@ -369,6 +443,7 @@ function makeAnswerBoat(memory,sail,flow,origin,sound,skips){
  function tick(dt,lit,light,off){
    time+=dt;
    if(off)return;
+   haul(dt);
    const exchange=pulse.tick(time,near());
    if(exchange==='nine'){
      told=4;say('柳大娘|九下！柳四，快给八位爷让个地方！',4.1);
@@ -388,11 +463,14 @@ function makeAnswerBoat(memory,sail,flow,origin,sound,skips){
    }
    if(passing&&!lit&&!light&&!bow){bow=true;hold='柳七|我哥点了六盏，又六盏。娘说中间该再添一盏。'}
    lastLight=lit;
-   if(invite()&&!intro&&time>1.81){
+   if(invite()&&!intro&&time>1.81&&!after&&time>=talk){
+     if(passable()&&!reply&&!hold){
+        intro=time;say('柳七|是燕子上的线头？给我娘摸摸。',4.1,'ask');return
+     }
      intro=time;say(origin.i===2?'柳七|岛上？南岸？你吱一声，我领你走。':
        '柳七|石堤柳渡，搭个伴儿吗？',3.94)
    }
-   if(!lead&&!landed&&!pulse.busy&&!reply&&!hold)return;
+   if(!lead&&!landed&&!pulse.busy&&!reply&&!hold&&!after)return;
    if(joining&&!asked&&journey>3.45){
      asked=true;
      if(!pulse.busy&&own<0){
@@ -403,6 +481,7 @@ function makeAnswerBoat(memory,sail,flow,origin,sound,skips){
    if(time<talk)return;
    if(hold){say(hold,4.86,lit?'lit':'missing');hold='';return}
    if(reply){say(reply,3.72);reply='';return}
+   if(wordsOnWater())return;
    // Don't invite a fresh call halfway through her answer. The player
    // can still break in with the first knock at any time.
    if(joining&&!told&&journey>4.25&&!pulse.busy){
@@ -427,9 +506,14 @@ function makeAnswerBoat(memory,sail,flow,origin,sound,skips){
  }
  function prompt(hand,mobile,canLight,shore,faces,open){
    const key=mobile?'':'F ';
+   const give=open&&!canLight&&(passable()||bobbin&&!bobbin.back);
+   if(give)hand.push(['KeyY',bobbin?'收回来':'送线头']);
    if(invite()){
      hand.push(['KeyF',origin.i===2?'去蓬岛':'去柳渡']);
      if(origin.i===2)hand.push(['KeyE','往南岸']);
+     if(bobbin?.back)return mobile?'线头正往回滑':'线头正往回滑　·　U 上岸';
+     if(give)return bobbin?(mobile?'还没送到，可以收回来':'Y 收回来　·　F 随船去柳渡'):
+        (mobile?'把线头送给柳大娘，也可自己留着':'Y 送给柳大娘　·　F 随船　·　U 上岸');
      return mobile?'跟船走，也可自己划':origin.i===2?'F 随船去蓬岛　·　E 往南岸　·　U 上岸':
        'F 随船去柳渡　·　E 循灯　·　U 上岸'
    }
@@ -447,10 +531,11 @@ function makeAnswerBoat(memory,sail,flow,origin,sound,skips){
  }
  function status(){
    return {x:q.x,z:q.z,a:q.a,speed:q.speed,joined:joining,waiting:!!waiting,catching,to:lead?.to,port:landed?.i,
+     ...(kite?{thread:onCord(),knot:kite.knot,seen:kite.seen}:{}),
      progress:lead?.progress,beats:pulse.signs(time),call:[...memory.voice],near:near(),gap:span(q,v),
      line:time<talk?words:'',invite:invite(),tap:time-own,answer:time-mother}
  }
- return {move,press,tick,prompt,status,near,q,get joining(){return joining},
+ return {move,press,tick,prompt,status,near,q,get thread(){return onCord()},get joining(){return joining},
     get waiting(){return !!waiting},get catching(){return catching},
     get destination(){return joining||waiting?piers[lead.to]:null},
     get face(){return near()&&(joining||waiting||invite()||landed&&time-arrival<8||time-mother<2.3)?1:0},

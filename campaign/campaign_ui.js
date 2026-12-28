@@ -1752,6 +1752,33 @@ body[data-rider-type] #storyUI #stPrompt{font-size:calc(clamp(13px,1.32vw,17px) 
  #stCrosslake{top:73%;max-width:62vw;font-size:15px;line-height:1.4;padding:3px 12px 5px}
  #stHeartwood{top:59%;font-size:14px;padding:2px 11px}
 }
+/* Keep the words in a fixed lane. A fifth action can appear just
+   as a sentence begins. Changing views must not move a line mid-read. */
+#storyUI.touch.lanternBoat #stPlay{
+ --water-r:calc(max(17px,env(safe-area-inset-right)) + 78px);
+ --water-l:max(9px,env(safe-area-inset-left))
+}
+#storyUI.touch.lanternBoat :is(#stCrosslake,#stHeartwood){
+ box-sizing:border-box;
+ left:calc((100% + var(--water-l) - var(--water-r))*.5);
+ max-width:min(590px,calc(100% - var(--water-r) - var(--water-l)));
+ text-wrap:balance
+}
+#storyUI.touch.lanternBoat #stCrosslake{padding-inline:10px;line-height:1.41;top:min(66%,calc(100% - 226px - env(safe-area-inset-bottom)))}
+#storyUI.touch.lanternBoat #stHeartwood{top:min(55%,calc(100% - 297px - env(safe-area-inset-bottom)))}
+@media (max-height:650px){
+ #storyUI.touch.lanternBoat #stCrosslake{font-size:15px}
+ #storyUI.touch.lanternBoat #stHeartwood{font-size:13px}
+}
+@media (orientation:landscape){
+ #storyUI.touch.lanternBoat #stPlay{--water-l:calc(132px + env(safe-area-inset-left))}
+ #storyUI.touch.lanternBoat #stCrosslake{top:73%}
+ #storyUI.touch.lanternBoat #stHeartwood{top:calc(73% - 62px)}
+}
+@media (max-height:540px) and (orientation:portrait){
+ #storyUI.touch.lanternBoat #stCrosslake{top:52%}
+ #storyUI.touch.lanternBoat #stHeartwood{top:36%}
+}
 /* The left thumb has the oar. Land, turn back and handle the
    lamp with the right, keeping the channel and the rower clear. */
 #storyUI.touch.lanternBoat #stPlay #stHand{
@@ -1760,7 +1787,7 @@ body[data-rider-type] #storyUI #stPrompt{font-size:calc(clamp(13px,1.32vw,17px) 
  flex-flow:column-reverse;align-items:stretch;gap:7px;width:auto
 }
 #storyUI.touch.lanternBoat #stPlay #stHand button{
- border-radius:22px;min-height:46px;min-width:68px;color:#ffebbd;
+ border-radius:22px;min-height:46px;min-width:68px;padding-inline:7px;color:#ffebbd;
  background:#132b24e8;border-color:#d7bc80bc
 }
 #storyUI.touch.lanternBoat #stPlay #stHand button[data-key=KeyU]{background:#f3d08a;color:#282b21}

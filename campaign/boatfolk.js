@@ -114,20 +114,96 @@ function makeBoatKin(T,lake,options,player){
  let otherAge=0,ownAge=0,sway=0,last=-2,hail=0;
  const block=bar(woman.g,cedar,.018,1.069,.393,.412,.077,.107);
  block.name='榆木响板';
- bar(woman.g,cord,.058,1.065,.448,.209,.017,.012);
+ const slit=bar(woman.g,cord,.058,1.065,.448,.209,.017,.012);
  const stick=post(woman.g,flax,0,0,0,.011,.333);stick.name='竹筷';
+ // A light loop travels along the breast rope between the two
+ // moored skiffs. The ends follow their own hulls. At her end the
+ // loop leaves the line and follows the woman's left hand.
+ const take=new T.Vector3(-.154,1.071,.364),send=new T.Vector3(.447,1.086,.146);
+ const fromLine=new T.Vector3(),toLine=fromLine.clone(),prevLine=fromLine.clone();
+ const tangent=fromLine.clone(),nextLine=fromLine.clone();
+ let handover=null,load=0,touchCord=0,pass=null;
+ function knots(){
+    const bag=new T.Group();root.add(bag);
+    const gift=tieSwallowBraid(T);gift.scale.setScalar(.749);bag.add(gift);
+    const oak=material(0x98512b),fibre=material(0xf3ce91);
+    const spool=post(gift,oak,0,-.057,0,.035,.143);spool.rotation.z=PI/2;
+    post(gift,fibre,0,-.057,0,.04,.067).rotation.z=PI/2;
+    const cord=new T.Group();bag.add(cord);cord.name='两船间的牵缆';
+    const n=18,pieces=Array.from({length:n},(_,j)=>
+       post(cord,j===1||j===n-2?red:fibre,0,0,0,.0125,1));
+    function onLine(p,k,sag){
+       p.copy(fromLine).lerp(toLine,k);
+       p.y-=sag*4*k*(1-k)
+    }
+    function update(data,t){
+       if(!data||!(data.kept||data.ready||data.cord)){bag.visible=false;return}
+       bag.visible=true;
+       const held=data.kept;
+       const line=cord.visible=data.cord||data.ready||held&&data.age<.27;
+       root.worldToLocal(toLine.copy(take).applyMatrix4(woman.g.matrixWorld));
+       if(line){
+          player.g.updateWorldMatrix(true,false);
+          root.worldToLocal(fromLine.copy(send).applyMatrix4(player.g.matrixWorld));
+          const sag=min(.77,fromLine.distanceTo(toLine)*(.028+.005*sin(1.26*t)));
+          prevLine.copy(fromLine);
+          for(let j=0;j<n;j++){
+             onLine(nextLine,(j+1)/n,sag);
+             const rope=pieces[j];
+             rope.position.copy(nextLine).lerp(prevLine,.5);
+             tangent.subVectors(nextLine,prevLine);
+             rope.scale.y=tangent.length()+.003;
+             rope.quaternion.setFromUnitVectors(rope.up,tangent.normalize());
+             prevLine.copy(nextLine)
+          }
+          onLine(gift.position,min(1,max(0,data.along)),sag)
+       }else gift.position.copy(toLine);
+       gift.rotation.set(.073*cos(3*t)+.16*load,skiff.rotation.y+woman.g.rotation.y,.099*sin(4.17*t)+.138*touchCord);
+    }
+    return {update}
+ }
  const pin=new T.Vector3(),tip=new T.Vector3(),axis=new T.Vector3();
  const skip=u=>u>=.58?0:sin(PI*min(1,u/.58))**.67;
+ // As the little bobbin reaches her sleeve she puts the chopstick
+ // down across the block. Count the three knots and rub the last one
+ // twice. All distances are in her seated rig, before the hull rolls.
+ const down=new T.Vector3(0,-1,0),grasp=new T.Quaternion(),palm=new T.Vector3();
+ const ramp=(t)=>{t=max(0,min(1,t));return t*t*(3-2*t)};
+ let lay=0,count=0,brush=0;
+ woman.g.userData.storyGrip=(s,hand,rig,index)=>{
+   const held=s<0?min(1,.64+load+touchCord):max(lay,touchCord);
+   if(!held)return;
+   palm.set(s<0?.72:-.842,s<0?-.19:-.237,s<0?.64:.493);
+   grasp.setFromUnitVectors(down,palm.normalize());
+   hand.quaternion.slerp(grasp,held);
+   const fingers=rig.tools[index]?.mesh?.morphTargetInfluences;
+   if(fingers){
+      const curl=s<0?.74:.67-.31*touchCord+.121*brush;
+      fingers[4]+=(curl-fingers[4])*held
+   }else hand.userData.grasp?.(2)
+ };
  woman.g.userData.storyHold=(s,arm,pole)=>{
-   if(s<0){arm.wrist.set(-.154,1.071,.364);return}
+   if(s<0){
+      arm.wrist.set(-.194-.063*load+.062*touchCord,1.094+.319*touchCord+.073*load,
+        .388+.087*load-.032*touchCord);
+      pole.set(-.72,-.52,-.56);
+      take.copy(arm.wrist);
+      take.x+=.066;take.y+=.026;take.z+=.061;
+      return
+   }
    const swing=skip(otherAge),nod=.017*sin(1.8*sway)*min(1,otherAge);
    // The chopstick touches the top surface on the audio beat. A
    // short overhang remains behind the knuckle during recoil.
    pin.set(.236,1.259+.066*swing+nod,.314);
    tip.set(.029,1.107+.168*swing+nod,.399);
-   axis.subVectors(pin,arm.shoulder).clampLength(0,.546);
-   arm.wrist.copy(arm.shoulder).add(axis);pole.x=.6;pole.z=-.52;
-   axis.subVectors(arm.wrist,tip).normalize();
+   const low=.058*lay;
+   block.position.y=1.069-low;slit.position.y=1.065-low;
+   pin.lerp(palm.set(.157,1.118-low,.375),lay);
+   tip.lerp(palm.set(-.148,1.118-low,.375),lay);
+   axis.subVectors(pin,tip).normalize();
+   pin.lerp(palm.set(.062-.019*brush,1.373-.102*count,.356+.013*brush),touchCord);
+   palm.subVectors(pin,arm.shoulder).clampLength(0,.553);
+   arm.wrist.copy(arm.shoulder).add(palm);pole.x=.72;pole.z=-.46;
    stick.position.copy(tip).addScaledVector(axis,.1665);
    stick.quaternion.setFromUnitVectors(stick.up,axis)
  };
@@ -139,16 +215,20 @@ function makeBoatKin(T,lake,options,player){
  const postGrip=post(player.g,cord,.486,.533,.126,.028,1.053);postGrip.visible=false;
  player.g.userData.storyHold=(s,arm,pole)=>{
    bridge?.(s,arm,pole);
-   if(!root.visible||!grip.visible||s<0||ownAge>.54)return;
+   if(!root.visible||!grip.visible||s<0)return;
+   if(pass?.cord&&pass.along<.25){
+      arm.wrist.lerp(send,min(1,(.25-pass.along)/.12));return
+   }
+   if(ownAge>.54)return;
    const k=min(1,(.54-ownAge)/.21);
    ready.set(.37,1.106+.154*skip(ownAge),.128);
    arm.wrist.lerp(ready,k)
  };
  function hide(){
    grip.visible=postGrip.visible=root.visible=false;
-   trail.reset();last=-2
+   trail.reset();last=-2;pass=null;load=touchCord=lay=count=brush=0
  }
- function tick(q,time,dt,v,crew,moving){
+ function tick(q,time,dt,v,crew,moving,family){
    const dx=v.x-q.x,dz=v.z-q.z,d=hypot(dx,dz);
    if(d>108){hide();return}
    root.visible=true;ownAge=crew?.own??9;otherAge=crew?.mother??9;
@@ -170,6 +250,17 @@ function makeBoatKin(T,lake,options,player){
    }
    cloth.needsUpdate=true;flag.computeVertexNormals();
    sway+=frame;hail+=frame*(.054+min(.74,.55*speed)+.137*speed);
+   pass=crew?.thread||(!moving&&family?.kite?.knot===2?{kept:true,age:4}:null);
+   const reachRope=pass?.cord?min(1,pass.along*2):pass?.kept&&pass.age<.37?1:0;
+   const age=pass?.age||0;
+   const read=pass?.kept&&(pass.hand||age<3.98)&&otherAge>.91?1:0;
+   const setDown=read||pass?.cord&&!pass.back&&pass.along>.47?1:0;
+   lay+=(setDown-lay)*(1-exp(-frame*(setDown?6.8:3.43)));
+   count=ramp((age-1.19)/.55)+ramp((age-2.18)/.57);
+   const rub=t=>ramp((age-t+.214)/.22)*(1-ramp((age-t)/.26));
+   brush=read*(rub(.97)+rub(1.92)+rub(2.93)+rub(3.53));
+   load+=(reachRope-load)*(1-exp(-frame*6.4));
+   touchCord+=(read*ramp(age/.73)-touchCord)*(1-exp(-frame*8.16));
    const a=atan2(dx,dz)-q.a,turn=atan2(sin(a),cos(a));
    girl.pose({time:hail,dt:frame,phase:0,speed:0,look:q.rate||0});
    const listening=crew?.waiting?1:0,reach=.58+listening*.27;
@@ -178,11 +269,26 @@ function makeBoatKin(T,lake,options,player){
    woman.g.rotation.y+=(want-woman.g.rotation.y)*(1-exp(-2.83*frame));
    woman.pose({seated:true,time,dt:frame,phase:0,speed:0,look:crew?.bank?.19*want:.24*sin(.92*time),
      speak:crew?.words.startsWith('柳大娘')?.71:0,attention:.43})
+   if(pass?.up){girl.head.rotation.x-=.29;woman.head.rotation.x-=.083}
+   if(touchCord){
+      woman.head.rotation.x+=(.264+.046*count)*touchCord;
+      woman.head.rotation.z-=.076*touchCord;
+      woman.head.rotation.y*=1-.87*touchCord
+   }
+   if(pass||handover){
+      handover??=knots();woman.g.updateWorldMatrix(true,false);handover.update(pass,time)
+   }
    if(crew?.bank){
      woman.head.rotation.z+=.096*min(1,otherAge*1.82);
      girl.head.rotation.x+=.135*skip(otherAge)
    }
  }
  function absSpeed(v){return min(7,Math.abs(v))}
- hide();return {hide,tick}
+ function showKnot(target,far,narrow){
+   if(!root.visible||!pass?.kept)return false;
+   woman.g.localToWorld(target.set(-.016,1.207+.075*narrow,.24));
+   woman.g.localToWorld(far.set(.373+narrow*.21,1.467,1.874+narrow*.532));
+   return true
+ }
+ hide();return {hide,tick,showKnot}
 }

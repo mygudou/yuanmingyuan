@@ -1,6 +1,6 @@
 // On a quiet bank U borrows the skiff. This is not a chapter transition.
 // No mission state, checkpoint coordinates or campaign tickets live here.
-function makeGardenFerry(T,engine,nav,streets,sound,options,king,leave){
+function makeGardenFerry(T,engine,nav,streets,sound,options,king,leave,wing){
  const {sin,cos,atan2,hypot,exp,PI,abs,min,max}=Math;
  const norm=a=>atan2(sin(a),cos(a)),cap=v=>max(0,min(1,v));
  const smooth=v=>cap(v)**2*(3-2*cap(v));
@@ -12,7 +12,7 @@ function makeGardenFerry(T,engine,nav,streets,sound,options,king,leave){
  let record='',lit=false,slipped=-10,casting=null,hold=0,frame=0,ripple=false,marked=false;
  let active=false,away=false,time=0,look=0,dip=0,manual=0,next=0,grip=0,home=null;
  let turn=0,stroke=0,pace=0,follow=0;
- let company=null,kin=null,pan=0,faces=0,slant=0;
+ let company=null,kin=null,pan=0,faces=0,slant=0,hideKnot=false,bird=false;
  const landingFor=(q,record)=>!!(record&&q&&q.i>=0&&q.i<=2);
  function alongside(){
    return kin||(kin=makeBoatKin(T,lake,options,man))
@@ -98,7 +98,7 @@ function makeGardenFerry(T,engine,nav,streets,sound,options,king,leave){
    berth=q;plank.visible=ship.visible=!!q;
    man.g.visible=walker.g.visible=false;
    if(q)hull({x:q.u,z:q.v,a:q.a},t);
-   if(landingFor(q,family))alongside().tick(GardenOars.slip(q.i),t,delta,p,listen,false);
+   if(landingFor(q,family))alongside().tick(GardenOars.slip(q.i),t,delta,p,listen,false,family);
    else kin?.hide()
  }
  function here(p,r=3.25){
@@ -118,14 +118,14 @@ function makeGardenFerry(T,engine,nav,streets,sound,options,king,leave){
  function close(){
    releaseCourt();
    active=away=lake.visible=false;
-   company=null;kin?.hide();slant=faces=pan=0;
+   company=null;kin?.hide();bird=false;slant=faces=pan=0;
    seat=ashore=transition=berth=null;record='';lit=false;slipped=-10;casting=null;hold=frame=0;ripple=marked=false;wash?.reset()
  }
  function begin(p,q,royal,family,skips){
    if(!flow.clear(q.u,q.v,q.a))return false;
    const v=sail.place(q);
    company=!royal&&landingFor(q,family)?makeAnswerBoat(family,sail,flow,q,sound,skips):null;
-   slant=faces=pan=0;if(!company)kin?.hide();
+   bird=hideKnot=false;slant=faces=pan=0;if(!company)kin?.hide();
    wash.reset();fromShore=q;seat=q;active=lake.visible=true;time=manual=look=dip=pace=stroke=next=grip=0;
    turn=v.a;follow=0;
    if(royal){
@@ -144,7 +144,12 @@ function makeGardenFerry(T,engine,nav,streets,sound,options,king,leave){
  }
  function press(code,t){
    if(transition)return '';
+   if(code==='KeyY'&&highLine()){
+     bird=!bird;manual=look=dip=faces=0;return ''
+   }
    if(code==='KeyV'){
+     if(bird){bird=false;return ''}
+     if(seeingKnot()){hideKnot=true;return ''}
      if(company?.joining&&!opportunity()&&!casting&&!marked){
        const w=company.q,q=sail.pos;
        const side=(q.x-w.x)*cos(w.a)-(q.z-w.z)*sin(w.a);
@@ -152,6 +157,7 @@ function makeGardenFerry(T,engine,nav,streets,sound,options,king,leave){
      }
      return ''
    }
+   if(code==='KeyU'||code==='KeyX'||code==='KeyE')bird=false;
    if(company?.press(code)){manual=look=0;return ''}
    if(code==='KeyU'){
      if(opportunity()){
@@ -226,6 +232,19 @@ function makeGardenFerry(T,engine,nav,streets,sound,options,king,leave){
    if(age>=3.67)hold=0;
    return max(.1,1-.9*hold*smooth((age+.05)/.719)*smooth((3.67-age)/1.27))
  }
+ // Y on the quay sends the braid, Y underway follows the bird.
+ // Never interrupt a course change, take a saved view or delay a landing.
+ function highLine(){
+   if(!company?.joining||seat?.i!==0||transition||opportunity()||casting||marked||sail.back||sail.lit)return null;
+   const k=wing?.();
+   return k&&k.line>=142&&distance(sail.pos,k)<(bird?76:67)?k:null
+ }
+ function seeingKnot(){
+   const knot=company?.thread;
+   return !hideKnot&&knot?.kept&&knot.age>.213&&knot.age<5.462&&!company.joining&&
+     !transition&&!manual&&!sail.back&&!sail.lit&&!casting&&!marked&&
+     !quietView.matches&&options.bob!==0
+ }
  function lens(dt,q){
    // Mouse and right thumb can still look around. Oar strokes don't
    // move the horizon. When returning, follow over the opposite end.
@@ -239,6 +258,29 @@ function makeGardenFerry(T,engine,nav,streets,sound,options,king,leave){
    // V deliberately changes the shot. A turn at the helm, the float
    // or the slip gives the deck back immediately. No field-view option
    // is written by the cut. Keep the shore horizon level.
+   if(bird){
+      const k=highLine();
+      if(k){
+         // Look past the actual moving bridle, keeping some lake and
+         // the distant bank below the streamers even on a narrow phone.
+         const reach=4.39+narrow*3.32;
+         const side=cap((k.x-q.x+3)/55)*.68-.17;
+         cam.position.set(k.x-side*reach,k.y-reach*.082,k.z+reach);
+         target.set(k.x,k.y-reach*(.098+narrow*.058),k.z);
+         cam.lookAt(target);
+         cam.userData.lens=cam.fov=43+narrow*14;
+         cam.updateProjectionMatrix();cam.updateMatrixWorld(true);return
+      }
+      bird=false
+   }
+   if(seeingKnot()&&kin?.showKnot(target,far,narrow)){
+      if(nav.cameraReach(target,far)>=target.distanceTo(far)-.16){
+         cam.position.copy(far);cam.lookAt(target);
+         cam.userData.lens=cam.fov=39+narrow*8;
+         cam.updateProjectionMatrix();cam.updateMatrixWorld(true);return
+      }
+      hideKnot=true
+   }
    if(!company?.joining||transition||opportunity()||casting||marked)faces=0;
    if(faces){
       const w=company.q;
@@ -317,6 +359,7 @@ function makeGardenFerry(T,engine,nav,streets,sound,options,king,leave){
      const helm=down('KeyD','ArrowRight')-down('KeyA','ArrowLeft');
      const fast=held('KeyQ')||held('ShiftLeft')||held('ShiftRight');
      const thrust=down('KeyS','ArrowDown')?-1:held('KeyQ')||down('KeyW','ArrowUp')?1:0;
+     if(thrust||helm){hideKnot=true;bird=false}
      tempo=dipLamp(dt,t,sail.pos,thrust||helm);
      info=company?company.move(dt,tempo,thrust,helm,fast):sail.row(dt*tempo,thrust,helm,fast)
    }
@@ -351,7 +394,7 @@ function makeGardenFerry(T,engine,nav,streets,sound,options,king,leave){
    return {info}
  }
  function glance(x,y){
-   faces=0;manual=2.56;
+   hideKnot=true;bird=false;faces=0;manual=2.56;
    look=norm(look-max(-190,min(190,x))*.004);
    dip=max(-1.96,min(3.07,dip+max(-145,min(145,y))*.011))
  }
@@ -363,10 +406,22 @@ function makeGardenFerry(T,engine,nav,streets,sound,options,king,leave){
    if(shore)hand.push(['KeyU','上岸']);
    if(!transition&&!back&&!company?.joining&&!company?.waiting&&(lit||sail.heading()))hand.push(['KeyE',lit?'掌舵':'循灯']);
    if(!transition&&(back||sail.canReturn()))hand.push(['KeyX',back?'接桨':'返航']);
-   const talk=!transition&&company?.prompt(hand,mobile,canLight,shore,faces,!casting&&!marked);
-   const text=casting?'挨近些，别让船尾扫着它':marked?'第七盏　·　记在纸背了':canLight?(mobile?'断线的浮子　·　可以留下船灯':'U 解下船灯，补上缺的那一盏'):
+   const sky=highLine();
+   let talk=!transition&&company?.prompt(hand,mobile,canLight,shore,bird||faces,!casting&&!marked);
+   if(sky){
+     hand.push(['KeyY',bird?'看路':'望纸燕']);
+     if(bird){
+       const i=hand.findIndex(a=>a[0]==='KeyV');if(i!==-1)hand.splice(i,1);
+       // On a phone the two live keys already say 看路 and 接桨.
+       // A second instruction over the sky falls across the kite.
+       talk=mobile?'':'Y 看路　·　方向键接桨'
+     }else if(mobile)talk=company.thread?.up?'点「望纸燕」看看它飞多高':talk;
+     else talk='Y 望纸燕　·　'+talk
+   }
+   if(seeingKnot())hand.push(['KeyV','看路']);
+   const text=seeingKnot()?(mobile?'拨摇杆或点「看路」':'V 看路　·　方向键划船'):casting?'挨近些，别让船尾扫着它':marked?'第七盏　·　记在纸背了':canLight?(mobile?'断线的浮子　·　可以留下船灯':'U 解下船灯，补上缺的那一盏'):
      transition?(transition.back?'收桨上岸':'解下缆绳'):
-     talk?talk:
+     talk||bird?talk:
      back?mobile?'拨摇杆可接桨':'W A S D　接桨':
      lit?mobile?'拨摇杆可改道':'A D 改道　·　E 接桨':
      shore&&sail.heading()?mobile?'循灯往对岸，也可以自己划':'E 循灯往对岸　·　W 划船　·　U 上岸':
@@ -425,7 +480,7 @@ function makeGardenFerry(T,engine,nav,streets,sound,options,king,leave){
  }
  function status(){
    return {active,away,casting:!!casting,frame,canLight:opportunity(),wick:record,seat:ashore?.name,berth:berth?.name,nearby:!!berth,
-    ...(active?{...sail.pos,across:company?.status(),faces,landing:sail.berth()?.name||'',from:seat.name,
+    ...(active?{...sail.pos,across:company?.status(),faces,wingView:bird,knotView:!!seeingKnot(),landing:sail.berth()?.name||'',from:seat.name,
       phase:transition?transition.back?'land':'board':'row',back:sail.back,
       lit:sail.lit?.name||'',travel:sail.travel,escort:!!home}:{})}
  }

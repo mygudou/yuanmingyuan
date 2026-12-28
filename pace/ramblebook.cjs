@@ -216,6 +216,22 @@ assert(g.valid(sample));
   const legacy=blank(),s=legacy.begin(undefined,1,pass);
   assert(s.resume);assert.equal(legacy.oars.voice.length,0);
   assert.equal(legacy.oars.visited,0);
+  assert(!legacy.oars.kite);
+  const paper={line:240,knot:2,seen:3};
+  for(const line of [0,1,58,239,240])for(const knot of [0,1,2]){
+    for(const seen of knot===2?[0,1,2,3]:[0,1]){
+       const kite={line,knot,seen},oars={...sample.oars,kite};
+       assert(g.valid({...sample,oars}));
+       drive.set(key,JSON.stringify({...sample,oars}));
+       const again=blank(),entry=again.begin(undefined,1,pass);
+       assert(entry.resume);
+       assert.deepEqual(JSON.parse(JSON.stringify(again.oars.kite)),kite)
+    }
+  }
+  for(const kite of [null,[],{},'燕子',{line:2},{...paper,line:241},{...paper,line:-1},
+     {...paper,line:.21},{...paper,seen:4},{...paper,knot:3},{...paper,knot:0},{...paper,winding:true}]){
+     assert(!g.valid({...sample,oars:{...sample.oars,kite}}))
+  }
   for(const oars of [[],{},1,{...sample.oars,voice:[0,54]}, {...sample.oars,heard:true},
      {...sample.oars,rain:-1},{...sample.oars,visited:19},{...sample.oars,voice:[0,204],shelter:1}]){
     assert(!g.valid({...sample,oars}))

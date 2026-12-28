@@ -771,13 +771,18 @@ function makeEscortFPS(T,field,options={}){
           hand.morphTargetInfluences[4]=.332-.211*snap;
           elbow.set(-.428+.136*slim,-.382-.22*low,-.089)
         }
-      }else if(beg?.job==='watch'){
+      }else if(beg?.job==='watch'||beg?.job==='thread'){
         const {age}=beg,rise=range(age,0,.62),close=range(age,.45,1.24);
         const away=range(age,2.44,3.16),low=.291*(1-rise)+.31*away,breath=.009*sin(age*5);
         if(side<0){
           // Supinated forearm. Fingers extend from the wrist along local -Y.
           root.position.set(-.127+.065*close-.031*away,-.162-low+.102*close+.014*slim+bob+breath,
             -.568+.239*close-.037*slim+.065*away);
+          if(beg.job==='thread'){
+             root.position.x-=.027*close;
+             root.position.y+=.024*close;
+             root.position.z-=.032*close
+          }
           const x=axis.set(-.267,-.41+.133*close,-.932).normalize();
           const z=ring.crossVectors(x,contact.set(-.844,-.531,.43)).normalize();
           const y=contact.crossVectors(z,x).normalize();
@@ -1198,6 +1203,25 @@ function makeEscortFPS(T,field,options={}){
     bead(casework,gold,0,0,.009,.0023);
     bake(casework);bake(spring);bake(minute);bake(hour);
     return {frame,spring,hour,minute}
+  }
+  let threeLoops;
+  function takeBraid(beg){
+    if(beg?.job!=='thread'){
+       if(threeLoops)threeLoops.visible=false;
+       return
+    }
+    if(!threeLoops){
+       threeLoops=tieSwallowBraid(T);
+       threeLoops.traverse(o=>{if(o.isMesh){use(o.geometry);use(o.material)}});
+       scene.add(threeLoops)
+    }
+    const {age}=beg,palm=left.root,read=range(age,.49,1.26);
+    const wrap=windowed(age,.64,.91,1.23,1.64);
+    threeLoops.visible=true;
+    threeLoops.scale.setScalar(.207);
+    threeLoops.position.set(-.038,-.082,.009).applyQuaternion(palm.quaternion).add(palm.position);
+    threeLoops.position.y+=.043;
+    threeLoops.rotation.set(-.139-.34*(1-read)+.104*wrap,-.085+.068*sin(age*3),.12+.17*wrap-.16*read-.025*sin(age*5),'YXZ')
   }
   function receiveWatch(beg,time){
     if(beg?.job!=='watch'){
@@ -1635,7 +1659,7 @@ function makeEscortFPS(T,field,options={}){
        sleeveStrip??=GardenKnocker.ribbon(T,actor,use);
        sleeveStrip.pull(left.root,right.root,beg.work)
     }else sleeveStrip?.hide();
-    receiveWatch(beg,time);holdChina(beg);
+    receiveWatch(beg,time);takeBraid(beg);holdChina(beg);
     weaponMount.visible=!holster;
     coin.visible=beg?.sign===1&&!beg.band&&beg.age<1.14;
     const knot=beg?.job==='bell'&&beg.work<.84;
