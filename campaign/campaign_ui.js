@@ -2329,7 +2329,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     scene.setAttribute('aria-labelledby','stHeading');
     root.classList.remove('unbound');
     el('Walk').hidden=!(info.unlocked&&(mode==='intro'||mode==='won'));
-    el('Callout').style.opacity='0';lastCall=null;el('Callout').textContent='';
+    el('Callout').style.opacity='0';lastCall=readHit=null;el('Callout').textContent='';
     el('RangeScore').hidden=el('RangeLeft').hidden=!info.practice;
     el('TargetSlip').hidden=true;
     root.hidden = mode === 'idle';
@@ -3387,11 +3387,11 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const touch=root.classList.contains('touch');
     const groups=touch ? [
       ['移动',[['行进','拖动左侧摇杆'],['转向','在右侧空白处滑动'],['老马识途','骑马在熟路长按松缰，松手停'],['越障','点按「跳跃」'],['唤马与骑乘','解缰后点唤马，靠近再点上马，骑乘中点下马'],['留马探路','安静时在马旁点留马。点跟上，走远了点唤马。点马嘶让它出声'],['切换视角','点按右上角「视角」']]],
-      ['战斗',[['侧后来枪','点「回看」，滑屏接手'],['开火','点按「射击」'],['四步装填','点「装填」开始，再点中断'],['举枪瞄准','按住「瞄准」滑动微调，步行时可用左手点射击'],['屏息稳手','按住「屏息」'],['近身格挡','按住「格挡」'],['挡后回击','金线消失前点「反击」'],['施放烟幕','点按「烟幕」'],['枪托近战','点按「枪托」'],['鸟枪与短铳','点按「换枪」'],['闪避','推摇杆选方向。初到宫门，见「点闪避」时松摇杆点闪避，顺子会找空处侧身'],['蹲伏','点「蹲伏」，再点起身']]],
+      ['战斗',[['视野外来枪','点「向左看」「向右看」或「回看」，滑屏接手'],['开火','点按「射击」'],['四步装填','点「装填」开始，再点中断'],['举枪瞄准','按住「瞄准」滑动微调，步行时可用左手点射击'],['屏息稳手','按住「屏息」'],['近身格挡','按住「格挡」'],['挡后回击','金线消失前点「反击」'],['施放烟幕','点按「烟幕」'],['枪托近战','点按「枪托」'],['鸟枪与短铳','点按「换枪」'],['闪避','推摇杆选方向。初到宫门，见「点闪避」时松摇杆点闪避，顺子会找空处侧身'],['蹲伏','点「蹲伏」，再点起身']]],
       ['查探',[['拾物与问话','靠近即可'],['检查线索','面向物件或轻触提示'],['处理机关','按提示长按'],['查看舆图','点按暂停']]]
     ]:[
       ['移动',[['前后左右','W A S D'],['转身','移动鼠标或按 ← →，按住转得更快'],['鼠标到边','按住 Alt（Mac 用 ⌥），把指针移回画面中间再松手'],['加速','Shift'],['老马识途','骑马在熟路按住 Q，松手停'],['手动接管','W A S D'],['跳跃越障','空格'],['唤马与骑乘','解缰后按 X 唤马，靠近再按 X 上马，骑乘中按 X 下马'],['留马探路','马旁按 5 留马，再按 5 跟上。走远后按 X 唤回，按 N 让它出声'],['蹲伏与起身','C / Ctrl'],['闪避','方向键 W A S D 加 Z。初到宫门，见「Z 闪避」时松开方向单按 Z，顺子会找空处侧身']]],
-      ['战斗',[['侧后来枪','P 回看，移动鼠标接手'],['射击','鼠标左键或 O'],['举枪瞄准','按住右键或 I'],['键盘微调','用 I 举枪后，方向键移准星，WASD 仍能走动'],['屏息稳手','按住 F'],['枪托近战','B / 鼠标中键'],['近身格挡','按住右键'],['挡后回击','金线消失前按 B'],['鸟枪 / 短铳','1 / 2，骑马时也能换'],['备用枪','实心金点表示已经装好，空圈表示还要装填'],['四步装填','R 开始，再按中断'],['施放烟幕','G']]],
+      ['战斗',[['视野外来枪','P 看向来处，移动鼠标接手'],['射击','鼠标左键或 O'],['举枪瞄准','按住右键或 I'],['键盘微调','用 I 举枪后，方向键移准星，WASD 仍能走动'],['屏息稳手','按住 F'],['枪托近战','B / 鼠标中键'],['近身格挡','按住右键'],['挡后回击','金线消失前按 B'],['鸟枪 / 短铳','1 / 2，骑马时也能换'],['备用枪','实心金点表示已经装好，空圈表示还要装填'],['四步装填','R 开始，再按中断'],['施放烟幕','G']]],
       ['查探',[['拾物与问话','靠近即可'],['查看线索','面向物件或按 E'],['引线与机关','按提示长按 E'],['第一或第三人称','V'],[details.roaming?'撤下舆图标记':'返回上一个路标','T'],['暂停与舆图','Esc']]]
     ];
     if(!details.practice){
@@ -4337,6 +4337,12 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const weaponName = weapon==='pistol'?'短铳':d.improved?'线膛枪':'鸟枪';
     dataText('Position',d.boating?'摇橹':d.ride?'骑乘':d.onBoard?'架枪':d.peeking?'探身':d.crouch?'蹲伏':'步行');
     el('Pose').classList.toggle('riding',!!d.ride);
+    // Once a hit report leaves the sight, returning to the same
+    // direction cannot resurrect it over a different soldier.
+    if(readHit&&lastCall){
+       legible=Math.min(legible,readHit());
+       if(!legible){strike=0;strikeAt=-100}
+    }
     drawSight(d);
     const viewTitle = d.fps?'切换第三人称':'切换第一人称';
     if (el('View').title!==viewTitle) el('View').title=viewTitle;
@@ -4464,9 +4470,9 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
       const gap=d.sightTime-strikeAt;
       const duration=lastCall?.classList.contains('knot')?1.86:1.18;
       if(lastCall&&gap>=0&&gap<duration){
-        lastCall.style.opacity=String(Math.min(1,(duration-gap)*3.5));
+        lastCall.style.opacity=String(Math.min(legible,(duration-gap)*3.5));
         lastCall.style.transform='translateY('+(-Math.min(10,gap*13)).toFixed(1)+'px)';
-      }else if(lastCall){lastCall.style.opacity='0';lastCall.textContent='';lastCall=null}
+      }else if(lastCall){lastCall.style.opacity='0';lastCall.textContent='';lastCall=readHit=null}
     }
   }
   function toast(text) {
@@ -4609,8 +4615,9 @@ function drawBoreSight(ctx, d) {
 
   const sight = el('Reticle'), pen = sight.getContext('2d');
   let lastStroke='', strikeAt=-100, strike=0, lastTime=-100, stride=0;
-  let lastCall=null;
-  function report(label,when,result,mark,hint=''){
+  let lastCall=null,readHit=null,legible=1;
+  function report(label,when,result,mark,hint='',onLine=null){
+    readHit=onLine;legible=1;
     lastCall=el('Callout');
     lastCall.dataset.result=result;
     lastCall.classList.toggle('knot',!!hint);
@@ -4618,7 +4625,7 @@ function drawBoreSight(ctx, d) {
     strikeAt=when;strike=mark
   }
   const objectHit=(label,when,practice=false)=>report(label,when,'object',practice?2:1);
-  const impact=(label,when,down)=>report(label,when,down?'down':'hit',down?2:1);
+  const impact=(label,when,down,onLine)=>report(label,when,down?'down':'hit',down?2:1,'',onLine);
   const miss=(label,when,hint)=>report(label,when,'miss',0,hint);
   let sightX=0,sightY=0;
   function drawSight(d) {

@@ -14,6 +14,7 @@ module.exports=function fight({story,cam,inputDevice:keys,scene,renderer},{docum
    press(code,true);press(code,false)
  };
  let active=false,previous,steps=0,returning=0,changes=0,planted=0,noticed=0,returnedFire=0;
+ let bearings=0;
  let warningFrames=0,points=0,received=0,turningBack=0;
  const step=()=>{
    story.advance(.04);
@@ -53,6 +54,16 @@ module.exports=function fight({story,cam,inputDevice:keys,scene,renderer},{docum
      assert(Math.abs(value-threat.aiming/1.53)<1e-6,'warning clock '+value+' vs '+threat.aiming);
      assert.equal(!!alert.dataset.wait,threat.checkLane!=null,'indicate the passing man while he blocks the gun');
      assert.equal(!!alert.dataset.late,threat.checkLane==null&&threat.aiming<=.6,'critical warning follows the real trigger');
+     if(alert.dataset.pin){
+       assert(!alert.dataset.edge&&threat.checkLane==null,'只标出正举枪、看得见的守兵');
+       const x=cam.position.clone().set(threat.x,threat.chest,threat.z).project(cam);
+       assert(x.z>0&&x.z<1&&Math.abs(x.x)<=1&&Math.abs(x.y)<1);
+       const label=parseFloat(alert.style.left)/100*innerWidth;
+       const offset=parseFloat(alert.style.getPropertyValue('--barrel'));
+       const gap=Math.abs(label+offset-(1+x.x)*.5*innerWidth);
+       assert(gap<innerWidth*.00051+.06,'来枪预警与枪手错位 '+gap);
+       bearings++
+     }
      warningFrames++
    }
    previous=now;return s
@@ -261,6 +272,7 @@ module.exports=function fight({story,cam,inputDevice:keys,scene,renderer},{docum
  }
  console.log('重新开局恢复配给，敌军开火',returnedFire,'次，退回木障',returning,'帧，未凭空掉落物品');
  assert(warningFrames>18,'missing warning');
+ console.log('来枪预警与举枪人同向',bearings,'帧');
  assert(points>8&&turningBack>10&&received>=1,'missing handoff '+[points,turningBack,received]);
  console.log('手势',points,'帧，听哨回望',turningBack,'帧，实际看见',received,'人次');
  // The player still turns and fires. No target snap, time dilation from

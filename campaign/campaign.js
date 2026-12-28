@@ -1315,6 +1315,12 @@ function createCampaign(T,engine,modelBytes,map){
  #gate-indicators #crossFire i{position:relative;display:block;height:2px;background:#ffb244;transform-origin:left}
  @media(max-height:510px),(orientation:portrait){#crossFire{top:36%;font-size:11px}}
  #crossFire.looking{top:28.8%}
+ #crossFire[data-pin]::before{
+   position:absolute;content:'';top:calc(100% + 2px);left:calc(50% + var(--barrel,0px));
+   width:0;height:0;border:5px solid transparent;border-top:6px solid #ffcb77;
+   transform:translateX(-50%);filter:drop-shadow(0 1px 1px #260e06)
+ }
+ #crossFire[data-pin][data-late]::before{border-top-color:#fff2bf}
  #crossFire[data-wait]{color:#f4e8c2;background:linear-gradient(90deg,transparent,#192625dd 18%,#192625dd 82%,transparent)}
  #gate-indicators #crossFire[data-wait] i{background:#c6cdb4}
  @media(orientation:portrait) and (max-height:644px){#crossFire.looking{top:29.9%;padding-block:2px}}
@@ -2726,7 +2732,7 @@ function createCampaign(T,engine,modelBytes,map){
    }
    if(!pickGun&&!threat&&!melee){
      const help=aroundDrop();
-     if(help)return help
+     if(help){thumb.around=true;return help}
    }
    if(offerBandage())return (vfx.inside(p)?'烟里按住 E 包扎':'停步按住 E 包扎')+
      (canFeign()?'　·　按住 H 装死':'　·　布条 '+pack.cloth);
@@ -6728,7 +6734,16 @@ function wardrobe(king,rider){
     actors.hit(contactPoint,close,side,high);
     if(playerShot){
       confirm=e.hp?1:2;
-      storyUI.impact(e.hp?'击伤':high?'命中头部':'击倒',clock,!e.hp);
+      // A result belongs to the shot. Reproject the point it struck,
+      // never the living man who may now be crossing the sights.
+      const struck=point.clone(),atShot=point.clone().project(cam),where=pt();
+      storyUI.impact(e.hp?'击伤':high?'命中头部':'击倒',clock,!e.hp,()=>{
+         if(behind.turning)return 0;
+         where.copy(struck).project(cam);
+         if(where.z<=0||where.z>=1)return 0;
+         const drift=hypot((where.x-atShot.x)*cam.aspect,where.y-atShot.y);
+         return clamp((.285-drift)/.152,0,1)
+      });
       if(!e.hp&&fps&&ads>.6&&aimed&&!melee)settle=weapon==='rifle'?.455:.155;
       shotHits++;if(high)cleanShots++
     }
@@ -9325,9 +9340,12 @@ function wardrobe(king,rider){
    if(!alert.hidden){
      alert.classList.toggle('looking',ads>.63&&!close);
      const dir=norm(bearing(danger.x-p.x,danger.z-p.z)-yaw);
-     const screen=pt(danger.x,chest(danger),danger.z).project(cam);
+     const source=pt(danger.x,chest(danger),danger.z),screen=source.clone().project(cam);
      const signal=GardenMusket.incoming(dir,screen.x,innerWidth);
-     behind.hear(clock,yaw+dir,close);
+     const outside=!close&&signal.edge&&!danger.checkLane&&options.difficulty!==2&&
+        !held('Aim')&&ads<.22&&abs(screen.x)>1.018;
+     const edge=outside?.90*atan2(1,cam.projectionMatrix.elements[0]):1.15;
+     behind.hear(clock,yaw+dir,close,edge);
      if(soldiersCall?.unit===danger&&soldiersCall.until>clock)
        signal.where=fileCover.side(dir,signal.where);
      if(signal.edge)alert.dataset.edge=signal.edge;else delete alert.dataset.edge;
@@ -9338,6 +9356,15 @@ function wardrobe(king,rider){
      if(!passing&&leftTime<=.6)alert.dataset.late='1';else delete alert.dataset.late;
      const left=(signal.center*100).toFixed(1)+'%';
      if(alert.style.left!==left)alert.style.left=left;
+     // Match the horizontal bearing without a second floating nameplate.
+     // Rear, offscreen, obstructed and waiting guns keep their text cue.
+     if(!close&&!passing&&signal.pin!=null&&screen.z>0&&screen.z<1&&abs(screen.y)<1&&
+        options.difficulty!==2&&danger.unit.root.visible&&
+        !vfx.blocked(cam.position,source)&&clearShot(cam.position,source)){
+        if(!alert.dataset.pin)alert.dataset.pin='1';
+        const dx=signal.pin.toFixed(1)+'px';
+        if(alert.style.getPropertyValue('--barrel')!==dx)alert.style.setProperty('--barrel',dx)
+     }else delete alert.dataset.pin;
      let evade=ride&&shieldRest<=0?(storyUI.touching?'伏低':'C 伏低'):leftTime<=.6?'快闪开':'找掩护';
      if(sidestep)evade=storyUI.touching?'点闪避':'Z 闪避';
      if(close){
@@ -9506,9 +9533,10 @@ function wardrobe(king,rider){
    const paper=ramble.active&&!ramble.trial&&elder.near(p,8.44)&&paperBeside()&&paperCue();
    const fromSide=behind.offer(clock,yaw);
    const turnFrom=fromSide&&canLookBack()?fromSide:0;
+   const glanceWord=turnFrom&&abs(turnFrom)<=1.15?(turnFrom<0?'向左看':'向右看'):'回看';
    const hisThrow=veil.pose==='fallen'&&stoneBeside()&&task.stone?.toss!=null;
    const hand=kneeling||saddleLine.active?[]:veil.pose==='bow'?[...(switches.has('KeyH')?[['KeyH','起身']]:[]),...(offer?task.watch.site.hands.map((label,i)=>['Digit'+(i+1),label]):[['KeyC','跪叩'],['Digit1','递钱'],['Digit2','指路'],['Digit3','装哑']])]:[
-     ...(turnFrom?[['KeyP','回看']]:[]),
+     ...(turnFrom?[['KeyP',glanceWord]]:[]),
      ...(disarmable?[['KeyU','缴械']]:crossingWatch.action?[['KeyU',crossingWatch.action]]:passage.visit?.available?[['KeyU',passage.visit.helper?'招手':'拉绳']]:[]),
      ...(dressingCue?[['KeyU',dressingCue==='take'?'拾布':'抛布']]:[]),
      ...(boatKey?[['KeyU',boatKey]]:[]),
@@ -9549,10 +9577,11 @@ function wardrobe(king,rider){
    const thumb={};
    const standard=actionTip(prompt,fallenGun,saddleDrop,thumb);
    const inspect=turnFrom&&!veil.pose&&!reins&&!threat&&!melee&&!canAnswerBlow()&&!fallenGun&&!saddleDrop&&
-     !disarmable&&!thumb.key&&!thumb.rifle&&!thumb.sidearm&&!keeper.key&&!dressingCue&&(!parcel||parcel.bit===4);
+     !disarmable&&!thumb.key&&!thumb.rifle&&!thumb.sidearm&&!thumb.around&&!keeper.key&&!dressingCue&&(!parcel||parcel.bit===4);
    // Touch has its own glance button. Keep the purpose of the
    // interaction under the other thumb legible while it is available.
-   const cue=!inspect||storyUI.touching&&offerBandage()?standard:storyUI.touching?'':alert.hidden?'P 回看'+GardenMusket.direction(turnFrom):'P 回看';
+   const cue=!inspect||storyUI.touching&&offerBandage()?standard:storyUI.touching?'':alert.hidden&&glanceWord==='回看'?
+      'P 回看'+GardenMusket.direction(turnFrom):'P '+glanceWord;
    offeredRifle=thumb.rifle||null;
    if(reachPress&&reachPress.gun!==offeredRifle)reachPress=null;
    // Keep one sentence on the same baseline as hands change from a

@@ -196,7 +196,18 @@ for(const width of [320,390,640,1024,1280,1920]){
  assert.equal(rules.incoming(Math.PI,NaN,width).center,.5);
  assert.equal(rules.incoming(.095,.34,width).where,'右前');
  assert.equal(rules.incoming(-.095,-.34,width).where,'左前');
- assert.equal(rules.incoming(-.023,-.14,width).where,'前头')
+ assert.equal(rules.incoming(-.023,-.14,width).where,'前头');
+ for(let i=-99;i<=99;i++){
+   const x=i/100;
+   const note=rules.incoming(.3*x,x,width);
+   assert.equal(note.edge,'');
+   assert.equal(typeof note.pin,'number');
+   assert(Math.abs(note.center*width+note.pin-(x+1)*width*.5)<1e-8);
+   if(Math.abs(x)<.42)assert(Math.abs(note.pin)<1e-8);
+   if(x>.35&&width>800&&x<.72)assert(Math.abs(note.center-(.5+x*.5))<1e-8)
+ }
+ for(const [a,x] of [[Math.PI,.01],[-2,.71],[2,-.74],[0,Infinity],[.5,1.2],[-.5,-1.03]])
+    assert.equal(rules.incoming(a,x,width).pin,null)
 }
 
 // The sight moves independently of the scene lens. On a deliberate
@@ -284,6 +295,28 @@ console.log('留住一口气，五档步长、三档强度，移开目光、松�
    assert(!g.turn(0,start,0,1,0,ride));
    g.hear(4,start+side*2,true);assert(!g.offer(4.56,start));
    g.hear(6,start+.83,false);assert(!g.offer(6,start));
+   // The same call off the side of a portrait view can be followed
+   // during a reload. No click, no turn. Looking there by hand cancels it.
+   for(const limit of [.23,.31,.49,.67]){
+      const turn=.79*side;
+      g.hear(6,start+turn,false,limit);
+      assert(!g.turning&&Math.abs(g.offer(6.18,start)-turn)<1e-9);
+      assert(!g.offer(6.19,start+turn-.17));
+      assert(g.turn(6.2,start,.08,0,1,ride));
+      let t=6.2,end;
+      while(g.turning){
+         g.hear(t,start-turn,false,.21);
+         end=g.tick(dt);t+=dt;
+         assert(!g.offer(t,start));
+         assert.equal(g.travel(end[0],0,1),start)
+      }
+      assert(Math.abs(norm(end[0]-start-turn))<=5*r+1e-8);
+      assert.equal(g.travel(end[0],0,0),end[0]);
+      g.hear(7,start+.79,true,limit);assert(!g.offer(7,start));
+      g.hear(7,start+.79,false,limit);assert(!g.offer(9.2,start));
+      g.hear(7,start+.11,false,limit);assert(!g.offer(7.1,start));
+      g.clear()
+   }
    g.hear(8,start+side*2,false);assert(!g.offer(10.3,start));
    for(let i=70;i<=180;i++){
       const to=start+side*i*r,t=i*2;

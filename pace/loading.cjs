@@ -150,6 +150,25 @@ module.exports=function inspect(engine,{document}){
         }
         tilts++
       }
+      // The dot stays visible while loading on foot. Sample the complete
+      // draw, including the short arc between resting and vertical positions.
+      if(!ride){
+        const samples=new Set();
+        for(let i=0;i<=240;i+=4)samples.add(i);
+        for(const n of [20,177,196])for(let i=n-4;i<=n+4;i++)samples.add(i);
+        for(const i of Array.from(samples).sort((a,b)=>a-b)){
+          gun.render(renderer,{...props,reload:i/240,time:i/60,dt:1/60,elapsedShot:4});
+          scene.updateMatrixWorld(true);cam.updateMatrixWorld(true);
+          const visible=[];
+          scene.traverseVisible(o=>{
+             if(o.isMesh&&o.material.visible!==false&&o.material.opacity>.1)visible.push(o)
+          });
+          ray.setFromCamera({x:0,y:.1},cam);
+          const hit=ray.intersectObjects(visible,false).find(a=>a.distance>cam.near);
+          assert(!hit,type+' 装填挡准星 '+i+' / 240 '+(hit?.object.name||hit?.object.parent?.name||''))
+        }
+        console.log('装填留出视线',type,slim?'竖屏':'横屏',samples.size,'帧')
+      }
       for(const [i,reload] of [.158,.365,.58,.66,.846].entries()){
         gun.render(renderer,{...props,reload,time:reload*8});
         scene.updateMatrixWorld(true);

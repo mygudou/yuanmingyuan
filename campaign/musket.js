@@ -222,10 +222,14 @@ const GardenMusket=Object.freeze({
    const far=back||!Number.isFinite(screenX);
    const x=far?(Math.abs(s)<.11?0:Math.sign(s)):Math.max(-1,Math.min(1,screenX));
    const pad=Math.min(.38,Math.max(.12,Math.min(142,Math.max(86,width*.104))/width));
-   const center=.5+x*(.5-pad);
+   // Project in full screen space. Scaling the whole range to fit the
+   // label puts it halfway between two neighbouring men. Only the
+   // label should stop at the edge. The pointer stays over the barrel.
+   const center=Math.min(1-pad,Math.max(pad,.5+x*.5));
    let where=this.direction(angle);
    if(where==='前头'&&Math.abs(x)>.28)where=x<0?'左前':'右前';
-   return {center,where,edge:Math.abs(x)>.99?x>0?'right':'left':''}
+   const edge=Math.abs(x)>.99?x>0?'right':'left':'';
+   return {center,where,edge,pin:far||edge?null:(.5+x*.5-center)*width}
  },
  direction(angle){
    const x=Math.sin(angle),z=Math.cos(angle),side=x<0?'左':'右';
@@ -259,15 +263,19 @@ function makeGardenGlance(){
  const {atan2,sin,cos,PI,abs}=Math,step=PI/18;
  let heard=null,pan=null,course=null;
  const gap=(a,b)=>atan2(sin(a-b),cos(a-b));
- function hear(t,where,close){
+ function hear(t,where,close,edge=1.15){
    if(pan)return;
-   heard={where,until:t+(close?.54:2.18)}
+   // A rifle can be outside a narrow phone screen well before it is
+   // behind the rider. Remember only the bearing heard at that instant.
+   // If he has already turned towards it by hand, he needs no new turn.
+   const span=!close&&Number.isFinite(edge)?Math.min(1.15,Math.max(.20,edge)):1.15;
+   heard={where,until:t+(close?.54:2.18),span}
  }
  function recent(t){return !!heard&&t<heard.until}
  function offer(t,yaw){
    if(!recent(t))return 0;
    const a=gap(heard.where,yaw);
-   return abs(a)>1.15?a:0
+   return abs(a)>heard.span?a:0
  }
  function turn(t,yaw,pitch,fwd,side,ride){
    const a=offer(t,yaw);

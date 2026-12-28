@@ -1647,7 +1647,9 @@ function makeEscortFPS(T,field,options={}){
     const carry=raise*windowed(reload,.136,.275,.38,.537);
     const reseat=raise*windowed(reload,.409,.61,.66,.787);
     const swingIn=raise*windowed(reload,.714,.839,.854,.991);
-    const landing=.008*reseat+.013*swingIn;
+    // Set the stock down in the crook of the arm to prime the pan.
+    const rest=.042*raise*windowed(reload,.733,.796,.837,.928);
+    const landing=.008*reseat+.013*swingIn+rest;
     const sightLine=Math.atan(.1*Math.tan(eye.fov*PI/360));
     const drift=free*(gun.pistol?.178:.151)*(1-.37*slim);
     const slide=free*(gun.pistol?-.136:-.132)+.064*load-.007*raise*windowed(reload,.376,.45,.543,.738);
@@ -1674,14 +1676,24 @@ function makeEscortFPS(T,field,options={}){
     }
     // Pivot around the mouth of the barrel. Simply sliding a level
     // stock toward the player puts the camera through the gun.
-    const muzzle=raise*windowed(reload,.012,.115,.708,.816);
+    const arc=windowed(reload,.012,.115,.708,.816),muzzle=raise*arc;
     if(muzzle>0){
       weaponMount.rotation.x=mix(weaponMount.rotation.x,1.06+.029*reseat,muzzle);
       weaponMount.rotation.y=mix(weaponMount.rotation.y,1.04-.065*slim+.036*carry,muzzle);
       weaponMount.rotation.z=mix(weaponMount.rotation.z,-.18,muzzle);
       loadingTip.set(0,-.037,-gun.end).applyQuaternion(weaponMount.quaternion);
-      loadOrigin.set(.036+.018*carry+.01*reseat+sway,-.051-.025*reseat+bob,-.549-.113*slim-.019*carry);
-      weaponMount.position.lerp(loadOrigin.sub(loadingTip),muzzle)
+      // Keep the loose cartridge below the line of sight. Tip, left
+      // wrist, rod and ball still share the same moving barrel frame.
+      // The extra hand span leaves room to withdraw the longer ramrod.
+      const lower=.089+.027*windowed(reload,.443,.528,.708,.79);
+      loadOrigin.set(.036+.018*carry+.01*reseat+sway,-.051-.025*reseat-lower+bob,-.549-.113*slim-.019*carry);
+      // Draw the butt down as the barrel starts to swing up. A straight
+      // wrist path throws the tip through the sight twice on a wide screen.
+      const settle=raise*(1-(1-arc)**3);
+      loadOrigin.sub(loadingTip);
+      const y=mix(weaponMount.position.y,loadOrigin.y,settle);
+      weaponMount.position.lerp(loadOrigin,muzzle);
+      weaponMount.position.y=y
     }
     weaponMount.rotation.z+=.376*block+.245*wind-.204*swing;
     gun.lever.rotation.x=.739-.952*(1-range(age,gun.pistol?.071:.139,gun.pistol?.229:.378))

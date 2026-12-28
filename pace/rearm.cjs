@@ -246,6 +246,45 @@ module.exports=(engine,api)=>{
     }
     return
  }
+ // On a narrow screen the next raised gun is beyond the right edge.
+ // Neither the previous hit nor a new shot may follow a look over there.
+ if(process.env.HEAR_NEXT){
+    const label=()=>find('stCallout'),prompt=()=>find('stPrompt').textContent;
+    const offered=()=>pad?find('stHand').children.some(b=>b.dataset.key==='KeyP'&&!b.hidden&&b.textContent==='向右看'):
+      prompt().includes('P 向右看');
+    for(const action of process.env.HEAR_NEXT.split(' ')){
+       approach(action==='shoulder',1198.53,-1.67);
+       for(let i=0;i<22;i++){
+          const q=point(by(0));
+          if(q.target&&offset(by(0)).d<.027)break
+       }
+       const eye=state();assert(eye.target&&eye.ads<.03&&eye.ammo);
+       tap('Fire');step();
+       const first=play(.25,s=>s.shotHits===1);
+       console.log('先开一枪',action,first.p.x,first.p.z,first.elapsed,label().textContent,label().style.opacity);
+       assert.equal(first.shotCount,1);assert.equal(first.shotHits,1);
+       assert.match(label().textContent,/击倒|命中头部/);
+       play(.11);tap('KeyR');step();
+       const cue=play(3.75,offered),guard=by(2);
+       const direction=Math.atan2(guard.x-cue.p.x,cue.p.z-guard.z);
+       console.log('听到动静',action,cue.elapsed,cue.yaw,direction,cue.reload,offered(),guard.activity,prompt());
+       assert(offered()&&cue.reload>0&&direction-cue.yaw>.28&&direction-cue.yaw<1.15);
+       if(action==='stay'){
+          const end=play(.63);
+          assert(!end.glancing&&Math.abs(end.yaw-cue.yaw)<.03&&end.shotCount===1);
+       }else{
+          tap('KeyP');step();
+          const end=play(.9,q=>!q.glancing);
+          console.log('向右看',action,end.elapsed,end.yaw,offered(),end.reload,label().textContent,label().style.opacity);
+          assert(!end.glancing&&Math.abs(end.yaw-direction)<.12);
+          assert(!label().textContent&&+label().style.opacity===0);
+          assert(!offered()&&end.shotCount===1&&end.shotHits===1);
+          assert(end.ammo+end.stock===cue.stock&&(end.reload>0||end.ammo===1))
+       }
+       reset()
+    }
+    return
+ }
  // The long gun is empty. Drop the right button, find the second
  // musketeer with the bare dot and press the left button once more.
  if(process.env.RETURN_FIRE){
