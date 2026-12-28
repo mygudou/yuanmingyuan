@@ -54,4 +54,3 @@ for(const speed of [1.42,1.83,2.28,2.48,2.68,2.91,3.22,3.45,3.92]){
 }
 assert(widest<.39&&fastest<12,'跨步过远或脚尖跃迁 '+[widest,fastest]);
 console.log('从巡逻到快跑',runs,'组',frames,'帧，落脚',swaps,'次，各组近地速度 P95 上限',worst.toFixed(3),'米/秒，每米滑移最多',Math.ceil(1000*longest),'毫米');
-
