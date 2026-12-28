@@ -246,6 +246,78 @@ module.exports=(engine,api)=>{
     }
     return
  }
+ // The long gun is empty. Drop the right button, find the second
+ // musketeer with the bare dot and press the left button once more.
+ if(process.env.BARE_DOT){
+    const line=id=>{
+       const q=state(),e=by(id),o=cam.position,[x,y]=q.steadySight;
+       const ray=o.clone().set(x,.1+y,.5).unproject(cam).sub(o).normalize();
+       const d=((e.x-o.x)*ray.x+(e.z-o.z)*ray.z)/(ray.x**2+ray.z**2);
+       const v=o.clone().addScaledVector(ray,d),side=Math.hypot(v.x-e.x,v.z-e.z);
+       return [id,+side.toFixed(4),+(v.y-e.chest).toFixed(4),+d.toFixed(3),e.hp,e.activity]
+    };
+    for(const name of process.env.BARE_DOT.split(' ')){
+       const shoulder=name==='shoulder',legacy=name==='legacy',manual=name==='load';
+       if(legacy)keytext('followShot',/再瞄/);
+       enter(shoulder,1197,-1.5);
+       const first=state();
+       press('Aim',false);
+       if(name==='signal')tap('KeyU');
+       if(name==='late')play(.94);
+       let t;
+       for(let j=0;j*dt<6;j++){
+          t=point(by(2));
+          if(scene().underSight===2&&by(2).aiming>.09&&t.ads<.1&&offset(by(2)).d<.012)break
+       }
+       const stamp=()=>[+(state().elapsed-first.elapsed).toFixed(3),scene().underSight,line(2),line(4)];
+       const shown=track();
+       console.log('面对来枪',name,t.follow,t.p.hp,shown,JSON.stringify(stamp()));
+       assert.equal(scene().underSight,2);
+       assert(t.shotCount===1&&!t.ammo&&!t.drawingSecond&&!t.reload&&t.ads<.1&&by(2).aiming);
+       assert.equal(t.follow,!legacy);
+       if(!legacy)assert.match(shown,pad?/再点射击/:/再扣扳机/);
+       const trace=[stamp()];
+       if(manual)tap('KeyR');
+       else if(name==='hold')press('Fire',true);
+       else if(name!=='wait')tap('Fire');
+       if(name==='cancel')look(121,0);
+       let result;
+       for(let j=0;j*dt<.66;j++){
+          const q=step();
+          if(!result){
+             trace.push(stamp());
+             if(q.shotCount===2)result=q
+          }
+       }
+       if(name==='hold')press('Fire',false);
+       const end=state();
+       console.log('再点开火',name,end.weapon,end.p.hp,end.shotCount,end.shotHits,end.stock,end.ammo,end.reload,JSON.stringify(trace));
+       assert.equal(first.stock,end.stock);
+       assert.equal(end.drawingSecond,false);
+       if(legacy||manual){
+          assert(end.reload>0&&end.shotCount===1&&end.weapon==='rifle'&&!end.ammo)
+       }else if(name==='wait'){
+          assert(end.shotCount===1&&end.weapon==='rifle'&&!end.reload)
+       }else if(name==='cancel'){
+          assert(end.shotCount===1&&end.weapon==='pistol'&&end.ammo===1)
+       }else{
+          assert(result&&end.weapon==='pistol'&&!end.ammo&&!end.reload);
+          assert.equal(end.shotCount,2);assert.equal(end.shotHits,2);
+          // A man sprinting into the very first shot can already
+          // be down. Count only the new impact at the second trigger.
+          const hit=trace[0].slice(2).filter(([id,,,,hp])=>hp&&!by(id).hp);
+          assert.equal(hit.length,1);assert.equal(end.kills,first.kills+1);
+          if(hit[0][0]===4){
+             const entered=trace.some(([,,a,b])=>b[3]<a[3]&&b[1]<.35&&Math.abs(b[2])<.62);
+             assert(entered,'只擦过衣袖，不能挡住准星下的人')
+          }
+       }
+       if(legacy)keytext('followShot',/连点/);
+       console.log('PASS 放下瞄准',pad?'触屏':'键鼠',name,end.shotCount,end.shotHits);
+       reset()
+    }
+    return
+ }
  function hip(name,clearSky=false){
    const easy=name==='easy',hard=name==='hard',quiet=name==='quiet';
    const old=name==='legacy'||name==='off';

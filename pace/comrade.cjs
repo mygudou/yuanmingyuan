@@ -200,6 +200,49 @@ module.exports=(engine,api)=>{
      }
      rolls.reset()
    }
+   kit.cloth=2;
+   for(const kind of ['smoke','overhead','early','withdraw','hide','reset','stay']){
+     const a=pair(3,0,-8).buddy,f=a.f;
+     Object.assign(a,{met:false,phase:'alone',clasp:0});
+     Object.assign(f,{x:0,y:0,z:-8,number:0,hp:0,wounded:true,aidHands:{contactAt:a.joint.clone()}});
+     view.position.set(0,1.68,0);view.lookAt(a.joint);view.updateMatrixWorld();
+     smoke=kind==='smoke';roof=kind==='overhead';
+     const start=rolls.plan(f,from,0,1.68,view,kit.cloth,a);
+     if(smoke||roof){
+        assert(!start);smoke=roof=false;assert.equal(kit.cloth,2);continue
+     }
+     assert.equal(start.kind,'alone');
+     if(kind==='early'){
+       f.fellow=third;
+       assert.equal(rolls.act(start,kit,time),'');assert.equal(kit.cloth,2);continue
+     }
+     assert.equal(rolls.act(start,kit,time),'give');assert.equal(kit.cloth,1);
+     assert.equal(rolls.act(start,kit,time),'');assert(f.selfCare===a);
+     if(kind==='reset'){
+       rolls.reset();assert(!f.selfCare);kit.cloth=2;continue
+     }
+     let hand=0;
+     if(kind==='withdraw')f.aidHands.contactAt.x+=.6;
+     if(kind==='hide')f.retired=true;
+     for(let i=0;i<208;i++){
+        time+=.04;
+        rolls.tick(.04,time,()=>assert.fail('没有旁人接手'),(actor,hurt,p,thrown)=>{
+           assert(actor===f&&actor===hurt&&time>thrown);
+           assert(p.distanceTo(a.joint)<.12);hand++
+        })
+     }
+     if(kind==='stay'){
+        assert.equal(hand,1);assert.equal(rolls.report().stage,'bound');
+        assert(!plan(null,f));assert.equal(kit.cloth,1)
+     }else{
+        assert.equal(hand,0);assert(!f.selfCare);assert.equal(rolls.report().stage,'ground');
+        const take=plan(null,f);
+        assert.equal(rolls.act(take,kit,time),'take');
+        assert.equal(rolls.act(take,kit,time),'');assert.equal(kit.cloth,2)
+     }
+     rolls.reset()
+   }
+   console.log('独自接布、烟雾、屋檐、中断、收手、落地拾回通过');
    console.log('先递伤兵，遮住不抛，中断落地，握手再裹伤');
    console.log('遮挡不扣布，三次抛出，两处掉落，一人接住，原地各取回一次')
  }
@@ -294,6 +337,53 @@ module.exports=(engine,api)=>{
      if(n===4&&swap)tap(pad?'SwapGun':'Digit2');
      const q=step();check();
      other=story.encounter().soldiers.find(o=>o.aid);
+     if(order==='solo'||order==='decline'||order==='silent'){
+        if(n===3&&order==='silent')tap('KeyG');
+        if(n===1||n%11===0)console.log('独自',z,n,(q.elapsed-saved.elapsed).toFixed(2),q.p.hp,q.dressingCue,get(0).activity,get(4)?.activity,other?.aid?.phase);
+        if(order==='silent'||order==='decline'){
+           assert(!notes()&&!q.dressing&&q.kit.cloth===3);
+           if(q.dressingCue==='alone')opportunity++;
+           if(n*dt>4.99){
+              assert.equal(opportunity>0,order==='decline');
+              console.log('PASS 留着布',order,opportunity,q.p.hp);reset();return
+           }
+        }else if(q.dressingCue==='alone'){
+           assert(!other&&!notes());assert.match(find('stPrompt').textContent,/抛布/);
+           tap('KeyU');step();
+           assert.equal(state().kit.cloth,2);assert.equal(state().dressing?.stage,'wind');
+           assert(!notes());
+           const start=state().dressing;
+           tap('Escape');play(.4);assert.deepEqual(state().dressing,start);tap('Escape');
+           let mode='',held=0,pressed=0,y=0,dy=0;
+           const stages=[];
+           for(let i=0;i*dt<4;i++){
+              const g=step(),f=get(0),r=g.dressing;
+              check();
+              assert(!story.encounter().soldiers.some(e=>e.aid));
+              assert.equal(g.kit.cloth,2);assert.equal(r.id,0);
+              if(!stages.includes(r.stage))stages.push(r.stage);
+              if(mode!==f.activity){
+                 mode=f.activity;
+                 console.log('自己按',mode,g.p.hp,g.kit.cloth,r.stage,r.y.toFixed(3),JSON.stringify(notes()))
+              }
+              if(r.stage==='held'){
+                 held++;assert.deepEqual(notes(),[[0,null,1]]);
+                 if(held===1)y=r.y;
+                 dy=Math.max(dy,y-r.y);
+                 if(mode==='自己按住了')pressed++;
+                 if(held===3)tap('KeyU')
+              }else assert(!notes())
+           }
+           assert(held>10&&pressed>6&&dy>.19);
+           assert.equal(stages.join('/'),'wind/air/held');
+           assert.equal(get(0).activity,'倒地');
+           assert.equal(state().shotHits,1);
+           console.log('PASS 独自接布',pad,z,held,pressed,dy.toFixed(3),q.p.hp,state().p.hp);
+           reset();return
+        }
+        if(n*dt>5)assert.fail('独自接布的手没出现');
+        continue
+     }
      if(order==='reach'){
         if(q.dressingCue==='palm'){
            if(!run)flashes++;
@@ -550,6 +640,11 @@ module.exports=(engine,api)=>{
       }
    }
    reset()
+ }
+ if(process.env.SOLO_CLOTH){
+    const z=Number(process.env.STAY_AT||1196);
+    for(const order of process.env.SOLO_CLOTH.split(' '))meet(z,.24,.48,order);
+    return
  }
  if(process.env.SHOW_ROLL){
     for(const k of process.env.SHOW_ROLL.split(' '))meet(Number(k),.22,.42,'reach');

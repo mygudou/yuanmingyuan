@@ -890,6 +890,7 @@ const GardenPatrol=(()=>{
     if(e.departure!=null&&e.disarmed)return time-e.departure<1.09?'举手':'空手撤走';
     if(e.departure!=null&&e.muster&&time-e.muster.start<e.muster.leave)return e.muster.call?'招手收队':'回看同伴';
     if(e.departure!=null)return e.quiet?'警戒':'撤走';
+    if(!e.hp&&e.selfCare)return e.selfCare.accepted==null?'伸手接布':e.selfCare.placed>.45?'自己按住了':'攥住了布';
     if(!e.hp)return e.wounded&&e.fellow?.buddy?.clasp>.65?'有人照看':e.wounded&&e.die>1&&e.die<3.82&&e.restSince==null?'招手':'倒地';
     if(e.tarry){
        const q=e.tarry;

@@ -23,6 +23,19 @@ function makeGardenComrade(T,nav,streets,sight,noise,witness){
    home.y=nav.floor(home.x,home.z,f.y);
    return {joint,home,aim,side}
  }
+ function settle(a){
+   const {f}=a;
+   a.pad=bed(f)(.035*a.side-.09*f.handed,1.15,.391);
+   a.press=a.pad.clone();a.press.y+=.039;
+   return a
+ }
+ // The wounded man can make the last movement himself. This is a
+ // candidate only. Do not reserve the hand before the player acts.
+ function alone(f){
+   if(!f.wounded||f.hp||f.fellow||f.selfCare||f.retired||!f.unit.root.visible||
+      f.restSince!=null||f.departure!=null||f.die<1.46||f.die>3.37||!f.aidHands?.contactAt)return null;
+   return settle({...place(f,f.aidSide||f.handed),f,phase:'alone'})
+ }
  function path(e,friend,team,site){
    const b=site.home;
    if(abs(b.y-friend.y)>.084||!nav.clear(b.x,b.z,b.y,.394)||!streets.free(b.x,b.z,.42))return false;
@@ -99,7 +112,7 @@ function makeGardenComrade(T,nav,streets,sight,noise,witness){
    }
    if(!allowed||working)return;
    for(const f of team){
-     if(!f.wounded||f.hp||f.retired||f.restSince!=null||f.departure!=null||f.die<.85||f.die>4.12)continue;
+     if(!f.wounded||f.hp||f.selfCare||f.retired||f.restSince!=null||f.departure!=null||f.die<.85||f.die>4.12)continue;
      if(!f.cried){f.cried=true;noise('hailLow',f)}
      if(now-f.traumaAt<.93||f.nextAid>now||now-fired<.88)continue;
      f.nextAid=now+.31;
@@ -107,8 +120,7 @@ function makeGardenComrade(T,nav,streets,sight,noise,witness){
      if(!a)continue;
      const {e}=a;
      f.fellow=e;e.buddy=a;a.start=now;a.clasp=0;a.level=a.joint.y;
-     a.pad=bed(f)(.035*a.side-.09*f.handed,1.15,.391);
-     a.press=a.pad.clone();a.press.y+=.039;
+     settle(a);
      a.look=0;a.caution=0;
      change(a,'look',now);
      e.check=0;e.blocked=0;e.warning=0;e.sighted=null;
@@ -278,6 +290,18 @@ function makeGardenComrade(T,nav,streets,sight,noise,witness){
    return a.phase==='kneel'||a.phase==='hand'||a.clasp>0?1:0
  }
  function slide(f,now,dt){
+   const a=f.selfCare;
+   if(a){
+      // The throw takes time. Start bending the elbow only once
+      // the cloth actually touches the hand, even on a slow frame.
+      if(a.accepted!=null){
+         const age=now-a.accepted;
+         a.placed=easing((age-.17)/.56);
+         if(age>1.17&&f.restSince==null)f.restSince=now;
+         if(f.restSince!=null&&now-f.restSince>.52)f.selfCare=null
+      }
+      return
+   }
    if(f.fellow||f.restSince!=null||f.die<4.14||f.die>=5.34)return;
    // Push with the heels along the same axis as the fall. Stop if
    // his head would pass through a crate even when his boots fit.
@@ -293,7 +317,7 @@ function makeGardenComrade(T,nav,streets,sight,noise,witness){
    }
  }
  function gesture(e,now){
-   const a=e.buddy||e.fellow?.buddy;
+   const a=e.buddy||e.fellow?.buddy||e.selfCare;
    const hurt=!e.hp&&e.wounded&&e.departure==null;
    if(!a&&!hurt)return null;
    let w=e.aidHands;
@@ -384,7 +408,7 @@ function makeGardenComrade(T,nav,streets,sight,noise,witness){
       if(!w.anchor)w.anchor=v(0,0,0);
       // Show the palm over the lip of a low crate, with the tremor
       // at the top of the reach. Ease it back into the other hand.
-      const lift=!a||['look','go','turn'].includes(a.phase)?1:
+      const lift=!a||['look','go','turn','alone'].includes(a.phase)?1:
          a.phase==='kneel'?1-easing((now-a.since)/.413):0;
       w.anchor.copy(resting.joint);
       w.upturned=lift*(1-(a?.placed||0));
@@ -425,5 +449,5 @@ function makeGardenComrade(T,nav,streets,sight,noise,witness){
      clasp:a.clasp,met:!!a.met,accepted:!!a.accepted,wave:a.wave||0,gap:clasped?l.distanceTo(r):null,
      palms:clasped&&L&&R?L.distanceTo(R):null}
  }
- return {plan,slide,tick,end,drill,gesture,report,call,appeal,glance,seeRoll}
+ return {plan,alone,slide,tick,end,drill,gesture,report,call,appeal,glance,seeRoll}
 }

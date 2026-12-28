@@ -83,6 +83,16 @@ for(const reached of [null,{},[false],[[1,0]],[[0,second]],[[1,patient]],[[1,sec
    [[2,second]],[[1,second],[1,second]],[[1,second,0]],[['1',second]],[[1,second+8]],[[1,-2]]]){
   assert(!valid({...visible,reached}),JSON.stringify(reached))
 }
+const one=structuredClone(visible);
+mem.alone(one,{number:patient});mem.alone(one,{number:patient});
+assert(valid(one));assert.equal(JSON.stringify(one.reached),'[[1,null,1]]');
+assert(mem.echo(one).some(([name,text])=>name==='一卷布'&&text.includes('白线')));
+assert.match(mem.names(one,events)[1],/自己按住了/);
+assert.doesNotMatch(mem.names(one,events)[1],/袖子伸过来/);
+assert(mem.leaf({...one,moments:read.moments},events,events[place].arc).footnote.includes('自己按住了'));
+for(const reached of [[[1,null]],[[0,null,1]],[[1,null,0]],[[1,null,2]],[[1,null,1],[1,second]]]){
+  assert(!valid({...one,reached}),JSON.stringify(reached))
+}
 const now=clean();now.moments='1'.repeat(24);
 const probe=(state={},close=false)=>{
  const slot={...now};mem.record(slot,{number:place*256,wounded:false,dist:12,...state},close,false,10);

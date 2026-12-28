@@ -2463,6 +2463,7 @@ function createCampaign(T,engine,modelBytes,map){
    if(task.ninth&&!task.ninth.answered&&field.speaker?.returning&&shelter.near(p,6.35)&&!held('Aim')&&!reload&&!ready&&!veil.pose)
      return '侍卫在赶来　·　也可以迎上去';
    if(dressingCue==='take')return mobile?'点「拾布」取回':'U 拾回裹伤布';
+   if(dressingCue==='alone')return (mobile?'点「抛布」':'U 抛布')+'　·　他在伸手，余 '+pack.cloth+' 条';
    if(dressingCue==='palm')return (mobile?'点「抛布」':'U 抛布')+'　·　给伤兵，余 '+pack.cloth+' 条';
    if(dressingCue==='give')return (mobile?'点「抛布」':'U 抛布')+'　·　用一条，现有 '+pack.cloth+' 条';
    const parcel=reachParcel();
@@ -3215,7 +3216,7 @@ function createCampaign(T,engine,modelBytes,map){
  // The same optional U used to pick something up can send one real
  // dressing across the lane. The man must be visible, within throwing
  // distance, and still there to take it. No new inventory is created.
- let dressingCue=null;
+ let dressingCue=null,dressingFor=null;
  // A quiet hand in the first courtyard. A dropped roll and a man's
  // surrender always keep their own control. No medicine is spent.
  // He offers his own loaded pistol for the spent one and a single
@@ -3427,8 +3428,25 @@ function createCampaign(T,engine,modelBytes,map){
       handsFull()||held('Aim')||held('Fire')||ads>.21||p.speed>1.27||keeper.key||keeper.work||
       passage.visit?.available||crossingWatch.action||mayDisarm())return null;
    const e=foes.find(o=>o.buddy?.met||o.buddy&&options.difficulty!==2);
-   if(!e&&!dressing.loose)return null;
-   return dressing.plan(e,p,yaw,eye(),cam,pack.cloth)
+   if(e||dressing.loose){
+      const first=dressing.plan(e,p,yaw,eye(),cam,pack.cloth);
+      if(first)return first
+   }
+   if(options.difficulty===2||!pack.cloth)return null;
+   // Give the nearby file one beat to hear the cry. If nobody
+   // comes, the visible hand can still take one of our rolls.
+   const alone=[];
+   for(const f of foes){
+      if(!f.wounded||f.die<2.04)continue;
+      const hand=comrade.alone(f);
+      if(hand)alone.push(hand)
+   }
+   if(alone.length>1)alone.sort((a,b)=>dist(p,a.joint.x,a.joint.z)-dist(p,b.joint.x,b.joint.z));
+   for(const a of alone){
+      const other=dressing.plan(a.f,p,yaw,eye(),cam,pack.cloth,a);
+      if(other)return other
+   }
+   return null
  }
  function greetingDog(){
    return ramble.active&&crouch&&calmTea()&&!skipping?.motion()&&!pickup&&!draw&&
@@ -3450,7 +3468,8 @@ function createCampaign(T,engine,modelBytes,map){
  }
  function passRoll(){
    const q=rollOffer();
-   if(!q||(q.kind==='take')!==(dressingCue==='take'))return false;
+   if(!q||(q.kind==='take')!==(dressingCue==='take')||
+      q.kind!=='take'&&dressingFor!==q.a.f)return false;
    const result=dressing.act(q,pack,clock);
    if(!result)return false;
    takeReins();switches.drop('KeyU');sound.play('rustle');dressingCue=null;
@@ -3460,9 +3479,13 @@ function createCampaign(T,engine,modelBytes,map){
  }
  // Someone who can see the roll in the wounded man's hand looks
  // his way. A muzzle flash that has already left the gun still counts.
- function tookCloth(e,f,roll){
+ function tookCloth(e,f,roll,when){
    ear.play('grasp',f,p,yaw,clock);
-   say('他攥住了布，仍把那只手举着。',2.24,true);
+   if(e===f){
+      GardenMemory.alone(pack,f);
+      say('他接住了。自己把布按在了胸口。',2.24,true);
+      if(firedAt>when)return
+   }else say('他攥住了布，仍把那只手举着。',2.24,true);
    for(const o of foes){
       if(o===e||!comrade.seeRoll(o,chest(o)+.309,roll))continue;
       o.tarry={x:roll.x,z:roll.z,from:clock,wait:3.94,watched:e.number};
@@ -5000,10 +5023,22 @@ function wardrobe(king,rider){
       !veil.pose&&!saddleLine.active&&!gunRest.active&&!gunRest.preparing&&!gunRest.waiting&&
       !ford.active&&!ferry.active&&!(range.active&&range.wait)&&!reload
  }
+ // Aimed, lowered, then a fresh trigger on the man returning fire.
+ // Use only the current sight. A passer-by, a surrendered man or
+ // timber under the dot must never turn an empty click into a shot.
+ function atGunpoint(){
+    const e=target;
+    return !!(options.followShot===3&&options.difficulty!==2&&!ride&&!range.active&&
+      !held('Aim')&&ads<.24&&!clip[weapon]&&otherLoaded()&&!draw&&!reload&&!twoLoads&&
+      !deferredLoad&&!secondPress&&!held('KeyR')&&!boreObstructed&&e?.unit&&e.hp>0&&
+      !e.disarmed&&e.departure==null&&!e.buddy&&!e.holdFire&&!e.stun&&e.dist<26&&
+      e.alarm&&e.clear&&(e.warning>0||e.reload>0&&clock-e.fired<.51)&&freeToLoad())
+ }
  function mayDrawSecond(){
-    return !!(secondGun&&!clip[weapon]&&(otherLoaded()||slingFollow())&&canFollow())
+    return !!(secondGun&&!clip[weapon]&&(otherLoaded()||slingFollow())&&canFollow())||atGunpoint()
  }
  function drawGrace(){
+    if(!secondGun&&atGunpoint())return 0;
     if(hipUntil>clock&&mayDrawSecond())return (hipUntil-clock)/hipSpan;
     return readyAgain()?(loweredUntil-clock)/raiseSpan:0
  }
@@ -7838,7 +7873,7 @@ function wardrobe(king,rider){
  const otherLoaded=()=>clip[weapon==='rifle'?'pistol':'rifle']>0;
  function swapHint(){
     const name=weapon==='rifle'?'短铳':'长枪';
-    if(readyAgain())return '再举枪 · '+name+'补射';
+    if(readyAgain()&&!atGunpoint())return '再举枪 · '+name+'补射';
     if(mayDrawSecond()){
        // Carrying another loaded gun does not mean a man is in the
        // sights. In particular let the trigger offer die with the view.
@@ -8978,7 +9013,7 @@ function wardrobe(king,rider){
          // Keep the pin on the rifle. If two men are reaching above
          // it, move just the words into the open side of the frame.
          const casualty=!ride&&foes.find(e=>e.number===d.id&&e.wounded&&
-           (e.fellow||e.die<3.24||clock-e.restSince<.63));
+           (e.fellow||e.selfCare||e.die<3.24||clock-e.restSince<.63));
          if(!casualty)delete dropped.dataset.side;
          if(project(dropped,at,true)&&casualty){
            const px=(1+at.x)*innerWidth*.5;
@@ -9043,7 +9078,9 @@ function wardrobe(king,rider){
      :offer?'示意':canDive()?'潜水':byBody()?'装死':!index&&crossingWatch.gate?'示弱':
        !cleared&&!ready||foes.some(e=>e.hp>0&&e.approach!=='waiting'&&e.dist<19)?'低头':'';
    const disarmable=mayDisarm()||mayCallEarly(),kite=kiteByHand(),parcel=kite||reachWork()||reachParcel()||meetShoe()||meetTea()||reachUmbrella()||offerPit();
-   dressingCue=parcel||atDock||mayVisitLight()||canMeet()||canTakeSilk()?null:rollOffer()?.kind;
+   const offerRoll=parcel||atDock||mayVisitLight()||canMeet()||canTakeSilk()?null:rollOffer();
+   dressingCue=offerRoll?.kind;
+   dressingFor=offerRoll?.a?.f;
    const clockKey=byPool();
    const waiting=until=>until>clock?Math.ceil(until-clock)+' 秒':'';
    const paper=ramble.active&&!ramble.trial&&elder.near(p,8.44)&&paperBeside()&&paperCue();
@@ -9116,7 +9153,7 @@ function wardrobe(king,rider){
      skimming:!!(ramble.active&&!activeCombat&&!held('Aim')&&!held('Fire')&&
        (shore&&atDock&&!parcel||skipping?.winding||skipping?.flying||shore&&!parcel&&skipping?.showing)),
      binding:!!bandage||crossingWatch.assisting?.job==='shelf',feeding:bond.action==='bean'||bond.action==='drink',catching:ride&&taken&&royal.sliding,guarding:handsFull(),atKeeper:!!keeper.key||keeper.chatting||keeper.beside,helping:!!keeper.work,serving:kettle.busy||ramble.active&&eaves.working&&calmTea(),hauling:saddleLine.active,holstered:!!greetingDog()||kettle.near(p,ride)&&calmTea()||keeper.chatting||keeper.work?.method==='hands'||saddleLine.active||watchAt>=0&&clock-watchAt<3.16||lowerAtGathering()||!!passage.visit?.pulling||handsFull()||!!bond.action||!!steed.motion||pickup>0||!keepSight()&&(!gliding()&&(arrived||interact>0)||inspecting()&&!held('Fire')&&!held('Aim')||ready&&['rally','royal'].includes(task.obj)),
-     quietHands:byTian()||!ride&&ads<.22&&!held('Fire')&&!reload&&abs(p.speed)<.34&&
+     quietHands:byTian()||!ride&&!atGunpoint()&&ads<.22&&!held('Fire')&&!reload&&abs(p.speed)<.34&&
        (!!dressingCue||foes.some(e=>e.buddy?.noticed||e.buddy?.accepted)),
      loadPlan:reloadPlan(),cuff:cuff(),reachingLoad:!!(reload&&raiseLeft),
      nearby:foes.some(e=>e.hp>0&&e.approach!=='waiting'),hp:p.hp,ammo:clip[weapon],reload:progress(),loadFrom,nextGrip:nextGrip(),partial:retained(weapon),spareGrip:spareGrip(),loadStop:loadUntil>clock?loadStop:'',escort:taken,

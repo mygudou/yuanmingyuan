@@ -218,7 +218,14 @@ const GardenMemory=(()=>{
       if(cloth)kit.reached=kit.reached.map(a=>a[0]===index?row:a);
       return
    }
-   kit.reached=[...(kit.reached||[]),row]
+   kit.reached=[...(kit.reached||[]),row].sort((a,b)=>a[0]-b[0])
+ }
+ // No second name or sleeve to invent. The hand that took this
+ // dressing belongs to the man already on the ground.
+ function alone(kit,f){
+   const i=kit.fallen.lastIndexOf(f.number+1);
+   if(i<0||kit.reached?.some(row=>row[0]===i))return;
+   kit.reached=[...(kit.reached||[]),[i,null,1]].sort((a,b)=>a[0]-b[0])
  }
  function validPairs(kit){
    if(!Object.hasOwn(kit,'reached'))return true;
@@ -227,8 +234,9 @@ const GardenMemory=(()=>{
    for(const row of kit.reached){
       if(!Array.isArray(row)||row.length!==2&&!(row.length===3&&row[2]===1))return false;
       const [i,n]=row,first=kit.fallen[i];
-      if(!Number.isInteger(i)||i<=last||!(first&1)||!Number.isSafeInteger(n)||n<0||n>=211*256||
-         (n&1)||n+1===first||(n&15)>10||(first>>4)!==(n>>4))return false;
+      if(!Number.isInteger(i)||i<=last||!(first&1))return false;
+      if(!(n===null&&row[2]===1)&&(!Number.isSafeInteger(n)||n<0||n>=211*256||
+         (n&1)||n+1===first||(n&15)>10||(first>>4)!==(n>>4)))return false;
       last=i
    }
    return true
@@ -237,6 +245,7 @@ const GardenMemory=(()=>{
    const n=kit.fallen[i],line=gravestone(n,events,kit.witness?.[i]);
    const companion=kit.reached?.find(q=>q[0]===i);
    if(!companion)return line;
+   if(companion[1]===null)return line+'等了半天，没人过去。我朝那只手扔了卷布。他自己按住了。';
    const sleeve=((companion[1]>>1)&7)%3===1?'蓝':'红';
    return line+'一只'+sleeve+'袖子伸过来，攥住了他的手。'+
      (companion[2]?'我扔过去的那卷布，他接住了。':'')
@@ -320,7 +329,9 @@ const GardenMemory=(()=>{
  function echo(kit){
    const rows=[];
    const given=kit.reached?.find(row=>row[2]);
-   if(given){
+   if(given&&given[1]===null){
+     rows.push(['一卷布','扔过去时，我手心里还粘着一截白线。'])
+   }else if(given){
      const down=kit.fallen.some((n,i)=>i>given[0]&&(n&~1)===given[1]);
      rows.push(['一卷布',down?'接住布的那个人，后来也让我写进了这本簿子。':
        '「接着！」顺子到这会儿才想，他听得懂这两个字么？'])
@@ -389,5 +400,5 @@ const GardenMemory=(()=>{
      line:'我帮他把船拴稳。他指了指台阶上头，说接药的小公公往那儿跑了。'})
    return {carried,traceText,footnote,relics,met,count:people.length,wounded:witnesses.length}
  }
- return {recalled,record,validWitness,joined,validPairs,heading,names,gravestone,trace,passage,echo,leaf,groom,bridgeBrief}
+ return {recalled,record,validWitness,joined,alone,validPairs,heading,names,gravestone,trace,passage,echo,leaf,groom,bridgeBrief}
 })();
