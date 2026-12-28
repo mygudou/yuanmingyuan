@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 短铳拿去
+
+```sh
+DT=.04 EXCHANGE='turn0 turn-1.3 turn4.2 wait' node pace/offline.cjs exchangecheck
+DT=.064 TOUCH=1 PORTRAIT=1 EXCHANGE='turn0 turn-1.3 hold wrap wait' node pace/offline.cjs exchangecheck
+DT=.04 node pace/offline.cjs stonetradecheck
+```
+
+两枪打空后停步、继续过门和回头接枪都走了一遍。试过按住瞄准转向、伤后继续伸手、先裹伤和先接短铳，核对膛内弹、备弹和布条。
+
 ## 枪带上的布角
 
 ```sh
