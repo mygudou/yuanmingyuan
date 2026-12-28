@@ -2,6 +2,18 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 从前院到东阶
+
+```sh
+node pace/collar.cjs
+DT=.04 OPEN_SHOT=1 node pace/offline.cjs finecheck
+DT=.04 PAST_POST=1 node pace/offline.cjs againcheck
+DT=.04 ASK_BOTH=steps node pace/offline.cjs againcheck
+DT=.064 TOUCH=1 PORTRAIT=1 ASK_BOTH=inside node pace/offline.cjs againcheck
+```
+
+拿前院的枪走进东朝房，分别试了先走向台阶和先进廊下。核对两人停步、放下武器、退开、枪弹去向和暂停页记录。也试过射中柱边的肩膀、只看见枪管和瞄在两人之间。
+
 ## 短铳拿去
 
 ```sh
