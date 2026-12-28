@@ -106,7 +106,147 @@ module.exports=(engine,api)=>{
    }
    again(false);again(true);return
  }
- function hip(name){
+ if(process.env.CROSSING_COATS){
+    // Keep the sight on the second guard while a man runs across
+    // to the fallen rifleman. Neither soldier is moved by the test.
+    assert(pad&&dt===.04,'TOUCH=1 DT=.04');
+    const ray=cam.position.clone(),v=ray.clone();
+    function reach(e,q){
+       const o=cam.position,[x,y]=q.steadySight;
+       ray.set(x,.1+y,.5).unproject(cam).sub(o).normalize();
+       const d=((e.x-o.x)*ray.x+(e.z-o.z)*ray.z)/(ray.x*ray.x+ray.z*ray.z);
+       v.copy(o).addScaledVector(ray,d);
+       return {d,side:Math.hypot(v.x-e.x,v.z-e.z),height:v.y-e.chest}
+    }
+    const lineUp=z=>{
+       approach(true,z,-1.65);
+       play(4,q=>q.elapsed>13.054);
+       press('Aim',true);play(.54);
+       for(let i=0;i<12;i++){
+         const q=point(by(0));
+         if(q.target&&offset(by(0)).d<.018)break
+       }
+       assert.equal(scene().underSight,0);
+       tap('Fire');step();press('Aim',false);play(.914);press('Aim',true);
+       play(.427);
+    };
+    for(const z of [1196.66,1197.08,1196.35]){
+       lineUp(z);
+       let left=0,front=0,right=0;
+       for(let i=0;i*dt<6.34;i++){
+         const q=point(by(2)),a=reach(by(4),q),b=reach(by(2),q),id=scene().underSight;
+         if(a.d>=b.d||a.side>=.348+.006*a.d||Math.abs(a.height)>.248||
+            b.side>.11||Math.abs(b.height)>.11||!q.target)continue;
+         if(a.side>.348){
+            assert.equal(id,2,'准星在后排，前排衣袖没有遮住他');
+            if(front)right++;else left++
+         }else{
+            assert.equal(id,4,'不可穿过挡在前面的身体');
+            front++
+         }
+       }
+       assert(front>=3&&left+right>=1);
+       assert.equal(state().shotCount,1);
+       console.log('PASS 跑过枪口',z,left,front,right);
+       reset()
+    }
+    // Aim and fire for real. A man can enter or clear the line
+    // while the hand is drawing. Both shots should count once.
+    for(const [phase,pressed,hit] of [['入场前',2,2],['袖旁',2,4],['挡住',4,4],['让开',4,2]]){
+       lineUp(1196.66);
+       let last=10,passed=false,offset;
+       for(let j=0;j*dt<5;j++){
+          const q=point(by(2)),mate=by(4);
+          const a=reach(mate,q),b=reach(by(2),q);
+          if(mate.activity!=='赶去救人'||mate.speed<1.1||a.d>=b.d||b.side>.14)continue;
+          const s=a.side;
+          if(s<.18)passed=true;
+          if(phase==='入场前'&&s>.72&&s<.95||
+             phase==='袖旁'&&!passed&&s>.348&&s<.532||
+             phase==='挡住'&&s<.155&&last>s||
+             phase==='让开'&&passed&&s>.12&&s<=.348&&last<s){
+             offset=s;break
+          }
+          last=s
+       }
+       const before=scene().underSight;
+       console.log('按下',phase,state().elapsed,offset,before);
+       assert(offset!==undefined&&before===pressed,phase);
+       tap('Fire');
+       for(let i=0;i<12&&state().shotCount<2;i++)point(by(2));
+       const q=state(),n=by(2).hp===0?2:by(4).hp===0?4:0;
+       console.log('交叉',phase,before,n,q.shotCount,q.shotHits);
+       assert.deepEqual([q.shotCount,q.shotHits,q.kills,n],[2,2,2,hit]);
+       assert.equal(by(hit===2?4:2).hp,100);
+       reset()
+    }
+    return
+ }
+ if(process.env.FIND_RIFLE){
+    const slide=(x,z,t,condition)=>{
+       steer(x,z);const q=play(t,condition);steer(0,0);
+       return q
+    };
+    const prompt=()=>find('stPrompt').textContent;
+    const angle=a=>{
+       for(let i=0;i<15;i++){
+          const d=a-state().yaw;
+          const x=Math.atan2(Math.sin(d),Math.cos(d));
+          if(Math.abs(x)<.005)break;
+          look(clamp(x/.00255),0);step()
+       }
+    };
+    for(const third of [false,true]){
+       approach(third,1198.45,-1.5);play(third?1.158:.29);
+       for(let i=0;i<15;i++){
+          const q=point(by(0));
+          if(q.target&&offset(by(0)).d<.009)break
+       }
+       tap('Fire');step();play(2,()=>scene().drops.some(o=>o.id===0&&o.landed));
+       const gun=scene().drops.find(o=>o.id===0);
+       console.log('头一支',third,gun?.x,gun?.z,gun?.landed,state().p.hp);
+       assert(gun?.landed);
+       const x=gun.x<666?665.37:665.39;
+       angle(Math.atan2(x-state().p.x,state().p.z-1186.93));
+       slide(0,-1,5,q=>q.p.z<1187.45||q.navBlock>.24);play(.12);
+       angle(0);
+       steer(0,-1);
+       const q=play(2,s=>scene().withinReach!=null||s.navBlock>.62);
+       console.log('箱边',third,q.p.x,q.p.z,q.p.hp,q.navBlock,q.yaw,scene().withinReach,prompt());
+       const tip=prompt();steer(0,0);play(.14);
+       assert.match(tip,pad?/拾枪　·　往右绕/:/拾枪　·　按 D 往右绕/);
+       assert(!q.kit.improved&&q.navBlock>.38&&scene().withinReach===null);
+       assert.doesNotMatch(prompt(),/往右绕/);
+       slide(1,0,1,s=>s.p.x>=667.16||scene().withinReach!=null);
+       play(.12);slide(0,-1,1.1,s=>scene().withinReach!=null);
+       play(.16);
+       assert(scene().withinReach!=null,[third,state().p.x,state().p.z,state().p.hp,prompt()]);
+       console.log('看见枪',third,state().p.x,state().p.z,prompt());
+       tap('Digit1');play(.54);
+       const done=state();
+       assert(done.kit.improved&&done.weapon==='rifle'&&done.ammo===1&&done.shotCount===1);
+       console.log('缴枪',third,done.p.hp,done.stock);
+       assert(done.stock===14&&done.kit.salvaged===5);
+       // Step clear of the trunk before raising the replacement.
+       slide(1,0,1.65,s=>s.p.x>=667.52);play(.12);
+       press('Aim',true);
+       let at;
+       for(let j=0;j*dt<2.5;j++){
+          at=point(by(2));
+          if(at.target&&at.ads>.83&&offset(by(2)).d<.015)break
+       }
+       console.log('再举枪',third,at.elapsed,at.p.hp,at.p.x,at.p.z,at.target,at.ads,
+          by(2).activity,by(2).hp,by(2).visible,at.muzzleCovered,track());
+       assert(at.target&&at.ads>.8&&at.ammo===1&&at.shotCount===1);
+       tap('Fire');step();const hit=play(.35);press('Aim',false);
+       assert.deepEqual([hit.shotCount,hit.shotHits,hit.ammo,hit.stock],[2,2,0,14]);
+       assert(hit.follow&&hit.p.hp>0);
+       console.log('PASS 拾起再开',third,hit.p.hp,hit.shotHits,hit.stock);
+       reset()
+    }
+    return
+ }
+ function hip(name,clearSky=false){
    const easy=name==='easy',hard=name==='hard',quiet=name==='quiet';
    const old=name==='legacy'||name==='off';
    if(old)keytext('followShot',name==='legacy'?/再瞄/:/原枪/);
@@ -125,9 +265,9 @@ module.exports=(engine,api)=>{
       const t=find('stTrack');
       return t.classList.contains('drawGrace')?Number(t.style.getPropertyValue('--draw-left')):0
    };
-   if(!quiet&&!hard&&name!=='miss')centre(0);
+   if(!quiet&&!hard&&name!=='miss'&&!clearSky)centre(0);
    else if(!quiet){look(0,-119);step()}
-   const before=state(),firstHit=Number(!quiet&&!hard&&name!=='miss');
+   const before=state(),firstHit=Number(!quiet&&!hard&&name!=='miss'&&!clearSky);
    assert(!before.ads&&before.ammo===1&&before.shotCount===0,name);
    const rim=()=>find('stShoot').classList.contains('inRange');
    if(pad)assert.equal(rim(),!!firstHit,name+' 准星对上后');
@@ -141,7 +281,11 @@ module.exports=(engine,api)=>{
    }else assert.equal(timer(),0);
    // During the gate's first shot both the men and the invitation
    // slow down. Measure the same elapsed field time as the player.
-   if(name==='expire'||name==='end')play(4,q=>q.elapsed-first.elapsed>=(name==='expire'?2.61:2.39));
+   // Empty sky at the deadline. A second man can step into the
+   // old aim point while the player lets the six seconds run down.
+   if(name==='end'){look(0,-119);step()}
+   if(name==='expire'||name==='end')play(8.4,q=>q.elapsed-first.elapsed>=(name==='expire'?6.11:5.89));
+   else if(name==='wide')play(6.6,q=>q.elapsed-first.elapsed>=4.32);
    else play(held?1.3:name==='quick'?0:.34);
    if(held)press('Fire',false);
    if(name==='raise'){press('Aim',true);play(.59)}
@@ -153,11 +297,24 @@ module.exports=(engine,api)=>{
    assert.equal(next.shotCount,1,name+' 长按连发');
    assert.equal(next.follow,ready,name);
    if(name==='raise'||!ready)assert.equal(left,0,name);
-   else{
+   else if(name==='end'&&!clearSky&&!left){
+      // A visible request for cloth can take the slot just before
+      // expiry. The pistol must still fire. Check the clock without
+      // the request in a separate run below.
+      assert.equal(track(),'');
+      const hand=find('stHand').children.some(e=>!e.hidden&&e.dataset.key==='KeyU'&&/抛布/.test(e.textContent));
+      assert(hand||/抛布/.test(find('stPrompt').textContent),'没有递布提示，补射倒计时也不见了');
+      assert(next.elapsed-first.elapsed>=5.89&&next.elapsed-first.elapsed<6);
+      console.log('递布提示优先，补射未过期',next.elapsed-first.elapsed)
+   }else{
       assert(left>0&&left<=1,name+' '+left);
-      assert(Math.abs(left-(1-(next.elapsed-first.elapsed)/2.5))<.0006,name+' 补射时间 '+left);
+      assert(Math.abs(left-(1-(next.elapsed-first.elapsed)/6))<.0006,name+' 补射时间 '+left);
       if(name==='end')assert(left<.05);
-      if(held)assert(left<.6)
+      if(held)assert(left<.84);
+      if(name==='wide'){
+         console.log('迟扣',next.elapsed-first.elapsed,left,!!next.target,next.boardRead);
+         assert(next.elapsed-first.elapsed>4.31&&left<.29&&left>.10)
+      }
    }
    if(pad&&['first','third','air','miss','reverse','easy','legacy','off','quiet'].includes(name))
       assert.equal(rim(),ready&&name!=='air',name+' 换手前');
@@ -190,8 +347,9 @@ module.exports=(engine,api)=>{
  if(process.env.FROM_HIP){
     assert.match(keytext('followShot'),/连点/);
     const checks=process.env.FROM_HIP==='all'?
-       'first third quick hold turn reload air miss expire end many quiet pause smoke raise reverse legacy off easy hard':process.env.FROM_HIP;
+       'first third quick hold turn reload air miss wide expire end many quiet pause smoke raise reverse legacy off easy hard':process.env.FROM_HIP;
     for(const name of checks.split(' '))hip(name);
+    if(checks.split(' ').includes('end'))hip('end',true);
     return
  }
  function next(option){
