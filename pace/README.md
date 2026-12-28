@@ -2,6 +2,17 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 枪口前的人
+
+```sh
+node pace/around.cjs
+DT=.04 FROM_HIP="wide end expire hold quick reverse off hard quiet" node pace/offline.cjs rearmcheck
+DT=.064 TOUCH=1 PORTRAIT=1 FIND_RIFLE=1 node pace/offline.cjs rearmcheck
+DT=.04 TOUCH=1 CROSSING_COATS=1 node pace/offline.cjs rearmcheck
+```
+
+检查两名士兵交错时袖口、肩膀和躯干分别挡住哪一枪，确认木障仍然挡弹。试过慢慢转身再补射、按住扳机、主动换枪、主动装填和从木箱侧面绕过去拾枪。
+
 ## 燕子过福海
 
 ```sh

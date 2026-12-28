@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
   <a href="https://mygudou.github.io/yuanmingyuan/"><strong>▶ 在线试玩</strong></a>　／　<a href="https://github.com/mygudou/yuanmingyuan/releases/latest/download/Yuanmingyuan-1860.zip"><strong>下载离线版</strong></a>　／　<a href="docs/PLAY.md">操作指南</a>　／　<a href="campaign/README.md">分章攻略（含剧透）</a>
 </p>
 
-> 在线试玩和离线包均为 [v18.0.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v18.0.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
+> 在线试玩和离线包均为 [v18.2.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v18.2.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
 
 **想先试枪？** 点「散骑」里的「再闯宫门」。长枪、短铳各装一发，另有 24 发备弹。站稳，右键瞄住衣襟，按住 F，准星亮起再按左键。手机按住「瞄准」，另一指点「射击」。[捡枪、换枪和绕过宫门](docs/PLAY.md)
 
@@ -55,6 +55,12 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 <img src="docs/images/atlas.png" width="100%" alt="舆图上选中圆明园的四宜书屋，虚线穿过水岸到达院前，沿路约 1500 米">
 
 三园里有两座四宜书屋。地名相同，去的路不同。到一处僻静的地方，不妨停一停。在狮子林，顺子独自来时会想起田叔补鞋的样子。牵着枣红来，惹他分神的是马鼻子。
+
+## 枪口前的人
+
+<img src="docs/images/crossing.png" alt="大宫门前院，一名红衣兵跑出木障，地上两支枪旁亮起拾取标记。" width="100%">
+
+他跑出来是为了救人。你把准星压在木障后面，等他的袖口从眼前掠过。还要开第二枪吗？
 
 ## 燕子过福海
 
