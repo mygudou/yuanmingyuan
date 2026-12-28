@@ -2,6 +2,18 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 先递到手心
+
+```sh
+DT=.04 FIRST_CLOTH=1 node pace/offline.cjs comradecheck
+DT=.064 TOUCH=1 PORTRAIT=1 WATCH_HAND=1 node pace/offline.cjs comradecheck
+DT=.04 AFTER_WAVE=take node pace/offline.cjs comradecheck
+DT=.064 TOUCH=1 PORTRAIT=1 AFTER_WAVE=pass node pace/offline.cjs comradecheck
+DT=.04 BY_BOOT=1 FROM_GATE=1 node pace/offline.cjs hoofcheck
+```
+
+检查伸手、回头、赶到、接布、松手和布落地后再次拾起。过了宫门再到北岸，沿着蹄印走过半步，检查身后与脚边的提示。
+
 ## 枪口前的人
 
 ```sh
