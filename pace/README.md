@@ -2,6 +2,16 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 他自己按住了
+
+```sh
+DT=.04 SOLO_CLOTH="solo decline silent" node pace/offline.cjs comradecheck
+DT=.064 TOUCH=1 PORTRAIT=1 SOLO_CLOTH="solo decline silent" node pace/offline.cjs comradecheck
+DT=.04 BARE_DOT="shoulder gate cancel load legacy hold wait signal late" node pace/offline.cjs rearmcheck
+```
+
+分开检查独自伸手、没有收到布、未被看见，以及放下长枪后用短铳还击、主动换枪和装填。检查布条、备弹和拾取计数。
+
 ## 先递到手心
 
 ```sh
