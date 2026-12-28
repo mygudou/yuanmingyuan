@@ -2,6 +2,17 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 枪带上的布角
+
+```sh
+node pace/ownership.cjs
+DT=.04 RETURN_HAND=1196 FRAY=1 node pace/offline.cjs comradecheck
+DT=.064 TOUCH=1 PORTRAIT=1 RETURN_HAND=1196 FRAY=1 node pace/offline.cjs comradecheck
+DT=.04 RETURN_HAND=1196 FRAY=rush node pace/offline.cjs comradecheck
+```
+
+独自接布后分别试过留下和拾走线膛枪。再入宫门，检查布角的位置、守兵看得见的东西、突然跑动和烟幕后反应。核对换枪时标记只跟着原枪。
+
 ## 那截白布
 
 ```sh
