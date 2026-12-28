@@ -6,6 +6,53 @@ module.exports=T=>{
   const {street,arm,line}=vm.runInNewContext(src+'\n({street:makeStreets,arm:makeGardenSalvage,line:makeGardenPickupLine})');
   const scene=new T.Group(),rack=line(T,scene),loop=scene.children[0],eye=loop.children[0];
   const X=new T.Vector3(),Y=X.clone(),base=X.clone(),ring=X.clone(),palm=X.clone();
+  // Both hands use one line. Throw from the shoulder to the hip,
+  // miss when a rider changes plans, and never duplicate the release.
+  let ties=0,snaps=0,pins=0;
+  const wrong=()=>assert.fail('a pin cannot become a gun');
+  for(const a of Array.from({length:12},(_,i)=>(i-6)*Math.PI/6))for(const range of [1.7,3.3,5.35])
+  for(const bearing of [-2.27,-1.47,-.48,.01,.48,1.47,2.27])
+  for(const d of [.064,.04,.0166667]){
+    const p={x:102,z:-91,dir:a},b=a+bearing;
+    const pin={x:p.x+Math.sin(b)*range,y:1.284,z:p.z-Math.cos(b)*range,
+      hp:1,s:-Math.sin(b),c:Math.cos(b)};
+    const side=Math.sign(bearing);
+    const fist=X.set(p.x+.5*side*Math.cos(a)+.31*Math.sin(a),1.7,p.z+.5*side*Math.sin(a)-.31*Math.cos(a));
+    const lip=Y.set(pin.x+.05*pin.s,pin.y,pin.z+.05*pin.c);
+    for(const outcome of ['take','cancel','vanish']){
+      pin.hp=1;
+      assert(rack.catchPin(pin,p));assert(!rack.catchPin(pin,p));
+      assert.equal(rack.side,side);
+      assert(!rack.item&&loop.visible);
+      let met=0,called=0,tested=0;
+      for(let i=0;i<68&&rack.active;i++){
+         const t=rack.age;
+         if(t>.4&&outcome==='vanish')pin.hp=0;
+         rack.tick(d,t<.4||outcome!=='cancel',()=>met++,wrong,which=>{
+           assert.equal(which,pin);assert.equal(met,1);assert.equal(outcome,'take');
+           assert(rack.age>=.563&&rack.age<.563+d);
+           pin.hp=0;called++
+         });
+         if(!rack.active)break;
+         rack.draw(p,1.45,null,fist);
+         const u=rack.age;
+         assert(eye.position.y>.93);
+         assert.equal(rack.status().pin,true);
+         assert.equal(rack.status().pulled,called>0);
+         if(u>=.307&&u<.563){
+            assert(eye.position.distanceTo(lip)<.00001);
+            tested++
+         }
+      }
+      assert(tested>0&&met===1&&!loop.visible&&!rack.active);
+      assert.equal(called,outcome==='take'?1:0);
+      assert.equal(pin.hp,outcome==='cancel'?1:0);
+      if(!pin.hp)assert(!rack.catchPin(pin,p));
+      ties++;snaps+=met;pins+=called
+    }
+  }
+  assert.equal(ties,2268);assert.equal(snaps,ties);assert.equal(pins,756);
+  console.log('套红结',ties,'次，挂住',snaps,'次，拉落',pins,'次');
   let fence=false,low=Infinity,outside=0,behind=0,pulled=0,ignored=0,frames=0;
   const nav={line:()=>!fence,clear:()=>true,floor:()=>.04};
   const world=street(T,scene,nav);

@@ -4381,9 +4381,10 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     change.classList.toggle('charged',!!d.swap);
     change.classList.toggle('nextShot',!!d.swap&&!d.ammo);
     for(const id of ['Aim','Shoot','Reload','Focus'])visibility(id,!d.guarding);
-    dataText('Butt',d.counter?'反击':d.prompt?.includes('砸红结')?'砸红结':'枪托');
+    const catchPin=d.ride&&d.prompt?.includes('套红结');
+    dataText('Butt',d.counter?'反击':catchPin?'套红结':d.prompt?.includes('砸红结')?'砸红结':'枪托');
     el('Butt').classList.toggle('counter',!!d.counter);
-    visibility('Butt',!d.practice&&!d.boating&&!d.guarding&&(!d.ride||!!d.melee||d.counter||!!d.prompt?.includes('枪托')));
+    visibility('Butt',!d.practice&&!d.boating&&!d.guarding&&(!d.ride||!!d.melee||d.counter||catchPin||!!d.prompt?.includes('枪托')));
     setButton('Aim',d.melee?'格挡':'瞄准');
     const focusing=d.onBoard?'已架枪':d.canSetStock?'架枪':'屏息';
     setButton('Focus',focusing);dataText('FocusVerb',focusing);

@@ -28,6 +28,91 @@ module.exports=async(engine,api)=>{
    const q=play(.7);report('散骑');assert(q.ramble.active);assert.equal(q.mode,'play');assert(!q.moment&&!q.chart&&!q.fork&&!q.ready);
    assert.equal(q.route.length,0);check();return q
  }
+ if(process.env.BRASS_PIN){
+    const first=begin('bridge');assert(first.ride);assert(record());
+    const set=()=>story.encounter(),post=()=>set().curtains[0];
+    const word=()=>find('stPrompt').textContent,opening=post();
+    const view=(what)=>{
+       const q=state();
+       console.log(what,q.elapsed.toFixed(3),q.p.x.toFixed(3),q.p.z.toFixed(3),
+          q.yaw.toFixed(3),q.pitch.toFixed(3),q.p.hp,q.ride,word(),post()?.cut,JSON.stringify(set().line))
+    };
+    assert(opening&&!opening.cut);assert(!set().line);view('刚上桥');
+    if(!pad){tap('KeyB');play(.83);assert(!set().line&&!post().cut)}
+    const to=[674.4,1190.4],range=q=>Math.hypot(q.p.x-to[0],q.p.z-to[1]);
+    select(...to,'大宫门 · 木障');console.log('从桥上绕来',JSON.stringify(state().route));
+    walk(q=>!q.chart||range(q)<1.4,34);play(.53);view('停在马背');
+    const pin=post();
+    assert(pin&&!pin.cut);
+    const turn=()=>{
+       for(let i=0;i<18;i++){
+          const q=state(),a=Math.atan2(pin.x-q.p.x,q.p.z-pin.z)-q.yaw;
+          const cut=x=>Math.max(-126,Math.min(126,x));
+          look(cut(Math.atan2(Math.sin(a),Math.cos(a))/.00255),cut((.213-q.pitch)/.00226));
+          step()
+       }
+    };
+    turn();view('面向铜销');
+    assert.match(word(),/套红结/);
+    if(pad)assert(!find('stButt').hidden&&find('stButt').textContent==='套红结');
+    const inventory=()=>{
+       const q=state();
+       return [q.shotCount,q.shotHits,q.kills,q.stock,q.ammo,q.weapon,q.kit.improved,q.kit.saddleGun,q.kit.salvaged]
+    };
+    const before=inventory();assert(before[0]===0);
+    tap('KeyB');play(.4);view('搭上去');
+    assert(set().line?.hooked&&set().line?.pin&&!set().line?.pulled&&!post().cut);
+    press('Aim',true);play(.24);press('Aim',false);play(.37);
+    view('举枪撤回');assert(!post().cut&&!set().line);assert.deepEqual(inventory(),before);
+    turn();view('再一次');assert.match(word(),/套红结/);
+    tap('KeyB');let held=0,pulled=0,startled=0;
+    for(let i=0;i*dt<1.54;i++){
+       step();
+       const l=set().line;
+       if(l){
+          assert(l.pin);
+          startled=Math.max(startled,state().horse.buck);
+          if(l.hooked)held++;
+          if(l.pulled){
+             pulled++;
+             if(pulled===1)assert.match(find('stToast').textContent,pad?/跳跃/:/空格/);
+          }
+          assert.equal(post().cut,!!l.pulled)
+       }
+    }
+    view('铜销脱落');console.log('甩头幅度',startled);
+    assert(held>2&&pulled>0&&post().cut&&!set().line&&post().height<.84);
+    assert.doesNotMatch(word(),/套红结/);
+    assert.deepEqual(inventory(),before);
+    assert(state().ride&&state().p.hp>0);
+    const launch=state().p,hero={x:launch.x,y:launch.y,z:launch.z};
+    let lost=0,peak=0,board=0,close=9,saw=false,length=0,down=0;
+    const inspect=()=>{
+       const q=state(),p=q.p;
+       length=Math.hypot(p.x-hero.x,p.z-hero.z);
+       peak=Math.max(peak,p.y-hero.y);
+       const over=Math.hypot(p.x-opening.x,p.z-opening.z);
+       if(over<.43)board=Math.max(board,p.y-hero.y);
+       const near=set().soldiers.filter(e=>e.visible&&e.hp&&Math.hypot(e.x-p.x,e.z-p.z)<7);
+       for(const e of near){
+         close=Math.min(close,Math.hypot(e.x-p.x,e.z-p.z));
+         if(e.passing||e.activity?.includes('让路'))saw=true
+       }
+       if(q.airborne)lost++;
+       if(lost&&!q.airborne&&!q.elevated)down++
+    };
+    press('KeyW',true);play(.094);tap('Space');
+    for(let n=0;n*dt<2.7&&length<6.08;n++){step();inspect()}
+    press('KeyW',false);play(.47);inspect();
+    view('走到木障后');
+    console.log('落处',length.toFixed(3),peak.toFixed(3),close.toFixed(3),board.toFixed(3),lost,down,saw);
+    assert(saw&&close>.94&&board>1.1,'让路不穿人，越过倒下的木障');
+    assert(length>4.44&&lost>7&&down&&peak>1.2&&!state().elevated&&state().p.z<opening.z-.76);
+    assert(state().ride&&state().p.hp>0);
+    assert.deepEqual(inventory(),before);
+    check();console.log('PASS 马背拉红结',pad?'触屏':'键鼠',held,pulled,post().height,JSON.stringify(before));
+    return
+ }
  const first=begin('bridge');assert(first.ride);assert(record());
  const delta=q=>Math.hypot(q.p.x-first.p.x,q.p.z-first.p.z);
  tap('KeyQ');tap('KeyK');play(.45);assert(!state().chart);

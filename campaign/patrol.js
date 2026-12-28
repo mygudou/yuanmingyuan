@@ -115,7 +115,7 @@ const GardenPatrol=(()=>{
  // right. A target almost directly behind should not change that choice
  // just because one foot or the traveller moved a few centimetres.
  function pivot(e,toward,dt,rate){
-    const v=e.twistRate||0,brake=31;
+    const v=e.twistRate||0,brake=e.passing?.vault?43:31;
     let diff=angle(toward-e.dir);
     if(abs(v)>1.4&&abs(diff)>PI-.2&&diff*v<0)diff-=2*PI*Math.sign(diff);
     // Solve for an end speed which still leaves room to stop.
@@ -334,7 +334,9 @@ const GardenPatrol=(()=>{
     }
     e.waited=0;
     const speedNow=min(allowed,(e.pace||0)+dt*8.4,.65+3.7*d);
-    const gap=pivot(e,heading,dt,speed>2?5.1:4.35);
+    // A horse coming down on him shortens the pivot. This changes
+    // neither the acceleration of his feet nor the direction of a step.
+    const gap=pivot(e,heading,dt,e.passing?.vault?5.9:speed>2?5.1:4.35);
     const rounding=gap>.2&&gap<.91&&path&&(e.pace||0)>.13;
     const length=min(speedNow*dt*(rounding?1-.68*gap:1),len);
     if(rounding)heading=e.dir+clamp(angle(heading-e.dir),.143);
@@ -624,12 +626,12 @@ const GardenPatrol=(()=>{
  // The whistle gets attention, the arm gives direction. Only the first
  // observer leads it, and a scout repeats the point he actually saw.
  function responder(e,mate,now){
-    return mate!==e&&mate.hp>0&&!mate.buddy&&!mate.tarry&&!mate.alarm&&!mate.stun&&!mate.bash&&!mate.reload&&
+    return mate!==e&&mate.hp>0&&!mate.passing&&!mate.buddy&&!mate.tarry&&!mate.alarm&&!mate.stun&&!mate.bash&&!mate.reload&&
       mate.approach!=='waiting'&&!(mate.alertUntil>now||mate.drawnTo>now)&&
       hypot(mate.x-e.x,mate.z-e.z)<22
  }
  function point(e,pack,p,now,visible){
-    if(!e.hp||e.stun||!e.alarm||!e.clear||e.bash||e.warning||e.fire||e.reload||
+    if(!e.hp||e.passing||e.stun||!e.alarm||!e.clear||e.bash||e.warning||e.fire||e.reload||
        e.pathIn?.length||e.bound||e.dist<5||e.dist>42||pack.some(o=>o.signal||o.calledUntil>now))return false;
     const mates=pack.filter(o=>responder(e,o,now)&&visible(e,o));
     if(!mates.length)return false;
@@ -641,7 +643,9 @@ const GardenPatrol=(()=>{
  function attend(e,now,dt){
     const cue=e.attention;
     if(!cue)return false;
-    if(now>=cue.until||!e.hp||e.alarm||e.bash||e.reload||e.stun||e.alertUntil>now||e.drawnTo>now){
+    // Leave a man facing the oncoming horse. Otherwise a whistle
+    // can freeze him in mid-step while he looks round at his mate.
+    if(now>=cue.until||!e.hp||e.passing||e.alarm||e.bash||e.reload||e.stun||e.alertUntil>now||e.drawnTo>now){
       e.attention=null;return false
     }
     stop(e);face(e,atan2(cue.x-e.x,cue.z-e.z),dt,5.7);
@@ -1065,7 +1069,7 @@ const GardenPatrol=(()=>{
     if(e.approach==='waiting')return '待命';
     if(e.duck)return '低头避弹';
     if(e.exam&&e.hp&&!e.alarm&&!e.stun)return e.exam.phase==='near'?'走近查看':e.exam.phase==='look'?'俯身察看':'收枪转身';
-    if(e.passing&&!e.alarm&&!e.stun)return e.passing.stop?'让马先过':'避开马头';
+    if(e.passing&&!e.stun&&(!e.alarm||e.passing.vault))return e.passing.stop?'让马先过':'避开马头';
     if(e.elbow&&!e.elbow.over&&time-e.elbow.at<.74&&freeElbow(e))return '收枪让肩';
     if(e.stun||e.pinUntil>time)return '躲避';
     if(e.retreat)return e.retreat.to?'找退路':'护住枪';
