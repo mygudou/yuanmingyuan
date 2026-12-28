@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
   <a href="https://mygudou.github.io/yuanmingyuan/"><strong>▶ 在线试玩</strong></a>　／　<a href="https://github.com/mygudou/yuanmingyuan/releases/latest/download/Yuanmingyuan-1860.zip"><strong>下载离线版</strong></a>　／　<a href="docs/PLAY.md">操作指南</a>　／　<a href="campaign/README.md">分章攻略（含剧透）</a>
 </p>
 
-> 在线试玩和离线包均为 [v23.2.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v23.2.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
+> 在线试玩和离线包均为 [v25.8.0](https://github.com/mygudou/yuanmingyuan/releases/tag/v25.8.0)。下载后先解压，再用浏览器打开 `game.html`。旧版进度可在「设置」中导入。
 
 **想先试枪？** 点「散骑」里的「再闯宫门」。长枪、短铳各装一发，另有 24 发备弹。可以把交战强度调到「低」。
 
@@ -22,7 +22,7 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 | 再来一枪 | 按 **2** 换短铳，或按 **R** 装填 | 点「换枪」或「装填」 |
 | 捡联军的枪 | 靠近落枪按 **1** | 靠近点「拾枪」 |
 
-[怎么让守兵交枪](docs/album/mercy.md) · [新一页「一声就应了」](#一声就应了) · [实拍图册](#园中拾影)
+[怎么让守兵交枪](docs/album/mercy.md) · [新一页「空手的人」](#空手的人) · [实拍图册](#园中拾影)
 
 咸丰十年，英法联军入园。你是御马厩当差的小太监顺子，十九岁。
 
@@ -66,11 +66,11 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 
 <!-- gallery-page -->
 
-## 一声就应了
+## 空手的人
 
-<img src="docs/images/firstanswer.png" alt="大宫门前，顺子拿着鸟枪，右前传来马嘶，东石桥还有一百米。" width="100%">
+<img src="docs/images/empty-hand.png" alt="大宫门前，顺子举起空着的左手，朝木障后的守兵喊话。守兵放低了枪口。" width="100%">
 
-隔着一道宫门，顺子吹了声短哨。他往右看，门里那个巡逻的人也往右看。
+木障后一人望着缺口，一人低头拨弄枪机。看到有人走近，前头那个人举起手。顺子也有一只空着的手。
 
 <!-- /gallery-page -->
 
@@ -80,7 +80,7 @@ https://github.com/user-attachments/assets/98111dc9-a95f-45eb-a7cc-c66e196a8021
 
 | 翻开一册 | 在哪里停一停 |
 | --- | --- |
-| [续册 · 1](docs/album/new-1.md) | 半日假 等 |
+| [续册 · 1](docs/album/new-1.md) | 一声就应了 等 |
 | [第一枪](docs/album/gun.md) | 举枪、凝神与命中 |
 | [再装一发](docs/album/second.md) | 短铳、快装、拾枪与近身 |
 | [哨兵在看谁](docs/album/patrol.md) | 脚步、换位、呼应与包抄 |

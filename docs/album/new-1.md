@@ -2,6 +2,12 @@
 
 [回到图册](../../README.md#园中拾影)　·　[在线试玩](https://mygudou.github.io/yuanmingyuan/)　·　[操作指南](../PLAY.md)
 
+## 一声就应了
+
+<img src="../images/firstanswer.png" alt="大宫门前，顺子拿着鸟枪，右前传来马嘶，东石桥还有一百米。" width="100%">
+
+隔着一道宫门，顺子吹了声短哨。他往右看，门里那个巡逻的人也往右看。
+
 ## 半日假
 
 <img src="../images/half-day.png" alt="海晏堂池沿，阿衡的长竿上挂着一张网，网里有一只红角纸船。他念出纸上的半日假。" width="100%">

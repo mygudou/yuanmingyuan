@@ -2,6 +2,43 @@
 
 本页命令从仓库根目录运行。先用 `python3 campaign/rebuild.py` 生成单文件。当前记录在 [redesign/](redesign/)，保留本目录旧版记录作对照。[在线清单](../web/manifest.json)里的 `sha256` 对应离线包解压后的 `game.html`。
 
+## 空手的人
+
+```sh
+node pace/standwatch.cjs
+node pace/whistleturn.cjs
+node pace/patrol.cjs
+node pace/portarms.cjs
+node pace/cease.cjs
+node pace/parting.cjs
+node pace/garment.cjs
+node pace/hem.cjs
+node pace/stockrest.cjs
+node pace/sightgap.cjs
+node pace/oldsoles.cjs
+node pace/westpoint.cjs
+node pace/whitepath.cjs
+node pace/bankslope.cjs
+node pace/treadmap.cjs
+DT=.04 BOOT_TEST=1 node pace/offline.cjs fightcheck
+DT=.064 TOUCH=1 PORTRAIT=1 EAST=1 BARREL_REST=post node pace/offline.cjs againcheck
+DT=.04 EAST=1 BARREL_REST=rest node pace/offline.cjs againcheck
+DT=.064 TOUCH=1 PORTRAIT=1 IRON=meet node pace/offline.cjs barrelcheck
+DT=.064 TOUCH=1 PORTRAIT=1 MESSAGE=voice MOUNT_LETTER=1 node pace/offline.cjs bridgewordcheck
+DT=.04 MESSAGE=voice NAME_ONLY=1 node pace/offline.cjs bridgewordcheck
+DT=.064 TOUCH=1 PORTRAIT=1 MESSAGE=voice INTERRUPT_SIGN=1 node pace/offline.cjs bridgewordcheck
+DT=.04 BACK_COURT=1 HORSE_SKIN=1 node pace/offline.cjs ninthcheck
+DT=.064 TOUCH=1 PORTRAIT=1 SOUTH_BRIDGE=1 HORSE_SKIN=1 node pace/offline.cjs whitecheck
+DT=.04 SOUTH_ONLY=known,stranger node pace/offline.cjs whitecheck
+node pace/clapper.cjs
+DT=.04 IRON=clapper node pace/offline.cjs barrelcheck
+DT=.064 TOUCH=1 PORTRAIT=1 IRON=clapper node pace/offline.cjs barrelcheck
+DT=.04 IRON=undo node pace/offline.cjs barrelcheck
+DT=.04 node pace/offline.cjs savecheck
+```
+
+先看木障后两人的手、脚和枪托，随后查手势被门柱挡住、过路人举手和放下武器的人横过射线。开枪试一试衣摆、屈膝后的裤脚、膝后空隙和挡在身前的木柱。沿石灯、西岸、东岭楼分别查只听到名字、手指和碎瓷是否在画面内、手势中断、折回旧路和唤走白马后的变化。打落宫门前的第一支长枪，拾枪后跟到提灯旁。按住布头，抬枪打断，再搭把手。分别核对没过前院时重来，以及过了前院到东阶再读档。
+
 ## 一声就应了
 
 ```sh
