@@ -338,7 +338,6 @@ body #hud,body #map,body #panel,body #paused,body #converse,body #mount118-tip,b
 #storyUI.touch[data-listen="1"] #stHand{gap:clamp(12px,5vw,32px)}
 #storyUI.touch[data-listen="1"] #stHand button{min-width:clamp(56px,15vw,78px);min-height:46px}
 #storyUI #stHand button[data-key=KeyP]:not(.pressed){background:#48281bf5;color:#ffe5ad;border:1px solid #f7c774;box-shadow:inset 0 0 6px #bd702763}
-#storyUI #stHand button[data-key=CatchPistol]:not(.pressed){color:#241c11;background:#f2d395;border-color:#fff0bf}
 #storyUI #stHand button.pressed{background:#efd09b;color:#322720}
 #storyUI #stHand button[data-wait]:not(.retiring){position:relative;color:transparent;background:#182826dc;border-color:#a0a79088}
 #storyUI #stHand button[data-wait]::after{content:attr(data-wait);position:absolute;inset:0;display:grid;place-items:center;color:#d9d9bf;font-variant-numeric:tabular-nums;font-size:.93em;white-space:nowrap}
@@ -1742,6 +1741,12 @@ body[data-rider-type] #storyUI #stPrompt{font-size:calc(clamp(13px,1.32vw,17px) 
 }
 @media(orientation:portrait){
  #storyUI.touch #stPlay #stPrompt.tapChoice.passedGun{top:max(36%,calc(174px + env(safe-area-inset-top)));min-height:45px}
+ /* Both controls used to sit at 36%. The empty sight no longer needs
+    a range line while reaching for the grip. Give it to the incoming
+    shot, keeping the horizontal bearing, countdown and flash. */
+ body:has(#storyUI.touch #stPrompt.passedGun:not([hidden])) #gate-indicators #crossFire{
+   top:calc(45% + clamp(32px,6.8vh,62px))
+ }
 }
 #stCrosslake,#stHeartwood{position:absolute;left:50%;transform:translate(-50%,-50%);pointer-events:none;
  width:max-content;max-width:min(74vw,608px);color:#fff8dd;font:clamp(17px,1.62vw,24px)/1.55 var(--kai);
@@ -2090,7 +2095,11 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
   function rimTurn(dt,free){
     const f=sightFinger;
     let side=0;
+    if(f)f.canTrim=false;
     if(free&&across&&canTrace&&f?.moved&&lookId===null&&holdKeys.has('Aim')){
+       // Use the last painted stroke. No change of gain while firing
+       // or for a few noisy samples within one screen update.
+       f.canTrim=Math.abs(f.x-(f.fine??f.start))>=61;
        if(f.x>=innerWidth-6&&f.x-f.start>60)side=1;
        else if(f.x<=6&&f.start-f.x>60)side=-1
     }
@@ -2104,7 +2113,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     const travel=a=>Math.max(0,a-.24)*118+Math.max(0,a-.98)*109;
     const turn=travel(rimTime)-travel(t);
     if(turn){
-       f.fine=f.x;
+       f.fine=f.x;f.bend=null;f.canTrim=false;
        passTurn(turn*side,0)
     }
   }
@@ -4019,7 +4028,7 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     }
     // The shore caption may share the screen with a horse close
     // enough to feed. It must never send E to the horse.
-    const use = !d.hauling&&!d.helping&&!d.serving&&!!(d.use&&!d.skimming || d.interaction);
+    const use = !d.hauling&&!d.helping&&!d.serving&&!!(d.use&&!d.skimming&&d.thumb?.key!=='sidearm'||d.interaction);
     const looking=d.ads>.63&&!d.melee&&!d.parry&&!d.reload&&!d.holstered&&root.classList.contains('touch');
     // A ready shot can also be a quick tap. Let the same rim on the
     // actual button confirm a clear line without moving the other keys.
@@ -4044,7 +4053,8 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
        across=turn;rimTime=rimSide=0;
        if(sightFinger){
           sightFinger.start=sightFinger.x;
-          sightFinger.fine=null;sightFinger.brake=0
+          sightFinger.fine=null;sightFinger.brake=0;
+          sightFinger.canTrim=false;sightFinger.bend=null
        }
     }
     // This space belongs to the reins on horseback. Do not change
@@ -4066,6 +4076,14 @@ body[data-rider-dim] #storyUI :is(#stFlash,#stHeart,#stCallout){animation:none}
     if(actions.gunHints&&!use&&!d.thumb?.key&&!d.interaction&&!d.catching&&
        (d.follow||d.drawingSecond||d.reload>0||!d.ammo&&lastCall)&&
        /^(左右移步避枪|G 放烟掩护|横移避枪|G 放烟避枪|点烟幕避枪|持长枪的是联军)/.test(prompt))prompt='';
+    // First the chase, then the man offering his pistol. The distant
+    // gun stays where it fell. Never hide an actual pickup, the next
+    // reload stage, or a warning that someone is about to shoot.
+    const chase=lastToast.startsWith('枪声引来追兵');
+    if(d.lending&&chase)toast('');
+    if(!use&&!d.interaction&&!d.catching&&!d.thumb?.key&&!d.ammo&&!d.swap&&
+       (d.lending||chase&&d.sightTime-d.sightShot<1.31)&&
+       /^(地上有线膛枪|动静招来了追兵|追兵来了)/.test(prompt))prompt='';
     // The instant report of reinforcements and the persistent route
     // reminder mean the same thing. Never suppress an actual button.
     if(!use&&!d.interaction&&!d.catching&&!d.thumb?.key&&lastToast.startsWith('枪声引来追兵')&&
@@ -4537,6 +4555,17 @@ function drawBoreSight(ctx, d) {
     const more=past<.1?past*past/.18:past>.9?1-(1-past)*(1-past)/.18:(past-.05)/.9;
     return ((travel-rest)*glide+60*more)*Math.min(1,across/1.6,(187-room)/30)
   }
+  // The initial stroke has to fit the width of the gate into the
+  // space between Aim and the rim. Once the thumb backs up, repeating
+  // that gain on a 15 px correction can jump across a whole soldier.
+  // Keep the turn at the reversal, then return its surplus progressively
+  // near the origin. Absolute displacements survive coalesced moves.
+  function returnStroke(d,bend){
+    const t=Math.max(0,Math.min(1,d/(bend.at*.45)));
+    const w=t<.1?t*t/.18:t>.9?1-(1-t)*(1-t)/.18:(t-.05)/.9;
+    const beyond=(d-bend.at)*Math.sign(bend.at);
+    return d+w*bend.extra+Math.sign(bend.at)*turnExtra(Math.max(0,beyond))
+  }
   function passTurn(turn,dy){
     const n=Math.max(1,Math.ceil(Math.abs(turn)/175));
     for(let i=0;i<n;i++)actions.look(turn/n,dy/n,'touch')
@@ -4546,7 +4575,8 @@ function drawBoreSight(ctx, d) {
     if(!f||f.id!==e.pointerId)return;
     const dx=e.clientX-f.x,dy=e.clientY-f.y;
     if(!canTrace||!holdKeys.has('Aim')||lookId!==null){
-      f.start=f.x=e.clientX;f.y=e.clientY;f.moved=false;return
+      f.start=f.x=e.clientX;f.y=e.clientY;f.moved=false;
+      f.fine=f.bend=null;f.canTrim=false;return
     }
     if(!f.moved&&Math.hypot(dx,dy)<5)return;
     if(rimSide*dx<0){f.brake=rimSide;rimTime=rimSide=0}
@@ -4554,7 +4584,13 @@ function drawBoreSight(ctx, d) {
     // After a sustained turn the last point on the edge is the new
     // place to start fine corrections, even on the way back in.
     const start=f.fine??f.start;
-    const turn=sightTravel(e.clientX,start)-sightTravel(f.x,start);
+    const old=f.x-start,next=e.clientX-start;
+    if(!f.bend&&f.canTrim&&old*dx<0&&Math.abs(old)>=61){
+       f.bend={at:old,extra:sightTravel(f.x,start)-old}
+    }
+    const from=f.bend?returnStroke(old,f.bend):sightTravel(f.x,start);
+    if(old*next<=0){f.bend=null;f.canTrim=false}
+    const turn=(f.bend?returnStroke(next,f.bend):sightTravel(e.clientX,start))-from;
     f.x=e.clientX;f.y=e.clientY;f.moved=true;
     passTurn(turn,dy)
   }

@@ -1337,7 +1337,7 @@ function createCampaign(T,engine,modelBytes,map){
  // The pause leaf only keeps lines actually shown during this visit.
  // Never read ahead from the script, reply buttons or a previous attempt.
  const recent=[];
- let pendingCaption='',pendingVoice=null,lastQuestion=null;
+ let pendingCaption='',pendingVoice=null,lastQuestion=null,pistolCaller=null;
  let loadThought=false,loadHeard=false,thinking=false;
  function hushLoad(){
     if(!loadThought)return;
@@ -1363,7 +1363,7 @@ function createCampaign(T,engine,modelBytes,map){
    if(!str)return;
    const inner=muse&&str.startsWith('顺子|');
    if(inner&&!options.inner)return;
-   thinking=inner;loadThought=false;
+   thinking=inner;loadThought=false;pistolCaller=null;
    if(!muse)preferences.read(str);pendingCaption=str;pendingVoice=voice;
    const [a,b]=str.split('|');caption.firstChild.textContent=b?a:'';caption.lastChild.textContent=b||a;captionTime=max(sec,(b||a).length/6.4);caption.hidden=false;
    caption.classList.remove('bySalvage');
@@ -2330,7 +2330,7 @@ function createCampaign(T,engine,modelBytes,map){
        bandage||range.active||handsFull()||veil.pose||royal.question)return false;
     if(key==='shore-word'&&!held('KeyU'))return signalWest();
     if(key==='sidearm'){
-       if(!canTakeSidearm()||held('CatchPistol')||held('KeyE')||held('KeyU'))return false;
+       if(!canTakeSidearm()||held('KeyE')||held('KeyU'))return false;
        takeSidearm();return true
     }
     if(key&&key.startsWith('empty-')&&!held('KeyU'))return answerGuard(key);
@@ -2509,9 +2509,8 @@ function createCampaign(T,engine,modelBytes,map){
       // must not hide the only hint for 2 while his arm is still out.
       thumb.sidearm=true;
       if(mobile){
-         if(offerBandage())return '长按包扎　·　点「接短铳」留 1 发备弹';
          thumb.key='sidearm';
-         return '接短铳　·　留给他 1 发备弹'
+         return '接短铳 · 留 1 发备弹'
       }
       const other=pickGun?'　·　1 拾长枪':canCallGuard()?'　·　U 救人':'';
       return '2 接短铳　·　留 1 发备弹'+other
@@ -3434,11 +3433,29 @@ function createCampaign(T,engine,modelBytes,map){
    }
  }
  function askCartridge(who){
-   if(!task.askedForCartridge&&!captionTime&&!threat&&!melee&&
+   if(!task.askedForCartridge&&!captionTime&&!threat&&!melee&&clock-firedAt>1.28&&
       !held('Aim')&&!held('Fire')&&!bandage&&shelter.offer?.lift>.58){
       task.askedForCartridge=true;
-      say(who+'|这支装好了。空的给我，再留颗药子！',2.97)
+      say(who+'|短铳拿去！空的给我，再留颗药子。',3.18);
+      pistolCaller={who,sector:null}
    }
+ }
+ // Give a moving listener the direction of the offered grip. Leave
+ // the words in the journal and the voice itself free of stage directions.
+ function callingFrom(){
+   if(!pistolCaller||!captionTime)return false;
+   const c=pistolCaller,grip=canOfferSidearm()&&shelter.offer;
+   const offering=grip&&grip.lift>.58&&!threat&&!melee&&!bandage;
+   let label=c.who;
+   if(offering&&dist(p,grip.x,grip.z)>.69){
+      const angle=norm(bearing(grip.x-p.x,grip.z-p.z)-yaw);
+      // Do not chatter between two directions at a sector boundary.
+      if(c.sector==null||abs(norm(angle-c.sector))>PI/8+.067)
+         c.sector=Math.round(angle*4/PI)*PI/4;
+      label+=' · '+GardenMusket.direction(c.sector)
+   }else c.sector=null;
+   if(caption.firstChild.textContent!==label)caption.firstChild.textContent=label;
+   return !!offering
  }
  function guardReply(dt){
    if(!dt)return;
@@ -5579,7 +5596,7 @@ function wardrobe(king,rider){
     }
     if(code==='KeyT')returnRoad();
     if(code==='Digit1')switchGun('rifle');
-    if((code==='Digit2'||code==='CatchPistol')&&canTakeSidearm()){takeSidearm();return}
+    if(code==='Digit2'&&canTakeSidearm()){takeSidearm();return}
     if(code==='Digit2')switchGun('pistol');
     if(code==='KeyX'&&!pickup){
        if(arrived&&task.id===4)nextTask();
@@ -9246,7 +9263,6 @@ function wardrobe(king,rider){
      ...(dressingCue?[['KeyU',dressingCue==='take'?'拾布':'抛布']]:[]),
      ...(boatKey?[['KeyU',boatKey]]:[]),
      ...(paper?[['KeyU',paper]]:[]),
-     ...(canTakeSidearm()&&offerBandage()?[['CatchPistol','接短铳']]:[]),
      ...(canCallGuard()?[['KeyU','救人']]:task?.palmAt==null&&canShowSign()?[['KeyU','手势']]:askBesideRifle(fallenGun)?[['KeyU','问路']]:[]),
      ...(!disarmable&&parcel?[['KeyU',parcel.order]]:[]),
      ...(kite?.other?[['KeyY',kite.other]]:[]),
@@ -9262,7 +9278,9 @@ function wardrobe(king,rider){
      ...(!dressingCue&&!keeper.key&&!keeper.work&&!keeper.chatting&&!disarmable&&!parcel&&canAnswerWhistle()?[['KeyU',paddock.near?'拔销':guide.goal&&!guide.mark?'西行':'回哨']]:[]),
      ...(taken&&!ride?[['KeyL','护住']]:[]),
      ...(question&&carrying()?[['KeyE',canBind()?'裹伤':'搀扶']]:
-       canBind()&&!offerBandage()&&p.speed<.08?[['KeyE',backFromTea()?'长按裹伤':'裹伤']]:[]),
+       // A wound between seeing the offered grip and touching it
+       // must not exchange the roles of these two controls.
+       canBind()&&(!offerBandage()||canTakeSidearm())&&p.speed<.08?[['KeyE',backFromTea()||canTakeSidearm()?'长按裹伤':'裹伤']]:[]),
      ...(taken&&!ride?[['KeyY',safe<70&&pack.cloth?'包扎':'喂水']]:[]),
      ...(concealKey?[['KeyH',veil.pose==='water'&&switches.has('KeyH')?'换气':
        veil.pose==='fallen'&&switches.has('KeyH')?'起身':concealKey,
@@ -9313,7 +9331,7 @@ function wardrobe(king,rider){
      lampTarget:target?.device==='shade'&&!boreObstructed&&(!triggerBlocked()||mayDrawSecond()),
      hipTarget:options.difficulty!==2&&!ride&&!held('Aim')&&ads<.24&&target?.dist<36,
      onPalm:showWatch(),drawGrace:drawGrace(),slingNext:!!(mayDrawSecond()&&!otherLoaded()),swap:otherLoaded()?swapHint():'',canTake:!!fallenGun&&!threat&&!ready,
-     objective:goal,onTrail:!!local&&local===goal,reading:roadReading(road),noise:ear.read(clock),fileCall:currentCall(),mini:aids.mini,line:aids.line,access:!!options.access,conceal:veil.pose,breath:veil.age,prompt:cue,thumb,loadStep:loadStep(),pendingFire:!!finishingPress,improved:pack.improved,cloth:pack.cloth,shield,shieldRest,distance,angle,road,auto:looseRein,aim:!!target&&!target.disarmed&&!boreObstructed&&!gunRest.waiting,use:reins||!!(task.watch?.reach&&!cleared)||kneeling||carrying()||ready&&!arrived||offerBandage()||!!careHint&&!parcel,focus:aimed,ads,dodge,timer,melee,counter:canAnswerBlow()?retaliate/answerSpan:0,parry:parry>.42,smoke:pack.smokeWait,goal:byHorse?'枣红':destination?.name||task.name,near,hiddenShot:!options.aid,
+     objective:goal,onTrail:!!local&&local===goal,reading:roadReading(road),noise:ear.read(clock),fileCall:currentCall(),mini:aids.mini,line:aids.line,access:!!options.access,conceal:veil.pose,breath:veil.age,prompt:cue,thumb,lending:callingFrom(),loadStep:loadStep(),pendingFire:!!finishingPress,improved:pack.improved,cloth:pack.cloth,shield,shieldRest,distance,angle,road,auto:looseRein,aim:!!target&&!target.disarmed&&!boreObstructed&&!gunRest.waiting,use:reins||!!(task.watch?.reach&&!cleared)||kneeling||carrying()||ready&&!arrived||offerBandage()||!!careHint&&!parcel,focus:aimed,ads,dodge,timer,melee,counter:canAnswerBlow()?retaliate/answerSpan:0,parry:parry>.42,smoke:pack.smokeWait,goal:byHorse?'枣红':destination?.name||task.name,near,hiddenShot:!options.aid,
      stool:kneeling&&!!atFlank,interaction:reins&&storyUI.touching?'轻触解缰　·　带枣红走':interactionWords(fallenGun),interactionProgress:keeper.work?keeper.work.progress:saddleLine.active?saddleLine.progress:kneeling?royal.mountProgress:royal.care?royal.care/(safe<70&&pack.cloth?3:2.45):bond.action?bond.progress:bandage?bandage/3:interact,
      allies:ramble.active?'':taken?(pursuit>=55?'追兵迫近 · ':'')+(royal.faint?'接住他':safe<70?'衣背带伤':ride?'同骑':'搀扶'):task.obj==='royal'&&task.performed?'接驾':'寻驾'})
  }

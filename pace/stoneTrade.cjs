@@ -38,10 +38,7 @@ module.exports=async(engine,api)=>{
     function take(probe=false){
        if(!pad){tap('Digit2');return}
        const node=find('stPrompt');
-       if(!node.classList.contains('passedGun')){
-          assert.match(node.textContent,/包扎/);
-          tap('CatchPistol');return
-       }
+       assert(node.classList.contains('passedGun'),'接短铳应留在原处');
        assert(!node.hidden&&node.getAttribute('aria-disabled')!=='true');
        const pulse=(type,x=178)=>node.fire({type,pointerType:'touch',pointerId:963,button:0,
           clientX:x,clientY:264,target:node,currentTarget:node,preventDefault(){},stopPropagation(){}});

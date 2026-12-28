@@ -212,6 +212,43 @@ module.exports=function sight({story,cam,scene,inputDevice:keys},{document}){
  assert(el('LeftFire').hidden);
  assert.equal(step(22).practice.shots,1);
  assert.equal(el('LeftFire').dataset.finger,undefined);
+ if(cam.aspect<.55){
+    tap('Escape');assert.equal(story.status().mode,'pause');
+    story.actions.practise();step(22);
+    const x0=256.5;
+    point('Aim',41,'down',x0);step(55);
+    point('LeftFire',42,'down');step(4);point('LeftFire',42,'up');
+    const ready=step(9);
+    assert(ready.follow&&ready.ads>.99,JSON.stringify([ready.mode,ready.weapon,ready.ads,ready.follow,ready.practice.shots]));
+    const unit=.004*(1-ready.ads*.63);
+    const move=x=>{point('Aim',41,'move',x);return story.status().yaw};
+    // Two measured misses. On the first, a correction across 19 px
+    // of glass used to send the muzzle past both sides of the coat.
+    for(const [x,retreat] of [[379,37],[388,70],[360,32],[111,46]]){
+       const sign=Math.sign(x-x0),initial=story.status().yaw;
+       move(x0+sign*64);const peak=move(x);
+       step();
+       for(const back of [retreat,4,15,27,2,retreat]){
+          const error=peak-move(x-sign*back)-sign*unit*back;
+          assert(Math.abs(error)<.00003,['回手',x,back,error])
+       }
+       assert(Math.abs(move(x0)-initial)<.00003,'拖回按下位置');
+       assert.equal(story.status().practice.shots,1)
+    }
+    const restore=story.status().yaw;
+    for(const cuts of [1,2,6,15]){
+       for(let i=1;i<=cuts;i++)move(x0+(388-x0)*i/cuts);
+       const tip=step();
+       assert(tip.yaw-restore>.64);
+       for(let i=1;i<=cuts;i++)move(388-70*i/cuts);
+       assert(Math.abs(tip.yaw-story.status().yaw-70*unit)<.00003);
+       for(let i=1;i<=cuts;i++)move(318-(318-x0)*i/cuts);
+       assert(Math.abs(story.status().yaw-restore)<.00003)
+    }
+    point('Aim',41,'cancel');step(5);
+    assert.equal(story.status().practice.shots,1);
+    console.log('收手 2 到 70 像素，左右往返、4 种采样，枪口回正')
+ }
  tap('Escape');story.actions.quit();
  console.log('瞄准键上滑动、忽略指颤、取消、幽灵点击、双键只打一枪，松手顺序互换通过')
 };

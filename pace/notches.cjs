@@ -18,7 +18,8 @@ module.exports=async (engine,api)=>{
  const gallery=[];
  async function once(choice){
     start();
-    const end=choice==='feet'?1191.55:1193.3;
+    const listen=choice.startsWith('turn');
+    const end=listen?1196.3:choice==='feet'?1191.55:1193.3;
     steer(0,-1);play(22,s=>s.p.z<=end);steer(0,0);play(.31);
     const startAmmo=state().stock;
     line('近');press('Aim',true);play(.62);
@@ -38,6 +39,43 @@ module.exports=async (engine,api)=>{
        }
     };
     const toward=Math.atan2(e.x-q.p.x,q.p.z-e.z);
+    if(listen){
+       // Turn with the speaker out of frame, leave time to read,
+       // then approach and use the prompt, with no aim assist input.
+       const pause=Number(choice.slice(4));
+       assert(Number.isFinite(pause));
+       const side=Math.sign(pause)||1,sub=find('rideSub');
+       const where=()=>sub.hidden?'':sub.firstChild.textContent;
+       face(toward-side*1.05);
+       play(2.45,q=>q.mode!=='play'||where().includes(' · '));
+       const found=where();
+       assert.equal(found,'伤兵 · '+(side<0?'左前':'右前'));
+       assert.doesNotMatch(find('stToast').textContent,/枪声引来追兵/);
+       assert.doesNotMatch(find('stPrompt').textContent,/地上有线膛枪/);
+       assert(!scene().canTrade);
+       play(Math.abs(pause)*.54);
+       face(toward);play(.23);
+       if(Math.abs(pause)<2)assert.equal(where(),'伤兵 · 前头');
+       const forward=on=>pad?pad.steer(0,on?-.64:0):press('KeyW',on);
+       forward(true);play(2.5,q=>Math.hypot(q.p.x-e.x,q.p.z-e.z)<1.9);
+       forward(false);play(.18);play(Math.abs(pause)*.46);
+       assert(scene().canTrade);
+       line(found);
+       if(pad){
+          const node=find('stPrompt');
+          assert(node.classList.contains('passedGun')&&!node.hidden);
+          for(const type of ['pointerdown','pointerup'])node.fire({type,pointerType:'touch',pointerId:1296,button:0,
+             clientX:177,clientY:270,target:node,currentTarget:node,preventDefault(){},stopPropagation(){}})
+       }else tap('Digit2');
+       step();
+       assert.equal(state().stock,startAmmo-1);
+       assert(state().kit.exchanged&&state().ammo===1&&!state().reload);
+       assert(!where().includes(' · '));
+       play(.63);line('接住');
+       assert(state().mode==='play'&&state().p.hp>0);
+       assert.equal(state().shotCount,2);
+       reset();return
+    }
     face(toward);play(.21);line('近手');
     if(choice==='wait'){
        face(toward-2.33);play(.17);
@@ -50,10 +88,7 @@ module.exports=async (engine,api)=>{
     function take(){
        if(!pad){tap('Digit2');return}
        const node=find('stPrompt');
-       if(!node.classList.contains('passedGun')){
-          assert.match(node.textContent,/包扎/);
-          tap('CatchPistol');return
-       }
+       assert(node.classList.contains('passedGun'),'接短铳应留在原处');
        assert(!node.hidden&&node.getAttribute('aria-disabled')!=='true');
        const pulse=(type,x=178)=>node.fire({type,pointerType:'touch',pointerId:963,button:0,
           clientX:x,clientY:264,target:node,currentTarget:node,preventDefault(){},stopPropagation(){}});
@@ -63,6 +98,36 @@ module.exports=async (engine,api)=>{
           assert(scene().canTrade&&!state().kit.exchanged&&state().stock===startAmmo&&!state().ammo)
        }
        pulse('pointerdown');pulse('pointerup')
+    }
+    if(choice==='hold'||choice==='wrap'){
+       assert(pad);
+       const start=state(),node=find('stPrompt');
+       const touch=(button,type)=>button.fire({type,pointerType:'touch',pointerId:1334,button:0,
+         clientX:177,clientY:275,target:button,currentTarget:button,preventDefault(){},stopPropagation(){}});
+       assert(node.classList.contains('passedGun'));
+       if(choice==='hold')touch(node,'pointerdown');
+       const wounded=play(7.6,q=>q.p.hp<Math.min(start.p.hp,70)||q.mode!=='play');
+       line('枪响');
+       const hand=find('stHand').children.find(b=>b.dataset.key==='KeyE'&&!b.hidden);
+       assert(wounded.p.hp>0&&wounded.p.hp<70&&scene().canTrade);
+       assert(hand&&hand.textContent==='长按裹伤');
+       assert(node.classList.contains('passedGun')&&!node.hidden);
+       assert.equal(state().stock,startAmmo);assert(!state().ammo&&!state().kit.exchanged);
+       if(choice==='hold'){
+          assert(wounded.p.hp<start.p.hp);
+          assert(node.classList.contains('accepting'));
+          touch(node,'pointerup');step();
+          assert(state().kit.exchanged&&state().ammo===1&&state().stock===startAmmo-1);
+          assert(!state().bandage)
+       }else{
+          touch(hand,'pointerdown');play(.39);line('裹伤');
+          assert(state().bandage>0);
+          touch(hand,'pointerup');play(.27);line('收手');
+          assert(!state().bandage&&!state().ammo&&!state().kit.exchanged);
+          assert.equal(state().stock,startAmmo);
+          assert(node.classList.contains('passedGun')&&scene().canTrade)
+       }
+       reset();return
     }
     if(choice==='knot'){
        // Open the fast packet, then stop and take the injured man's
